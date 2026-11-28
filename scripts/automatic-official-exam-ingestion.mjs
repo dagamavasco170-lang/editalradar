@@ -454,6 +454,25 @@ export function enforceWholeBookletGate(validatedQuestions, { allowValidatedSubs
   return { approved: items.length > 0 && rejected.length === 0, total: items.length, rejected: rejected.length };
 }
 
+export function collectSuspiciousSpacingQuestionPositions(diagnostics = []) {
+  const positions = new Map();
+  for (const item of Array.isArray(diagnostics) ? diagnostics : []) {
+    const reasons = Array.isArray(item?.rejectionReasons) ? item.rejectionReasons : [];
+    if (!reasons.includes("suspicious_word_spacing")) continue;
+    const page = Number(item?.page);
+    const questionNumber = Number(item?.questionNumber);
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(questionNumber) || questionNumber < 1) continue;
+    const key = page + ":" + questionNumber;
+    const existing = positions.get(key);
+    positions.set(key, {
+      page,
+      questionNumber,
+      rejectionReasons: [...new Set([...(existing?.rejectionReasons || []), ...reasons.map(String)])]
+    });
+  }
+  return [...positions.values()].sort((left, right) => left.page - right.page || left.questionNumber - right.questionNumber);
+}
+
 export function validateQuestionForAutoPublication(question, answer, questionFormat, { ocrAllowed = false } = {}) {
   const reasons = [];
   const prompt = String(question?.prompt || "").trim();
@@ -995,6 +1014,41 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
     diagnostic.questionParsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
+    const spacingQuarantineCandidates = collectSuspiciousSpacingQuestionPositions(diagnostic.questionParsingDiagnostics);
+    diagnostic.spacingQuarantineCandidates = spacingQuarantineCandidates;
+    diagnostic.spacingQuarantined = [];
+    if (mode === "publish" && spacingQuarantineCandidates.length) {
+      stage = diagnostic.stage = "quarantine_suspicious_spacing";
+      for (const candidate of spacingQuarantineCandidates) {
+        const questionId = await supabaseRest("rpc/quarantine_study_exam_question_import_automated", {
+          method: "POST",
+          body: JSON.stringify({
+            p_source_document_sha256: proofHash,
+            p_source_page: candidate.page,
+            p_source_question_number: candidate.questionNumber,
+            p_reason: "Texto com espaçamento entre palavras suspeito na extração do PDF. Item retirado do catálogo até reextração confiável ou revisão visual.",
+            p_run_id: runId
+          })
+        });
+        const quarantined = Number.isSafeInteger(Number(questionId)) && Number(questionId) > 0;
+        diagnostic.spacingQuarantined.push({
+          page: candidate.page,
+          questionNumber: candidate.questionNumber,
+          quarantined,
+          questionId: quarantined ? Number(questionId) : null
+        });
+        if (quarantined) {
+          report.quarantined += 1;
+          report.quarantineReasons.push({
+            booklet: examLink.url,
+            page: candidate.page,
+            question: candidate.questionNumber,
+            reasons: ["suspicious_word_spacing"],
+            action: "existing_published_question_unpublished_for_review"
+          });
+        }
+      }
+    }
     stage = diagnostic.stage = "extract_answer_key";
     const keyExtraction = await extractPdfPages(keyPath, questionFormat, { splitColumns: false });
     diagnostic.answerKeyPages = Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null;
