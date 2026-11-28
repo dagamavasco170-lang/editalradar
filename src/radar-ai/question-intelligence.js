@@ -2,6 +2,15 @@
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const keyOf = (value) => clean(value).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const finite = (value) => Number.isFinite(value) ? value : null;
+const isValidHttpsUrl = (value) => {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+};
 
 export function validateQuestionRecord(question) {
   const errors = [];
@@ -14,7 +23,8 @@ export function validateQuestionRecord(question) {
   else if (question.options.some((option) => typeof option !== "string" || !option.trim())) errors.push("invalid-option");
   if (!Number.isInteger(question.answerIndex) || !Array.isArray(question.options) || question.answerIndex < 0 || question.answerIndex >= question.options.length) errors.push("invalid-answer-index");
   if (question.difficulty !== undefined && !["easy", "medium", "hard"].includes(question.difficulty)) errors.push("invalid-difficulty");
-  if (question.sourceUrl !== undefined && question.sourceUrl !== null && !/^https:\/\//i.test(question.sourceUrl)) errors.push("source-url-must-be-https");
+  if (!clean(question.sourceUrl)) errors.push("source-url-required");
+  else if (!isValidHttpsUrl(question.sourceUrl)) errors.push("source-url-must-be-https");
   return { valid: errors.length === 0, errors };
 }
 
@@ -26,7 +36,8 @@ export function normalizeQuestionRecord(question) {
     topic: clean(question.topic), topicKey: keyOf(question.topic), statement: clean(question.statement),
     options: question.options.map((option) => option.trim()), answerIndex: question.answerIndex,
     difficulty: question.difficulty ?? "unrated", board: clean(question.board) || "unspecified", boardKey: keyOf(question.board),
-    explanation: clean(question.explanation), tags: Array.isArray(question.tags) ? question.tags.map(clean).filter(Boolean) : [],
+    explanation: clean(question.explanation), sourceUrl: clean(question.sourceUrl),
+    tags: Array.isArray(question.tags) ? question.tags.map(clean).filter(Boolean) : [],
   }};
 }
 
@@ -100,7 +111,7 @@ export function recommendPracticeTopics({ questionAnalysis, learningProfile, top
 export function validateGeneratedQuestion(question) {
   const errors = validateQuestionRecord(question).errors;
   if (question && typeof question === "object") {
-    if (question.explanation !== undefined && (typeof question.explanation !== "string" || question.explanation.trim().length < 20)) errors.push("explanation-too-short");
+    if (typeof question.explanation !== "string" || question.explanation.trim().length < 20) errors.push("explanation-required-or-too-short");
     if (Array.isArray(question.options) && new Set(question.options.map((option) => clean(option).toLowerCase())).size !== question.options.length) errors.push("duplicate-options");
   }
   return { valid: errors.length === 0, errors };
