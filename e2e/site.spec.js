@@ -235,6 +235,8 @@ test("salva e remove um alerta personalizado no navegador", async ({ page }) => 
   await expect(page.locator(".saved-alert-copy span")).toBeVisible();
 
   await page.reload();
+  await page.getByRole("button", { name: /Ver notificações/ }).click();
+  await page.getByRole("navigation", { name: "Seções de avisos" }).getByRole("button", { name: /Meus alertas/ }).click();
   await expect(page.locator(".saved-alert")).toContainText("PROCON");
   await expect(page.locator(".saved-alert-copy span")).toBeVisible();
   await page.getByRole("button", { name: /Remover alerta PROCON/ }).click();
