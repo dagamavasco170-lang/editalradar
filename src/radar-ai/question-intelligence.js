@@ -1,4 +1,3 @@
-  if (question.sourceUrl !== undefined && question.sourceUrl !== null && !/^https:\/\//i.test(question.sourceUrl)) errors.push("source-url-must-be-https");
 /** Deterministic question-bank analytics; no model training or source ingestion. */
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 const keyOf = (value) => clean(value).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -14,6 +13,8 @@ export function validateQuestionRecord(question) {
   if (!Array.isArray(question.options) || question.options.length < 2) errors.push("options-required");
   else if (question.options.some((option) => typeof option !== "string" || !option.trim())) errors.push("invalid-option");
   if (!Number.isInteger(question.answerIndex) || !Array.isArray(question.options) || question.answerIndex < 0 || question.answerIndex >= question.options.length) errors.push("invalid-answer-index");
+  if (question.difficulty !== undefined && !["easy", "medium", "hard"].includes(question.difficulty)) errors.push("invalid-difficulty");
+  if (question.sourceUrl !== undefined && question.sourceUrl !== null && !/^https:\/\//i.test(question.sourceUrl)) errors.push("source-url-must-be-https");
   return { valid: errors.length === 0, errors };
 }
 
