@@ -2450,8 +2450,6 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 <div className="recommendations-heading"><div><div className="eyebrow">PARA O SEU PERFIL</div><h2>Personalize suas recomendações</h2><p>Entre na sua conta e informe seus interesses, escolaridade e localização para receber oportunidades mais alinhadas ao seu perfil.</p></div><button className="recommendations-edit" type="button" onClick={openProfileEditor}>Personalizar perfil</button></div>
               </section>
             )}
-            {(page === "concursos" || page === "favoritos") && (
-            <>
             {page === "avisos" && noticeTab === "alertas" && (
             <section className="alerts-panel" aria-label="Alertas personalizados">
               <div className="alerts-intro">
@@ -2479,6 +2477,8 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               <small className="alerts-note">{!authUser ? "Entre na sua conta para acessar seus alertas em outros dispositivos." : syncStatus === "synced" ? "Seus alertas estão atualizados. As oportunidades correspondentes são calculadas a partir do catálogo disponível." : syncStatus === "error" ? "Não foi possível atualizar seus alertas agora. Tente novamente mais tarde." : "Atualizando seus alertas…"}</small>
             </section>
             )}
+            {(page === "concursos" || page === "favoritos") && (
+            <>
             <div className="section-title" ref={catalogResultsRef} tabIndex={-1} aria-label="Resultados do catálogo">
               <div><div className="eyebrow">{page === "favoritos" ? "SUA LISTA PESSOAL" : "CATÁLOGO DE OPORTUNIDADES"}</div><h2>{page === "favoritos" ? "Seus concursos favoritos" : "Concursos e avisos no catálogo"}</h2></div>
               <div className="section-heading-actions">
