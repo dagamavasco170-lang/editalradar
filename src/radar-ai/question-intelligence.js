@@ -70,7 +70,7 @@ export function analyzeQuestionBank(records = []) {
 function topicAliases(topicKey) {
   const raw = clean(topicKey);
   const normalized = keyOf(raw);
-  const parts = raw.split(/::|\\||\\/|>/).map(keyOf).filter(Boolean);
+  const parts = raw.split("::").flatMap((part) => part.split(/[|/>]+/)).map(keyOf).filter(Boolean);
   return new Set([normalized, ...parts]);
 }
 
