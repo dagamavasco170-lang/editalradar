@@ -1,3 +1,5 @@
+import { findPortugueseConcatenatedWords, hasMissingSpacesAfterPunctuation } from "./validation.ts";
+
 export const MAX_SPACING_REPAIR_CANDIDATES = 8;
 export const MAX_SPACING_REPAIR_INPUT_CHARS = 12000;
 
@@ -190,19 +192,23 @@ function uniquePortugueseSegmentation(value: string, lexicon: Set<string>): stri
 function repairText(value: string, lexicon: Set<string>): {
   text: string;
   changed: boolean;
-  unresolved: string[];
+  hadIssue: boolean;
+  safe: boolean;
+  reason: string;
 } {
   const source = String(value ?? "");
+  const flaggedWords = new Set(findPortugueseConcatenatedWords(source, lexicon)
+    .map((word) => word.normalize("NFC").toLocaleLowerCase("pt-BR")));
+  const punctuationIssue = hasMissingSpacesAfterPunctuation(source);
   const unresolved: string[] = [];
   let changed = false;
   let text = source.replace(/https?:\/\/[^\s]+|\x60[^\x60]*\x60|\p{L}+/gu, (token) => {
     if (/^https?:\/\//iu.test(token) || token.startsWith("`")) return token;
+    const normalized = token.normalize("NFC").toLocaleLowerCase("pt-BR");
+    if (!flaggedWords.has(normalized)) return token;
     const parts = uniquePortugueseSegmentation(token, lexicon);
     if (!parts) {
-      // A long unfamiliar token is not split by guesswork.
-      if (token.length >= 14 && !dictionaryHasWord(token, lexicon) && !/[a-zà-ÿ][A-ZÀ-Þ]/u.test(token)) {
-        unresolved.push(token);
-      }
+      unresolved.push(token);
       return token;
     }
     const characters = Array.from(token);
@@ -226,65 +232,53 @@ function repairText(value: string, lexicon: Set<string>): {
     .replace(/([.!?])(?=\p{Lu}\p{Ll})/gu, "$1 ");
   if (punctuationFixed !== text) changed = true;
   text = punctuationFixed;
-  return { text, changed, unresolved };
-}
 
-const stripWhitespace = (value: string) => String(value ?? "").replace(/\s+/gu, "");
-
-function repairSegment(value: string, lexicon: Set<string>) {
-  const initial = repairText(value, lexicon);
-  const suspiciousRemaining = findConcatenatedWords(initial.text, lexicon);
-  const punctuationRemaining = hasMissingSpacesAfterPunctuation(initial.text);
-  const contentPreserved = stripWhitespace(value) === stripWhitespace(initial.text);
-  const safe = initial.changed && initial.unresolved.length === 0
-    && suspiciousRemaining.length === 0 && !punctuationRemaining && contentPreserved;
+  const remainingWords = findPortugueseConcatenatedWords(text, lexicon);
+  const remainingPunctuation = hasMissingSpacesAfterPunctuation(text);
+  const contentPreserved = stripWhitespace(source) === stripWhitespace(text);
+  const hadIssue = flaggedWords.size > 0 || punctuationIssue;
+  const safe = hadIssue && changed && unresolved.length === 0
+    && remainingWords.length === 0 && !remainingPunctuation && contentPreserved;
   return {
-    text: safe ? initial.text : value,
+    text: safe ? text : source,
+    changed: safe,
+    hadIssue,
     safe,
     reason: safe
       ? "Radar AI restaurou separações únicas confirmadas pelo léxico pt-BR e preservou todos os caracteres não brancos."
-      : "A segmentação não foi inequívoca ou ainda há suspeita de espaçamento; encaminhada para revisão humana."
+      : hadIssue
+        ? "A segmentação não foi inequívoca ou ainda há suspeita de espaçamento; encaminhada para revisão humana."
+        : "Texto sem suspeita de espaçamento; nenhuma alteração necessária."
   };
 }
 
-function findConcatenatedWords(value: string, lexicon: Set<string>): string[] {
-  const words = String(value ?? "").replace(/https?:\/\/[^\s]+/giu, " ").match(/\p{L}+/gu) || [];
-  return words.filter((word) => Boolean(uniquePortugueseSegmentation(word, lexicon)));
-}
-
-function hasMissingSpacesAfterPunctuation(value: string): boolean {
-  const text = String(value ?? "").replace(/https?:\/\/[^\s]+/giu, " ");
-  return /[,;:!?](?=\p{L})/u.test(text) || /[.!?](?=\p{Lu}\p{Ll})/u.test(text);
-}
+const stripWhitespace = (value: string) => String(value ?? "").replace(/\s+/gu, "");
 
 export function repairSpacingCandidates(
   candidates: SpacingRepairCandidate[],
   lexicon: Set<string>
 ): { repairs: SpacingRepairResult[]; repairedCount: number } {
   const repairs: SpacingRepairResult[] = candidates.map((candidate, index) => {
-    const prompt = repairSegment(candidate.prompt, lexicon);
+    const prompt = repairText(candidate.prompt, lexicon);
     const options = candidate.options.map((option) => ({
       id: option.id,
-      ...repairSegment(option.text, lexicon)
+      originalText: option.text,
+      repaired: repairText(option.text, lexicon)
     }));
-    const safeToRepair = prompt.safe && options.every((option) => option.safe || (
-      !option.text || (option.text === candidate.options.find((item) => item.id === option.id)?.text)
-        && !findConcatenatedWords(option.text, lexicon).length
-        && !hasMissingSpacesAfterPunctuation(option.text)
-    ));
-    const repairedOptions = options.map((option) => ({
-      id: option.id,
-      text: safeToRepair ? option.text : candidate.options.find((item) => item.id === option.id)?.text || option.text
-    }));
-    const hasAnyChange = prompt.text !== candidate.prompt
-      || repairedOptions.some((option, optionIndex) => option.text !== candidate.options[optionIndex]?.text);
-    const safe = safeToRepair && hasAnyChange;
+    const allIssuesResolved = !prompt.hadIssue || prompt.safe
+      ? options.every((option) => !option.repaired.hadIssue || option.repaired.safe)
+      : false;
+    const hasAnyChange = prompt.changed || options.some((option) => option.repaired.changed);
+    const safe = hasAnyChange && allIssuesResolved;
     return {
       index,
       page: candidate.page,
       questionNumber: candidate.questionNumber,
       prompt: safe ? prompt.text : candidate.prompt,
-      options: safe ? repairedOptions : candidate.options,
+      options: candidate.options.map((option, optionIndex) => ({
+        id: option.id,
+        text: safe ? options[optionIndex].repaired.text : option.text
+      })),
       confidence: safe ? 99 : 0,
       safeToRepair: safe,
       reason: safe
