@@ -2628,7 +2628,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
             {catalogPageCount > 1 && (
               <nav className="catalog-pagination" aria-label="Paginação dos concursos">
                 <button type="button" className="catalog-pagination-button" onClick={() => goToCatalogPage(currentCatalogPage - 1)} disabled={currentCatalogPage === 1} aria-label="Página anterior">← Anterior</button>
-                <div className="catalog-pagination-status" role="status" aria-live="polite" aria-atomic="true">
+                <div className="catalog-pagination-status" aria-live="polite" aria-atomic="true">
                   <strong>Página {currentCatalogPage} de {catalogPageCount}</strong>
                   <span>Exibindo {catalogPageStart + 1}–{Math.min(catalogPageStart + CATALOG_PAGE_SIZE, visibleCatalog.length)} de {visibleCatalog.length} oportunidades</span>
                 </div>
