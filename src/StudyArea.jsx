@@ -441,7 +441,7 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  return <section className="content study-page">
   <div className="eyebrow">SUA ROTINA, SEU RITMO</div><h1>Área de estudos</h1>
   <p className="subhead">Monte uma rotina semanal, pratique por disciplina e acompanhe seu progresso.</p>
-  <nav className="study-section-nav" aria-label="Seções da área de estudos" role="group">
+  <nav className="study-section-nav" aria-label="Seções da área de estudos">
    <button type="button" aria-pressed={activeStudySection==="visao-geral"} className={activeStudySection==="visao-geral"?"active":""} onClick={()=>openStudySection("visao-geral")}>Visão geral</button>
    <button type="button" aria-pressed={activeStudySection==="plano"} className={activeStudySection==="plano"?"active":""} onClick={()=>openStudySection("plano")}>Plano de estudos</button>
    <button type="button" aria-pressed={activeStudySection==="questoes"} className={activeStudySection==="questoes"?"active":""} onClick={()=>openStudySection("questoes")}>Questões</button>
