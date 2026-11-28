@@ -83,6 +83,7 @@ const createAuthClient = () => {
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  delete window.EditalRadarNative;
 });
 
 describe("Autenticação EditalRadar", () => {
@@ -117,6 +118,7 @@ describe("Autenticação EditalRadar", () => {
       }
     }));
 
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Testar recebimento push" }));
     await waitFor(() => expect(client.functions.invoke).toHaveBeenCalledWith("push-notifications", {
       body: { action: "test_self" }
@@ -275,6 +277,7 @@ describe("Autenticação EditalRadar", () => {
     await waitFor(() => expect(client.callback).toBeTypeOf("function"));
     client.callback("SIGNED_IN", { user: { id: "user-old-schema", email: "aluno@exemplo.com" } });
 
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
     expect(await screen.findByText(/Seu histórico de avisos pode não aparecer em outros dispositivos ainda/)).toBeInTheDocument();
     expect(await screen.findByText("Tudo atualizado")).toBeInTheDocument();
   });
@@ -289,8 +292,12 @@ describe("Autenticação EditalRadar", () => {
 
     await screen.findByText("Tudo atualizado");
     fireEvent.click(screen.getAllByLabelText("Salvar favorito")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meus alertas/ }));
     fireEvent.click(screen.getByRole("button", { name: /Salvar alerta/ }));
     fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
+    await screen.findByRole("heading", { name: "Área de estudos" });
+    fireEvent.click(await screen.findByRole("button", { name: "Plano de estudos" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: /Revisar português/ }));
 
     await waitFor(() => expect(client.database.upsert).toHaveBeenCalledTimes(3));

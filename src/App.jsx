@@ -378,8 +378,12 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const [situacao, setSituacao] = useState("Todas as situações");
   const [ocultarPreliminares, setOcultarPreliminares] = useState(false);
   const [sortMode, setSortMode] = useState(() => readStore("er-catalog-sort", "catalog"));
+  const [catalogPage, setCatalogPage] = useState(1);
   const [catalogView, setCatalogView] = useState(() => readStore("er-catalog-view", "grid"));
   const [exportMessage, setExportMessage] = useState("");
+  useEffect(() => {
+    setCatalogPage(1);
+  }, [page, query, nivel, esfera, estado, localidade, situacao, ocultarPreliminares, sortMode]);
 
   const [alerts, setAlerts] = useState(() => {
     const stored = readStore("er-alerts", []);
@@ -426,9 +430,8 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const [notificationMessage, setNotificationMessage] = useState("");
   const [pushTestBusy, setPushTestBusy] = useState(false);
   const [notificationView, setNotificationView] = useState("all");
+  const [noticeTab, setNoticeTab] = useState("notificacoes");
   const [notificationLimit, setNotificationLimit] = useState(8);
-  const [jumpToNotifications, setJumpToNotifications] = useState(false);
-  const notificationsSectionRef = useRef(null);
   const [favorites, setFavorites] = useState(() => readStore("er-favorites", []));
   const [tasks, setTasks] = useState(() => readStore("er-tasks", [false, false, false, false]));
   const [selected, setSelected] = useState(null);
@@ -1176,6 +1179,16 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     });
   }, [filtered, page, favorites, sortMode]);
 
+  const CATALOG_PAGE_SIZE = 8;
+  const catalogPageCount = Math.max(1, Math.ceil(visibleCatalog.length / CATALOG_PAGE_SIZE));
+  const currentCatalogPage = Math.min(catalogPage, catalogPageCount);
+  const catalogPageStart = (currentCatalogPage - 1) * CATALOG_PAGE_SIZE;
+  const paginatedCatalog = visibleCatalog.slice(catalogPageStart, catalogPageStart + CATALOG_PAGE_SIZE);
+  const goToCatalogPage = (nextPage) => {
+    setCatalogPage(Math.max(1, Math.min(nextPage, catalogPageCount)));
+    catalogResultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
+
   const updateSortMode = (value) => {
     setSortMode(value);
     try { safeSetItem("er-catalog-sort", JSON.stringify(value)); } catch { /* preferência temporária */ }
@@ -1585,15 +1598,9 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   };
 
   const openNotifications = () => {
-    setPage("concursos");
-    setJumpToNotifications(true);
+    setNoticeTab("notificacoes");
+    setPage("avisos");
   };
-
-  useEffect(() => {
-    if (page !== "concursos" || !jumpToNotifications) return;
-    notificationsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    setJumpToNotifications(false);
-  }, [page, jumpToNotifications]);
 
   const openAdminEditor = (item = null) => {
     setDiscoveryDraftId(null);
@@ -1808,12 +1815,13 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     <div className="app-shell" data-page={page}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <aside className="sidebar">
-        <a className="brand" href="#" onClick={() => setPage("concursos")}>
+        <a className="brand" href="#" onClick={() => setPage("inicio")}>
           <span className="brand-mark">E</span>
           <span>Edital<span className="brand-light">Radar</span><small>SEU PRÓXIMO PASSO</small></span>
         </a>
         <div className="side-label">MENU PRINCIPAL</div>
-        <nav className="sidebar-nav" aria-label="Navegação principal">
+        <nav className="sidebar-nav" aria-label="Navegação principal" data-items={isAdmin ? "6" : "5"}>
+          <button className={page === "inicio" ? "nav-item active" : "nav-item"} onClick={() => setPage("inicio")} aria-current={page === "inicio" ? "page" : undefined}><span aria-hidden="true">⌂</span><span className="nav-label">Início</span></button>
           <button className={page === "concursos" || (page === "detalhes" && detailOrigin === "concursos") ? "nav-item active" : "nav-item"} onClick={() => { setSelected(null); setPage("concursos"); }} aria-current={page === "concursos" || (page === "detalhes" && detailOrigin === "concursos") ? "page" : undefined}><span aria-hidden="true">▦</span><span className="nav-label">Concursos</span></button>
           <button className={page === "estudos" ? "nav-item active" : "nav-item"} onClick={() => setPage("estudos")} aria-current={page === "estudos" ? "page" : undefined}><span aria-hidden="true">◷</span><span className="nav-label">Área de estudos</span></button>
           <button className={page === "favoritos" || (page === "detalhes" && detailOrigin === "favoritos") ? "nav-item active" : "nav-item"} onClick={() => { setSelected(null); setPage("favoritos"); }} aria-current={page === "favoritos" || (page === "detalhes" && detailOrigin === "favoritos") ? "page" : undefined}><span aria-hidden="true">♡</span><span className="nav-label">Meus favoritos</span> <b>{favorites.length}</b></button>
@@ -1828,7 +1836,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
 
       <main className="main" id="main-content" tabIndex="-1">
         <header className="topbar">
-          <div className="breadcrumb">Início <span>/</span> {page === "detalhes" ? "Detalhes do concurso" : page === "comparar" ? "Comparador de concursos" : page === "concursos" ? "Concursos" : page === "estudos" ? "Área de estudos" : page === "admin" ? "Administração" : "Meus favoritos"}</div>
+          <div className="breadcrumb">Início <span>/</span> {page === "detalhes" ? "Detalhes do concurso" : page === "comparar" ? "Comparador de concursos" : page === "concursos" ? "Concursos" : page === "estudos" ? "Área de estudos" : page === "admin" ? "Administração" : page === "inicio" ? "Painel" : page === "avisos" ? "Avisos" : "Meus favoritos"}</div>
           <div className="top-actions"><span className="date-chip">◷ &nbsp;Sua jornada começa hoje</span><button className="install-trigger" type="button" onClick={handleInstallApp} disabled={isAppInstalled}>{isAppInstalled ? "App instalado" : deferredInstallPrompt ? "Instalar app" : "Como instalar"}</button><button className="theme-toggle" type="button" onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"} title={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"} aria-pressed={theme === "dark"}><span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span></button><button className="notification-bell" type="button" data-detail-focus-return="notification-bell" onClick={openNotifications} aria-label={`Ver notificações (${unreadNotificationCount} não lidas)`} title="Ver notificações">♧{unreadNotificationCount > 0 && <span>{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</span>}</button>{authUser ? <button className="auth-trigger" onClick={handleSignOut} disabled={!authReady}>Sair da conta</button> : <button className="auth-trigger" onClick={() => { setShowAuth(true); setAuthMessage(""); }}>Entrar / cadastrar</button>}<div className="mini-avatar">{(authUser?.user_metadata?.full_name || authUser?.user_metadata?.name || authUser?.email || "C")[0]?.toUpperCase() || "C"}</div></div>
         </header>
         {!isOnline && <div className="offline-status" role="status">Sem conexão no momento. Você ainda pode consultar informações já carregadas; conecte-se à internet para atualizar o catálogo e acessar sua conta.</div>}
@@ -2245,13 +2253,15 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
           </section>
         ) : (
           <section className="content">
+            {page === "concursos" && (
             <div className="hero">
               <div><div className="eyebrow light">FONTES OFICIAIS · FEDERAL, ESTADUAL E MUNICIPAL</div><h1>Encontre concursos<br/>em todo o Brasil.</h1><p>Filtre oportunidades por esfera, estado, cidade, escolaridade e situação do edital.</p>
                 <form className="hero-search" onSubmit={submitContestSearch}><span aria-hidden="true">⌕</span><input aria-label="Buscar concurso por cargo, órgão ou palavra-chave" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cargo, órgão ou palavra-chave..." /><button type="submit">Buscar concursos</button></form>
               </div>
               <div className="hero-art"><div className="art-circle">✦</div><div className="art-card"><span>✧</span><strong>Seu esforço<br/>vai valer a pena.</strong><small>Um dia de cada vez.</small></div></div>
             </div>
-            {!welcomeDismissed && (
+            )}
+            {page === "inicio" && !welcomeDismissed && (
             <section className="welcome-guide" aria-labelledby="welcome-guide-title">
               <div className="welcome-guide-copy">
                 <span className="eyebrow">COMECE POR AQUI</span>
@@ -2265,6 +2275,8 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               <button className="welcome-dismiss" type="button" onClick={dismissWelcome} aria-label="Dispensar orientação inicial">×</button>
             </section>
           )}
+          {page === "concursos" && (
+          <>
           <div className="source-notice">
               <div><strong>Confira a etapa e a origem de cada oportunidade.</strong><p>{preliminaryCount} registro(s) são preliminares e vêm de uma listagem secundária: não são confirmação de edital ou de vagas e ficam fora da soma de vagas. Os demais registros levam à página da seleção ou do órgão responsável.</p></div>
               <a href={sourceUrl} target="_blank" rel="noreferrer">Consultar base federal do MGI ↗</a>
@@ -2274,7 +2286,9 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               <div className="stat"><span className="stat-icon green">⌁</span><div><strong>{new Intl.NumberFormat("pt-BR").format(totalVagas)}</strong><small>Vagas em fichas com fonte oficial</small></div></div>
               <div className="stat"><span className="stat-icon gold">☆</span><div><strong>{favorites.length}</strong><small>Oportunidades salvas</small></div></div>
             </div>
-            {page !== "favoritos" && (
+          </>
+          )}
+            {page === "inicio" && (
               <section className="candidate-dashboard" aria-label="Painel inteligente do candidato">
                 <div className="candidate-dashboard-heading">
                   <div>
@@ -2347,7 +2361,18 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 </div>
               </section>
             )}
-            <section className="notification-panel" aria-label="Notificações do EditalRadar" ref={notificationsSectionRef}>
+            {page === "avisos" && (
+              <div className="notice-page-heading">
+                <div><div className="eyebrow">ACOMPANHAMENTO</div><h1>Avisos e recomendações</h1><p>Novidades, alertas salvos e oportunidades alinhadas ao seu perfil.</p></div>
+                <nav className="notice-section-nav" aria-label="Seções de avisos">
+                  <button type="button" aria-pressed={noticeTab === "notificacoes"} className={noticeTab === "notificacoes" ? "active" : ""} onClick={() => setNoticeTab("notificacoes")}>Notificações <span>{unreadNotificationCount}</span></button>
+                  <button type="button" aria-pressed={noticeTab === "alertas"} className={noticeTab === "alertas" ? "active" : ""} onClick={() => setNoticeTab("alertas")}>Meus alertas <span>{alerts.length}</span></button>
+                  <button type="button" aria-pressed={noticeTab === "recomendacoes"} className={noticeTab === "recomendacoes" ? "active" : ""} onClick={() => setNoticeTab("recomendacoes")}>Recomendações</button>
+                </nav>
+              </div>
+            )}
+            {page === "avisos" && noticeTab === "notificacoes" && (
+            <section className="notification-panel" aria-label="Notificações do EditalRadar">
               <div className="notification-heading">
                 <div>
                   <div className="eyebrow">AVISOS DO EDITALRADAR</div>
@@ -2421,7 +2446,8 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               </small>
               {notificationMessage && <small className="notification-feedback" role="status">{notificationMessage}</small>}
             </section>
-            {authUser && profileRecommendations.length>0 && page!=="favoritos" && (
+            )}
+            {page === "avisos" && noticeTab === "recomendacoes" && authUser && profileRecommendations.length>0 && (
               <section className="recommendations-panel" aria-label="Recomendações personalizadas">
                 <div className="recommendations-heading"><div><div className="eyebrow">PARA O SEU PERFIL</div><h2>Concursos recomendados</h2><p>Prioridade calculada com sua área de interesse, escolaridade e localização informadas.</p></div><button className="recommendations-edit" onClick={openProfileEditor}>Atualizar perfil</button></div>
                 <div className="recommendations-list">{profileRecommendations.map(({item,score})=>(
@@ -2433,6 +2459,43 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 ))}</div>
               </section>
             )}
+            {page === "avisos" && noticeTab === "recomendacoes" && profileRecommendations.length === 0 && (
+              <section className="recommendations-panel" aria-label="Recomendações personalizadas">
+                <div className="recommendations-heading"><div><div className="eyebrow">PARA O SEU PERFIL</div><h2>{authUser ? "Complete seu perfil para receber recomendações" : "Personalize suas recomendações"}</h2><p>{authUser ? "Informe ou atualize sua área de interesse, escolaridade e localização para encontrar oportunidades mais alinhadas à sua preparação." : "Entre na sua conta e informe seus interesses, escolaridade e localização para receber oportunidades mais alinhadas ao seu perfil."}</p></div><button className="recommendations-edit" type="button" onClick={openProfileEditor}>{authUser ? "Atualizar perfil" : "Personalizar perfil"}</button></div>
+              </section>
+            )}
+            {page === "avisos" && noticeTab === "alertas" && (
+            <section className="alerts-panel" aria-label="Alertas personalizados">
+              <div className="alerts-intro">
+                <div>
+                  <strong>Alertas personalizados</strong>
+                  <p>Salve seus filtros e confira rapidamente quantas oportunidades combinam com seu perfil neste catálogo.</p>
+                </div>
+                <div className="alerts-intro-actions">
+                  <button className="detail-btn" type="button" onClick={() => setPage("concursos")}>Editar filtros</button>
+                  <button className="primary-btn alert-save" onClick={saveCurrentAlert} disabled={alertAlreadySaved || Boolean(authUser && syncStatus === "loading")}>
+                    {alertAlreadySaved ? "Alerta já salvo" : "＋ Salvar alerta"}
+                  </button>
+                </div>
+              </div>
+              {alerts.length > 0 ? (
+                <div className="saved-alerts">
+                  {alerts.map((alert) => (
+                    <div className="saved-alert" key={alert.id}>
+                      <div className="saved-alert-copy">
+                        <strong>{alert.name}</strong>
+                        <span>{matchingAlert(alert)} oportunidade(s) correspondente(s)</span>
+                      </div>
+                      <button className="alert-remove" onClick={() => removeAlert(alert.id)} aria-label={`Remover alerta ${alert.name}`} disabled={Boolean(authUser && syncStatus === "loading")}>Remover</button>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="alerts-empty">Você ainda não salvou alertas. Ajuste os filtros acima e clique em “Salvar alerta”.</p>}
+              <small className="alerts-note">{!authUser ? "Entre na sua conta para acessar seus alertas em outros dispositivos." : syncStatus === "synced" ? "Seus alertas estão atualizados. As oportunidades correspondentes são calculadas a partir do catálogo disponível." : syncStatus === "error" ? "Não foi possível atualizar seus alertas agora. Tente novamente mais tarde." : "Atualizando seus alertas…"}</small>
+            </section>
+            )}
+            {(page === "concursos" || page === "favoritos") && (
+            <>
             <div className="section-title" ref={catalogResultsRef} tabIndex={-1} aria-label="Resultados do catálogo">
               <div><div className="eyebrow">{page === "favoritos" ? "SUA LISTA PESSOAL" : "CATÁLOGO DE OPORTUNIDADES"}</div><h2>{page === "favoritos" ? "Seus concursos favoritos" : "Concursos e avisos no catálogo"}</h2></div>
               <div className="section-heading-actions">
@@ -2504,31 +2567,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 <button type="button" className="active-filter-clear" onClick={clearCatalogFilters}>Limpar tudo</button>
               </div>
             )}
-            <section className="alerts-panel" aria-label="Alertas personalizados">
-              <div className="alerts-intro">
-                <div>
-                  <strong>Alertas personalizados</strong>
-                  <p>Salve seus filtros e confira rapidamente quantas oportunidades combinam com seu perfil neste catálogo.</p>
-                </div>
-                <button className="primary-btn alert-save" onClick={saveCurrentAlert} disabled={alertAlreadySaved || Boolean(authUser && syncStatus === "loading")}>
-                  {alertAlreadySaved ? "Alerta já salvo" : "＋ Salvar alerta"}
-                </button>
-              </div>
-              {alerts.length > 0 ? (
-                <div className="saved-alerts">
-                  {alerts.map((alert) => (
-                    <div className="saved-alert" key={alert.id}>
-                      <div className="saved-alert-copy">
-                        <strong>{alert.name}</strong>
-                        <span>{matchingAlert(alert)} oportunidade(s) correspondente(s)</span>
-                      </div>
-                      <button className="alert-remove" onClick={() => removeAlert(alert.id)} aria-label={`Remover alerta ${alert.name}`} disabled={Boolean(authUser && syncStatus === "loading")}>Remover</button>
-                    </div>
-                  ))}
-                </div>
-              ) : <p className="alerts-empty">Você ainda não salvou alertas. Ajuste os filtros acima e clique em “Salvar alerta”.</p>}
-              <small className="alerts-note">{!authUser ? "Entre na sua conta para acessar seus alertas em outros dispositivos." : syncStatus === "synced" ? "Seus alertas estão atualizados. As oportunidades correspondentes são calculadas a partir do catálogo disponível." : syncStatus === "error" ? "Não foi possível atualizar seus alertas agora. Tente novamente mais tarde." : "Atualizando seus alertas…"}</small>
-            </section>
+
             {comparisonItems.length > 0 && (
               <section className="compare-toolbar" aria-label="Concursos selecionados para comparação">
                 <div><strong>{comparisonItems.length} de 3 concursos selecionados</strong><span>{comparisonItems.map(item => item.sigla || item.orgao).join(" · ")}</span></div>
@@ -2539,7 +2578,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               </section>
             )}
             <div className={"cards " + (catalogView === "list" ? "cards-list" : "cards-grid")} data-view={catalogView}>
-              {visibleCatalog.map((item) => {
+              {paginatedCatalog.map((item) => {
                 const registrationDeadline = verifiedDeadlines.get(String(item.id)) || null;
                 const isComparing = comparisonItems.some((entry) => String(entry.id) === String(item.id));
                 const compareLimitReached = comparisonItems.length >= 3 && !isComparing;
@@ -2586,8 +2625,20 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                   : activeFilterCount > 0 && <button className="detail-btn" type="button" onClick={clearCatalogFilters}>Mostrar todos os concursos</button>}
               </div>}
             </div>
+            {catalogPageCount > 1 && (
+              <nav className="catalog-pagination" aria-label="Paginação dos concursos">
+                <button type="button" className="catalog-pagination-button" onClick={() => goToCatalogPage(currentCatalogPage - 1)} disabled={currentCatalogPage === 1} aria-label="Página anterior">← Anterior</button>
+                <div className="catalog-pagination-status" aria-live="polite" aria-atomic="true">
+                  <strong>Página {currentCatalogPage} de {catalogPageCount}</strong>
+                  <span>Exibindo {catalogPageStart + 1}–{Math.min(catalogPageStart + CATALOG_PAGE_SIZE, visibleCatalog.length)} de {visibleCatalog.length} oportunidades</span>
+                </div>
+                <button type="button" className="catalog-pagination-button" onClick={() => goToCatalogPage(currentCatalogPage + 1)} disabled={currentCatalogPage === catalogPageCount} aria-label="Próxima página">Próxima →</button>
+              </nav>
+            )}
             <div className="source-footnote"><span>Fontes: órgãos federais, Governo de Alagoas, Cebraspe, IGEDUC e portais municipais.</span><span>Conferência editorial: {sourceUpdated} · Dados compilados em: {fetchedAt ? new Date(fetchedAt).toLocaleString("pt-BR") : "não informado"}</span><a href={sourceUrl} target="_blank" rel="noreferrer">Ver página geral do MGI ↗</a></div>
             <p className="disclaimer">Este catálogo é uma amostra inicial e não cobre todos os estados e municípios do Brasil. Registros marcados como preliminares vêm de listagem secundária e ainda não foram confirmados individualmente em edital oficial; não considere suas vagas, requisitos ou cronograma como definitivos. Eles não entram na soma de vagas. “Vagas a divulgar” indica que o quantitativo não foi informado nesta ficha. Confirme sempre datas, requisitos, lotação e etapas na publicação oficial.</p>
+            </>
+            )}
           </section>
         )}
         <footer>© 2026 EditalRadar · Software proprietário. Todos os direitos reservados.</footer>

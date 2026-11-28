@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { loadQuestionProgress, mergeQuestionProgress, questionBank, questionProgressStorageKey } from "./lib/question-bank.js";
 import { buildQuestionBankView } from "./lib/question-bank-view.js";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
@@ -44,6 +44,16 @@ const loadPlan=(userId)=>{
 export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDetails,onClearFocus,userId,authClient}) {
  const activeUserId=userId||null;
  const [plan,setPlan]=useState(()=>loadPlan(activeUserId));
+ const [activeStudySection,setActiveStudySection]=useState("visao-geral");
+ const studyPageRef=useRef(null);
+ const [simulatorVisited,setSimulatorVisited]=useState(false);
+ const [officialExamsVisited,setOfficialExamsVisited]=useState(false);
+ const openStudySection=(section)=>{
+  setActiveStudySection(section);
+  if(section==="simulados")setSimulatorVisited(true);
+  if(section==="provas")setOfficialExamsVisited(true);
+  studyPageRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});
+ };
  const [discipline,setDiscipline]=useState("Todas");
  const [board,setBoard]=useState("Todas");
  const [topic,setTopic]=useState("Todos os assuntos");
@@ -431,7 +441,17 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  return <section className="content study-page">
   <div className="eyebrow">SUA ROTINA, SEU RITMO</div><h1>Área de estudos</h1>
   <p className="subhead">Monte uma rotina semanal, pratique por disciplina e acompanhe seu progresso.</p>
+  <nav className="study-section-nav" aria-label="Seções da área de estudos">
+   <button type="button" aria-pressed={activeStudySection==="visao-geral"} className={activeStudySection==="visao-geral"?"active":""} onClick={()=>openStudySection("visao-geral")}>Visão geral</button>
+   <button type="button" aria-pressed={activeStudySection==="plano"} className={activeStudySection==="plano"?"active":""} onClick={()=>openStudySection("plano")}>Plano de estudos</button>
+   <button type="button" aria-pressed={activeStudySection==="questoes"} className={activeStudySection==="questoes"?"active":""} onClick={()=>openStudySection("questoes")}>Questões</button>
+   <button type="button" aria-pressed={activeStudySection==="simulados"} className={activeStudySection==="simulados"?"active":""} onClick={()=>openStudySection("simulados")}>Simulados</button>
+   <button type="button" aria-pressed={activeStudySection==="provas"} className={activeStudySection==="provas"?"active":""} onClick={()=>openStudySection("provas")}>Provas oficiais</button>
+   <button type="button" aria-pressed={activeStudySection==="desempenho"} className={activeStudySection==="desempenho"?"active":""} onClick={()=>openStudySection("desempenho")}>Desempenho</button>
+   <button type="button" aria-pressed={activeStudySection==="foco"} className={activeStudySection==="foco"?"active":""} onClick={()=>openStudySection("foco")}>Foco</button>
+  </nav>
   {selected&&<section className="study-target-card" aria-label="Concurso selecionado para preparação"><div><div className="eyebrow">FOCO DA SUA PREPARAÇÃO</div><strong>{selected.cargo}</strong><p>{selected.orgao} · {selected.sigla||selected.estado||"Seleção selecionada"}</p><small>O planejamento é uma sugestão inicial. Consulte o conteúdo programático e os pesos do edital.</small></div><div className="study-target-actions"><button className="detail-btn" onClick={onBackDetails}>Voltar aos detalhes</button><button className="alert-remove" onClick={onClearFocus}>Limpar foco</button></div></section>}
+  {activeStudySection==="foco" && (
   <section className="panel focus-timer-panel" aria-label="Cronômetro de foco">
    <div className="focus-timer-copy">
     <div className="eyebrow">MODO CONCENTRAÇÃO</div>
@@ -454,23 +474,32 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
     {timerNotice&&<p className="focus-timer-notice" role="status">{timerNotice}</p>}
    </div>
   </section>
+  )}
+  {activeStudySection==="plano" && (
   <div className="study-grid">
    <div className="panel progress-panel"><div className="panel-head"><div><div className="eyebrow">VISÃO GERAL</div><h2>Seu progresso diário</h2></div><span className="soft-pill">Hoje</span></div><div className="progress-number">{progress}%</div><div className="progress-track"><div style={{width:progress+"%"}}/></div><p className="muted">{tasks.filter(Boolean).length} de {tasks.length} atividades concluídas</p><div className="task-list">{["Revisar português","Resolver 10 questões","Estudar direito constitucional","Fazer uma revisão rápida"].map((task,i)=><label className="task" key={task}><input type="checkbox" checked={Boolean(tasks[i])} onChange={()=>onToggleTask(i)}/><span className={tasks[i]?"task-done":""}>{task}</span><small>{[25,30,40,15][i]} min</small></label>)}</div></div>
    <div className="panel study-plan-panel"><div className="panel-head"><div><div className="eyebrow">PLANEJAMENTO SEMANAL</div><h2>Monte sua rotina</h2></div><span className="soft-pill">{plan.hours} h/semana</span></div><label className="study-field">Carga horária semanal<select aria-label="Carga horária semanal" value={plan.hours} onChange={e=>update({hours:Number(e.target.value)})}>{[5,8,10,15,20].map(h=><option key={h} value={h}>{h} horas</option>)}</select></label><div className="study-days"><span>Dias disponíveis</span><div>{days.map(day=><label key={day}><input type="checkbox" checked={plan.days.includes(day)} onChange={()=>toggleDay(day)}/>{day}</label>)}</div></div><div className="adaptive-daily-goals" aria-label="Metas diárias recalculadas">{dailyGoals.map(goal=><div className="adaptive-daily-goal" key={goal.day}><strong>{goal.day}</strong><span>{goal.minutes} min</span><small>{goal.subjects.join(" · ")||"Sem sessão"}</small></div>)}</div><div className="study-session-list">{sessions.map(s=><label className="study-session" key={s.id}><input type="checkbox" checked={plan.done.includes(s.id)} onChange={()=>update({done:plan.done.includes(s.id)?plan.done.filter(x=>x!==s.id):[...plan.done,s.id]})}/><span><strong>{s.day} · {s.subject}</strong><small>{s.minutes} minutos · teoria, revisão e questões</small></span><small>{plan.done.includes(s.id)?"Concluído":"Pendente"}</small></label>)}</div><p className="study-disclaimer">A distribuição das atividades é uma sugestão e não substitui o edital.</p></div>
   </div>
+  )}
 
+  {simulatorVisited && (
+  <div hidden={activeStudySection!=="simulados"}>
   <React.Suspense fallback={<section className="panel simulator-panel"><p className="muted">Carregando simulados…</p></section>}>
    <SimulatorPanel key={activeUserId || "visitor"} userId={activeUserId} authClient={authClient} questionBank={simulatorQuestions} history={questionProgress.simulations} onComplete={completeSimulation}/>
   </React.Suspense>
+  </div>
+  )}
+  {officialExamsVisited && (
+  <div hidden={activeStudySection!=="provas"}>
   <React.Suspense fallback={<section className="panel official-exams-panel"><p className="muted">Carregando catálogo de provas oficiais…</p></section>}>
    <ExamSourcesPanel authClient={authClient}/>
   </React.Suspense>
+  </div>
+  )}
 
-  <section className="panel study-question-bank" aria-label="Banco de questões">
-   <div className="panel-head">
-    <div><div className="eyebrow">PRÁTICA CONTÍNUA</div><h2>Banco de questões</h2><p className="question-bank-subtitle">{allQuestions.length} questões disponíveis · {new Set(allQuestions.map(item=>item.discipline)).size} disciplinas para praticar.</p></div>
-    <span className="soft-pill">{totalCorrect}/{totalAttempts} acertos · {accuracy}%</span>
-   </div>
+  {activeStudySection==="desempenho" && (
+   <section className="panel study-performance-page" aria-label="Desempenho e evolução">
+    <div className="panel-head"><div><div className="eyebrow">EVOLUÇÃO DA SUA PREPARAÇÃO</div><h2>Seu desempenho</h2><p className="question-bank-subtitle">Acompanhe acertos, pontos de atenção e domínio por assunto em uma tela separada das questões.</p></div><span className="soft-pill">{totalCorrect}/{totalAttempts} acertos · {accuracy}%</span></div>
    <div className="question-bank-stats" aria-label="Estatísticas do banco de questões">
     <div className="question-stat"><strong>{uniqueAnswered}</strong><span>questões respondidas</span></div>
     <div className="question-stat"><strong>{totalAttempts}</strong><span>tentativas registradas</span></div>
@@ -510,6 +539,15 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
    <div className="study-weekly-panel" aria-label="Atividade dos últimos sete dias"><strong>Ritmo dos últimos 7 dias</strong><p>Questões respondidas por dia, com acertos destacados nos indicadores.</p><div className="study-weekly-bars">{weeklyStudyProgress.map(day=><div className="study-weekly-day" key={day.date}><div className="study-weekly-bar" title={day.attempts+" tentativa(s), "+day.correct+" acerto(s)"}><i style={{height:(day.attempts?Math.max(8,day.attempts/Math.max(1,...weeklyStudyProgress.map(x=>x.attempts))*100):0)+"%"}}/><b style={{height:(day.attempts?day.correct/day.attempts*100:0)+"%"}}/></div><small>{new Date(day.date+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","")}</small><em>{day.attempts}</em></div>)}</div></div>
    {studyRecommendations.length>0&&<div className="study-recommendation-panel" aria-label="Recomendações de estudo"><strong>Próximos assuntos para revisar</strong><p>Recomendações baseadas no seu histórico de respostas e questões pendentes.</p>{studyRecommendations.slice(0,4).map(item=><div className="study-recommendation-row" key={item.discipline+"::"+item.topic}><div><span>{item.topic}</span><small>{item.discipline} · {item.wrong} erro(s) · {item.unanswered} pendente(s)</small></div><div className="study-recommendation-meter"><strong>{item.accuracy}%</strong><div className="question-discipline-track"><i style={{width:item.accuracy+"%"}}/></div></div></div>)}</div>}
    {radarLearningProfile.recommendations.length>0&&<section className="study-recommendation-panel radar-ai-learning-panel" aria-label="Recomendações de aprendizagem Radar AI"><strong>Radar AI · Aprendizagem por desempenho</strong><p>O tutor combina seu histórico de respostas com a frequência dos temas no banco de questões. Com menos de 5 respostas, recomenda diagnóstico em vez de afirmar domínio.</p>{radarLearningProfile.recommendations.slice(0,4).map(item=><div className="study-recommendation-row" key={item.topicKey}><div><span>{item.topicKey.split("::").slice(1).join("::")}</span><small>{item.subject} · {item.action==="targeted-review"?"Revisão direcionada":item.action==="diagnostic-practice"?"Diagnóstico":item.action==="mixed-practice"?"Prática variada":"Revisão de manutenção"}</small><small>{item.rationale}</small></div><div className="study-recommendation-meter"><strong>{Math.round(item.priority*50)} pts</strong></div></div>)}</section>}
+   </section>
+  )}
+
+  {activeStudySection==="questoes" && (
+  <section className="panel study-question-bank" aria-label="Banco de questões">
+   <div className="panel-head">
+    <div><div className="eyebrow">PRÁTICA CONTÍNUA</div><h2>Banco de questões</h2><p className="question-bank-subtitle">{allQuestions.length} questões disponíveis · {new Set(allQuestions.map(item=>item.discipline)).size} disciplinas para praticar.</p></div>
+    <span className="soft-pill">{totalCorrect}/{totalAttempts} acertos · {accuracy}%</span>
+   </div>
    <div className="question-toolbar">
     <label className="question-search">Buscar questão<input aria-label="Buscar no banco de questões" placeholder="Tema, assunto ou enunciado..." value={questionSearch} onChange={e=>setQuestionFilter(setQuestionSearch,e.target.value)}/></label>
     <label className="question-filter-field">Disciplina<select aria-label="Filtrar questões por disciplina" value={discipline} onChange={e=>setQuestionFilter(setDiscipline,e.target.value)}><option>Todas</option>{[...new Set(allQuestions.map(q=>q.discipline))].sort().map(x=><option key={x}>{x}</option>)}</select></label>
@@ -552,5 +590,20 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
     <small className="study-disclaimer">{question.origin==="exam_import"?"Questão extraída de prova oficialmente divulgada. Fundamento registrado: "+rightsBasisLabel(question.rightsBasis)+". Fonte: "+question.sourceUrl:question.origin==="licensed"?"Questão real reproduzida sob licença/autorização registrada. Fonte: "+question.sourceUrl:"Questão autoral criada pelo EditalRadar em formato de treino. Não é questão oficial nem reprodução de prova."} Confira sempre o edital e a legislação atualizada.</small>
    </div>:<div className="question-empty"><strong>Nenhuma questão nesta seleção.</strong><p>Altere os filtros ou escolha outra coleção para continuar praticando.</p><button type="button" className="detail-btn" onClick={()=>{setDiscipline("Todas");setBoard("Todas");setTopic("Todos os assuntos");setExamYear("Todos");setDifficulty("Todas");setQuestionSearch("");setOriginFilter("Todas");setSortBy("original");selectCollection("all");}}>Limpar filtros</button></div>}
   </section>
+  )}
+
+  {activeStudySection==="visao-geral" && (
+   <section className="study-overview-view" aria-label="Atalhos para estudar">
+    <div className="study-overview-heading"><div><div className="eyebrow">ESCOLHA SEU PRÓXIMO PASSO</div><h2>O que você vai estudar agora?</h2><p>As ferramentas ficam separadas para você entrar direto na tarefa, sem precisar percorrer uma página longa.</p></div><span className="soft-pill">{progress}% da rotina concluída</span></div>
+    <div className="study-overview-grid">
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("plano")}><span className="study-overview-icon">▤</span><span><strong>Plano de estudos</strong><small>Organize sua semana e conclua as atividades.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("questoes")}><span className="study-overview-icon">☷</span><span><strong>Resolver questões</strong><small>Filtre por disciplina, banca, assunto e dificuldade.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("simulados")}><span className="study-overview-icon">◫</span><span><strong>Fazer simulados</strong><small>Treine com tempo e veja seu resultado ao final.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("provas")}><span className="study-overview-icon">▧</span><span><strong>Provas oficiais</strong><small>Localize provas e gabaritos das bancas.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("desempenho")}><span className="study-overview-icon">▥</span><span><strong>Meu desempenho</strong><small>Veja evolução, domínio e assuntos para revisar.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("foco")}><span className="study-overview-icon">◷</span><span><strong>Cronômetro de foco</strong><small>Inicie uma sessão de concentração.</small></span><b>→</b></button>
+    </div>
+   </section>
+  )}
  </section>;
 }
