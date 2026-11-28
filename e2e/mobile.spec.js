@@ -38,7 +38,7 @@ test.describe("Experiência móvel do EditalRadar", () => {
 
     await studyNavigation.tap();
     await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
-    await page.getByRole("button", { name: "Questões" }).tap();
+    await page.getByRole("navigation", { name: "Seções da área de estudos" }).getByRole("button", { name: "Questões" }).tap();
     await expect(page.getByRole("region", { name: "Banco de questões" })).toBeVisible();
   });
 
