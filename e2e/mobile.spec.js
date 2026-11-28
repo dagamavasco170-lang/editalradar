@@ -137,7 +137,7 @@ test.describe("Experiência móvel do EditalRadar", () => {
 
       const regularColumns = await nav.evaluate((element) => {
         const template = getComputedStyle(element).gridTemplateColumns.trim();
-        return template.split(/\s+/).filter(Boolean).length;
+        const repeated = template.match(/repeat\(\s*(\d+)\s*,/); return repeated ? Number(repeated[1]) : template.split(/\s+/).filter(Boolean).length;
       });
       expect(regularColumns, "usuários comuns devem manter quatro opções").toBe(4);
 
@@ -158,7 +158,7 @@ test.describe("Experiência móvel do EditalRadar", () => {
         return {
           columns: (() => {
             const template = getComputedStyle(element).gridTemplateColumns.trim();
-        return template.split(/\s+/).filter(Boolean).length;
+        const repeated = template.match(/repeat\(\s*(\d+)\s*,/); return repeated ? Number(repeated[1]) : template.split(/\s+/).filter(Boolean).length;
           })(),
           rects,
           viewport: document.documentElement.clientWidth,
