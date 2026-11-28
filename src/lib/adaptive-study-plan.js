@@ -1,5 +1,5 @@
 const normalize=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-export function buildAdaptiveStudySessions({subjects=[],questions=[],attempts=[],mastery=[],hours=10,days=[]}={}) {
+export function buildAdaptiveStudySessions({subjects=[],questions=[],attempts=[],mastery=[],hours=10,days=[],learningProfile={}}={}) {
  const chosen=days.filter(day=>["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].includes(day));
  if(!chosen.length||!subjects.length)return [];
  const questionMap=new Map(questions.map(q=>[String(q.id),q]));
@@ -10,13 +10,16 @@ export function buildAdaptiveStudySessions({subjects=[],questions=[],attempts=[]
   const question=questionMap.get(String(attempt.questionId));const subject=question?.discipline||question?.subject||attempt.discipline||attempt.subject;if(!subject)continue;
   const key=normalize(subject),row=stats.get(key)||{attempts:0,correct:0,wrong:0};row.attempts++;if(attempt.correct===true)row.correct++;else row.wrong++;stats.set(key,row);
  }
+ const radarPriorityBySubject=new Map();
+ for(const recommendation of learningProfile?.recommendations||[]){const key=normalize(recommendation.subject);if(!key)continue;const value=Math.max(0,Math.min(2,Number(recommendation.priority)||0));radarPriorityBySubject.set(key,Math.max(radarPriorityBySubject.get(key)||0,value));}
  const weighted=subjects.map(subject=>{
   const key=normalize(subject),stat=[...stats.entries()].find(([name])=>name===key||name.includes(key)||key.includes(name))?.[1];
   const accuracy=stat?.attempts?stat.correct/stat.attempts:0.5;
   const attemptsCount=stat?.attempts||0;
   const due=mastery.filter(item=>normalize(item.discipline)===key||normalize(item.discipline).includes(key)||key.includes(normalize(item.discipline))).length;
   const gap=stat?stat.wrong/(Math.max(stat.attempts,1)):0.5;
-  const weight=1+(1-accuracy)*1.7+Math.min(due,5)*0.3+(attemptsCount<3?0.5:0);
+  const radarPriority=[...radarPriorityBySubject.entries()].find(([name])=>name===key||name.includes(key)||key.includes(name))?.[1]||0;
+  const weight=1+(1-accuracy)*1.7+Math.min(due,5)*0.3+(attemptsCount<3?0.5:0)+radarPriority*0.7;
   return {subject,weight,accuracy,attempts:attemptsCount,due,wrong:stat?.wrong||0,knowledgeGap:gap};
  });
  const total=Math.max(0,Number(hours)||0)*60,weightTotal=weighted.reduce((sum,x)=>sum+x.weight,0);
