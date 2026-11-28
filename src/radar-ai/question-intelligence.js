@@ -66,17 +66,30 @@ export function analyzeQuestionBank(records = []) {
   return { total, rejectedCount: rejected.length, subjects, topics, boards, rejected };
 }
 
+/** Extracts plain-topic aliases from composite learner keys. */
+function topicAliases(topicKey) {
+  const raw = clean(topicKey);
+  const normalized = keyOf(raw);
+  const parts = raw.split(/::|\\||\\/|>/).map(keyOf).filter(Boolean);
+  return new Set([normalized, ...parts]);
+}
+
 /** Prioritizes weak topics using accuracy, question availability, and explicit edital weight. */
 export function recommendPracticeTopics({ questionAnalysis, learningProfile, topicWeights = {}, limit = 10 } = {}) {
-  const available = new Map((questionAnalysis?.topics || []).map((topic) => [topic.key, topic]));
+  const available = questionAnalysis?.topics || [];
   const learnerTopics = learningProfile?.topics || [];
-  const recommendations = learnerTopics.filter((topic) => available.has(topic.topicKey)).map((topic) => {
-    const bank = available.get(topic.topicKey);
+  const recommendations = learnerTopics.map((topic) => {
+    const aliases = topicAliases(topic.topicKey);
+    const subjectKey = keyOf(topic.subject);
+    const bank = available.find((candidate) => aliases.has(candidate.key)
+      && (!subjectKey || !candidate.subjects?.length || candidate.subjects.some((subject) => subject.key === subjectKey)));
+    return bank ? { topic, bank } : null;
+  }).filter(Boolean).map(({ topic, bank }) => {
     const weight = Math.min(2, Math.max(0.5, Number(topicWeights[topic.topicKey] ?? 1)));
     const uncertainty = topic.mastery === "insufficient-data" ? 0.3 : 0;
     const weakness = 1 - Math.max(0, Math.min(1, Number(topic.weightedAccuracy ?? 0)));
     const priority = Number(((weakness + uncertainty) * weight * Math.log1p(bank.count)).toFixed(4));
-    return { topicKey: topic.topicKey, questionCount: bank.count, weightedAccuracy: topic.weightedAccuracy ?? null, mastery: topic.mastery ?? "insufficient-data", priority, rationale: topic.mastery === "insufficient-data" ? "Há questões disponíveis, mas ainda faltam tentativas para estimar domínio." : "Prioridade combina desempenho recente, peso do edital e disponibilidade de questões." };
+    return { topicKey: topic.topicKey, bankTopicKey: bank.key, questionCount: bank.count, weightedAccuracy: topic.weightedAccuracy ?? null, mastery: topic.mastery ?? "insufficient-data", priority, rationale: topic.mastery === "insufficient-data" ? "Há questões disponíveis, mas ainda faltam tentativas para estimar domínio." : "Prioridade combina desempenho recente, peso do edital e disponibilidade de questões." };
   }).sort((a, b) => b.priority - a.priority).slice(0, Math.max(1, Math.min(50, Math.floor(limit) || 10)));
   return recommendations;
 }
