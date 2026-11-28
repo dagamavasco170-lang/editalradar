@@ -577,7 +577,6 @@ test("catálogo de provas reais aponta para fontes oficiais de provas e gabarito
 
 test("orientação inicial conduz ao cadastro e à área de estudos e respeita a dispensa", async ({ page }) => {
   await page.goto("./");
-  const welcome = page.getByRole("region", { name: "COMECE POR AQUI" });
   await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toBeVisible();
 
   await page.getByRole("button", { name: "Personalizar meu perfil" }).click();
