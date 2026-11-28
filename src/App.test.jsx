@@ -94,6 +94,7 @@ describe("EditalRadar", () => {
     localStorage.setItem("er-catalog-snapshot:visitor", JSON.stringify(previous));
 
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
 
     const notification = await screen.findByRole("button", { name: /Novo concurso no catálogo/ });
     expect(notification).toHaveTextContent(latest.cargo);
@@ -297,6 +298,47 @@ describe("EditalRadar", () => {
     expect(screen.getAllByText("Controladoria-Geral da União").length).toBeGreaterThan(0);
   });
 
+  it("mantém o painel inicial separado do catálogo de concursos", () => {
+    localStorage.clear();
+    render(<App authClient={null} authConfigured={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Início" }));
+
+    expect(screen.getByRole("heading", { name: "Sua jornada em um só lugar" })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Buscar concurso por cargo ou órgão" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Concursos e avisos no catálogo" })).not.toBeInTheDocument();
+  });
+
+  it("abre avisos em uma página própria e separa notificações de alertas", () => {
+    localStorage.clear();
+    render(<App authClient={null} authConfigured={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
+    expect(screen.getByRole("heading", { name: "Avisos e recomendações" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Notificações do EditalRadar" })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Buscar concurso por cargo ou órgão" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Meus alertas/ }));
+    expect(screen.getByRole("region", { name: "Alertas personalizados" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Notificações do EditalRadar" })).not.toBeInTheDocument();
+  });
+
+  it("divide a área de estudos em seções sem misturar questões e desempenho", async () => {
+    localStorage.clear();
+    render(<App authClient={null} authConfigured={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
+    expect(screen.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Resolver questões/ }));
+    expect(screen.getByRole("heading", { name: "Banco de questões" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu desempenho" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Desempenho" }));
+    expect(screen.getByRole("heading", { name: "Seu desempenho" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Banco de questões" })).not.toBeInTheDocument();
+  });
+
   it("anuncia a quantidade de resultados do catálogo para tecnologias assistivas", () => {
     render(<App authClient={null} authConfigured={false} />);
     expect(screen.getByRole("status")).toHaveTextContent(`${catalogResultCount} registros`);
@@ -409,6 +451,8 @@ describe("EditalRadar", () => {
     fireEvent.change(screen.getByPlaceholderText("Buscar cargo ou órgão..."), {
       target: { value: "PROCON" }
     });
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meus alertas/ }));
     fireEvent.click(screen.getByRole("button", { name: /Salvar alerta/ }));
 
     expect(screen.getByText("PROCON")).toBeInTheDocument();
@@ -418,6 +462,8 @@ describe("EditalRadar", () => {
 
   it("evita duplicar alertas e permite removê-los", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meus alertas/ }));
 
     const saveButton = screen.getByRole("button", { name: /Salvar alerta/ });
     fireEvent.click(saveButton);
@@ -515,6 +561,8 @@ describe("EditalRadar", () => {
     render(<App />);
 
     fireEvent.click(screen.getByLabelText("Ocultar registros preliminares"));
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meus alertas/ }));
     fireEvent.click(screen.getByRole("button", { name: /Salvar alerta/ }));
 
     expect(screen.getByText(/Somente fichas não preliminares/)).toBeInTheDocument();
@@ -628,6 +676,7 @@ describe("EditalRadar", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Plano de estudos" }));
     const task = await screen.findByRole("checkbox", { name: /Revisar português/ });
 
     expect(task).not.toBeChecked();
