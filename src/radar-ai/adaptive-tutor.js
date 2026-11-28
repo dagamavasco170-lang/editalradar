@@ -77,7 +77,7 @@ export function buildTutorNextStep(state) {
     const accuracy = topic?.accuracy ?? 0;
     const attempts = topic?.attempts ?? 0;
     const importance = clamp(Number(state.topicWeights[topicKey] ?? 1), .5, 2);
-    return { topicKey, priority: Number(((1-accuracy + (attempts < 5 ? .25 : 0))*importance*Math.log1p(state.questionCounts[topicKey])).toFixed(4)), action: attempts < 5 ? "diagnostic-practice" : accuracy < .65 ? "targeted-review" : accuracy < .85 ? "mixed-practice" : "maintenance-review", rationale: attempts < 5 ? "Poucas respostas registradas; pratique para diagnóstico." : accuracy < .65 ? "Desempenho recente indica necessidade de revisão." : accuracy < .85 ? "Consolide o assunto com questões variadas." : "Mantenha o assunto ativo com revisões espaçadas." };
+    return { topicKey, priority: Number(((1-accuracy + (attempts < 5 ? .05 : 0))*importance*Math.log1p(state.questionCounts[topicKey])).toFixed(4)), action: attempts < 5 ? "diagnostic-practice" : accuracy < .65 ? "targeted-review" : accuracy < .85 ? "mixed-practice" : "maintenance-review", rationale: attempts < 5 ? "Poucas respostas registradas; pratique para diagnóstico." : accuracy < .65 ? "Desempenho recente indica necessidade de revisão." : accuracy < .85 ? "Consolide o assunto com questões variadas." : "Mantenha o assunto ativo com revisões espaçadas." };
   }).sort((a,b) => b.priority-a.priority);
   return ranked[0] ?? null;
 }
