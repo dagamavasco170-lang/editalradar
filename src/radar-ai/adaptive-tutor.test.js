@@ -31,4 +31,10 @@ describe("Radar AI adaptive tutor core",()=>{
  it("rejects invalid answer indexes",()=>{
   expect(evaluateAdaptiveAnswer(questions[0],99).valid).toBe(false);
  });
+ it("does not let a topic with no history outrank an observed weak topic",()=>{
+  const weakAttempts=Array.from({length:5},(_,i)=>({questionId:"old"+i,topicKey:"legalidade",subject:"Direito Administrativo",correct:false,timestamp:new Date(Date.UTC(2026,0,i+1)).toISOString()}));
+  const state=buildAdaptiveTutorState({questions,attempts:weakAttempts,now:new Date("2026-01-10T00:00:00Z")});
+  expect(buildTutorNextStep(state).topicKey).toBe("legalidade");
+ });
+
 });
