@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {buildTutorSignals,buildAdaptiveQuestionPlan,buildAdaptiveTutorFeedback,buildConfusionPatterns,buildPersonalizedRecoveryAdvice,buildMisconceptionDiagnosis} from "./tutor-intelligence.js";
+import {buildTutorSignals,buildAdaptiveQuestionPlan,buildAdaptiveTutorFeedback,buildConfusionPatterns,buildPersonalizedRecoveryAdvice,buildMisconceptionDiagnosis,matchesTopicScope} from "./tutor-intelligence.js";
 describe("inteligência do tutor adaptativo",()=>{
  it("identifica temas frágeis e sugere dificuldade inicial",()=>{
   const result=buildTutorSignals({topics:[
@@ -38,6 +38,23 @@ it("detecta padrões de erro repetido e recomenda recuperação baseada no hist�
  expect(buildPersonalizedRecoveryAdvice({pattern}).join(" ")).toContain("questão Fácil");
 });
 
+
+it("identifica pistas reais do comando, preservando letras acentuadas",()=>{
+ const question={topic:"Crase",discipline:"Português",prompt:"Assinale a alternativa incorreta sobre a aplicação da crase.",options:[["A) à","a"],["B) a","b"]]};
+ const result=buildMisconceptionDiagnosis({question,selectedAnswer:"b"});
+ expect(result.clue).toContain("incorreta");
+ expect(result.clue).toContain("aplicação");
+ expect(result.clue).toContain("crase");
+ expect(result.clue).not.toMatch(/[{}\\]/);
+});
+
+it("separa assuntos homônimos de disciplinas diferentes",()=>{
+ const portuguese={topic:"Interpretação de texto",discipline:"Português"};
+ const law={topic:"Interpretação de texto",discipline:"Direito"};
+ expect(matchesTopicScope(portuguese,{topic:"Interpretação de texto",discipline:"Portugues"})).toBe(true);
+ expect(matchesTopicScope(law,{topic:"Interpretação de texto",discipline:"Português"})).toBe(false);
+ expect(matchesTopicScope(portuguese,{topic:"Crase",discipline:"Português"})).toBe(false);
+});
 it("diagnostica a alternativa marcada e prepara revisão reflexiva baseada na questão",()=>{
  const question={topic:"Crase",discipline:"Português",prompt:"Assinale o emprego correto da crase.",options:[["A) à", "a"],["B) a","b"]],explanation:"A crase ocorre na fusão da preposição com o artigo."};
  const result=buildMisconceptionDiagnosis({question,selectedAnswer:"b"});
