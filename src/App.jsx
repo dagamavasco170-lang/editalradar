@@ -2364,7 +2364,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
             {page === "avisos" && (
               <div className="notice-page-heading">
                 <div><div className="eyebrow">ACOMPANHAMENTO</div><h1>Avisos e recomendações</h1><p>Novidades, alertas salvos e oportunidades alinhadas ao seu perfil.</p></div>
-                <nav className="notice-section-nav" aria-label="Seções de avisos" role="group">
+                <nav className="notice-section-nav" aria-label="Seções de avisos">
                   <button type="button" aria-pressed={noticeTab === "notificacoes"} className={noticeTab === "notificacoes" ? "active" : ""} onClick={() => setNoticeTab("notificacoes")}>Notificações <span>{unreadNotificationCount}</span></button>
                   <button type="button" aria-pressed={noticeTab === "alertas"} className={noticeTab === "alertas" ? "active" : ""} onClick={() => setNoticeTab("alertas")}>Meus alertas <span>{alerts.length}</span></button>
                   <button type="button" aria-pressed={noticeTab === "recomendacoes"} className={noticeTab === "recomendacoes" ? "active" : ""} onClick={() => setNoticeTab("recomendacoes")}>Recomendações</button>
