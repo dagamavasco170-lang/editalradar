@@ -1354,6 +1354,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshConnectivity() {
         val online = isInternetAvailable()
+        val connectivityChanged = lastKnownOnlineState != online
         val connectionRestored = online && lastKnownOnlineState == false
         lastKnownOnlineState = online
 
@@ -1372,6 +1373,20 @@ class MainActivity : ComponentActivity() {
         )
 
         if (::webView.isInitialized) {
+            if (connectivityChanged) {
+                // O WebView nem propaga o callback nativo para todos os eventos
+                // de rede em todas as versões do Android. Notifica o React para
+                // que a fila de sincronização seja retomada também no APK.
+                val browserEvent = if (online) "online" else "offline"
+                webView.post {
+                    if (!isFinishing && !isDestroyed) {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new Event('$browserEvent'))",
+                            null
+                        )
+                    }
+                }
+            }
             webView.settings.cacheMode = if (online) {
                 WebSettings.LOAD_DEFAULT
             } else {

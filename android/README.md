@@ -10,6 +10,7 @@ Aplicativo Android com interface do EditalRadar e recursos nativos em Kotlin.
 - Interface do produto existente, com favoritos, conta, histórico e catálogo sincronizado pelo Supabase.
 - Modo claro/escuro com alternância na barra superior; a escolha é salva no navegador e no armazenamento nativo, aplica as cores às barras do sistema e mantém diálogos Android coerentes com o tema.
 - Cache do app configurado antes da primeira navegação, para favorecer a abertura com conteúdo já carregado mesmo quando o Android reinicia o processo sem conexão.
+- Alterações em favoritos, alertas e tarefas são mantidas em uma fila local separada por conta quando a sincronização falha; ao voltar à rede, o Android avisa o React e os campos pendentes são reenviados ao Supabase sem misturar contas.
 - Controles nativos com alvos de toque de pelo menos 48 dp, facilitando o uso em celulares e com recursos de acessibilidade.
 - Recuperação automática da tela quando o Android encerra o processo interno da WebView; a aplicação recria a visualização e retorna à página inicial sem apagar a sessão salva.
 - Gesto de voltar integrado ao AndroidX: volta pelo histórico da WebView e deixa o Android fechar o app quando não há página anterior.
