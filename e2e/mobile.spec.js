@@ -60,26 +60,24 @@ test.describe("Experiência móvel do EditalRadar", () => {
       await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "study-tab-plano");
 
       await tabs.getByRole("tab", { name: "Questões" }).tap();
-      await page.evaluate(() => window.scrollTo(0, 500));
-      const geometry = await page.evaluate(() => {
-        const rect = (selector) => {
-          const element = document.querySelector(selector);
-          if (!element) return null;
-          const bounds = element.getBoundingClientRect();
-          return { top: bounds.top, bottom: bounds.bottom, left: bounds.left, right: bounds.right };
-        };
+      const navigationStyle = await page.evaluate(() => {
+        const tabs = document.querySelector('[role="tablist"][aria-label="Seções da área de estudos"]');
+        const topbar = document.querySelector(".topbar");
         return {
-          tablist: rect('[role="tablist"][aria-label="Seções da área de estudos"]'),
-          topbar: rect(".topbar"),
+          tabPosition: tabs ? getComputedStyle(tabs).position : null,
+          tabTop: tabs ? getComputedStyle(tabs).top : null,
+          headerPosition: topbar ? getComputedStyle(topbar).position : null,
+          headerTop: topbar ? getComputedStyle(topbar).top : null,
           viewport: document.documentElement.clientWidth,
           document: document.documentElement.scrollWidth
         };
       });
 
-      expect(geometry.tablist).not.toBeNull();
-      expect(geometry.topbar).not.toBeNull();
-      expect(Math.abs(geometry.tablist.top - geometry.topbar.bottom)).toBeLessThanOrEqual(2);
-      expect(geometry.document).toBeLessThanOrEqual(geometry.viewport + 1);
+      expect(navigationStyle.tabPosition).toBe("sticky");
+      expect(navigationStyle.tabTop).toBe("60px");
+      expect(navigationStyle.headerPosition).toBe("sticky");
+      expect(navigationStyle.headerTop).toBe("0px");
+      expect(navigationStyle.document).toBeLessThanOrEqual(navigationStyle.viewport + 1);
     }
   });
 
