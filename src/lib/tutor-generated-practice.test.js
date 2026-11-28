@@ -3,7 +3,7 @@ import {evaluateGeneratedReasoning,updateConceptMastery} from "./tutor-generated
 describe("avaliação de prática discursiva gerada",()=>{
  it("marca avaliação como lexical e não semântica",()=>{
   const reference="Legalidade administração pública conforme lei princípio administrativo";
-  const result=evaluateGeneratedReasoning({text:"A legalidade significa que a administração pública atua conforme a lei. Portanto esse princípio administrativo deve ser seguido em todas as decisões.",reference});
+  const result=evaluateGeneratedReasoning({text:"A legalidade significa que a administração pública atua conforme a lei. Portanto esse princípio administrativo deve ser seguido em todas as decisões e fundamentar cada ato praticado pelos agentes, garantindo transparência e respeito às regras vigentes.",reference});
   expect(result.semanticValidated).toBe(false);
   expect(result.heuristicScore).toBe(result.score);
   expect(result.feedback).toContain("checagem lexical");
