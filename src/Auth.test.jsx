@@ -297,7 +297,7 @@ describe("Autenticação EditalRadar", () => {
     fireEvent.click(screen.getByRole("button", { name: /Salvar alerta/ }));
     fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
     await screen.findByRole("heading", { name: "Área de estudos" });
-    fireEvent.click(await screen.findByRole("button", { name: "Plano de estudos" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Plano de estudos" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: /Revisar português/ }));
 
     await waitFor(() => expect(client.database.upsert).toHaveBeenCalledTimes(3));
