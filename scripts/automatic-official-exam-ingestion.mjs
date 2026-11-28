@@ -458,7 +458,7 @@ export const MAX_RADAR_AI_SPACING_REPAIRS_PER_DOCUMENT = 8;
 export const MAX_RADAR_AI_SPACING_REPAIR_INPUT_CHARS = 12000;
 export const MIN_RADAR_AI_SPACING_CONFIDENCE = 98;
 
-const stripWhitespace = value => String(value ?? "").replace(/\\s+/gu, "");
+const stripWhitespace = value => String(value ?? "").replace(/\s+/gu, "");
 
 export function validateRadarAiSpacingRepair(diagnostic, repair) {
   const original = diagnostic?.repairCandidate;
