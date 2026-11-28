@@ -4637,3 +4637,28 @@ html[data-theme="dark"] .study-overview-heading h2,
 html[data-theme="dark"] .study-overview-card{color:var(--er-ink,#e5edf8)}
 html[data-theme="dark"] .study-overview-card{background:var(--er-surface,#142235);border-color:var(--er-border,#30445c)}
 html[data-theme="dark"] .study-overview-icon{background:#203858;color:#b7d1ff}
+
+
+/* Páginas curtas de avisos: notificações, alertas e recomendações independentes. */
+.notice-page-heading{display:grid;gap:16px;margin:8px 0 20px}
+.notice-page-heading h1{margin:6px 0 5px;color:var(--er-ink,#18344d);font:800 clamp(22px,2.3vw,28px) Manrope,sans-serif;letter-spacing:-.55px}
+.notice-page-heading p{margin:0;color:var(--er-muted,#718096);font-size:12px;line-height:1.6}
+.notice-section-nav{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:3px 1px 11px;border-bottom:1px solid var(--er-border,#e2eaf2);scrollbar-width:thin;overscroll-behavior-inline:contain}
+.notice-section-nav button{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:42px;padding:9px 14px;border:1px solid var(--er-border,#e2eaf2);border-radius:10px;background:var(--er-surface,#fff);color:var(--er-muted,#64748b);font-size:12px;font-weight:700;white-space:nowrap}
+.notice-section-nav button span{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--er-bg,#f3f6fa);font-size:10px}
+.notice-section-nav button.active{border-color:var(--er-primary,#2d65c8);background:var(--er-primary-soft,#eaf1ff);color:var(--er-primary,#245bc0)}
+.notice-page-heading+.notification-panel,.notice-page-heading+.recommendations-panel,.notice-page-heading+.alerts-panel{margin-top:0}
+@media(max-width:650px){
+ .notice-page-heading{gap:13px;margin:4px 0 16px}
+ .notice-page-heading h1{font-size:22px}
+ .notice-section-nav{gap:6px;margin-inline:-2px}
+ .notice-section-nav button{min-height:40px;padding:8px 11px;font-size:11px}
+}
+html[data-theme="dark"] .notice-page-heading h1{color:var(--er-ink,#e5edf8)}
+html[data-theme="dark"] .notice-section-nav{border-bottom-color:var(--er-border,#30445c)}
+html[data-theme="dark"] .notice-section-nav button{background:var(--er-surface,#142235);border-color:var(--er-border,#30445c);color:var(--er-muted,#aebed2)}
+html[data-theme="dark"] .notice-section-nav button span{background:#20364f;color:#c1d5ef}
+html[data-theme="dark"] .notice-section-nav button.active{background:#203858;border-color:#78a7e8;color:#b7d1ff}
+@media(max-width:600px){
+ .sidebar-nav:has(> .nav-item:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}
+}
