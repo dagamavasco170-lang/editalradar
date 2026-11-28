@@ -15,6 +15,7 @@ import {
   parseOfficialAnswerKeyVariants,
   selectAnswerKeySection,
   validateQuestionForAutoPublication,
+  collectSuspiciousSpacingQuestionPositions,
   canPromoteStagedImport,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
@@ -333,6 +334,22 @@ test("answer-key coverage compares the extracted caderno against all non-annulle
     { source_question_number: 1 },
     { source_question_number: 2 }
   ], answers), 2 / 3);
+});
+
+test("separa posições exatas de questões com espaçamento suspeito e elimina diagnósticos duplicados", () => {
+  const positions = collectSuspiciousSpacingQuestionPositions([
+    { page: 5, questionNumber: 12, rejectionReasons: ["suspicious_word_spacing"] },
+    { page: "5", questionNumber: "12", rejectionReasons: ["suspicious_word_spacing", "prompt_too_short"] },
+    { page: 6, questionNumber: 1, rejectionReasons: ["prompt_too_short"] },
+    { page: 7, questionNumber: 3, rejectionReasons: ["suspicious_word_spacing"] },
+    { page: 0, questionNumber: 4, rejectionReasons: ["suspicious_word_spacing"] },
+    { page: 7, questionNumber: "x", rejectionReasons: ["suspicious_word_spacing"] }
+  ]);
+
+  assert.deepEqual(positions, [
+    { page: 5, questionNumber: 12, rejectionReasons: ["suspicious_word_spacing", "prompt_too_short"] },
+    { page: 7, questionNumber: 3, rejectionReasons: ["suspicious_word_spacing"] }
+  ]);
 });
 
 test("auto-publication gate accepts a complete text question with matching official answer", () => {
