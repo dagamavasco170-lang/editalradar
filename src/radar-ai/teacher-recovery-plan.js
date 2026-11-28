@@ -2,7 +2,7 @@
  * Deterministic teacher-style recovery guidance.
  * It organizes available evidence; it does not pretend to infer a student's mind.
  */
-const normalize = (value) => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+const normalize = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const includesAny = (text, terms) => terms.some((term) => text.includes(term));
 
 export function buildTeacherRecoveryPlan({ question, selectedAnswer, explanation = "", diagnosis = null, confusionPattern = null } = {}) {
