@@ -4662,3 +4662,9 @@ html[data-theme="dark"] .notice-section-nav button.active{background:#203858;bor
 @media(max-width:600px){
  .sidebar-nav:has(> .nav-item:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}
 }
+
+
+.alerts-intro-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:650px){.alerts-intro-actions{width:100%;justify-content:stretch}.alerts-intro-actions button{flex:1}}
+@media(max-width:760px){.study-section-nav{position:sticky;top:0;z-index:4;background:var(--er-background,#f5f7fa);padding-top:9px;padding-bottom:11px}}
+html[data-theme="dark"] .study-section-nav{background:var(--er-background,#0f1b2b)}
