@@ -32,7 +32,8 @@ export function evaluateGeneratedReasoning({text="",reference="",criteria=[]}={}
      :"Relacione explicitamente a regra ao exemplo usando uma justificativa."};
 }
 export function updateConceptMastery(previous=0,evaluation={}){
- if(evaluation.semanticValidated!==true||!Number.isFinite(evaluation.score))return Math.round(Math.max(0,Math.min(100,Number(previous||0))));\n const score=evaluation.score;
+ if(evaluation.semanticValidated!==true||!Number.isFinite(evaluation.score))return Math.round(Math.max(0,Math.min(100,Number(previous||0))));
+ const score=evaluation.score;
  const next=Math.round(Math.max(0,Math.min(100,Number(previous||0)*.65+score*.35)));
  return next;
 }
