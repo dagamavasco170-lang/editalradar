@@ -5,6 +5,11 @@ export const TRAINING_TASKS = Object.freeze([
   "error-diagnosis",
   "question-generation",
   "study-planning",
+  "spacing-repair",
+  "source-validation",
+  "evidence-evaluation",
+  "belief-revision",
+  "failure-analysis",
 ]);
 export const APPROVED_RIGHTS = new Set([
   "authorized", "permission_granted", "public_domain", "official_publication", "cc_by", "cc_by_sa",

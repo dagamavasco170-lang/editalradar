@@ -4,6 +4,7 @@ import { classifyGeneratedReview, filterQuestionCandidates, isTrustedPrivateStud
 import { createGeminiRequestRateLimiter, selectScheduledTopics } from "./gemini-rate-limit.mjs";
 import { repairSpacingCandidates, validateSpacingRepairRequest } from "./spacing-repair.ts";
 import { extractReadableSourceText } from "./source-utils.ts";
+import { buildRadarOperationReview } from "./operation-learning.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -172,6 +173,19 @@ const DEFAULT_AUTONOMOUS_TOPICS = [
 const adminDb = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false }
 });
+
+async function recordRadarOperationReview(input: Record<string, unknown>): Promise<void> {
+  const validation = buildRadarOperationReview(input as any);
+  if (!validation.valid || !validation.record) {
+    console.error("Radar AI self-review rejected an invalid telemetry record:", validation.errors);
+    return;
+  }
+  const { error } = await adminDb.from("radar_ai_operation_reviews").upsert(validation.record, {
+    onConflict: "operation_key"
+  });
+  if (error) console.error("Radar AI self-review telemetry could not be persisted:", error.message);
+}
+
 
 type SourceLicense = { source_license: string; source_attribution: string; content_license: string };
 
@@ -771,6 +785,13 @@ async function runTopic(topic: any, triggerMode: "manual" | "scheduled", userId:
       await adminDb.from("study_question_automation_topics").update({
         last_run_at: new Date().toISOString(), updated_at: new Date().toISOString()
       }).eq("id", topic.id);
+      await recordRadarOperationReview({
+        operationId: "question-generation:" + runId, task: "question-generation",
+        component: "question-factory", outcome: "partial",
+        metrics: { requested, generated: 0, approved: 0, manual_review: 0, rejected: requested },
+        issueCodes: ["no-valid-generated-candidates"],
+        sourceRefs: [{ id: String(topic.id), kind: "automation_topic", url: topic.source_url }]
+      });
       return { topicId: topic.id, runId, requested, generated: 0, approved: 0, manualReview: 0, rejected: requested, issues: rejectionIssues };
     }
 
@@ -901,6 +922,18 @@ async function runTopic(topic: any, triggerMode: "manual" | "scheduled", userId:
       last_run_at: finishedAt, updated_at: finishedAt
     }).eq("id", topic.id);
 
+    await recordRadarOperationReview({
+      operationId: "question-generation:" + runId, task: "question-generation",
+      component: "question-factory", outcome: status === "completed" ? "completed" : "partial",
+      metrics: {
+        requested, generated: validCandidates.length, approved: approvedCount,
+        manual_review: manualReviewCount, rejected: rejectedCount,
+        approval_rate: validCandidates.length ? Number((approvedCount / validCandidates.length).toFixed(4)) : 0
+      },
+      issueCodes: reviewFailures.length ? ["generated-questions-need-review"] : [],
+      sourceRefs: [{ id: String(topic.id), kind: "automation_topic", url: topic.source_url }]
+    });
+
     return {
       topicId: topic.id, runId, requested, generated: validCandidates.length,
       approved: approvedCount, manualReview: manualReviewCount,
@@ -913,6 +946,13 @@ async function runTopic(topic: any, triggerMode: "manual" | "scheduled", userId:
       error_summary: message,
       completed_at: new Date().toISOString()
     }).eq("id", runId);
+    await recordRadarOperationReview({
+      operationId: "question-generation:" + runId, task: "question-generation",
+      component: "question-factory", outcome: "failed",
+      metrics: { requested, generated: 0 },
+      issueCodes: ["question-generation-failed"],
+      sourceRefs: [{ id: String(topic.id), kind: "automation_topic", url: topic.source_url }]
+    });
     throw new Error(message);
   }
 }
@@ -974,6 +1014,18 @@ async function runSpacingRepair(body: unknown): Promise<{ status: number; body: 
     }).eq("id", runId);
     if (runUpdate.error) throw new Error("Não foi possível finalizar a auditoria do reparo: " + runUpdate.error.message);
 
+    await recordRadarOperationReview({
+      operationId: "spacing-repair:" + runId, task: "spacing-repair",
+      component: "question-factory",
+      outcome: safeRepairs === validation.questions.length ? "completed" : "partial",
+      metrics: {
+        requested: validation.questions.length,
+        repaired: safeRepairs,
+        pending_review: validation.questions.length - safeRepairs
+      },
+      issueCodes: safeRepairs === validation.questions.length ? [] : ["spacing-candidates-require-manual-review"]
+    });
+
     return {
       status: 200,
       body: {
@@ -992,6 +1044,12 @@ async function runSpacingRepair(body: unknown): Promise<{ status: number; body: 
       error_summary: message,
       completed_at: new Date().toISOString()
     }).eq("id", runId);
+    await recordRadarOperationReview({
+      operationId: "spacing-repair:" + runId, task: "spacing-repair",
+      component: "question-factory", outcome: "failed",
+      metrics: { requested: validation.questions.length, repaired: 0 },
+      issueCodes: ["spacing-repair-failed"]
+    });
     throw error;
   }
 }

@@ -27,7 +27,10 @@ describe("Radar AI training dataset", () => {
     expect(result.counts).toEqual({ input: 2, approved: 1, rejected: 1 });
     expect(result.examples).toHaveLength(1);
   });
+  it("recognizes quality-control tasks as training categories", () => {
+    expect(summarizeTrainingDataset([{ task: "belief-revision" }, { task: "spacing-repair" }])).toMatchObject({ "belief-revision": 1, "spacing-repair": 1 });
+  });
   it("summarizes examples by task", () => {
-    expect(summarizeTrainingDataset([example])).toMatchObject({ "tutor-explanation": 1, "question-analysis": 0 });
+    expect(summarizeTrainingDataset([example])).toMatchObject({ "tutor-explanation": 1, "question-analysis": 0, "belief-revision": 0, "spacing-repair": 0 });
   });
 });
