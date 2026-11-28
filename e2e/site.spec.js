@@ -79,6 +79,7 @@ test("mantém todas as superfícies principais escuras sem gradientes brancos", 
   expect(homeSurfaces, "superfícies claras que sobraram na página inicial").toEqual([]);
 
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Foco" }).click();
   await expect(page.locator(".focus-timer-panel")).toBeVisible();
   const studySurfaces = await inspectLightSurfaces([
     ".focus-timer-panel", ".focus-timer-dial", ".study-target-card",
@@ -133,6 +134,7 @@ test("identifica claramente um registro preliminar que não possui edital confir
 test("oferece acesso ao banco de provas original do PCI Concursos", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Provas oficiais" }).click();
   const pciCatalog = page.getByRole("link", { name: "Consultar acervo de provas do PCI Concursos" });
   await expect(pciCatalog).toBeVisible();
   await expect(pciCatalog).toHaveAttribute("href", "https://www.pciconcursos.com.br/provas/");
@@ -143,6 +145,7 @@ test("oferece acesso ao banco de provas original do PCI Concursos", async ({ pag
 test("renderiza enunciados oficiais do ácido fosfórico com espaçamento e fórmulas preservados", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Questões" }).click();
 
   await expect(page.locator(".question-card")).toBeVisible();
   await expect(page.getByRole("button", { name: "Atualizar banco de questões" })).toBeEnabled({ timeout: 15_000 });
@@ -163,6 +166,7 @@ test("renderiza enunciados oficiais do ácido fosfórico com espaçamento e fór
 test("renderiza a questão oficial de custódia com todos os espaços preservados", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Questões" }).click();
 
   await expect(page.locator(".question-card")).toBeVisible();
   await expect(page.getByRole("button", { name: "Atualizar banco de questões" })).toBeEnabled({ timeout: 15_000 });
@@ -289,12 +293,15 @@ test("apresenta PMPE e CBMPE com inscrições encerradas e faixas salariais por 
 test("monta plano semanal e pratica uma questão autoral filtrada por disciplina e banca",async({page})=>{
  await page.goto("./");
  await page.getByRole("button",{name:/Área de estudos/}).click();
+ await page.getByRole("button",{name:"Plano de estudos"}).click();
  await expect(page.getByRole("heading",{name:"Monte sua rotina"})).toBeVisible();
  await page.getByLabel("Carga horária semanal").selectOption("15");
  await expect(page.getByText("15 h/semana")).toBeVisible();
  await page.reload();
  await page.getByRole("button",{name:/Área de estudos/}).click();
+ await page.getByRole("button",{name:"Plano de estudos"}).click();
  await expect(page.getByText("15 h/semana")).toBeVisible();
+ await page.getByRole("button",{name:"Questões"}).click();
  await page.getByLabel("Filtrar questões por disciplina").selectOption("Direito Constitucional");
  await page.getByLabel("Filtrar questões por estilo de banca").selectOption("Cebraspe");
  await expect(page.getByText(/Questão autoral · estilo Cebraspe/)).toBeVisible();
@@ -314,9 +321,25 @@ test("mantém navegação inferior utilizável e sem rolagem horizontal no celul
   const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(pageWidth).toBeLessThanOrEqual(390);
   await navigation.getByRole("button", { name: /Área de estudos/ }).click();
+  await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
+  await page.getByRole("button", { name: "Plano de estudos" }).click();
   await expect(page.getByRole("heading", { name: "Monte sua rotina" })).toBeVisible();
 });
 
+
+test("navega pelo catálogo em páginas curtas sem perder os filtros", async ({ page }) => {
+  await page.goto("./");
+  const cards = page.locator(".contest-card");
+  const pagination = page.getByRole("navigation", { name: "Paginação dos concursos" });
+  await expect(pagination).toBeVisible();
+  await expect(cards).toHaveCount(8);
+  await expect(pagination.getByText(/Página 1 de/)).toBeVisible();
+  await pagination.getByRole("button", { name: "Próxima página" }).click();
+  await expect(cards).toHaveCount(8);
+  await expect(pagination.getByText(/Página 2 de/)).toBeVisible();
+  await pagination.getByRole("button", { name: "Página anterior" }).click();
+  await expect(pagination.getByText(/Página 1 de/)).toBeVisible();
+});
 
 test("apresenta salário e quatro informações essenciais nos cards do catálogo", async ({ page }) => {
   await page.goto("./");
@@ -366,6 +389,7 @@ test("exporta favoritos para CSV", async ({ page }) => {
 test("cronômetro de foco permite iniciar, pausar e reiniciar", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Foco" }).click();
   await expect(page.getByRole("heading", { name: "Hora de focar em você." })).toBeVisible();
   await expect(page.getByRole("timer")).toContainText("25:00");
   await page.getByRole("button", { name: "Iniciar foco" }).click();
@@ -500,6 +524,7 @@ test("mantém a navegação inferior centralizada e sem overflow no celular", as
 test("banco de questões filtra, salva, registra erros e mantém o caderno após recarregar", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Questões" }).click();
   const bank = page.getByRole("region", { name: "Banco de questões" });
   await expect(bank.getByRole("heading", { name: "Banco de questões" })).toBeVisible();
   const summary = bank.locator(".question-bank-subtitle");
@@ -520,6 +545,7 @@ test("banco de questões filtra, salva, registra erros e mantém o caderno após
 
   await page.reload();
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Questões" }).click();
   const restoredBank = page.getByRole("region", { name: "Banco de questões" });
   await restoredBank.getByPlaceholder("Tema, assunto ou enunciado...").fill("crase");
   await restoredBank.getByRole("button", { name: /Salvas/ }).click();
@@ -531,6 +557,7 @@ test("banco de questões filtra, salva, registra erros e mantém o caderno após
 test("simulados completos permitem iniciar, finalizar e analisar o desempenho", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Simulados" }).click();
   const simulator = page.getByRole("region", { name: "Simulados completos" });
   await expect(simulator.getByRole("heading", { name: "Simulados completos" })).toBeVisible();
   await expect(simulator.getByRole("button", { name: /80/ })).toBeEnabled();
@@ -548,6 +575,7 @@ test("simulados completos permitem iniciar, finalizar e analisar o desempenho", 
 test("simulado em andamento recupera respostas, posição e cronômetro após recarregar", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Simulados" }).click();
   const simulator = page.getByRole("region", { name: "Simulados completos" });
   await simulator.getByRole("button", { name: /Iniciar simulado/ }).click();
   await simulator.locator(".simulator-question-main .option").first().click();
@@ -557,6 +585,7 @@ test("simulado em andamento recupera respostas, posição e cronômetro após re
 
   await page.reload();
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Simulados" }).click();
   const restored = page.getByRole("region", { name: "Simulados completos" });
   await expect(restored.getByText("Simulado em andamento recuperado")).toBeVisible();
   await expect(restored.getByText("1 de 20 respondidas")).toBeVisible();
@@ -567,6 +596,7 @@ test("simulado em andamento recupera respostas, posição e cronômetro após re
 test("catálogo de provas reais aponta para fontes oficiais de provas e gabaritos", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
+  await page.getByRole("button", { name: "Provas oficiais" }).click();
   const sources = page.getByRole("region", { name: "Provas reais oficiais" });
   await expect(sources.getByRole("heading", { name: "Provas reais e gabaritos oficiais" })).toBeVisible();
   await expect(sources.getByText(/TRE\/GO/).first()).toBeVisible();
@@ -585,6 +615,8 @@ test("orientação inicial conduz ao cadastro e à área de estudos e respeita a
   await authDialog.getByRole("button", { name: "Fechar cadastro e login" }).click();
 
   await page.getByRole("button", { name: "Montar plano de estudos" }).click();
+  await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
+  await page.getByRole("button", { name: "Plano de estudos" }).click();
   await expect(page.getByRole("heading", { name: "Monte sua rotina" })).toBeVisible();
 
   await page.getByRole("button", { name: /Concursos/ }).click();
