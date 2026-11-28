@@ -8,6 +8,20 @@ describe("Radar AI question intelligence", () => {
     expect(validateQuestionRecord(q("1")).valid).toBe(true);
     expect(validateQuestionRecord({ ...q("2"), answerIndex: 9 }).errors).toContain("invalid-answer-index");
   });
+
+  it("requires a parseable HTTPS source URL", () => {
+    expect(validateQuestionRecord({ ...q("missing-source"), sourceUrl: "" }).errors).toContain("source-url-required");
+    expect(validateQuestionRecord({ ...q("bad-source"), sourceUrl: "https://" }).errors).toContain("source-url-must-be-https");
+    expect(validateQuestionRecord({ ...q("valid-source"), sourceUrl: "https://example.org/prova" }).valid).toBe(true);
+  });
+  it("preserves the source reference when normalizing a question", () => {
+    const sourceUrl = "https://example.org/prova";
+    expect(normalizeQuestionRecord(q("1")).question.sourceUrl).toBe(sourceUrl);
+  });
+  it("does not accept generated questions without a substantive explanation", () => {
+    expect(validateGeneratedQuestion({ ...q("gen"), explanation: "" }).errors).toContain("explanation-required-or-too-short");
+    expect(validateGeneratedQuestion({ ...q("gen"), explanation: "Explicação com fundamento suficiente para validar." }).valid).toBe(true);
+  });
   it("normalizes taxonomy keys", () => {
     expect(normalizeQuestionRecord(q("1", "Princípio da Legalidade")).question.topicKey).toBe("principio-da-legalidade");
   });
