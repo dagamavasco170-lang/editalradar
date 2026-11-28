@@ -94,6 +94,19 @@ describe("auditoria conectada ao banco usado na área de estudos", () => {
     ]));
   });
 
+  it("mantém o gabarito de questões do servidor oculto e permite correção remota", () => {
+    const result = inspectStudyQuestion({
+      id: "licensed-server-graded", databaseId: 77, origin: "licensed",
+      discipline: "Direito", topic: "Atos",
+      prompt: "Uma questão com gabarito protegido no servidor e enunciado suficientemente longo.",
+      options: [["A", "a"], ["B", "b"]],
+      sourceUrl: "https://banca.example/prova", licenseStatus: "authorized", rightsBasis: "permission_granted",
+    });
+    expect(result.status).toBe("ready");
+    expect(result.canAnswer).toBe(true);
+    expect(result.answerCheck).toBe("server");
+  });
+
   it("bloqueia correção automática quando a referência da resposta local é inválida", () => {
     const result = inspectStudyQuestion({
       id: "broken-1", origin: "authorial", discipline: "Direito", topic: "Atos",
