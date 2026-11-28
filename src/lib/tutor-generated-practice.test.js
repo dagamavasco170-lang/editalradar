@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {evaluateGeneratedReasoning,updateConceptMastery from "./tutor-generated-practice.js";
+import {evaluateGeneratedReasoning,updateConceptMastery} from "./tutor-generated-practice.js";
 describe("avaliação de prática discursiva gerada",()=>{
  it("marca avaliação como lexical e não semântica",()=>{
   const reference="Legalidade administração pública conforme lei princípio administrativo";
