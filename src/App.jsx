@@ -1806,7 +1806,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
           <span>Edital<span className="brand-light">Radar</span><small>SEU PRÓXIMO PASSO</small></span>
         </a>
         <div className="side-label">MENU PRINCIPAL</div>
-        <nav className="sidebar-nav" aria-label="Navegação principal">
+        <nav className="sidebar-nav" aria-label="Navegação principal" data-items={isAdmin ? "6" : "5"}>
           <button className={page === "inicio" ? "nav-item active" : "nav-item"} onClick={() => setPage("inicio")} aria-current={page === "inicio" ? "page" : undefined}><span aria-hidden="true">⌂</span><span className="nav-label">Início</span></button>
           <button className={page === "concursos" || (page === "detalhes" && detailOrigin === "concursos") ? "nav-item active" : "nav-item"} onClick={() => { setSelected(null); setPage("concursos"); }} aria-current={page === "concursos" || (page === "detalhes" && detailOrigin === "concursos") ? "page" : undefined}><span aria-hidden="true">▦</span><span className="nav-label">Concursos</span></button>
           <button className={page === "estudos" ? "nav-item active" : "nav-item"} onClick={() => setPage("estudos")} aria-current={page === "estudos" ? "page" : undefined}><span aria-hidden="true">◷</span><span className="nav-label">Área de estudos</span></button>
