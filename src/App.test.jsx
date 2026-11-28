@@ -54,6 +54,7 @@ describe("EditalRadar", () => {
     });
 
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
     fireEvent.click(screen.getByRole("button", { name: "Ativar notificações" }));
     expect(postMessage).toHaveBeenCalledWith(JSON.stringify({
       action: "request_notification_permission"
@@ -201,8 +202,8 @@ describe("EditalRadar", () => {
     localStorage.setItem("er-catalog-snapshot:visitor", JSON.stringify(previous));
 
     const firstRender = render(<App />);
-    expect(await screen.findByRole("button", { name: /Novo concurso no catálogo/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
+    expect(await screen.findByRole("button", { name: /Novo concurso no catálogo/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Limpar histórico/ }));
 
     const storedAfterDismissal = JSON.parse(localStorage.getItem("er-notifications:visitor"));
@@ -214,6 +215,7 @@ describe("EditalRadar", () => {
     localStorage.setItem("er-catalog-snapshot:visitor", JSON.stringify(previous));
     firstRender.unmount();
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Ver notificações/ }));
 
     expect(screen.queryByRole("button", { name: /Novo concurso no catálogo/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Nenhuma novidade por enquanto/)).toBeInTheDocument();
@@ -253,6 +255,7 @@ describe("EditalRadar", () => {
     localStorage.setItem("er-catalog-snapshot:visitor", JSON.stringify(buildCatalogSnapshot(concursos)));
 
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Início" }));
 
     const dashboard = screen.getByRole("region", { name: "Painel inteligente do candidato" });
     expect(dashboard).toHaveTextContent("Sua jornada em um só lugar");
@@ -328,14 +331,14 @@ describe("EditalRadar", () => {
     render(<App authClient={null} authConfigured={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
-    expect(screen.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "O que você vai estudar agora?" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Resolver questões/ }));
-    expect(screen.getByRole("heading", { name: "Banco de questões" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Banco de questões" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Seu desempenho" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Desempenho" }));
-    expect(screen.getByRole("heading", { name: "Seu desempenho" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Seu desempenho" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Banco de questões" })).not.toBeInTheDocument();
   });
 
@@ -676,7 +679,8 @@ describe("EditalRadar", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Plano de estudos" }));
+    expect(await screen.findByRole("heading", { name: "Área de estudos" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Plano de estudos" }));
     const task = await screen.findByRole("checkbox", { name: /Revisar português/ });
 
     expect(task).not.toBeChecked();
