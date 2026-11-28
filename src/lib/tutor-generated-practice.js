@@ -62,3 +62,39 @@ export function mergeConceptMastery(cloudValue={},localValue={}){
  }
  return merged;
 }
+
+
+const countReasoningWords = (value) => (String(value || "").match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
+
+/**
+ * Reviews whether a learner has articulated the main parts of an explanation.
+ * This is a structural rubric, not a semantic grader: it cannot verify that
+ * the legal rule, example, or conclusion is correct.
+ */
+export function evaluateReasoningRubric({ fields = {} } = {}) {
+  const definitions = [
+    { key: "concept", label: "Regra ou conceito central", minimumWords: 8 },
+    { key: "application", label: "Aplicação em exemplo próprio", minimumWords: 8 },
+    { key: "justification", label: "Justificativa da aplicação", minimumWords: 8 },
+  ];
+  const criteria = definitions.map(item => {
+    const wordCount = countReasoningWords(fields[item.key]);
+    return { ...item, wordCount, complete: wordCount >= item.minimumWords };
+  });
+  const completedCount = criteria.filter(item => item.complete).length;
+  const complete = completedCount === criteria.length;
+  const missing = criteria.filter(item => !item.complete).map(item => item.label);
+  return {
+    mode: "structural-rubric",
+    complete,
+    completedCount,
+    totalCriteria: criteria.length,
+    completionPercent: Math.round((completedCount / criteria.length) * 100),
+    criteria,
+    score: null,
+    semanticValidated: false,
+    feedback: complete
+      ? "As três partes da resposta foram desenvolvidas. Agora confira se a regra, o exemplo e a conclusão estão corretos na explicação e na fonte oficial. Esta rubrica mede estrutura, não acerto conceitual."
+      : "Desenvolva estas partes com pelo menos 8 palavras em cada uma: " + missing.join("; ") + ". A rubrica mede a estrutura da explicação, não a correção semântica.",
+  };
+}
