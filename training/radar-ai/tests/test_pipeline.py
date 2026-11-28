@@ -61,7 +61,7 @@ class DatasetTests(unittest.TestCase):
                 sample(id="b",dataset_split="validation",input={"prompt":"Explique impessoalidade administrativa no concurso B."}),
                 sample(id="c",dataset_split="test",input={"prompt":"Explique publicidade administrativa no concurso C."}),
             ]
-            source.write_text("".join(json.dumps(row)+"\n" for row in rows),encoding="utf-8")
+            source.write_text(chr(10).join(json.dumps(row) for row in rows) + chr(10),encoding="utf-8")
             manifest=prepare(source,output,"sft")
             self.assertEqual(manifest["counts_by_split"],{"train":1,"validation":1,"test":1})
             self.assertTrue(manifest["ready_for_promotion_evaluation"])
