@@ -31,7 +31,7 @@ export function buildAdaptiveTutorState({ questions = [], attempts = [], now = n
 }
 
 export function selectAdaptiveQuestion(state, { excludedQuestionIds = [], topicKey = null } = {}) {
-  const excluded = new Set([...excludedQuestionIds, ...state.attempts.map((a) => a.questionId).filter(Boolean)]);
+  const excluded = new Set(excludedQuestionIds);
   const candidates = state.questions.filter((q) => !excluded.has(q.id) && (!topicKey || q.topicKey === topicKey));
   if (!candidates.length) return null;
   const score = (q) => {
