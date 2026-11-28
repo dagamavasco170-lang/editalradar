@@ -13,6 +13,13 @@ describe("plano adaptativo",()=>{
   const sumFor=subject=>result.filter(row=>row.subject===subject).reduce((sum,row)=>sum+row.minutes,0);
   expect(sumFor("Portugues")).toBeGreaterThan(sumFor("Direito"));
  });
+ it("prioriza a disciplina com maior prioridade Radar AI mesmo quando o histórico isolado é neutro",()=>{
+  const profile={recommendations:[{subject:"Direito",priority:2},{subject:"Português",priority:0.1}]};
+  const result=buildAdaptiveStudySessions({subjects:["Português","Direito"],questions,hours:4,days:["Seg"],learningProfile:profile});
+  const sumFor=subject=>result.filter(row=>row.subject===subject).reduce((sum,row)=>sum+row.minutes,0);
+  expect(sumFor("Direito")).toBeGreaterThan(sumFor("Português"));
+  expect(result.reduce((sum,row)=>sum+row.minutes,0)).toBe(240);
+ });
  it("calculates daily goals from the redistributed sessions",()=>{
   const sessions=[{day:"Seg",minutes:60,subject:"A"},{day:"Seg",minutes:30,subject:"B"},{day:"Ter",minutes:45,subject:"A"}];
   expect(buildDailyAdaptiveGoals({sessions,days:["Seg","Ter"]})).toEqual([{day:"Seg",minutes:90,subjects:["A","B"],sessions:2},{day:"Ter",minutes:45,subjects:["A"],sessions:1}]);
