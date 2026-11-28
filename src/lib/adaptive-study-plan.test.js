@@ -20,6 +20,21 @@ describe("plano adaptativo",()=>{
   expect(sumFor("Direito")).toBeGreaterThan(sumFor("Português"));
   expect(result.reduce((sum,row)=>sum+row.minutes,0)).toBe(240);
  });
+ it("uses attempts when the question bank is supplied",()=>{
+  const result=buildAdaptiveStudySessions({subjects:["Português","Direito"],questions,attempts:[{questionId:"q1",correct:false,at:"2026-11-26"},{questionId:"q2",correct:true,at:"2026-11-26"}],hours:4,days:["Seg"]});
+  const sumFor=subject=>result.filter(row=>row.subject===subject).reduce((sum,row)=>sum+row.minutes,0);
+  expect(sumFor("Português")).toBeGreaterThan(sumFor("Direito"));
+ });
+ it("does not blend overlapping discipline names",()=>{
+  const result=buildAdaptiveStudySessions({subjects:["Direito","Direito Administrativo"],questions:[{id:"q",discipline:"Direito Administrativo"}],attempts:[{questionId:"q",correct:false,at:"2026-11-26"}],hours:4,days:["Seg"]});
+  const admin=result.filter(row=>row.subject==="Direito Administrativo").reduce((sum,row)=>sum+row.minutes,0);
+  const general=result.filter(row=>row.subject==="Direito").reduce((sum,row)=>sum+row.minutes,0);
+  expect(admin).toBeGreaterThan(general);
+ });
+ it("creates unique session ids when a subject is split across the same day",()=>{
+  const result=buildAdaptiveStudySessions({subjects:["Português","Direito","Matemática"],hours:20,days:["Seg"]});
+  expect(new Set(result.map(row=>row.id)).size).toBe(result.length);
+ });
  it("calculates daily goals from the redistributed sessions",()=>{
   const sessions=[{day:"Seg",minutes:60,subject:"A"},{day:"Seg",minutes:30,subject:"B"},{day:"Ter",minutes:45,subject:"A"}];
   expect(buildDailyAdaptiveGoals({sessions,days:["Seg","Ter"]})).toEqual([{day:"Seg",minutes:90,subjects:["A","B"],sessions:2},{day:"Ter",minutes:45,subjects:["A"],sessions:1}]);
