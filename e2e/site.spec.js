@@ -579,7 +579,7 @@ test("orientação inicial conduz ao cadastro e à área de estudos e respeita a
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toBeVisible();
 
-  await page.getByRole("button", { name: "Personalizar meu perfil" }).click();
+  await page.getByRole("button", { name: "Personalizar meu perfil" }).first().click();
   const authDialog = page.getByRole("dialog");
   await expect(authDialog.getByRole("heading", { name: "Entrar na sua conta" })).toBeVisible();
   await authDialog.getByRole("button", { name: "Fechar cadastro e login" }).click();
