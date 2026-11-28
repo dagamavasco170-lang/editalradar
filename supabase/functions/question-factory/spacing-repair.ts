@@ -182,7 +182,11 @@ function uniquePortugueseSegmentation(value: string, lexicon: Set<string>): stri
       && contentWords.length === 2 && contentWords.every((part) => part.length >= 5);
     const shortJoin = word.length <= 13 && parts.length <= 3
       && contentWords.length === 1 && contentWords[0].length >= 4 && hasShortFunctionWord;
-    return longJoin || twoWordJoin || shortJoin;
+    // A common OCR loss joins a finite verb, "ser" and a participle (e.g. podeserobtido).
+    const shortAuxiliaryChain = word.length <= 16 && parts.length === 3
+      && contentWords.length === 2 && contentWords.every(part => part.length >= 4)
+      && parts.some(part => ["ser", "estar", "ter", "haver"].includes(part));
+    return longJoin || twoWordJoin || shortJoin || shortAuxiliaryChain;
   });
   const unique = new Map(candidates.map((parts) => [parts.join("|"), parts]));
   if (unique.size !== 1) return null;
@@ -229,7 +233,8 @@ function repairText(value: string, lexicon: Set<string>): {
 
   const punctuationFixed = text
     .replace(/([,;:!?])(?=\p{L})/gu, "$1 ")
-    .replace(/([.!?])(?=\p{Lu}\p{Ll})/gu, "$1 ");
+    .replace(/([.!?])(?=\p{Lu}\p{Ll})/gu, "$1 ")
+    .replace(/([)\]}])(?=\p{L})/gu, "$1 ");
   if (punctuationFixed !== text) changed = true;
   text = punctuationFixed;
 

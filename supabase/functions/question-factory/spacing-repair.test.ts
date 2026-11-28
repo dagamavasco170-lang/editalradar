@@ -50,8 +50,7 @@ describe("Radar AI próprio — correção de espaçamento", () => {
     expect(result.repairedCount).toBe(1);
     expect(result.repairs[0].safeToRepair).toBe(true);
     expect(result.repairs[0].prompt).toContain("O ácido fosfórico");
-    expect(result.repairs[0].prompt).toContain("(H3PO4)");
-    expect(result.repairs[0].prompt).toContain("pode ser obtido");
+    expect(result.repairs[0].prompt).toContain("(H3PO4) pode ser obtido");
     expect(result.repairs[0].options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
     expect(result.repairs[0].options[0].text).toContain("Primeira alternativa");
     expect(result.repairs[0].prompt.replace(/\s+/gu, "")).toBe(candidates[0].prompt.replace(/\s+/gu, ""));

@@ -180,9 +180,7 @@ async function recordRadarOperationReview(input: Record<string, unknown>): Promi
     console.error("Radar AI self-review rejected an invalid telemetry record:", validation.errors);
     return;
   }
-  const { error } = await adminDb.from("radar_ai_operation_reviews").upsert(validation.record, {
-    onConflict: "operation_key"
-  });
+  const { error } = await adminDb.from("radar_ai_operation_reviews").insert(validation.record);
   if (error) console.error("Radar AI self-review telemetry could not be persisted:", error.message);
 }
 
