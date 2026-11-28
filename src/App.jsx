@@ -1,6 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isSupabaseConfigured, supabase } from "./lib/supabaseClient";
 import { safeGetItem, safeSetItem } from "./lib/storage.js";
+import {
+  mergeAccountSyncOutbox,
+  readAccountSyncOutbox,
+  removeSyncedAccountSyncOutbox
+} from "./lib/account-sync-outbox.js";
 import { concursos, sourceUrl, sourceUpdated, fetchedAt } from "./data/concursos";
 import { detectCatalogNotifications, dismissNotificationById, dismissNotificationHistory, getVisibleNotifications, mergeNotificationHistory } from "./lib/notifications";
 import { applyCatalogOverrides } from "./lib/catalog";
@@ -920,7 +925,11 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
 
         // Preserve actions made while the cloud row was loading instead of
         // replacing those fresh local changes with an older remote snapshot.
-        const pending = { ...pendingChangesRef.current };
+        // Reaplica as alterações locais que ainda não chegaram ao Supabase.
+        // O cache é isolado por usuário e os valores locais pendentes prevalecem
+        // sobre o snapshot remoto apenas para os campos alterados.
+        const queuedChanges = readAccountSyncOutbox(userId);
+        const pending = { ...queuedChanges, ...pendingChangesRef.current };
         pendingChangesRef.current = {};
         const localNotifications = readStore("er-notifications:" + userId, []);
         const remoteNotifications = Array.isArray(data?.notifications) ? data.notifications : localNotifications;
@@ -958,6 +967,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
             updated_at: new Date().toISOString()
           });
           if (saveError) throw saveError;
+          removeSyncedAccountSyncOutbox(userId, pending);
         }
 
         // Flush interactions that arrived while the first upsert was in flight.
@@ -974,6 +984,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               updated_at: new Date().toISOString()
             });
             if (saveError) throw saveError;
+            removeSyncedAccountSyncOutbox(userId, changes);
           }
         }
 
@@ -984,7 +995,10 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
         }
       } catch (error) {
         if (cancelled) return;
-        if (resolved) pendingChangesRef.current = { ...resolved, ...pendingChangesRef.current };
+        if (resolved) {
+          pendingChangesRef.current = { ...resolved, ...pendingChangesRef.current };
+          mergeAccountSyncOutbox(userId, pendingChangesRef.current);
+        }
         setSyncStatus("error");
         console.warn("Falha ao sincronizar os dados da conta:", error);
         setAuthMessage("Sua conta foi conectada, mas não foi possível atualizar seus dados agora. Tente novamente mais tarde.");
@@ -997,7 +1011,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       cancelled = true;
       if (syncReadyUserRef.current === userId) syncReadyUserRef.current = null;
     };
-  }, [authUser?.id]);
+  }, [authUser?.id, isOnline]);
 
   useEffect(() => {
     // Authenticated notification history is hydrated from Supabase above.
@@ -1202,6 +1216,10 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       : changes;
     if (Object.keys(supportedChanges).length === 0) return;
 
+    // Registra primeiro no aparelho. Se a rede cair durante a gravação,
+    // a alteração continuará pendente para a próxima tentativa.
+    mergeAccountSyncOutbox(userId, supportedChanges);
+
     // Buffer changes made while the initial account snapshot is being loaded.
     if (syncReadyUserRef.current !== userId) {
       pendingChangesRef.current = { ...pendingChangesRef.current, ...supportedChanges };
@@ -1217,6 +1235,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
         updated_at: new Date().toISOString()
       });
       if (error) throw error;
+      removeSyncedAccountSyncOutbox(userId, supportedChanges);
     });
     syncQueueRef.current = write.catch(() => {});
 
@@ -1229,6 +1248,9 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       }
     } catch (error) {
       pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+      // Regrava a intenção após qualquer falha; uma gravação anterior da fila
+      // pode ter sido concluída enquanto esta alteração mais recente aguardava.
+      mergeAccountSyncOutbox(userId, supportedChanges);
       setSyncStatus("error");
       console.warn("Falha ao salvar os dados da conta:", error);
       setAuthMessage("Não foi possível sincronizar suas alterações agora. Elas continuam disponíveis neste aparelho.");
