@@ -21,10 +21,10 @@ export function evaluateGeneratedReasoning({text="",reference="",criteria=[]}={}
  const hasReasoning=/\b(porque|pois|portanto|assim|logo|regra|conceito|aplica|significa|quando|se)\b/i.test(normalized);
  const complete=words.length>=25&&hasReasoning&&(coverage===null||coverage>=25);
  const score=coverage===null?null:Math.round(coverage*.7+(hasReasoning?20:0)+(words.length>=25?10:0));
- return {wordCount:words.length,hasReasoning,criteria:terms,matched,coverage,score,complete,feedback:coverage===null
+ return {wordCount:words.length,hasReasoning,criteria:terms,matched,coverage,score,heuristicScore:score,semanticValidated:false,complete,feedback:coverage===null
   ?"Não há explicação-base para comparar termos. Use esta checagem apenas como apoio e confira a resposta na fonte oficial."
   :complete
-   ?"A resposta tem justificativa e menciona "+matched.length+" de "+terms.length+" termos-chave da referência. A pontuação é aproximada, não uma correção semântica."
+   ?"A resposta tem justificativa e menciona "+matched.length+" de "+terms.length+" termos-chave da referência. Esta é uma checagem lexical, não uma avaliação semântica; confirme o raciocínio manualmente."
    :words.length<25
     ?"Desenvolva mais: explique a regra e dê um exemplo próprio (mínimo de 25 palavras)."
     :coverage<25
@@ -32,7 +32,8 @@ export function evaluateGeneratedReasoning({text="",reference="",criteria=[]}={}
      :"Relacione explicitamente a regra ao exemplo usando uma justificativa."};
 }
 export function updateConceptMastery(previous=0,evaluation={}){
- const score=Number.isFinite(evaluation.score)?evaluation.score:0;
+ if(evaluation.semanticValidated!==true||!Number.isFinite(evaluation.score))return Math.round(Math.max(0,Math.min(100,Number(previous||0))));
+ const score=evaluation.score;
  const next=Math.round(Math.max(0,Math.min(100,Number(previous||0)*.65+score*.35)));
  return next;
 }
