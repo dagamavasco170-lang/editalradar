@@ -26,7 +26,6 @@ export function normalizeQuestionRecord(question) {
     topic: clean(question.topic), topicKey: keyOf(question.topic), statement: clean(question.statement),
     options: question.options.map((option) => option.trim()), answerIndex: question.answerIndex,
     difficulty: question.difficulty ?? "unrated", board: clean(question.board) || "unspecified",
-    boardKey: keyOf(question.board) || "unspecified", sourceUrl: question.sourceUrl ?? null,
     explanation: clean(question.explanation), tags: Array.isArray(question.tags) ? question.tags.map(clean).filter(Boolean) : [],
   }};
 }
@@ -87,7 +86,6 @@ export function validateGeneratedQuestion(question) {
   const errors = validateQuestionRecord(question).errors;
   if (question && typeof question === "object") {
     if (question.explanation !== undefined && (typeof question.explanation !== "string" || question.explanation.trim().length < 20)) errors.push("explanation-too-short");
-    if (question.sourceUrl === undefined || question.sourceUrl === null || !String(question.sourceUrl).trim()) errors.push("source-reference-required");
     if (Array.isArray(question.options) && new Set(question.options.map((option) => clean(option).toLowerCase())).size !== question.options.length) errors.push("duplicate-options");
   }
   return { valid: errors.length === 0, errors };
