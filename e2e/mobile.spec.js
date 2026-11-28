@@ -127,4 +127,52 @@ test.describe("Experiência móvel do EditalRadar", () => {
     }
   });
 
+
+  test("distribui cinco opções da navegação administrativa sem quebrar o layout em 320–760px", async ({ page }) => {
+    for (const width of [320, 360, 390, 760]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("./");
+      const nav = page.locator(".sidebar-nav");
+      await expect(nav).toBeVisible();
+
+      const regularColumns = await nav.evaluate((element) =>
+        getComputedStyle(element).gridTemplateColumns.trim().split(/\\s+/).length
+      );
+      expect(regularColumns, "usuários comuns devem manter quatro opções").toBe(4);
+
+      await nav.evaluate((element) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "nav-item";
+        item.innerHTML = '<span aria-hidden="true">⚙</span><span class="nav-label">Administração</span>';
+        element.append(item);
+      });
+
+      const metrics = await nav.evaluate((element) => {
+        const items = [...element.querySelectorAll(":scope > .nav-item")];
+        const rects = items.map((item) => {
+          const rect = item.getBoundingClientRect();
+          return { width: rect.width, height: rect.height };
+        });
+        return {
+          columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\\s+/).length,
+          rects,
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth,
+          position: getComputedStyle(element.closest(".sidebar")).position
+        };
+      });
+
+      expect(metrics.columns, `cinco colunas em ${width}px`).toBe(5);
+      expect(metrics.rects).toHaveLength(5);
+      for (const [index, rect] of metrics.rects.entries()) {
+        expect(rect.width, `largura do item ${index + 1} em ${width}px`).toBeGreaterThanOrEqual(44);
+        expect(rect.height, `altura do item ${index + 1} em ${width}px`).toBeGreaterThanOrEqual(44);
+      }
+      expect(metrics.document, `sem rolagem horizontal em ${width}px`)
+        .toBeLessThanOrEqual(metrics.viewport + 1);
+      expect(metrics.position, "a barra deve permanecer fixa no rodapé").toBe("fixed");
+    }
+  });
+
 });
