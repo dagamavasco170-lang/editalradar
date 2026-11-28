@@ -37,6 +37,8 @@ test.describe("Experiência móvel do EditalRadar", () => {
     expect(bounds.width).toBeGreaterThanOrEqual(44);
 
     await studyNavigation.tap();
+    await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
+    await page.getByRole("button", { name: "Questões" }).tap();
     await expect(page.getByRole("region", { name: "Banco de questões" })).toBeVisible();
   });
 
@@ -128,7 +130,7 @@ test.describe("Experiência móvel do EditalRadar", () => {
   });
 
 
-  test("distribui cinco opções da navegação administrativa sem quebrar o layout em 320–760px", async ({ page }) => {
+  test("distribui cinco opções principais e seis opções administrativas sem quebrar o layout em 320–760px", async ({ page }) => {
     for (const width of [320, 360, 390, 760]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("./");
@@ -139,7 +141,7 @@ test.describe("Experiência móvel do EditalRadar", () => {
         const template = getComputedStyle(element).gridTemplateColumns.trim();
         const repeated = template.match(/repeat\(\s*(\d+)\s*,/); return repeated ? Number(repeated[1]) : template.split(/\s+/).filter(Boolean).length;
       });
-      expect(regularColumns, "usuários comuns devem manter quatro opções").toBe(4);
+      expect(regularColumns, "usuários comuns devem manter cinco opções de navegação").toBe(5);
 
       await nav.evaluate((element) => {
         const item = document.createElement("button");
@@ -167,8 +169,8 @@ test.describe("Experiência móvel do EditalRadar", () => {
         };
       });
 
-      expect(metrics.columns, `cinco colunas em ${width}px`).toBe(5);
-      expect(metrics.rects).toHaveLength(5);
+      expect(metrics.columns, `seis colunas após incluir Administração em ${width}px`).toBe(6);
+      expect(metrics.rects).toHaveLength(6);
       for (const [index, rect] of metrics.rects.entries()) {
         expect(rect.width, `largura do item ${index + 1} em ${width}px`).toBeGreaterThanOrEqual(44);
         expect(rect.height, `altura do item ${index + 1} em ${width}px`).toBeGreaterThanOrEqual(44);
