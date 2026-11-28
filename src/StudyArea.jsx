@@ -70,10 +70,6 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const [conceptMasteryReady,setConceptMasteryReady]=useState(!activeUserId||!authClient);
  const [conceptMasterySyncStatus,setConceptMasterySyncStatus]=useState(activeUserId&&authClient?"loading":"local");
  const conceptMastery=conceptMasteryState.userId===activeUserId?conceptMasteryState.data:loadConceptMastery(activeUserId);
- const setConceptMastery=(updater)=>setConceptMasteryState(current=>{
-  const base=current.userId===activeUserId?current.data:loadConceptMastery(activeUserId);
-  return {userId:activeUserId,data:typeof updater==="function"?updater(base):updater};
- });
  const [questionProgressReady,setQuestionProgressReady]=useState(!activeUserId || !authClient);
  const [questionSyncStatus,setQuestionSyncStatus]=useState(activeUserId ? "loading" : "local");
  const [questionProgressState,setQuestionProgressState]=useState(()=>({
