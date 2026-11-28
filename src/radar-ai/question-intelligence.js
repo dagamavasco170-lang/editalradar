@@ -83,7 +83,9 @@ export function recommendPracticeTopics({ questionAnalysis, learningProfile, top
     const subjectKey = keyOf(topic.subject);
     const bank = available.find((candidate) => aliases.has(candidate.key)
       && (!subjectKey || !candidate.subjects?.length || candidate.subjects.some((subject) => subject.key === subjectKey)));
-    return bank ? { topic, bank } : null;
+    if (!bank) return null;
+    const subjectCount = subjectKey ? bank.subjects?.find((subject) => subject.key === subjectKey)?.count : null;
+    return { topic, bank: subjectCount === null || subjectCount === undefined ? bank : { ...bank, count: subjectCount } };
   }).filter(Boolean).map(({ topic, bank }) => {
     const weight = Math.min(2, Math.max(0.5, Number(topicWeights[topic.topicKey] ?? 1)));
     const uncertainty = topic.mastery === "insufficient-data" ? 0.3 : 0;
