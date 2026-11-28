@@ -42,11 +42,25 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(normalize_dpo(preference())["chosen"],preference()["chosen"])
         with self.assertRaises(DatasetError):
             normalize_dpo(preference(rejected=preference()["chosen"]))
+    def test_duplicate_prompts_are_not_leaked_across_splits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/"raw.jsonl"
+            output=Path(directory)/"prepared"
+            rows=[sample(id="train",dataset_split="train"),sample(id="test",dataset_split="test")]
+            source.write_text("".join(json.dumps(row)+"\\n" for row in rows),encoding="utf-8")
+            manifest=prepare(source,output,"sft")
+            self.assertEqual(manifest["counts_by_split"],{"train":1,"validation":0,"test":0})
+            self.assertEqual(manifest["rejected"],1)
+
     def test_splits_are_exported_separately(self):
         with tempfile.TemporaryDirectory() as directory:
             source=Path(directory)/"raw.jsonl"
             output=Path(directory)/"prepared"
-            rows=[sample(id="a",dataset_split="train"),sample(id="b",dataset_split="validation"),sample(id="c",dataset_split="test")]
+            rows=[
+                sample(id="a",dataset_split="train",input={"prompt":"Explique legalidade administrativa no concurso A."}),
+                sample(id="b",dataset_split="validation",input={"prompt":"Explique impessoalidade administrativa no concurso B."}),
+                sample(id="c",dataset_split="test",input={"prompt":"Explique publicidade administrativa no concurso C."}),
+            ]
             source.write_text("".join(json.dumps(row)+"\n" for row in rows),encoding="utf-8")
             manifest=prepare(source,output,"sft")
             self.assertEqual(manifest["counts_by_split"],{"train":1,"validation":1,"test":1})
