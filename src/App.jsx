@@ -355,6 +355,8 @@ const brazilianStates = [
 
 export default function App({ authClient = supabase, authConfigured = isSupabaseConfigured } = {}) {
   const [page, setPage] = useState("concursos");
+  const [welcomeDismissed, setWelcomeDismissed] = useState(() => readStore("er-welcome-dismissed", false));
+  const dismissWelcome = () => { setWelcomeDismissed(true); safeSetItem("er-welcome-dismissed", "true"); };
   const [theme, setTheme] = useState(() => {
     const storedTheme = safeGetItem("er-theme");
     // Migra o valor simples "dark" gravado pelas versões anteriores.
@@ -2223,7 +2225,21 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               </div>
               <div className="hero-art"><div className="art-circle">✦</div><div className="art-card"><span>✧</span><strong>Seu esforço<br/>vai valer a pena.</strong><small>Um dia de cada vez.</small></div></div>
             </div>
-            <div className="source-notice">
+            {!welcomeDismissed && (
+            <section className="welcome-guide" aria-labelledby="welcome-guide-title">
+              <div className="welcome-guide-copy">
+                <span className="eyebrow">COMECE POR AQUI</span>
+                <h2 id="welcome-guide-title">Sua preparação começa com um próximo passo.</h2>
+                <p>Personalize seu perfil para encontrar concursos relevantes ou abra sua área de estudos para organizar a rotina.</p>
+                <div className="welcome-guide-actions">
+                  <button className="primary-btn" type="button" onClick={openProfileEditor}>Personalizar meu perfil</button>
+                  <button className="welcome-secondary-btn" type="button" onClick={() => setPage("estudos")}>Montar plano de estudos</button>
+                </div>
+              </div>
+              <button className="welcome-dismiss" type="button" onClick={dismissWelcome} aria-label="Dispensar orientação inicial">×</button>
+            </section>
+          )}
+          <div className="source-notice">
               <div><strong>Confira a etapa e a origem de cada oportunidade.</strong><p>{preliminaryCount} registro(s) são preliminares e vêm de uma listagem secundária: não são confirmação de edital ou de vagas e ficam fora da soma de vagas. Os demais registros levam à página da seleção ou do órgão responsável.</p></div>
               <a href={sourceUrl} target="_blank" rel="noreferrer">Consultar base federal do MGI ↗</a>
             </div>
