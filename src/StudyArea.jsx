@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { loadQuestionProgress, mergeQuestionProgress, questionBank, questionProgressStorageKey } from "./lib/question-bank.js";
 import { buildQuestionBankView } from "./lib/question-bank-view.js";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
@@ -45,13 +45,14 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const activeUserId=userId||null;
  const [plan,setPlan]=useState(()=>loadPlan(activeUserId));
  const [activeStudySection,setActiveStudySection]=useState("visao-geral");
+ const studyPageRef=useRef(null);
  const [simulatorVisited,setSimulatorVisited]=useState(false);
  const [officialExamsVisited,setOfficialExamsVisited]=useState(false);
  const openStudySection=(section)=>{
   setActiveStudySection(section);
   if(section==="simulados")setSimulatorVisited(true);
   if(section==="provas")setOfficialExamsVisited(true);
-  if(typeof window!=="undefined")window.scrollTo({top:0,behavior:"smooth"});
+  studyPageRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});
  };
  const [discipline,setDiscipline]=useState("Todas");
  const [board,setBoard]=useState("Todas");
