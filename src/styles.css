@@ -4588,3 +4588,52 @@ html[data-theme="dark"] .welcome-secondary-btn,html[data-theme="dark"] .welcome-
   .install-trigger{display:none}
   .welcome-guide{gap:8px;padding:13px}
 }
+
+
+/* Navegação por subtelas: mantém cada tarefa de estudo em uma página curta. */
+.study-section-nav{
+  display:flex;gap:8px;align-items:center;overflow-x:auto;padding:5px 2px 12px;margin:18px 0 22px;
+  border-bottom:1px solid var(--er-border,#e4eaf0);scrollbar-width:thin;overscroll-behavior-inline:contain
+}
+.study-section-nav button{
+  flex:0 0 auto;min-height:42px;padding:9px 15px;border:1px solid var(--er-border,#e1e8ef);
+  border-radius:10px;background:var(--er-surface,#fff);color:var(--er-muted,#64748b);
+  font-size:12px;font-weight:700;white-space:nowrap;transition:background .16s,border-color .16s,color .16s
+}
+.study-section-nav button:hover{border-color:var(--er-primary,#2d65c8);color:var(--er-primary,#2d65c8)}
+.study-section-nav button[aria-pressed="true"]{
+  border-color:var(--er-primary,#2d65c8);background:var(--er-primary-soft,#eaf1ff);color:var(--er-primary,#245bc0)
+}
+.study-overview-view,.study-performance-page{display:grid;gap:18px}
+.study-overview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0 0 2px}
+.study-overview-heading h2{margin:6px 0 5px;color:var(--er-ink,#18344d);font:800 22px Manrope,sans-serif}
+.study-overview-heading p{max-width:640px;margin:0;color:var(--er-muted,#718096);font-size:12px;line-height:1.6}
+.study-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.study-overview-card{
+  display:flex;align-items:center;gap:13px;min-width:0;min-height:92px;padding:16px;text-align:left;
+  border:1px solid var(--er-border,#e2eaf2);border-radius:14px;background:var(--er-surface,#fff);
+  color:var(--er-ink,#18344d);transition:transform .16s,border-color .16s,box-shadow .16s
+}
+.study-overview-card:hover{transform:translateY(-2px);border-color:var(--er-primary,#2d65c8);box-shadow:0 7px 20px #1836530d}
+.study-overview-card>span:nth-child(2){display:grid;gap:5px;min-width:0;flex:1}
+.study-overview-card strong{font-size:13px;font-weight:800}
+.study-overview-card small{color:var(--er-muted,#718096);font-size:11px;line-height:1.45}
+.study-overview-card>b{color:var(--er-primary,#2d65c8);font-size:20px}
+.study-overview-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:var(--er-primary-soft,#edf3ff);color:var(--er-primary,#2d65c8);font-size:20px}
+.study-performance-page>.panel-head{align-items:flex-start}
+.study-performance-page .question-bank-stats{margin-top:0}
+@media(max-width:650px){
+  .study-section-nav{margin:14px -2px 18px;gap:6px}
+  .study-section-nav button{min-height:40px;padding:8px 12px;font-size:11px}
+  .study-overview-heading{display:grid;gap:10px}
+  .study-overview-heading h2{font-size:19px}
+  .study-overview-grid{grid-template-columns:1fr;gap:9px}
+  .study-overview-card{min-height:78px;padding:13px}
+}
+html[data-theme="dark"] .study-section-nav{border-bottom-color:var(--er-border,#30445c)}
+html[data-theme="dark"] .study-section-nav button{background:var(--er-surface,#142235);border-color:var(--er-border,#30445c);color:var(--er-muted,#aebed2)}
+html[data-theme="dark"] .study-section-nav button[aria-pressed="true"]{background:#203858;border-color:#78a7e8;color:#b7d1ff}
+html[data-theme="dark"] .study-overview-heading h2,
+html[data-theme="dark"] .study-overview-card{color:var(--er-ink,#e5edf8)}
+html[data-theme="dark"] .study-overview-card{background:var(--er-surface,#142235);border-color:var(--er-border,#30445c)}
+html[data-theme="dark"] .study-overview-icon{background:#203858;color:#b7d1ff}
