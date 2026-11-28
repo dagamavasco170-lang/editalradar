@@ -76,7 +76,7 @@ export function buildTutorNextStep(state) {
   const availableTopics = Object.keys(state.questionCounts);
   const ranked = availableTopics.map((topicKey) => {
     const topic = state.topicMap[topicKey];
-    const accuracy = topic?.accuracy ?? 0;
+    const accuracy = topic?.accuracy ?? 0.65;
     const attempts = topic?.attempts ?? 0;
     const importance = clamp(Number(state.topicWeights[topicKey] ?? 1), .5, 2);
     const weakTopicBoost = topic?.mastery === "needs-review" ? .5 : 0;
