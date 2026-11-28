@@ -8,3 +8,5 @@ This adapter reuses the existing study history in `question_progress.attempts`; 
 - `selectQuestionWithLearningProfile`: ranks existing filtered questions using learning priority, then adaptive plan score.
 
 The UI consumes the insights to show prioritized topics and choose the next adaptive practice question. This is an on-device/app-layer integration. Supabase private tables are not written by this adapter and migrations are not applied. Learner analytics remain estimates, not pass predictions.
+
+This integration now targets `main`; the learning-profile engine is available there after PR #274 was merged.
