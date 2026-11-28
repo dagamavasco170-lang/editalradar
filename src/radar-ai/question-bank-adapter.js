@@ -23,13 +23,13 @@ export function adaptQuestionRecord(record) {
  const mappedOptions=optionData(record.options), options=mappedOptions.map(o=>o.text), index=answerIndex(record,mappedOptions);
  const sourceUrl=record.source_url??record.sourceUrl??record.references?.[0]?.url??null;
  const question={id:String(record.id??"").trim(),subject:String(record.discipline??record.subject??"").trim(),subjectKey:normalizeKey(record.discipline??record.subject),topic:String(record.topic??"").trim(),topicKey:normalizeKey(record.topic),statement:String(record.prompt??record.statement??"").trim(),options,answerIndex:index,answer:index===null?null:options[index],answerWithheld:index===null,explanation:String(record.explanation??"").trim(),board:String(record.board??record.examBoard??"unspecified").trim(),examName:String(record.exam_name??record.examName??"").trim(),examYear:Number(record.exam_year??record.examYear)||null,difficulty:String(record.difficulty??"unrated").trim(),origin:String(record.origin??"local").trim(),published:record.published===true,licenseStatus:record.license_status??record.licenseStatus??null,licenseProofUrl:record.license_proof_url??record.licenseProofUrl??null,rightsHolder:record.rights_holder??record.rightsHolder??null,sourceUrl,sourceReferences:sourceUrl?[{title:record.exam_name??record.examName??"Fonte da questão",url:sourceUrl}]:[]};
- const errors=[];
+ const errors=[];\n const hasAnswerValue=record.answer!==undefined&&record.answer!==null||record.correctAnswer!==undefined&&record.correctAnswer!==null||record.correctIndex!==undefined&&record.correctIndex!==null;
  if(!question.id) errors.push("missing-id");
  if(!question.subject) errors.push("missing-subject");
  if(!question.topic) errors.push("missing-topic");
  if(question.statement.length<10) errors.push("statement-too-short");
  if(options.length<2) errors.push("options-required");
- if(index!==null&&(index<0||index>=options.length)) errors.push("answer-not-mappable");
+ if(hasAnswerValue&&(index===null||index<0||index>=options.length)) errors.push("answer-not-mappable");
  if(sourceUrl&&!/^https:\/\//i.test(sourceUrl)) errors.push("source-url-must-be-https");
  return {valid:errors.length===0,errors,question};
 }
