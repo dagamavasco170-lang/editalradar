@@ -37,10 +37,12 @@ export function selectAdaptiveQuestion(state, { excludedQuestionIds = [], topicK
   const score = (q) => {
     const topic = state.topicMap[q.topicKey];
     const weakness = topic ? 1 - topic.accuracy : .65;
-    const uncertainty = !topic || topic.attempts < 5 ? .25 : 0;
+    const uncertainty = !topic || topic.attempts < 5 ? .05 : 0;
+    // Give a clear preference to observed weak topics over topics with no learner history.
+    const weakTopicBoost = topic?.mastery === "needs-review" ? .5 : 0;
     const importance = clamp(Number(state.topicWeights[q.topicKey] ?? 1), .5, 2);
     const availability = Math.log1p(state.questionCounts[q.topicKey] ?? 1);
-    return (weakness + uncertainty) * importance * availability;
+    return (weakness + uncertainty + weakTopicBoost) * importance * availability;
   };
   candidates.sort((a,b) => score(b) - score(a) || String(a.id).localeCompare(String(b.id)));
   return candidates[0];
@@ -77,7 +79,8 @@ export function buildTutorNextStep(state) {
     const accuracy = topic?.accuracy ?? 0;
     const attempts = topic?.attempts ?? 0;
     const importance = clamp(Number(state.topicWeights[topicKey] ?? 1), .5, 2);
-    return { topicKey, priority: Number(((1-accuracy + (attempts < 5 ? .25 : 0))*importance*Math.log1p(state.questionCounts[topicKey])).toFixed(4)), action: attempts < 5 ? "diagnostic-practice" : accuracy < .65 ? "targeted-review" : accuracy < .85 ? "mixed-practice" : "maintenance-review", rationale: attempts < 5 ? "Poucas respostas registradas; pratique para diagnóstico." : accuracy < .65 ? "Desempenho recente indica necessidade de revisão." : accuracy < .85 ? "Consolide o assunto com questões variadas." : "Mantenha o assunto ativo com revisões espaçadas." };
+    const weakTopicBoost = topic?.mastery === "needs-review" ? .5 : 0;
+    return { topicKey, priority: Number(((1-accuracy + (attempts < 5 ? .05 : 0) + weakTopicBoost)*importance*Math.log1p(state.questionCounts[topicKey])).toFixed(4)), action: attempts < 5 ? "diagnostic-practice" : accuracy < .65 ? "targeted-review" : accuracy < .85 ? "mixed-practice" : "maintenance-review", rationale: attempts < 5 ? "Poucas respostas registradas; pratique para diagnóstico." : accuracy < .65 ? "Desempenho recente indica necessidade de revisão." : accuracy < .85 ? "Consolide o assunto com questões variadas." : "Mantenha o assunto ativo com revisões espaçadas." };
   }).sort((a,b) => b.priority-a.priority);
   return ranked[0] ?? null;
 }
