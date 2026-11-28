@@ -4,8 +4,8 @@ const VALID_CRITERION_STATUSES = new Set(["met", "partial", "missing", "not_asse
 const VALID_CONFIDENCE = new Set(["low", "medium", "high"]);
 
 const cleanText = (value, maxLength) => typeof value === "string" ? value.trim().slice(0, maxLength) : "";
-const wordCount = (value) => (String(value || "").match(/[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*/gu) || []).length;
-const normalizeWhitespace = (value) => String(value || "").replace(/\\s+/g, " ").trim();
+const wordCount = (value) => (String(value || "").match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
+const normalizeWhitespace = (value) => String(value || "").replace(/\s+/g, " ").trim();
 
 export function validateSemanticReasoningInput(input) {
   const errors = [];
