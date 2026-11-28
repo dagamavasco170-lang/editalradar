@@ -116,3 +116,99 @@ export function validateGeneratedQuestion(question) {
   }
   return { valid: errors.length === 0, errors };
 }
+
+
+const normalizeStudyOrigin = (value) => {
+  const origin = clean(value).toLowerCase().replace(/-/g, "_");
+  if (["exam_import", "official", "official_exam"].includes(origin)) return "exam_import";
+  if (["licensed", "licensed_question"].includes(origin)) return "licensed";
+  if (["generated", "ai_generated"].includes(origin)) return "generated";
+  if (["authorial", "authorial_generated", "editalradar"].includes(origin)) return "authorial";
+  return origin || "unknown";
+};
+
+/**
+ * Audits the formats used by the live study screen. This is a structural and
+ * provenance check only: it never claims that an answer or explanation is
+ * factually or semantically correct.
+ *
+ * Published licensed/official items with missing metadata stay visible for
+ * study, but are marked for review. Structurally unusable items cannot be
+ * auto-corrected in the client.
+ */
+export function inspectStudyQuestion(question) {
+  if (!question || typeof question !== "object" || Array.isArray(question)) {
+    return { status: "blocked", canAnswer: false, origin: "unknown", errors: ["question-must-be-object"], warnings: [] };
+  }
+
+  const errors = [];
+  const warnings = [];
+  const id = clean(question.id);
+  const subject = clean(question.subject || question.discipline);
+  const topic = clean(question.topic || question.discipline);
+  const statement = clean(question.statement || question.prompt);
+  const rawOptions = Array.isArray(question.options) ? question.options : [];
+  const origin = normalizeStudyOrigin(question.origin);
+  const databaseBacked = question.databaseId !== undefined && question.databaseId !== null && String(question.databaseId).trim() !== "";
+
+  if (!id) errors.push("missing-id");
+  if (!subject) errors.push("missing-subject");
+  if (!topic) errors.push("missing-topic");
+  if (statement.length < 20) errors.push("statement-too-short");
+  if (rawOptions.length < 2) errors.push("options-required");
+
+  const optionRows = rawOptions.map((option, index) => {
+    if (Array.isArray(option)) return { label: clean(option[0]), key: clean(option[1]) };
+    if (typeof option === "string") return { label: clean(option), key: String(index) };
+    if (option && typeof option === "object") return { label: clean(option.text || option.label), key: clean(option.id || option.value) };
+    return { label: "", key: "" };
+  });
+  if (optionRows.some(option => !option.label || !option.key)) errors.push("invalid-option");
+  const explicitAnswerIndex = Number.isInteger(question.answerIndex) ? question.answerIndex : -1;
+  const answerKey = clean(question.answer || question.correctAnswer);
+  const inferredAnswerIndex = answerKey ? optionRows.findIndex(option => option.key === answerKey || option.label === answerKey) : -1;
+  const answerIndex = explicitAnswerIndex >= 0 ? explicitAnswerIndex : inferredAnswerIndex;
+  if (!databaseBacked && (answerIndex < 0 || answerIndex >= rawOptions.length)) errors.push("answer-reference-unavailable");
+  if (databaseBacked && rawOptions.length < 2) errors.push("server-graded-options-required");
+
+  const sourceUrl = clean(question.sourceUrl || question.source_url);
+  const licenseStatus = clean(question.licenseStatus || question.license_status);
+  const rightsBasis = clean(question.rightsBasis || question.rights_basis);
+  if (sourceUrl && !isValidHttpsUrl(sourceUrl)) warnings.push("source-url-invalid");
+
+  if (origin === "exam_import" || origin === "licensed") {
+    if (!sourceUrl) warnings.push("source-url-required");
+    if (!rightsBasis) warnings.push("rights-basis-required");
+    if (origin === "licensed" && !licenseStatus) warnings.push("license-status-required");
+  } else if (origin === "generated") {
+    if (typeof question.explanation === "string" && question.explanation.trim().length > 0 && question.explanation.trim().length < 20) {
+      warnings.push("generated-explanation-too-short");
+    }
+  } else if (origin === "unknown") {
+    warnings.push("origin-not-classified");
+  }
+
+  const status = errors.length ? "blocked" : warnings.length ? "needs-review" : "ready";
+  return {
+    id: id || null,
+    origin,
+    status,
+    canAnswer: errors.length === 0,
+    errors,
+    warnings,
+    sourceChecked: Boolean(sourceUrl && isValidHttpsUrl(sourceUrl)),
+    answerCheck: databaseBacked ? "server" : "local-record",
+  };
+}
+
+/** Audits every record entering the primary study bank without silently dropping items. */
+export function auditStudyQuestionBank(records = []) {
+  const items = (Array.isArray(records) ? records : []).map(inspectStudyQuestion);
+  return {
+    total: items.length,
+    readyCount: items.filter(item => item.status === "ready").length,
+    needsReviewCount: items.filter(item => item.status === "needs-review").length,
+    blockedCount: items.filter(item => item.status === "blocked").length,
+    items,
+  };
+}
