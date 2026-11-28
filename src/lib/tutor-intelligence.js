@@ -51,7 +51,17 @@ export function buildAdaptiveTutorFeedback({correct=false,recentTopicAttempts=[]
  return {correct,streak,nextLevel:tutorLevelName(nextRank),progression:correct?(streak>=3?"progress":"consolidate"):"recover",recoverySteps:correct?[]:["Releia a explicação e identifique a regra central","Revise o conceito do assunto","Resolva outra questão em nível recomendado "+tutorLevelName(nextRank)]};
 }
 
+
 const topicKey=value=>normalizeTopic(value||"Geral");
+
+/** A topic is scoped by both its label and discipline; labels alone are not unique. */
+export function matchesTopicScope(question, scope) {
+ if(!question||!scope)return false;
+ const questionTopic=question.topic||question.discipline||"Geral";
+ const scopeTopic=scope.topic||scope.discipline||"Geral";
+ return topicKey(questionTopic)===topicKey(scopeTopic)
+  && topicKey(question.discipline||"Outras")===topicKey(scope.discipline||"Outras");
+}
 export function buildConfusionPatterns({questions=[],attempts=[],topic,discipline}={}){
  const ids=new Set(questions.filter(question=>topicKey(question.topic||question.discipline||"Geral")===topicKey(topic||"Geral")&&(!discipline||topicKey(question.discipline)===topicKey(discipline))).map(question=>String(question.id)));
  const history=attempts.filter(attempt=>ids.has(String(attempt.questionId))).slice(-12);
@@ -76,22 +86,29 @@ export function buildPersonalizedRecoveryAdvice({pattern={},explanation=""}={}){
  return advice;
 }
 
-export function buildMisconceptionDiagnosis({question={},selectedAnswer,explanation=""}={}){
+export function buildMisconceptionDiagnosis({question={},selectedAnswer,explanation=""}={}) {
  const options=Array.isArray(question.options)?question.options:[];
  const chosen=options.find(option=>String(option[1])===String(selectedAnswer));
  const chosenText=chosen?.[0]||"Alternativa selecionada";
- const normalized=String(chosenText).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase();
- const clueTerms=String(question.prompt||"").match(/[\\p{L}]{4,}/gu)||[];
- const clues=[...new Set(clueTerms.map(term=>term.toLowerCase()))].slice(0,4);
+ const normalizeText=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const normalized=normalizeText(chosenText);
+ const commandTerms=new Set(["incorreta","incorreto","exceto","nao","nunca","apenas","somente","correta","correto","certo","errado","falsa","falso","verdadeira","verdadeiro","sempre","salvo"]);
+ const ignoredTerms=new Set(["assinale","alternativa","questao","questoes","julgue","segundo","conforme","considerando","respeito","acerca","qual","quais","sobre","entre","todas","todos","cada","deve","podem"]);
+ const promptTerms=String(question.prompt||"").match(/\p{L}{4,}/gu)||[];
+ const uniqueTerms=[...new Set(promptTerms)];
+ const clues=[
+  ...uniqueTerms.filter(term=>commandTerms.has(normalizeText(term))),
+  ...uniqueTerms.filter(term=>!commandTerms.has(normalizeText(term))&&!ignoredTerms.has(normalizeText(term)))
+ ].slice(0,4);
  const explanationText=String(explanation||question.explanation||"").trim();
  return {
   selectedLabel:chosenText,
   observed:true,
   topic:question.topic||question.discipline||"assunto",
-  clue:clues.length?clues.join(", "):question.topic||question.discipline||"o conceito central do enunciado",
+  clue:clues.length?clues.map(term=>term.toLocaleLowerCase("pt-BR")).join(", "):question.topic||question.discipline||"o conceito central do enunciado",
   explanation:explanationText,
   lesson:explanationText||"A questão ainda não possui uma explicação validada. Releia o enunciado, localize a regra central no material oficial e compare com a alternativa escolhida.",
   reflection:normalized.length>0?"Por que a alternativa escolhida parecia correta? Qual palavra do enunciado mudaria sua decisão?":"Qual regra central sustenta a resposta e como ela se aplica ao enunciado?",
   verification:"Resolva uma nova questão do mesmo assunto sem consultar a explicação. Se conseguir justificar a resposta, avance; se não, retome a fonte."
- };
+};
 }
