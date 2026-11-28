@@ -22,14 +22,15 @@ export function adaptQuestionRecord(record) {
  if(!record||typeof record!=="object"||Array.isArray(record)) return {valid:false,errors:["record-must-be-object"]};
  const mappedOptions=optionData(record.options), options=mappedOptions.map(o=>o.text), index=answerIndex(record,mappedOptions);
  const sourceUrl=record.source_url??record.sourceUrl??record.references?.[0]?.url??null;
- const question={id:String(record.id??"").trim(),subject:String(record.discipline??record.subject??"").trim(),subjectKey:normalizeKey(record.discipline??record.subject),topic:String(record.topic??"").trim(),topicKey:normalizeKey(record.topic),statement:String(record.prompt??record.statement??"").trim(),options,answerIndex:index,answer:index===null?null:options[index],explanation:String(record.explanation??"").trim(),board:String(record.board??record.examBoard??"unspecified").trim(),examName:String(record.exam_name??record.examName??"").trim(),examYear:Number(record.exam_year??record.examYear)||null,difficulty:String(record.difficulty??"unrated").trim(),origin:String(record.origin??"local").trim(),published:record.published===true,licenseStatus:record.license_status??record.licenseStatus??null,licenseProofUrl:record.license_proof_url??record.licenseProofUrl??null,rightsHolder:record.rights_holder??record.rightsHolder??null,sourceUrl,sourceReferences:sourceUrl?[{title:record.exam_name??record.examName??"Fonte da questão",url:sourceUrl}]:[]};
+ const question={id:String(record.id??"").trim(),subject:String(record.discipline??record.subject??"").trim(),subjectKey:normalizeKey(record.discipline??record.subject),topic:String(record.topic??"").trim(),topicKey:normalizeKey(record.topic),statement:String(record.prompt??record.statement??"").trim(),options,answerIndex:index,answer:index===null?null:options[index],answerWithheld:index===null,explanation:String(record.explanation??"").trim(),board:String(record.board??record.examBoard??"unspecified").trim(),examName:String(record.exam_name??record.examName??"").trim(),examYear:Number(record.exam_year??record.examYear)||null,difficulty:String(record.difficulty??"unrated").trim(),origin:String(record.origin??"local").trim(),published:record.published===true,licenseStatus:record.license_status??record.licenseStatus??null,licenseProofUrl:record.license_proof_url??record.licenseProofUrl??null,rightsHolder:record.rights_holder??record.rightsHolder??null,sourceUrl,sourceReferences:sourceUrl?[{title:record.exam_name??record.examName??"Fonte da questão",url:sourceUrl}]:[]};
  const errors=[];
+ const hasAnswerValue=record.answer!==undefined&&record.answer!==null||record.correctAnswer!==undefined&&record.correctAnswer!==null||record.correctIndex!==undefined&&record.correctIndex!==null;
  if(!question.id) errors.push("missing-id");
  if(!question.subject) errors.push("missing-subject");
  if(!question.topic) errors.push("missing-topic");
  if(question.statement.length<10) errors.push("statement-too-short");
  if(options.length<2) errors.push("options-required");
- if(index===null||index<0||index>=options.length) errors.push("answer-not-mappable");
+ if(hasAnswerValue&&(index===null||index<0||index>=options.length)) errors.push("answer-not-mappable");
  if(sourceUrl&&!/^https:\/\//i.test(sourceUrl)) errors.push("source-url-must-be-https");
  return {valid:errors.length===0,errors,question};
 }
@@ -38,7 +39,7 @@ const isRightsCleared=(row)=>row?.license_status==="public_domain"||(LICENSED.ha
 export async function fetchLicensedQuestionBank(supabase,{limit=1000,offset=0,discipline,board,topic}={}) {
  if(!supabase?.from) throw new TypeError("Supabase client is required");
  const safeLimit=Math.max(1,Math.min(2000,Math.floor(Number(limit)||1000))),safeOffset=Math.max(0,Math.floor(Number(offset)||0));
- let query=supabase.from("study_questions").select("id,discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,answer,explanation,source_url,rights_holder,license_status,license_proof_url,published,origin").eq("published",true).in("license_status",[...LICENSED]).order("discipline",{ascending:true}).range(safeOffset,safeOffset+safeLimit-1);
+ let query=supabase.from("study_questions").select("id,discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,published,origin").eq("published",true).in("license_status",[...LICENSED]).order("discipline",{ascending:true}).range(safeOffset,safeOffset+safeLimit-1);
  if(discipline) query=query.eq("discipline",discipline); if(board) query=query.eq("board",board); if(topic) query=query.eq("topic",topic);
  const {data,error}=await query;if(error) throw error;
  const questions=[],rejected=[];
