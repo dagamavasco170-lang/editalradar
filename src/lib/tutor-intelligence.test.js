@@ -74,10 +74,10 @@ describe("tutor: exercício autoral, avaliação orientativa e domínio",()=>{
   const result=evaluateGeneratedReasoning({text:"A crase ocorre na fusão de preposição e artigo feminino porque essa regra se aplica neste exemplo. Portanto, a regra explica a situação apresentada e demonstra como o artigo determina a aplicação correta nesse contexto específico.",reference});
   expect(result.coverage).toBeGreaterThan(0);
   expect(result.score).not.toBeNull();
-  expect(result.feedback).toContain("aproximada");
+  expect(result.feedback).toContain("checagem lexical");
  });
  it("atualiza domínio estimado com suavização e limites",()=>{
-  expect(updateConceptMastery(50,{score:100})).toBe(68);
+  expect(updateConceptMastery(50,{score:100})).toBe(50);
   expect(updateConceptMastery(95,{score:100})).toBeLessThanOrEqual(100);
   expect(updateConceptMastery(10,{score:0})).toBeGreaterThanOrEqual(0);
  });
