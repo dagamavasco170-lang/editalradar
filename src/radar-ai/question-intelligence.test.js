@@ -15,7 +15,7 @@ describe("Radar AI question intelligence", () => {
     expect(validateQuestionRecord({ ...q("valid-source"), sourceUrl: "https://example.org/prova" }).valid).toBe(true);
   });
   it("preserves the source reference when normalizing a question", () => {
-    const sourceUrl = "https://example.org/prova";
+    const sourceUrl = "https://example.org/question";
     expect(normalizeQuestionRecord(q("1")).question.sourceUrl).toBe(sourceUrl);
   });
   it("does not accept generated questions without a substantive explanation", () => {
