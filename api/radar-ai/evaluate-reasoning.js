@@ -81,7 +81,7 @@ export async function handleSemanticReasoningRequest(req, {
   if (!isSameOrigin(origin, host)) return jsonResult(403, { error: "origin-not-allowed" });
 
   const authorization = headers.authorization || headers.Authorization || "";
-  const tokenMatch = /^Bearer\\s+(.+)$/i.exec(String(authorization));
+  const tokenMatch = /^Bearer\s+(.+)$/i.exec(String(authorization));
   if (!tokenMatch) return jsonResult(401, { error: "authentication-required", message: "Entre na sua conta para avaliar a resposta." });
   const accessToken = tokenMatch[1].trim();
 
@@ -100,7 +100,7 @@ export async function handleSemanticReasoningRequest(req, {
       : "Complete as três partes da resposta com pelo menos 8 palavras em cada uma."
   });
 
-  const supabaseUrl = String(env.VITE_SUPABASE_URL || env.SUPABASE_URL || "").replace(/\\/+$/, "");
+  const supabaseUrl = String(env.VITE_SUPABASE_URL || env.SUPABASE_URL || "").replace(/\/+$/, "");
   const publishableKey = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_PUBLISHABLE_KEY;
   if (!supabaseUrl || !publishableKey) return jsonResult(503, { error: "authentication-service-unavailable" });
 
