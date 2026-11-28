@@ -64,7 +64,7 @@ it("diagnostica a alternativa marcada e prepara revisão reflexiva baseada na qu
  expect(result.verification).toContain("nova questão");
 });
 
-import {buildGeneratedPractice,evaluateGeneratedReasoning,updateConceptMastery,loadConceptMastery,saveConceptMastery,mergeConceptMastery} from "./tutor-generated-practice.js";
+import {buildGeneratedPractice,evaluateGeneratedReasoning,evaluateReasoningRubric,updateConceptMastery,loadConceptMastery,saveConceptMastery,mergeConceptMastery} from "./tutor-generated-practice.js";
 describe("prática autoral e checagem de raciocínio",()=>{
  it("gera exercício aberto vinculado ao tema e explicação quando disponível",()=>{
   const generated=buildGeneratedPractice({question:{topic:"Crase"},explanation:"Crase ocorre na fusão de preposição e artigo."});
@@ -134,5 +134,42 @@ describe("sincronização do domínio de conceitos",()=>{
  });
  it("ignora dados remotos fora do formato de objeto",()=>{
   expect(mergeConceptMastery(["inválido"],{Crase:20})).toEqual({Crase:20});
+ });
+});
+
+
+describe("rubrica estrutural para respostas abertas", () => {
+ it("avalia conceito, aplicação e justificativa separadamente sem alegar semântica", () => {
+  const result = evaluateReasoningRubric({ fields: {
+   concept: "A legalidade determina que o agente público atue conforme a autorização prevista no ordenamento jurídico.",
+   application: "No exemplo, o servidor só pode praticar o ato quando houver competência e fundamento normativo aplicável.",
+   justification: "Isso ocorre porque a atuação administrativa depende de autorização jurídica e deve respeitar os limites definidos pela norma."
+  }});
+  expect(result).toMatchObject({
+   mode: "structural-rubric", complete: true, completionPercent: 100,
+   completedCount: 3, totalCriteria: 3, semanticValidated: false, score: null,
+  });
+ });
+
+ it("indica a dimensão ausente sem comparar palavras-chave da referência", () => {
+  const result = evaluateReasoningRubric({ fields: {
+   concept: "A regra exige fundamento normativo e limita a atuação de quem exerce função pública.",
+   application: "No caso concreto, o agente verifica a competência antes de praticar o ato administrativo.",
+   justification: ""
+  }});
+  expect(result.complete).toBe(false);
+  expect(result.completionPercent).toBe(67);
+  expect(result.criteria.find(item => item.key === "justification").complete).toBe(false);
+  expect(result.feedback).toContain("Justificativa da aplicação");
+  expect(result.semanticValidated).toBe(false);
+ });
+
+ it("não permite que a conclusão estrutural atualize domínio validado", () => {
+  const assessment = evaluateReasoningRubric({ fields: {
+   concept: "Uma descrição longa da regra geral aplicável ao assunto.",
+   application: "Um exemplo completo em que a regra se aplica ao fato descrito.",
+   justification: "Uma justificativa detalhada que conecta a regra ao exemplo criado."
+  }});
+  expect(updateConceptMastery(42, assessment)).toBe(42);
  });
 });
