@@ -1,4 +1,4 @@
-const normalize=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
+const normalize=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 const matchKey=(target,candidates)=>{
  const key=normalize(target);if(!key)return null;
  if(candidates.includes(key))return key;
