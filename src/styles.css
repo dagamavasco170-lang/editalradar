@@ -4697,4 +4697,4 @@ html[data-theme="dark"] .catalog-pagination{background:var(--er-surface,#142235)
 html[data-theme="dark"] .catalog-pagination-status{color:var(--er-ink,#e5edf8)}
 html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-color:#3a526e;color:#b7d1ff}
 
-@media(max-width:760px){.sidebar-nav[data-items="5"]:has(> .nav-item:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr)}}
+@media(max-width:760px){.sidebar-nav[data-items="5"]:has(> .nav-item:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}}
