@@ -64,7 +64,7 @@ export function mergeConceptMastery(cloudValue={},localValue={}){
 }
 
 
-const countReasoningWords = (value) => (String(value || "").match(/[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*/gu) || []).length;
+const countReasoningWords = (value) => (String(value || "").match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
 
 /**
  * Reviews whether a learner has articulated the main parts of an explanation.
