@@ -38,8 +38,49 @@ test.describe("Experiência móvel do EditalRadar", () => {
 
     await studyNavigation.tap();
     await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Seções da área de estudos" }).getByRole("button", { name: "Questões" }).tap();
+    await page.getByRole("tablist", { name: "Seções da área de estudos" }).getByRole("tab", { name: "Questões" }).tap();
     await expect(page.getByRole("region", { name: "Banco de questões" })).toBeVisible();
+  });
+
+  test("as subtelas aceitam navegação por teclado e permanecem abaixo do cabeçalho fixo", async ({ page }) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("./");
+      await page.getByRole("button", { name: /Área de estudos/ }).tap();
+
+      const tabs = page.getByRole("tablist", { name: "Seções da área de estudos" });
+      const overviewTab = tabs.getByRole("tab", { name: "Visão geral" });
+      await expect(overviewTab).toBeVisible();
+      await overviewTab.focus();
+      await page.keyboard.press("ArrowRight");
+
+      const planTab = tabs.getByRole("tab", { name: "Plano de estudos" });
+      await expect(planTab).toHaveAttribute("aria-selected", "true");
+      await expect(planTab).toBeFocused();
+      await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "study-tab-plano");
+
+      await tabs.getByRole("tab", { name: "Questões" }).tap();
+      await page.evaluate(() => window.scrollTo(0, 500));
+      const geometry = await page.evaluate(() => {
+        const rect = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const bounds = element.getBoundingClientRect();
+          return { top: bounds.top, bottom: bounds.bottom, left: bounds.left, right: bounds.right };
+        };
+        return {
+          tablist: rect('[role="tablist"][aria-label="Seções da área de estudos"]'),
+          topbar: rect(".topbar"),
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth
+        };
+      });
+
+      expect(geometry.tablist).not.toBeNull();
+      expect(geometry.topbar).not.toBeNull();
+      expect(Math.abs(geometry.tablist.top - geometry.topbar.bottom)).toBeLessThanOrEqual(2);
+      expect(geometry.document).toBeLessThanOrEqual(geometry.viewport + 1);
+    }
   });
 
   test("os controles principais permanecem utilizáveis em orientação estreita", async ({ page }) => {
