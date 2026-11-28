@@ -325,7 +325,7 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const tutorSignals=useMemo(()=>buildTutorSignals({topics:topicMastery,weeklyProgress:weeklyStudyProgress,simulations:questionProgress.simulations}),[topicMastery,weeklyStudyProgress,questionProgress.simulations]);
  const radarLearningProfile=useMemo(()=>buildRadarLearningInsights({attempts:questionProgress.attempts,questions:allQuestions}),[questionProgress.attempts,allQuestions]);
  const masteryLabel={starting:"Iniciando",developing:"Em desenvolvimento",strong:"Bom domínio"};
- const sessions=useMemo(()=>buildAdaptiveStudySessions({subjects,questions:allQuestions,attempts:questionProgress.attempts,mastery:topicMastery,hours:plan.hours,days:plan.days,learningProfile:radarLearningProfile}),[plan,questionProgress.attempts,topicMastery,radarLearningProfile]);
+ const sessions=useMemo(()=>buildAdaptiveStudySessions({subjects,questions:allQuestions,attempts:questionProgress.attempts,mastery:topicMastery,hours:plan.hours,days:plan.days,learningProfile:radarLearningProfile}),[plan,allQuestions,questionProgress.attempts,topicMastery,radarLearningProfile]);
  const dailyGoals=useMemo(()=>buildDailyAdaptiveGoals({sessions,days:plan.days}),[sessions,plan.days]);
  const update=(patch)=>setPlan(current=>({...current,...patch}));
  const updateQuestionProgress=(updater)=>{
