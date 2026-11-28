@@ -1,9 +1,7 @@
 const normalize=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 const matchKey=(target,candidates)=>{
  const key=normalize(target);if(!key)return null;
- if(candidates.includes(key))return key;
- const matches=candidates.filter(candidate=>candidate&&(candidate.includes(key)||key.includes(candidate)));
- return matches.length===1?matches[0]:null;
+ return candidates.includes(key)?key:null;
 };
 export function buildAdaptiveStudySessions({subjects=[],questions=[],attempts=[],mastery=[],hours=10,days=[],learningProfile={}}={}){
  const chosen=days.filter(day=>["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].includes(day));
