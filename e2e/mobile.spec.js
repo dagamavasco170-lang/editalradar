@@ -83,6 +83,52 @@ test.describe("Experiência móvel do EditalRadar", () => {
     }
   });
 
+  test("usa escala de fonte legível nas subtelas em celulares estreitos", async ({ page }) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("./");
+      await page.getByRole("button", { name: /Área de estudos/ }).tap();
+
+      const nav = page.getByRole("tablist", { name: "Seções da área de estudos" });
+      const overviewMetrics = await page.evaluate(() => {
+        const size = (selector) => {
+          const node = document.querySelector(selector);
+          return node ? Number.parseFloat(getComputedStyle(node).fontSize) : 0;
+        };
+        return {
+          nav: size(".study-section-nav [role='tab']"),
+          title: size(".study-overview-heading h2"),
+          cardTitle: size(".study-overview-card strong"),
+          cardText: size(".study-overview-card small")
+        };
+      });
+      expect(overviewMetrics.nav).toBeGreaterThanOrEqual(13);
+      expect(overviewMetrics.title).toBeGreaterThanOrEqual(19);
+      expect(overviewMetrics.cardTitle).toBeGreaterThanOrEqual(15);
+      expect(overviewMetrics.cardText).toBeGreaterThanOrEqual(13);
+
+      await nav.getByRole("tab", { name: "Questões" }).tap();
+      const bank = page.getByRole("region", { name: "Banco de questões" });
+      await expect(bank.getByRole("heading", { name: "Banco de questões" })).toBeVisible();
+      const questionMetrics = await bank.evaluate((element) => {
+        const size = (selector) => {
+          const node = element.querySelector(selector);
+          return node ? Number.parseFloat(getComputedStyle(node).fontSize) : 0;
+        };
+        return {
+          prompt: size(".question-card h3"),
+          option: size(".question-options .option"),
+          metadata: size(".question-meta span"),
+          input: size(".question-toolbar input")
+        };
+      });
+      expect(questionMetrics.prompt).toBeGreaterThanOrEqual(16);
+      expect(questionMetrics.option).toBeGreaterThanOrEqual(14);
+      expect(questionMetrics.metadata).toBeGreaterThanOrEqual(11);
+      expect(questionMetrics.input).toBeGreaterThanOrEqual(14);
+    }
+  });
+
   test("os controles principais permanecem utilizáveis em orientação estreita", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.goto("./");
