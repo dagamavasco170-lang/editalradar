@@ -378,8 +378,12 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const [situacao, setSituacao] = useState("Todas as situações");
   const [ocultarPreliminares, setOcultarPreliminares] = useState(false);
   const [sortMode, setSortMode] = useState(() => readStore("er-catalog-sort", "catalog"));
+  const [catalogPage, setCatalogPage] = useState(1);
   const [catalogView, setCatalogView] = useState(() => readStore("er-catalog-view", "grid"));
   const [exportMessage, setExportMessage] = useState("");
+  useEffect(() => {
+    setCatalogPage(1);
+  }, [page, query, nivel, esfera, estado, localidade, situacao, ocultarPreliminares, sortMode]);
 
   const [alerts, setAlerts] = useState(() => {
     const stored = readStore("er-alerts", []);
@@ -1174,6 +1178,16 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       return String(a.cargo || "").localeCompare(String(b.cargo || ""), "pt-BR");
     });
   }, [filtered, page, favorites, sortMode]);
+
+  const CATALOG_PAGE_SIZE = 8;
+  const catalogPageCount = Math.max(1, Math.ceil(visibleCatalog.length / CATALOG_PAGE_SIZE));
+  const currentCatalogPage = Math.min(catalogPage, catalogPageCount);
+  const catalogPageStart = (currentCatalogPage - 1) * CATALOG_PAGE_SIZE;
+  const paginatedCatalog = visibleCatalog.slice(catalogPageStart, catalogPageStart + CATALOG_PAGE_SIZE);
+  const goToCatalogPage = (nextPage) => {
+    setCatalogPage(Math.max(1, Math.min(nextPage, catalogPageCount)));
+    catalogResultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
 
   const updateSortMode = (value) => {
     setSortMode(value);
@@ -2564,7 +2578,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               </section>
             )}
             <div className={"cards " + (catalogView === "list" ? "cards-list" : "cards-grid")} data-view={catalogView}>
-              {visibleCatalog.map((item) => {
+              {paginatedCatalog.map((item) => {
                 const registrationDeadline = verifiedDeadlines.get(String(item.id)) || null;
                 const isComparing = comparisonItems.some((entry) => String(entry.id) === String(item.id));
                 const compareLimitReached = comparisonItems.length >= 3 && !isComparing;
@@ -2611,6 +2625,16 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                   : activeFilterCount > 0 && <button className="detail-btn" type="button" onClick={clearCatalogFilters}>Mostrar todos os concursos</button>}
               </div>}
             </div>
+            {catalogPageCount > 1 && (
+              <nav className="catalog-pagination" aria-label="Paginação dos concursos">
+                <button type="button" className="catalog-pagination-button" onClick={() => goToCatalogPage(currentCatalogPage - 1)} disabled={currentCatalogPage === 1} aria-label="Página anterior">← Anterior</button>
+                <div className="catalog-pagination-status" role="status" aria-live="polite" aria-atomic="true">
+                  <strong>Página {currentCatalogPage} de {catalogPageCount}</strong>
+                  <span>Exibindo {catalogPageStart + 1}–{Math.min(catalogPageStart + CATALOG_PAGE_SIZE, visibleCatalog.length)} de {visibleCatalog.length} oportunidades</span>
+                </div>
+                <button type="button" className="catalog-pagination-button" onClick={() => goToCatalogPage(currentCatalogPage + 1)} disabled={currentCatalogPage === catalogPageCount} aria-label="Próxima página">Próxima →</button>
+              </nav>
+            )}
             <div className="source-footnote"><span>Fontes: órgãos federais, Governo de Alagoas, Cebraspe, IGEDUC e portais municipais.</span><span>Conferência editorial: {sourceUpdated} · Dados compilados em: {fetchedAt ? new Date(fetchedAt).toLocaleString("pt-BR") : "não informado"}</span><a href={sourceUrl} target="_blank" rel="noreferrer">Ver página geral do MGI ↗</a></div>
             <p className="disclaimer">Este catálogo é uma amostra inicial e não cobre todos os estados e municípios do Brasil. Registros marcados como preliminares vêm de listagem secundária e ainda não foram confirmados individualmente em edital oficial; não considere suas vagas, requisitos ou cronograma como definitivos. Eles não entram na soma de vagas. “Vagas a divulgar” indica que o quantitativo não foi informado nesta ficha. Confirme sempre datas, requisitos, lotação e etapas na publicação oficial.</p>
             </>
