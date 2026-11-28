@@ -34,3 +34,12 @@ Nenhuma revisão de crença autoriza publicação automática de conteúdo jurí
 - Construir benchmarks de acurácia factual, atualidade normativa, qualidade pedagógica e taxa de correção de erros.
 - Persistir revisões aprovadas de forma transacional, garantindo que crença atual e histórico sejam atualizados juntos.
 - Só considerar treinamento de pesos quando houver corpus licenciado suficiente, benchmark independente, validação de privacidade e infraestrutura apropriada.
+
+
+## Foco exclusivo do modelo
+
+A primeira Radar AI é especializada em **concursos públicos brasileiros**. O escopo cobre editais, órgãos, cargos, bancas, provas, etapas, programas de disciplinas, legislação e jurisprudência relevantes para os certames, questões, diagnóstico de erros, revisão e planejamento de estudos. Matérias gerais entram no corpus somente quando ligadas à preparação para concurso, a um edital ou cargo público.
+
+Solicitações sem relação com concursos ficam fora do domínio do modelo; a experiência deve informar o limite e redirecionar para um contexto de edital, prova, disciplina ou cargo. Exemplos de treinamento precisam declarar o domínio `public-exams-br` e um contexto permitido em `domain-scope.js`. Essa barreira é validada no curador de dataset e também na estrutura persistida.
+
+**Especialização não reduz sozinha o número de parâmetros nem o tamanho do arquivo do modelo-base.** Ela reduz a variedade de tarefas e dados que precisamos cobrir, permitindo testar modelos-base menores e adaptadores especializados. A escolha do menor modelo viável deve depender de benchmark de questões reais e de provas ainda não vistas no treinamento. Leis e editais sujeitos a mudanças devem continuar vindo de recuperação de fontes atuais, não ser memorizados apenas nos pesos.

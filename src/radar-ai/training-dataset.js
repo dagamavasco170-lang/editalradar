@@ -1,4 +1,5 @@
 /** Curates training/evaluation examples; it does not train model weights. */
+import { isRadarAiDomainExample } from "./domain-scope.js";
 export const TRAINING_TASKS = Object.freeze([
   "tutor-explanation",
   "question-analysis",
@@ -28,6 +29,7 @@ export function validateTrainingExample(example) {
   if (!isObject(example)) return { valid: false, errors: ["example-must-be-object"] };
   if (typeof example.id !== "string" || !example.id.trim()) errors.push("missing-example-id");
   if (!TRAINING_TASKS.includes(example.task)) errors.push("unsupported-task");
+  if (!isRadarAiDomainExample(example)) errors.push("outside-radar-domain");
   if (!isObject(example.input)) errors.push("input-must-be-object");
   if (typeof example.target !== "string" || example.target.trim().length < 20) errors.push("target-too-short");
   if (!Array.isArray(example.rubric) || !example.rubric.some((item) => typeof item === "string" && item.trim())) errors.push("missing-rubric");

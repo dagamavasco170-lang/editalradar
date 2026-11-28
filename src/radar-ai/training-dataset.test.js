@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildApprovedTrainingDataset, summarizeTrainingDataset, validateTrainingExample } from "./training-dataset.js";
+import { RADAR_AI_DOMAIN } from "./domain-scope.js";
 
 const example = {
   id: "example-1",
+  domain: RADAR_AI_DOMAIN.id,
+  examContext: "public-exam",
   task: "tutor-explanation",
   input: { subject: "Direito Administrativo", topic: "Princípio da legalidade", prompt: "Explique o princípio." },
   target: "O princípio da legalidade exige que a Administração Pública atue conforme a lei e o ordenamento jurídico.",
@@ -29,6 +32,12 @@ describe("Radar AI training dataset", () => {
   });
   it("recognizes quality-control tasks as training categories", () => {
     expect(summarizeTrainingDataset([{ task: "belief-revision" }, { task: "spacing-repair" }])).toMatchObject({ "belief-revision": 1, "spacing-repair": 1 });
+  });
+  it("rejects examples outside the Brazilian public-exam domain", () => {
+    const missingScope = validateTrainingExample({ ...example, domain: "general-assistant" });
+    const genericContext = validateTrainingExample({ ...example, examContext: "general-chat" });
+    expect(missingScope.errors).toContain("outside-radar-domain");
+    expect(genericContext.errors).toContain("outside-radar-domain");
   });
   it("summarizes examples by task", () => {
     expect(summarizeTrainingDataset([example])).toMatchObject({ "tutor-explanation": 1, "question-analysis": 0, "belief-revision": 0, "spacing-repair": 0 });
