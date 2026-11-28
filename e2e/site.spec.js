@@ -573,3 +573,26 @@ test("catálogo de provas reais aponta para fontes oficiais de provas e gabarito
   await expect(sources.getByRole("link", { name: /Abrir caderno de prova/ }).first()).toHaveAttribute("href", /^https:\/\//);
   await expect(sources.getByRole("link", { name: /Abrir gabarito/ }).first()).toHaveAttribute("href", /^https:\/\//);
 });
+
+
+test("orientação inicial conduz ao cadastro e à área de estudos e respeita a dispensa", async ({ page }) => {
+  await page.goto("./");
+  const welcome = page.getByRole("region", { name: "COMECE POR AQUI" });
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toBeVisible();
+
+  await page.getByRole("button", { name: "Personalizar meu perfil" }).click();
+  const authDialog = page.getByRole("dialog");
+  await expect(authDialog.getByRole("heading", { name: "Entrar na sua conta" })).toBeVisible();
+  await authDialog.getByRole("button", { name: "Fechar cadastro e login" }).click();
+
+  await page.getByRole("button", { name: "Montar plano de estudos" }).click();
+  await expect(page.getByRole("heading", { name: "Monte sua rotina" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Concursos/ }).click();
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toBeVisible();
+  await page.getByRole("button", { name: "Dispensar orientação inicial" }).click();
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
+});
