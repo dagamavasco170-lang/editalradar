@@ -995,10 +995,14 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
         }
       } catch (error) {
         if (cancelled) return;
-        if (resolved) {
-          pendingChangesRef.current = { ...resolved, ...pendingChangesRef.current };
-          mergeAccountSyncOutbox(userId, pendingChangesRef.current);
-        }
+        // Retenta somente alterações locais já enfileiradas. Não transforma o
+        // snapshot remoto inteiro em pendência, evitando sobrescrever mudanças
+        // feitas em outro dispositivo enquanto este aparelho estava offline.
+        pendingChangesRef.current = {
+          ...readAccountSyncOutbox(userId),
+          ...pendingChangesRef.current
+        };
+        mergeAccountSyncOutbox(userId, pendingChangesRef.current);
         setSyncStatus("error");
         console.warn("Falha ao sincronizar os dados da conta:", error);
         setAuthMessage("Sua conta foi conectada, mas não foi possível atualizar seus dados agora. Tente novamente mais tarde.");
