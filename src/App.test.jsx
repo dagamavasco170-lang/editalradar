@@ -342,6 +342,27 @@ describe("EditalRadar", () => {
     expect(screen.queryByRole("heading", { name: "Banco de questões" })).not.toBeInTheDocument();
   });
 
+  it("página o catálogo em lotes curtos e permite avançar e voltar", () => {
+    localStorage.clear();
+    render(<App authClient={null} authConfigured={false} />);
+
+    expect(catalogResultCount).toBeGreaterThan(8);
+    expect(document.querySelectorAll(".contest-card")).toHaveLength(8);
+
+    const pagination = screen.getByRole("navigation", { name: "Paginação dos concursos" });
+    const totalPages = Math.ceil(catalogResultCount / 8);
+    expect(within(pagination).getByText(`Página 1 de ${totalPages}`)).toBeInTheDocument();
+    expect(within(pagination).getByText(`Exibindo 1–8 de ${catalogResultCount} oportunidades`)).toBeInTheDocument();
+
+    fireEvent.click(within(pagination).getByRole("button", { name: "Próxima página" }));
+    expect(within(pagination).getByText(`Página 2 de ${totalPages}`)).toBeInTheDocument();
+    expect(within(pagination).getByText(`Exibindo 9–16 de ${catalogResultCount} oportunidades`)).toBeInTheDocument();
+    expect(document.querySelectorAll(".contest-card")).toHaveLength(8);
+
+    fireEvent.click(within(pagination).getByRole("button", { name: "Página anterior" }));
+    expect(within(pagination).getByText(`Página 1 de ${totalPages}`)).toBeInTheDocument();
+  });
+
   it("anuncia a quantidade de resultados do catálogo para tecnologias assistivas", () => {
     render(<App authClient={null} authConfigured={false} />);
     expect(screen.getByRole("status")).toHaveTextContent(`${catalogResultCount} registros`);
