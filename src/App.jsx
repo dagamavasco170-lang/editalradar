@@ -967,7 +967,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
             updated_at: new Date().toISOString()
           });
           if (saveError) throw saveError;
-          removeSyncedAccountSyncOutbox(userId, pending);
+          removeSyncedAccountSyncOutbox(userId, payload);
         }
 
         // Flush interactions that arrived while the first upsert was in flight.
@@ -984,7 +984,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               updated_at: new Date().toISOString()
             });
             if (saveError) throw saveError;
-            removeSyncedAccountSyncOutbox(userId, changes);
+            removeSyncedAccountSyncOutbox(userId, payload);
           }
         }
 
