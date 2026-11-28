@@ -45,6 +45,14 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const activeUserId=userId||null;
  const [plan,setPlan]=useState(()=>loadPlan(activeUserId));
  const [activeStudySection,setActiveStudySection]=useState("visao-geral");
+ const [simulatorVisited,setSimulatorVisited]=useState(false);
+ const [officialExamsVisited,setOfficialExamsVisited]=useState(false);
+ const openStudySection=(section)=>{
+  setActiveStudySection(section);
+  if(section==="simulados")setSimulatorVisited(true);
+  if(section==="provas")setOfficialExamsVisited(true);
+  if(typeof window!=="undefined")window.scrollTo({top:0,behavior:"smooth"});
+ };
  const [discipline,setDiscipline]=useState("Todas");
  const [board,setBoard]=useState("Todas");
  const [topic,setTopic]=useState("Todos os assuntos");
@@ -433,13 +441,13 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
   <div className="eyebrow">SUA ROTINA, SEU RITMO</div><h1>Área de estudos</h1>
   <p className="subhead">Monte uma rotina semanal, pratique por disciplina e acompanhe seu progresso.</p>
   <nav className="study-section-nav" aria-label="Seções da área de estudos" role="group">
-   <button type="button" aria-pressed={activeStudySection==="visao-geral"} className={activeStudySection==="visao-geral"?"active":""} onClick={()=>setActiveStudySection("visao-geral")}>Visão geral</button>
-   <button type="button" aria-pressed={activeStudySection==="plano"} className={activeStudySection==="plano"?"active":""} onClick={()=>setActiveStudySection("plano")}>Plano de estudos</button>
-   <button type="button" aria-pressed={activeStudySection==="questoes"} className={activeStudySection==="questoes"?"active":""} onClick={()=>setActiveStudySection("questoes")}>Questões</button>
-   <button type="button" aria-pressed={activeStudySection==="simulados"} className={activeStudySection==="simulados"?"active":""} onClick={()=>setActiveStudySection("simulados")}>Simulados</button>
-   <button type="button" aria-pressed={activeStudySection==="provas"} className={activeStudySection==="provas"?"active":""} onClick={()=>setActiveStudySection("provas")}>Provas oficiais</button>
-   <button type="button" aria-pressed={activeStudySection==="desempenho"} className={activeStudySection==="desempenho"?"active":""} onClick={()=>setActiveStudySection("desempenho")}>Desempenho</button>
-   <button type="button" aria-pressed={activeStudySection==="foco"} className={activeStudySection==="foco"?"active":""} onClick={()=>setActiveStudySection("foco")}>Foco</button>
+   <button type="button" aria-pressed={activeStudySection==="visao-geral"} className={activeStudySection==="visao-geral"?"active":""} onClick={()=>openStudySection("visao-geral")}>Visão geral</button>
+   <button type="button" aria-pressed={activeStudySection==="plano"} className={activeStudySection==="plano"?"active":""} onClick={()=>openStudySection("plano")}>Plano de estudos</button>
+   <button type="button" aria-pressed={activeStudySection==="questoes"} className={activeStudySection==="questoes"?"active":""} onClick={()=>openStudySection("questoes")}>Questões</button>
+   <button type="button" aria-pressed={activeStudySection==="simulados"} className={activeStudySection==="simulados"?"active":""} onClick={()=>openStudySection("simulados")}>Simulados</button>
+   <button type="button" aria-pressed={activeStudySection==="provas"} className={activeStudySection==="provas"?"active":""} onClick={()=>openStudySection("provas")}>Provas oficiais</button>
+   <button type="button" aria-pressed={activeStudySection==="desempenho"} className={activeStudySection==="desempenho"?"active":""} onClick={()=>openStudySection("desempenho")}>Desempenho</button>
+   <button type="button" aria-pressed={activeStudySection==="foco"} className={activeStudySection==="foco"?"active":""} onClick={()=>openStudySection("foco")}>Foco</button>
   </nav>
   {selected&&<section className="study-target-card" aria-label="Concurso selecionado para preparação"><div><div className="eyebrow">FOCO DA SUA PREPARAÇÃO</div><strong>{selected.cargo}</strong><p>{selected.orgao} · {selected.sigla||selected.estado||"Seleção selecionada"}</p><small>O planejamento é uma sugestão inicial. Consulte o conteúdo programático e os pesos do edital.</small></div><div className="study-target-actions"><button className="detail-btn" onClick={onBackDetails}>Voltar aos detalhes</button><button className="alert-remove" onClick={onClearFocus}>Limpar foco</button></div></section>}
   {activeStudySection==="foco" && (
@@ -473,15 +481,19 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
   </div>
   )}
 
-  {activeStudySection==="simulados" && (
+  {simulatorVisited && (
+  <div hidden={activeStudySection!=="simulados"}>
   <React.Suspense fallback={<section className="panel simulator-panel"><p className="muted">Carregando simulados…</p></section>}>
    <SimulatorPanel key={activeUserId || "visitor"} userId={activeUserId} authClient={authClient} questionBank={simulatorQuestions} history={questionProgress.simulations} onComplete={completeSimulation}/>
   </React.Suspense>
+  </div>
   )}
-  {activeStudySection==="provas" && (
+  {officialExamsVisited && (
+  <div hidden={activeStudySection!=="provas"}>
   <React.Suspense fallback={<section className="panel official-exams-panel"><p className="muted">Carregando catálogo de provas oficiais…</p></section>}>
    <ExamSourcesPanel authClient={authClient}/>
   </React.Suspense>
+  </div>
   )}
 
   {activeStudySection==="desempenho" && (
@@ -583,12 +595,12 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
    <section className="study-overview-view" aria-label="Atalhos para estudar">
     <div className="study-overview-heading"><div><div className="eyebrow">ESCOLHA SEU PRÓXIMO PASSO</div><h2>O que você vai estudar agora?</h2><p>As ferramentas ficam separadas para você entrar direto na tarefa, sem precisar percorrer uma página longa.</p></div><span className="soft-pill">{progress}% da rotina concluída</span></div>
     <div className="study-overview-grid">
-     <button type="button" className="study-overview-card" onClick={()=>setActiveStudySection("plano")}><span className="study-overview-icon">▤</span><span><strong>Plano de estudos</strong><small>Organize sua semana e conclua as atividades.</small></span><b>→</b></button>
-     <button type="button" className="study-overview-card" onClick={()=>setActiveStudySection("questoes")}><span className="study-overview-icon">☷</span><span><strong>Resolver questões</strong><small>Filtre por disciplina, banca, assunto e dificuldade.</small></span><b>→</b></button>
-     <button type="button" className="study-overview-card" onClick={()=>setActiveStudySection("simulados")}><span className="study-overview-icon">◫</span><span><strong>Fazer simulados</strong><small>Treine com tempo e veja seu resultado ao final.</small></span><b>→</b></button>
-     <button type="button" className="study-overview-card" onClick={()=>setActiveStudySection("provas")}><span className="study-overview-icon">▧</span><span><strong>Provas oficiais</strong><small>Localize provas e gabaritos das bancas.</small></span><b>→</b></button>
-     <button type="button" className="study-overview-card" onClick={()=>setActiveStudySection("desempenho")}><span className="study-overview-icon">▥</span><span><strong>Meu desempenho</strong><small>Veja evolução, domínio e assuntos para revisar.</small></span><b>→</b></button>
-     <button type="button" className="study-overview-card" onClick={()=>setActiveStudySection("foco")}><span className="study-overview-icon">◷</span><span><strong>Cronômetro de foco</strong><small>Inicie uma sessão de concentração.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("plano")}><span className="study-overview-icon">▤</span><span><strong>Plano de estudos</strong><small>Organize sua semana e conclua as atividades.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("questoes")}><span className="study-overview-icon">☷</span><span><strong>Resolver questões</strong><small>Filtre por disciplina, banca, assunto e dificuldade.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("simulados")}><span className="study-overview-icon">◫</span><span><strong>Fazer simulados</strong><small>Treine com tempo e veja seu resultado ao final.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("provas")}><span className="study-overview-icon">▧</span><span><strong>Provas oficiais</strong><small>Localize provas e gabaritos das bancas.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("desempenho")}><span className="study-overview-icon">▥</span><span><strong>Meu desempenho</strong><small>Veja evolução, domínio e assuntos para revisar.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("foco")}><span className="study-overview-icon">◷</span><span><strong>Cronômetro de foco</strong><small>Inicie uma sessão de concentração.</small></span><b>→</b></button>
     </div>
    </section>
   )}
