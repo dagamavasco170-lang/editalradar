@@ -20,7 +20,7 @@ describe("plano adaptativo",()=>{
   expect(sumFor("Direito")).toBeGreaterThan(sumFor("Português"));
   expect(result.reduce((sum,row)=>sum+row.minutes,0)).toBe(240);
  });
- it("calculates daily goals from the redistributed sessions",()=>{
+ it("does not blend overlapping discipline names",()=>{\n  const result=buildAdaptiveStudySessions({subjects:["Direito","Direito Administrativo"],questions:[{id:"q",discipline:"Direito Administrativo"}],attempts:[{questionId:"q",correct:false,at:"2026-11-26"}],hours:4,days:["Seg"]});\n  const admin=result.filter(row=>row.subject==="Direito Administrativo").reduce((sum,row)=>sum+row.minutes,0);\n  const general=result.filter(row=>row.subject==="Direito").reduce((sum,row)=>sum+row.minutes,0);\n  expect(admin).toBeGreaterThan(general);\n });\n it("creates unique session ids when a subject is split across the same day",()=>{\n  const result=buildAdaptiveStudySessions({subjects:["Português","Direito","Matemática"],hours:20,days:["Seg"]});\n  expect(new Set(result.map(row=>row.id)).size).toBe(result.length);\n });\n it("calculates daily goals from the redistributed sessions",()=>{
   const sessions=[{day:"Seg",minutes:60,subject:"A"},{day:"Seg",minutes:30,subject:"B"},{day:"Ter",minutes:45,subject:"A"}];
   expect(buildDailyAdaptiveGoals({sessions,days:["Seg","Ter"]})).toEqual([{day:"Seg",minutes:90,subjects:["A","B"],sessions:2},{day:"Ter",minutes:45,subjects:["A"],sessions:1}]);
  });
