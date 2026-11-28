@@ -82,8 +82,13 @@ test("rejeita questão com palavras coladas e registra o motivo", () => {
   }];
   const rows = parseExamPages(pages, documentHash, { diagnostics });
   assert.equal(rows.length, 0);
-  assert.ok(diagnostics.some(item => item.questionNumber === 17
-    && item.rejectionReasons.includes("suspicious_word_spacing")));
+  const flagged = diagnostics.find(item => item.questionNumber === 17
+    && item.rejectionReasons.includes("suspicious_word_spacing"));
+  assert.ok(flagged);
+  assert.equal(flagged.page, 14);
+  assert.equal(flagged.repairCandidate.prompt.startsWith("Oácidofosfórico"), true);
+  assert.deepEqual(flagged.repairCandidate.options.map(option => option.id), ["a", "b", "c", "d"]);
+  assert.equal(flagged.repairCandidate.options.length, 4);
 });
 
 test("rejeita enunciado FGV com palavras concatenadas em trechos isolados", () => {
