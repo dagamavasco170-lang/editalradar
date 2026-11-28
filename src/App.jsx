@@ -2445,9 +2445,9 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 ))}</div>
               </section>
             )}
-            {page === "avisos" && noticeTab === "recomendacoes" && !authUser && (
+            {page === "avisos" && noticeTab === "recomendacoes" && profileRecommendations.length === 0 && (
               <section className="recommendations-panel" aria-label="Recomendações personalizadas">
-                <div className="recommendations-heading"><div><div className="eyebrow">PARA O SEU PERFIL</div><h2>Personalize suas recomendações</h2><p>Entre na sua conta e informe seus interesses, escolaridade e localização para receber oportunidades mais alinhadas ao seu perfil.</p></div><button className="recommendations-edit" type="button" onClick={openProfileEditor}>Personalizar perfil</button></div>
+                <div className="recommendations-heading"><div><div className="eyebrow">PARA O SEU PERFIL</div><h2>{authUser ? "Complete seu perfil para receber recomendações" : "Personalize suas recomendações"}</h2><p>{authUser ? "Informe ou atualize sua área de interesse, escolaridade e localização para encontrar oportunidades mais alinhadas à sua preparação." : "Entre na sua conta e informe seus interesses, escolaridade e localização para receber oportunidades mais alinhadas ao seu perfil."}</p></div><button className="recommendations-edit" type="button" onClick={openProfileEditor}>{authUser ? "Atualizar perfil" : "Personalizar perfil"}</button></div>
               </section>
             )}
             {page === "avisos" && noticeTab === "alertas" && (
@@ -2457,9 +2457,12 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                   <strong>Alertas personalizados</strong>
                   <p>Salve seus filtros e confira rapidamente quantas oportunidades combinam com seu perfil neste catálogo.</p>
                 </div>
-                <button className="primary-btn alert-save" onClick={saveCurrentAlert} disabled={alertAlreadySaved || Boolean(authUser && syncStatus === "loading")}>
-                  {alertAlreadySaved ? "Alerta já salvo" : "＋ Salvar alerta"}
-                </button>
+                <div className="alerts-intro-actions">
+                  <button className="detail-btn" type="button" onClick={() => setPage("concursos")}>Editar filtros</button>
+                  <button className="primary-btn alert-save" onClick={saveCurrentAlert} disabled={alertAlreadySaved || Boolean(authUser && syncStatus === "loading")}>
+                    {alertAlreadySaved ? "Alerta já salvo" : "＋ Salvar alerta"}
+                  </button>
+                </div>
               </div>
               {alerts.length > 0 ? (
                 <div className="saved-alerts">
