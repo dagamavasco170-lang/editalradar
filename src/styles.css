@@ -4669,4 +4669,4 @@ html[data-theme="dark"] .notice-section-nav button.active{background:#203858;bor
 @media(max-width:760px){.study-section-nav{position:sticky;top:0;z-index:4;background:var(--er-background,#f5f7fa);padding-top:9px;padding-bottom:11px}}
 html[data-theme="dark"] .study-section-nav{background:var(--er-background,#0f1b2b)}
 
-@media(max-width:760px){.sidebar-nav[data-items="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}.sidebar-nav[data-items="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:760px){.sidebar-nav[data-items="5"]:not(.desktop-hidden){grid-template-columns:repeat(5,minmax(0,1fr))}.sidebar-nav[data-items="6"]:not(.desktop-hidden){grid-template-columns:repeat(6,minmax(0,1fr))}}
