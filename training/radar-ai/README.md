@@ -35,7 +35,10 @@ python training/radar-ai/prepare_dataset.py --method dpo --input approved-prefer
 Treinar DPO a partir do adaptador SFT:
 python training/radar-ai/train_dpo.py --data-dir /kaggle/working/radar-pref --sft-adapter /kaggle/working/radar-sft --output-dir /kaggle/working/radar-dpo
 
-A avaliação de produção requer um arquivo SFT de teste, geração das respostas baseline/candidato e notas humanas no formato definido em promotion_gate.py. Não promova modelo usando a avaliação dele próprio.
+Gere uma fila de revisão humana a partir do split de teste:
+python training/radar-ai/evaluate.py --test-file /kaggle/working/radar-data/sft-test.jsonl --adapter /kaggle/working/radar-dpo --label candidate --output /kaggle/working/candidate-review.jsonl
+
+Execute também o baseline sem --adapter. Avaliadores devem comparar as respostas sem saber qual é o candidato e preencher métricas agregadas em JSON para promotion_gate.py. Não promova o modelo usando a avaliação dele próprio.
 
 ## Custo, privacidade e limites
 

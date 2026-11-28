@@ -16,7 +16,8 @@ def prepare(source, output_dir, method):
                 raise DatasetError("missing-record-id")
             if item["id"] in seen_ids:
                 raise DatasetError("duplicate-record-id")
-            content = json.dumps({key: item[key] for key in (("prompt","chosen","rejected") if method == "dpo" else ("messages",))}, ensure_ascii=False, sort_keys=True)
+            prompt_payload = item["prompt"] if method == "dpo" else item["messages"][:-1]
+            content = json.dumps(prompt_payload, ensure_ascii=False, sort_keys=True)
             if content in seen_content:
                 raise DatasetError("duplicate-content")
             seen_ids.add(item["id"])

@@ -39,7 +39,7 @@ class DatasetTests(unittest.TestCase):
         with self.assertRaises(DatasetError):
             normalize_sft(sample(references_json=[{"title":"fonte","url":"http://example.test"}]))
     def test_dpo_requires_distinct_reviewed_pair(self):
-        self.assertEqual(normalize_dpo(preference())["chosen"],preference()["chosen"])
+        self.assertEqual(normalize_dpo(preference())["chosen"][0]["content"],preference()["chosen"])
         with self.assertRaises(DatasetError):
             normalize_dpo(preference(rejected=preference()["chosen"]))
     def test_duplicate_prompts_are_not_leaked_across_splits(self):
@@ -47,7 +47,7 @@ class DatasetTests(unittest.TestCase):
             source=Path(directory)/"raw.jsonl"
             output=Path(directory)/"prepared"
             rows=[sample(id="train",dataset_split="train"),sample(id="test",dataset_split="test")]
-            source.write_text("".join(json.dumps(row)+"\\n" for row in rows),encoding="utf-8")
+            source.write_text("\n".join(json.dumps(row) for row in rows)+"\n",encoding="utf-8")
             manifest=prepare(source,output,"sft")
             self.assertEqual(manifest["counts_by_split"],{"train":1,"validation":0,"test":0})
             self.assertEqual(manifest["rejected"],1)

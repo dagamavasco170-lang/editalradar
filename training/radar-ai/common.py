@@ -155,8 +155,8 @@ def normalize_dpo(row):
         "id": str(row.get("pair_key") or row.get("id") or ""),
         "domain": DOMAIN,
         "prompt": build_messages(prompt_row),
-        "chosen": chosen.strip(),
-        "rejected": rejected.strip(),
+        "chosen": [{"role": "assistant", "content": chosen.strip()}],
+        "rejected": [{"role": "assistant", "content": rejected.strip()}],
         "dataset_split": field(row, "dataset_split", "datasetSplit", "train"),
         "references": get_references(row),
     }
