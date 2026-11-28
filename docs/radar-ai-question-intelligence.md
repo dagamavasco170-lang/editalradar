@@ -15,3 +15,5 @@ Deterministic analysis for structured question records. This module does not scr
 - Source URLs are required for question records; source access does not imply reproduction rights.
 - Analytics are deterministic and transparent; no model-weight training occurs.
 - Integration with UI, storage, retrieval, and learning engine is a later stage.
+
+URL validation rejects non-HTTPS references and malformed URL strings before analytics or generated-question validation.
