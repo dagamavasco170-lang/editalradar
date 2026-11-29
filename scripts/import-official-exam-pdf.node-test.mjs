@@ -533,6 +533,44 @@ test("não rejeita texto inglês corretamente espaçado nem deixa passar um bloc
   assert.equal(hasSuspiciousWordSpacing(corrupted), true);
 });
 
+test("não confunde referências de lei com marcadores de questão e recupera os itens 36 e 62", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "36",
+      "Uma universidade federal decidiu desenvolver um sistema de inscrição inteligente.",
+      "O objetivo é que o candidato digite apenas o seu CPF e, a partir de uma integração",
+      "de banco de dados, o sistema preencha automaticamente informações cadastrais básicas.",
+      "Considerando as normativas de compartilhamento de dados na Administração Pública,",
+      "a Lei nº 12.527/2011 e a Lei Geral de Proteção de Dados (Lei nº",
+      "13.709/2018), assinale a opção que indica corretamente como a universidade deve proceder.",
+      "(A) Deve formular um pedido via Serviço de Informações ao Cidadão com base na transparência passiva.",
+      "(B) Está impedida de realizar essa integração automatizada, pois o cruzamento exige consentimento prévio.",
+      "(C) Deve solicitar que o ente gestor publique a relação de CPFs, nomes e datas de nascimento.",
+      "(D) Deve utilizar os mecanismos oficiais de interoperabilidade governamental para execução das competências legais.",
+      "(E) Deve ser concedido, de forma ampla e irrestrita, o acesso ao banco de dados a todos os servidores.",
+      "62",
+      "Durante a execução de um contrato administrativo, ocorreu um sinistro previsto na matriz de riscos, que impediu a continuidade da execução contratual.",
+      "Segundo a matriz de alocação de riscos, prevista na Lei nº 14.133/2021, essa situação corresponde à hipótese de",
+      "(A) resolução do contrato.",
+      "(B) prorrogação do prazo contratual.",
+      "(C) contratação de seguro obrigatório.",
+      "(D) alteração unilateral do contrato pela Administração Pública.",
+      "(E) restabelecimento da equação econômico-financeira do contrato."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash, {
+    allowNumberedMultipleChoice: true,
+    allowBareOptions: false
+  });
+  assert.deepEqual(rows.map(row => row.source_question_number), [36, 62]);
+  assert.match(rows[0].prompt, /12\.527\/2011/);
+  assert.match(rows[0].prompt, /13\.709\/2018/);
+  assert.match(rows[1].prompt, /14\.133\/2021/);
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(rows[1].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+});
+
 test("mantém itens Cebraspe numerados com ponto no formato Certo/Errado", () => {
   const pages = [{
     page: 6,

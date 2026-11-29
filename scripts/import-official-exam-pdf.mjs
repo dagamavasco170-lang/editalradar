@@ -250,13 +250,13 @@ function isLikelyEnglishSpacingText(value) {
   return commonWords >= 2 && commonWords / words.length >= 0.22;
 }
 
-export function hasSuspiciousWordSpacing(value) {
+export function hasSuspiciousWordSpacing(value, { englishContext = false } = {}) {
   if (hasMissingSpacesAfterPunctuation(value)) return true;
   const metrics = measureTextSpacing(value);
   // The Portuguese dictionary segmentation heuristic misclassifies legitimate
   // English exam text. Keep strong long-token checks, but do not split English
   // words using a Portuguese lexicon.
-  if (isLikelyEnglishSpacingText(value)) {
+  if (englishContext || isLikelyEnglishSpacingText(value)) {
     return metrics.veryLongWordCount >= 1 || metrics.longWordCount >= 4;
   }
   if (metrics.joinedWordMarkers >= 1) return true;
@@ -292,7 +292,7 @@ function parseQuestionStart(line, questionFormat = "multiple_choice") {
   if (item) return { number: Number(item[1]), rest: item[2] || "", kind: "true_false", style: "item_marker" };
   const labelled = String(line).match(/^\s*QUEST(?:Ã|A)O(?:\s+N[º°.]?)?\s*0*(\d{1,3})\s*[:.)-]?\s*(.*)$/iu);
   if (labelled) return { number: Number(labelled[1]), rest: labelled[2] || "", kind: "multiple_choice" };
-  const numbered = String(line).match(/^\s*0*(\d{1,3})\s*[.)-]\s*(.*)$/u);
+  const numbered = String(line).match(/^\s*0*(\d{1,3})\s*[.)-](?:\s+|$)(.*)$/u);
   if (numbered) {
     return {
       number: Number(numbered[1]),
@@ -451,7 +451,9 @@ export function parseExamPages(pages, documentSha256, {
     // não pode diluir e esconder espaços ausentes no enunciado.
     const spacingMetrics = measureTextSpacing(prompt);
     const spacingQuality = Math.min(...spacingSegments.map(scoreTextSpacingQuality));
-    const suspiciousWordSpacing = spacingSegments.some(hasSuspiciousWordSpacing);
+    const suspiciousWordSpacing = spacingSegments.some(segment => hasSuspiciousWordSpacing(segment, {
+      englishContext: Boolean(current.englishContext)
+    }));
     if (suspiciousWordSpacing) {
       issues.push("Espaçamento entre palavras suspeito; OCR ou revisão visual necessária.");
       rejectionReasons.push("suspicious_word_spacing");
@@ -598,6 +600,7 @@ export function parseExamPages(pages, documentSha256, {
           page: pageNumber,
           ocrUsed: Boolean(page.ocrUsed),
           ocrConfidence: Number(page.ocrConfidence) || null,
+          englishContext: isLikelyEnglishSpacingText(page.text),
           promptLines: questionFormat === "true_false" && start.style === "numbered_item"
             ? [...activeCommandLines]
             : [],
