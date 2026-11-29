@@ -1,0 +1,71 @@
+name: Auditar qualidade textual do banco de questões
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/audit-question-bank-text-quality.mjs"
+      - "scripts/audit-question-bank-text-quality.node-test.mjs"
+      - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/automatic-official-exam-ingestion.mjs"
+      - ".github/workflows/question-bank-text-quality-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: question-bank-text-quality-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Comparar banco com PDFs oficiais (somente leitura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Instalar Poppler e OCR em português
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+
+      - name: Validar script
+        run: |
+          node --check scripts/audit-question-bank-text-quality.mjs
+          node --test scripts/audit-question-bank-text-quality.node-test.mjs
+
+      - name: Auditar todas as questões contra as fontes oficiais
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          mkdir -p .cache
+          node scripts/audit-question-bank-text-quality.mjs
+
+      - name: Salvar relatório de auditoria
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: radar-text-quality-audit-\${{ github.run_id }}
+          path: |
+            .cache/question-bank-text-quality-report.json
+            .cache/question-bank-text-quality-report.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resumo
+        if: always()
+        run: |
+          if [ -f .cache/question-bank-text-quality-report.json ]; then
+            node -e "const r=require('./.cache/question-bank-text-quality-report.json'); console.log('Questões auditadas:',r.summary.totalQuestions); console.log('PDFs oficiais verificados:',r.summary.verifiedDocuments+'/'+r.summary.sourceDocuments); console.log('Questões correspondidas à fonte:',r.summary.sourceMatchedQuestions); console.log('Campos com espaçamento confirmado:',r.summary.confirmedWhitespaceFields); console.log('Questões para revisão humana:',r.summary.manualReviewQuestions); console.log('Questões sem PDF oficial:',r.summary.questionsWithoutOfficialPdf);"
+            echo "Relatório completo anexado ao artefato radar-text-quality-audit." >> "$GITHUB_STEP_SUMMARY"
+          fi
