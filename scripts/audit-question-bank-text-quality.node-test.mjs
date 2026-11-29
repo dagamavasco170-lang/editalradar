@@ -93,3 +93,46 @@ test("fixtures de cobertura mantêm casos ambíguos ou incompletos fora de verif
     assert.equal(report.summary.questionsWithoutOfficialPdf, 1, scenario.name);
   }
 });
+
+const parserFixtureOptions = [
+  "(A) Alternativa A com texto suficiente para ser identificada.",
+  "(B) Alternativa B com texto suficiente para ser identificada.",
+  "(C) Alternativa C com texto suficiente para ser identificada.",
+  "(D) Alternativa D com texto suficiente para ser identificada."
+];
+
+test("parser real mantém questão que atravessa quebra de página", async () => {
+  const pages = [
+    { page: 1, text: ["QUESTÃO 10", "Este enunciado continua na página seguinte e descreve um caso hipotético.", "A análise deve considerar as regras aplicáveis ao contexto apresentado."].join("\\n") },
+    { page: 2, text: parserFixtureOptions.join("\\n") }
+  ];
+  const parsed = parseExamPages(pages, "fixture-page-break", { questionFormat: "multiple_choice" });
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].source_page, 1);
+  assert.equal(parsed[0].source_question_number, 10);
+  assert.equal(parsed[0].options.length, 4);
+});
+
+test("parser real rejeita número de questão duplicado na mesma página", async () => {
+  const pages = [{ page: 4, text: [
+    "QUESTÃO 7", "Primeiro enunciado suficientemente longo para ser uma questão de prova.",
+    ...parserFixtureOptions,
+    "QUESTÃO 7", "Segundo enunciado suficientemente longo para ser uma questão de prova.",
+    ...parserFixtureOptions
+  ].join("\\n") }];
+  const diagnostics = [];
+  const parsed = parseExamPages(pages, "fixture-duplicate", { questionFormat: "multiple_choice", diagnostics });
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].source_question_number, 7);
+  assert.ok(diagnostics.some(item => item.rejectionReasons?.includes("duplicate_source_page_number")));
+});
+
+test("parser real rejeita questão com alternativas incompletas", async () => {
+  const pages = [{ page: 5, text: [
+    "QUESTÃO 11", "Enunciado suficientemente longo para validar o tamanho mínimo esperado.",
+    "(A) Alternativa A com texto suficiente para ser identificada.",
+    "(B) Alternativa B com texto suficiente para ser identificada."
+  ].join("\\n") }];
+  const parsed = parseExamPages(pages, "fixture-missing-options", { questionFormat: "multiple_choice" });
+  assert.equal(parsed.length, 0);
+});
