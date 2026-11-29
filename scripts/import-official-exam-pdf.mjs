@@ -837,6 +837,40 @@ export function scoreQuestionExtraction(questions = []) {
   return uniqueNumbers.size * 1000 - duplicateCount * 100 + numbers.length;
 }
 
+export function ocrPreservesQuestionStructure(
+  originalPage,
+  ocrText,
+  questionFormat = "multiple_choice",
+  { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}
+) {
+  const collect = text => {
+    const diagnostics = [];
+    const parsed = parseExamPages(
+      [{ page: Number(originalPage.page), text: String(text || "") }],
+      "0".repeat(64),
+      { questionFormat, allowNumberedMultipleChoice, allowBareOptions, diagnostics }
+    );
+    const counts = new Map();
+    for (const item of diagnostics) {
+      if (!Number.isInteger(Number(item.questionNumber))) continue;
+      const key = Number(item.questionNumber);
+      const count = Number(item.optionCount) || 0;
+      counts.set(key, Math.max(counts.get(key) || 0, count));
+    }
+    for (const item of parsed) {
+      const key = Number(item.source_question_number);
+      counts.set(key, Math.max(counts.get(key) || 0, item.options?.length || 0));
+    }
+    return counts;
+  };
+
+  const original = collect(originalPage.text);
+  const candidate = collect(ocrText);
+  return [...original.entries()].every(([number, optionCount]) =>
+    candidate.has(number) && candidate.get(number) >= optionCount
+  );
+}
+
 export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { splitColumns = true, allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
   const info = command("pdfinfo", [pdfPath]);
   const pageCount = Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
@@ -942,11 +976,21 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           const ocrQuality = scoreTextSpacingQuality(ocrText);
           const ocrHasEnoughContent = ocrLength >= (isSparse ? Math.max(40, originalLength + 1) : Math.max(100, originalLength * 0.65));
           const improvesSpacing = ocrQuality >= originalQuality + 2;
-          if (ocrHasEnoughContent && ocr.meanConfidence >= 92 && (isSparse || improvesSpacing)) {
+          const preservesQuestionStructure = ocrPreservesQuestionStructure(
+            page,
+            ocrText,
+            questionFormat,
+            { allowNumberedMultipleChoice, allowBareOptions }
+          );
+          if (ocrHasEnoughContent && ocr.meanConfidence >= 92
+            && (isSparse || improvesSpacing) && preservesQuestionStructure) {
             page.text = ocrText;
             page.ocrUsed = true;
             page.ocrConfidence = ocr.meanConfidence;
             ocrCount += 1;
+          } else if (ocrHasEnoughContent && ocr.meanConfidence >= 92
+            && (isSparse || improvesSpacing) && !preservesQuestionStructure) {
+            warnings.push("OCR da página " + page.page + " descartado porque eliminaria questões ou alternativas já identificadas no texto do PDF.");
           }
         } catch {
           warnings.push("OCR indisponível ou falhou na página " + page.page + "; revisão visual necessária.");

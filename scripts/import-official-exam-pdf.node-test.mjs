@@ -10,6 +10,7 @@ import {
   scoreTextSpacingQuality,
   parseTesseractTsv,
   parseExamPages,
+  ocrPreservesQuestionStructure,
   splitPdfColumns,
   sha256,
   scoreQuestionExtraction
@@ -149,6 +150,33 @@ test("usa o dicionário pt-BR para identificar possíveis junções e preservar 
   assert.ok(findPortugueseDictionarySegmentation("Nadata"));
   assert.equal(hasSuspiciousWordSpacing("A operação foi adiada. A equipe confirmou a decisão."), false);
 
+});
+
+test("OCR não substitui texto nativo quando perde questões já identificadas", () => {
+  const nativeText = [
+    "6",
+    "Enunciado completo da questão seis para avaliar políticas públicas.",
+    "(A) Primeira alternativa da questão seis.",
+    "(B) Segunda alternativa da questão seis.",
+    "(C) Terceira alternativa da questão seis.",
+    "(D) Quarta alternativa da questão seis.",
+    "(E) Quinta alternativa da questão seis.",
+    "7",
+    "Enunciado completo da questão sete para avaliar políticas públicas.",
+    "(A) Primeira alternativa da questão sete.",
+    "(B) Segunda alternativa da questão sete.",
+    "(C) Terceira alternativa da questão sete.",
+    "(D) Quarta alternativa da questão sete.",
+    "(E) Quinta alternativa da questão sete."
+  ].join("\n");
+  const nativePage = { page: 5, text: nativeText };
+  const ocrWithoutMarkers = nativeText
+    .replace(/^6\s*$/m, "")
+    .replace(/^7\s*$/m, "");
+
+  assert.equal(ocrPreservesQuestionStructure(nativePage, nativeText), true);
+  assert.equal(ocrPreservesQuestionStructure(nativePage, ocrWithoutMarkers), false);
+  assert.equal(ocrPreservesQuestionStructure(nativePage, nativeText.replace(/^7$/m, "8")), false);
 });
 
 test("interpreta confiança do OCR e reconstrói linhas a partir do TSV do Tesseract", () => {
