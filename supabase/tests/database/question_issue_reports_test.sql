@@ -40,23 +40,23 @@ select is(
  'reporter can read own report'
 );
 select throws_ok(
- $insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+ $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
    select id,'22222222-2222-2222-2222-222222222222','other','Tentativa de falsificar o autor do relato.'
-   from public.study_questions where exam_name='ER issue report fixture'$,
+   from public.study_questions where exam_name='ER issue report fixture'$$,
  '42501',
  'new row violates row-level security policy for table "study_question_issue_reports"',
  'reporter cannot submit a report as another user'
 );
 select throws_ok(
- $insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+ $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
    select id,'33333333-3333-3333-3333-333333333333','other','Relato sobre questão não publicada.'
-   from public.study_questions where exam_name='ER unpublished issue report fixture'$,
+   from public.study_questions where exam_name='ER unpublished issue report fixture'$$,
  '42501',
  'new row violates row-level security policy for table "study_question_issue_reports"',
  'reporter cannot report an unpublished question'
 );
 select throws_ok(
- $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+ $$$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
    select id,'33333333-3333-3333-3333-333333333333','invalid_type','Relato com categoria inválida.'
    from public.study_questions where exam_name='ER issue report fixture'$$,
  '23514',
@@ -64,7 +64,7 @@ select throws_ok(
  'issue category is constrained by the database'
 );
 select throws_ok(
- $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+ $$$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
    select id,'33333333-3333-3333-3333-333333333333','other','curto'
    from public.study_questions where exam_name='ER issue report fixture'$$,
  '23514',
@@ -72,7 +72,7 @@ select throws_ok(
  'description length is constrained by the database'
 );
 select throws_ok(
- $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+ $$$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
    select id,'33333333-3333-3333-3333-333333333333','incorrect_answer','Segundo relato pendente duplicado.'
    from public.study_questions where exam_name='ER issue report fixture'$$,
  '23505',
