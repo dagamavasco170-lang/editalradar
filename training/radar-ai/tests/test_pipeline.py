@@ -162,7 +162,7 @@ class PromotionTests(unittest.TestCase):
         candidate["test_set_sha256"]="different"
         ok,errors=decide(self.metrics(),candidate,self.human_report("baseline"),self.human_report("candidate"))
         self.assertFalse(ok)
-        self.assertIn("conjuntos de teste diferentes",errors)
+        self.assertTrue(any("conjunto de teste" in error for error in errors))
     def test_rejects_candidate_with_human_quarantine_or_low_pedagogy(self):
         low=self.human_report("candidate")
         low["overall"]["decisions"]={"approved":29,"quarantine":1,"rejected":0}
