@@ -50,6 +50,9 @@ test("não considera completa uma extração com questão ausente ou alternativa
   assert.deepEqual(result.missing, [2]);
   assert.equal(result.completeOptionSets, 0);
   assert.equal(result.complete, false);
+  assert.ok(result.rejectedCandidateDetails.some(item =>
+    item.questionNumber === 1 && item.rejectionReasons.includes("option_count_out_of_range")
+  ));
 });
 
 test("normaliza alternativas Docling em listas Markdown antes de avaliar opções", () => {

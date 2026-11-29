@@ -21,7 +21,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
   const normalizedPages = (Array.isArray(pages) ? pages : [])
     .map((page, index) => ({
       page: Number(page.page ?? page.pageNo ?? index + 1),
-      text: String(page.text ?? "").replace(/^([ \\t]*)[-*+]\\s+(?=\\([A-F]\\)|[A-F][).:-])/gim, "$1")
+      text: String(page.text ?? "").replace(/^([ \t]*)[-*+]\s+(?=\([A-F]\)|[A-F][).:-])/gim, "$1")
     }))
     .sort((left, right) => left.page - right.page);
 
@@ -55,6 +55,18 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
       rejectionReasons[reason] = (rejectionReasons[reason] || 0) + 1;
     }
   }
+  const rejectedCandidateDetails = diagnostics
+    .filter(item => !item.accepted)
+    .slice(0, 200)
+    .map(item => ({
+      page: item.page ?? null,
+      questionNumber: item.questionNumber ?? null,
+      startStyle: item.startStyle ?? null,
+      rejectionReasons: item.rejectionReasons || [],
+      promptLength: item.promptLength ?? null,
+      optionCount: item.optionCount ?? null,
+      optionIds: item.optionIds || []
+    }));
 
   return {
     expectedQuestions: expected.length,
@@ -68,6 +80,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
     unexpected,
     rejectedCandidates: diagnostics.filter(item => !item.accepted).length,
     rejectionReasons,
+    rejectedCandidateDetails,
     textCharacters: normalizedPages.reduce((sum, page) => sum + page.text.length, 0),
     pageCount: normalizedPages.length,
     complete: missing.length === 0 && duplicates.length === 0 && unexpected.length === 0
