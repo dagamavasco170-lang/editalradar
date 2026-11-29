@@ -577,8 +577,6 @@ test("separa linhas com marcador curto e vão direito deslocado até oito coluna
     "Enunciado da questão vinte e cinco ocupa a coluna esquerda.".padEnd(70, " ") + "  Enunciado da questão vinte e oito ocupa a direita.",
     "Continuação do enunciado esquerdo com dados relevantes.".padEnd(70, " ") + "  Continuação do enunciado direito com dados relevantes."
   ];
-  aligned.push("26" + " ".repeat(73) + "continuação exclusiva da coluna direita após o marcador curto");
-  aligned.push("Enunciado da questão vinte e seis com conteúdo suficiente.".padEnd(70, " ") + "  Mais texto de apoio da questão vinte e oito.");
   const leftOptions = [
     "(A) Primeira alternativa da questão vinte e cinco.",
     "(B) Segunda alternativa da questão vinte e cinco.",
@@ -596,6 +594,7 @@ test("separa linhas com marcador curto e vão direito deslocado até oito coluna
     "(E) Quinta alternativa da questão vinte e seis."
   ];
   aligned.push(...leftOptions);
+  aligned.push("26" + " ".repeat(73) + "continuação exclusiva da coluna direita após o marcador curto");
   aligned.push(...secondQuestion.slice(1));
   aligned.push(...[
     "(A) Primeira alternativa da questão vinte e oito.",
