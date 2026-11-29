@@ -50,13 +50,14 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
-          post-processed-sarif-path: results
+          output: results
+          post-processed-sarif-path: post-processed-results
 
       - name: Exportar SARIF para diagnóstico
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: codeql-sarif-${{ matrix.language }}-${{ github.run_id }}
-          path: results/*.sarif
+          path: post-processed-results/**/*.sarif
           if-no-files-found: warn
           retention-days: 7
