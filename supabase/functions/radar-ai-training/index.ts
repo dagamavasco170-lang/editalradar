@@ -305,12 +305,12 @@ async function curateOfficialCorpus(service: any, user: any) {
     .order("published_question_id", { ascending: true })
     .limit(1000);
   if (importError) throw importError;
-  const eligibleImports = imports || [];
+  const eligibleImports = (imports || []) as Array<Record<string, any>>;
   if (!eligibleImports.length) {
     return { eligible: 0, curated: 0, already_curated: 0, rejected: 0, documents: 0, split_counts: { train: 0, validation: 0, test: 0 } };
   }
 
-  const questionIds = [...new Set(eligibleImports.map((row: any)=>Number(row.published_question_id)).filter(Number.isSafeInteger))];
+  const questionIds = [...new Set(eligibleImports.map((row)=>Number(row.published_question_id)).filter(Number.isSafeInteger))];
   const [questionsResult, answersResult, existingResult] = await Promise.all([
     service.from("study_questions")
       .select("id,discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,origin,review_status,source_license,source_attribution,content_license,rights_basis")
@@ -326,9 +326,14 @@ async function curateOfficialCorpus(service: any, user: any) {
   if (answersResult.error) throw answersResult.error;
   if (existingResult.error) throw existingResult.error;
 
-  const questionMap = new Map((questionsResult.data || []).map((row: any)=>[Number(row.id),row]));
-  const answerMap = new Map((answersResult.data || []).map((row: any)=>[Number(row.question_id),row]));
-  const existing = new Set((existingResult.data || []).map((row: any)=>Number(row.source_question_id)).filter(Number.isFinite));
+  const questionRows = (questionsResult.data || []) as Array<Record<string, any>>;
+  const answerRows = (answersResult.data || []) as Array<Record<string, any>>;
+  const existingRows = (existingResult.data || []) as Array<Record<string, any>>;
+  const questionMap = new Map<number, Record<string, any>>();
+  for (const row of questionRows) questionMap.set(Number(row.id), row);
+  const answerMap = new Map<number, Record<string, any>>();
+  for (const row of answerRows) answerMap.set(Number(row.question_id), row);
+  const existing = new Set<number>(existingRows.map((row)=>Number(row.source_question_id)).filter(Number.isFinite));
   const { assignment, counts, documentCount } = assignDocumentSplits(eligibleImports);
   const now = new Date().toISOString();
   const payloads: any[] = [];
