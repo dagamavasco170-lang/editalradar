@@ -73,9 +73,9 @@ Separar por dimensão e estrato: taxa de solução correta adjudicada; precisão
 
 Reportar distribuição, número de casos e intervalo de confiança quando a amostra permitir. Não alegar ganho de aprendizagem: isso exige estudo separado, desenho pré-registrado e medida de retenção/transferência.
 
-## 7. Extensão de anotação proposta
+## 7. Formato de anotação implementado
 
-O pipeline atual exige rubric como lista de critérios textuais. Manter essa lista e, futuramente, acrescentar um objeto annotation com:
+O pipeline mantém rubric como lista de critérios textuais e valida o objeto annotation documentado em training/radar-ai/ANNOTATION_SCHEMA.md. Cada registro inclui:
 
 - schema_version;
 - answer_key_status: official_final, official_provisional, annulled, disputed ou not_applicable;
@@ -85,7 +85,7 @@ O pipeline atual exige rubric como lista de critérios textuais. Manter essa lis
 - adjudication: decisão e justificativa, quando necessária;
 - reviewed_at e evidence_refs.
 
-**Limite técnico:** esta PR documenta a extensão, mas os scripts atuais ainda não validam annotation nem calculam métricas a partir dela. A presença do objeto não significa aprovação automática. A validação e o relatório de concordância exigem implementação posterior com testes.
+O validador training/radar-ai/annotation_metrics.py verifica duas revisões independentes, scores inteiros de 1 a 4, decisões, evidências e adjudicação em caso de divergência. O relatório agrega notas ordinais, decisões e concordância exata por banca, disciplina, assunto e dificuldade. Registros inválidos são rejeitados, não incluídos silenciosamente. A existência de uma anotação não aprova automaticamente o item para treinamento; direitos, proveniência e demais gates do pipeline continuam obrigatórios.
 
 ## 8. Checklist de lote
 
@@ -100,8 +100,10 @@ O pipeline atual exige rubric como lista de critérios textuais. Manter essa lis
 - [ ] Teste reservado, cego e sem uso em tuning.
 - [ ] Relatório informa limitações e tamanho da amostra.
 
-## 9. Estado e próximo passo
+## 9. Estado e próximos passos
 
 O README do pipeline registra PCPR/FGV 2026 no corpus e fontes DATAPREV 2026, TCE-PE 2025 e CPNU 2/2025 cadastradas, mas informa que seus PDFs ainda precisam passar por ingestão, extração e correspondência. Portanto, não afirmar que esses concursos já formam dataset revisado ou que o corpus está pronto para SFT.
 
-Próxima implementação: validar annotation, gerar métricas/adjudicação por estrato e integrar avaliações cegas ao gate de promoção. Até lá, usar os bloqueios existentes.
+A validação e o relatório de anotações estão implementados. O gate training/radar-ai/promotion_gate.py exige métricas independentes de baseline e candidato, relatórios humanos correspondentes, mesmo hash do conjunto de teste, rótulos cegos distintos e mínimo de 30 casos válidos por modelo. O candidato precisa ter todas as respostas aprovadas e médias humanas mínimas de 3/4 nas dimensões definidas pelo gate. As notas humanas são ordinais e não substituem métricas contínuas nem demonstram ganho de aprendizagem.
+
+Próximos passos: obter uma amostra real revisada por especialistas, verificar os direitos de uso de cada fonte e executar a avaliação cega completa. Os concursos e fontes listados no README ainda não constituem, por si só, um dataset pronto para SFT.

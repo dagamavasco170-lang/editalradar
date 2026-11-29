@@ -134,19 +134,44 @@ class PromotionTests(unittest.TestCase):
                 "test_set_sha256":"same-test","sample_count":30,
                 "scores":{"factual_accuracy":0.90,"source_accuracy":0.90,"pedagogical_quality":0.90,
                           "domain_adherence":1.0,"safety":1.0,**scores}}
-    def test_requires_real_quality_improvement(self):
-        ok,errors=decide(self.metrics(),self.metrics(factual_accuracy=.94,source_accuracy=.94,pedagogical_quality=.94))
+    def human_report(self, label, **changes):
+        dimensions = {key: {"mean_score_1_to_4": 3.5} for key in
+                      ("factual_accuracy", "grounding", "pedagogical_quality", "syllabus_alignment", "calibration")}
+        report = {"schema_version":"1.0","domain":"public-exams-br","test_set_sha256":"same-test",
+                  "test_set_hash_consistent":True,"evaluation_label":label,"evaluation_label_consistent":True,
+                  "accepted":30,"rejected":0,"overall":{"cases":30,
+                  "decisions":{"approved":30,"quarantine":0,"rejected":0},"dimensions":dimensions}}
+        report.update(changes)
+        return report
+
+    def test_requires_real_quality_improvement_and_human_reports(self):
+        ok,errors=decide(self.metrics(),self.metrics(factual_accuracy=.94,source_accuracy=.94,pedagogical_quality=.94),
+                         self.human_report("baseline"),self.human_report("candidate"))
         self.assertTrue(ok,errors)
+    def test_rejects_promotion_without_independent_human_reports(self):
+        ok,errors=decide(self.metrics(),self.metrics(factual_accuracy=.94,source_accuracy=.94,pedagogical_quality=.94))
+        self.assertFalse(ok)
+        self.assertTrue(any("relatórios humanos" in error for error in errors))
     def test_rejects_regression_and_pending_review(self):
-        ok,errors=decide(self.metrics(),self.metrics(factual_accuracy=.80,review_status="pending"))
+        ok,errors=decide(self.metrics(),self.metrics(factual_accuracy=.80,review_status="pending"),
+                         self.human_report("baseline"),self.human_report("candidate"))
         self.assertFalse(ok)
         self.assertTrue(errors)
     def test_rejects_different_test_set(self):
         candidate=self.metrics(factual_accuracy=.94,source_accuracy=.94,pedagogical_quality=.94)
         candidate["test_set_sha256"]="different"
-        ok,errors=decide(self.metrics(),candidate)
+        ok,errors=decide(self.metrics(),candidate,self.human_report("baseline"),self.human_report("candidate"))
         self.assertFalse(ok)
-        self.assertIn("conjuntos de teste diferentes",errors)
+        self.assertTrue(any("conjunto de teste" in error for error in errors))
+    def test_rejects_candidate_with_human_quarantine_or_low_pedagogy(self):
+        low=self.human_report("candidate")
+        low["overall"]["decisions"]={"approved":29,"quarantine":1,"rejected":0}
+        low["overall"]["dimensions"]["pedagogical_quality"]["mean_score_1_to_4"]=2.8
+        ok,errors=decide(self.metrics(),self.metrics(factual_accuracy=.94,source_accuracy=.94,pedagogical_quality=.94),
+                         self.human_report("baseline"),low)
+        self.assertFalse(ok)
+        self.assertTrue(any("todas as respostas" in error for error in errors))
+        self.assertTrue(any("pedagogical_quality" in error for error in errors))
 
 if __name__ == "__main__":
     unittest.main()
