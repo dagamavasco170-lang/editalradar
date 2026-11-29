@@ -111,3 +111,8 @@ Usar somente desempenho autorizado do próprio estudante para mapear domínio po
 - `buscar-concursos`: radar de concursos, notícias e automações — https://github.com/danielnery46/buscar-concursos
 
 Esta arquitetura é uma proposta de direção e especificação; as fases só são consideradas implementadas após código, testes, CI e revisão correspondentes.
+ 
+### C.1 Fingerprint descritivo já implementado
+
+O módulo \`src/radar-ai/exam-board-style-fingerprint.js\` fornece uma análise heurística e descritiva dos padrões textuais observados no corpus por banca. Ele contabiliza sinais de formato (comando negativo, referência normativa, caso contextualizado, assertivas e pergunta conceitual), tamanho da amostra e características dos enunciados/alternativas. A faixa de amostra não é confiança estatística; os sinais podem se sobrepor e não constituem previsão de cobrança. A implementação e seus limites estão documentados em \`docs/radar-ai/exam-board-style-fingerprint.md\`. Próximas evoluções devem validar os sinais em corpus representativo e usar rótulos revisados por humanos antes de orientar recomendações.
+
