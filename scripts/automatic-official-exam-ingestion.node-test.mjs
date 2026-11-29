@@ -22,7 +22,8 @@ import {
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
-  variantIdentity
+  variantIdentity,
+  extractExamVariantFromText
 } from "./automatic-official-exam-ingestion.mjs";
 
 
@@ -170,6 +171,19 @@ test("classifies prova, cadernos FGV, definitive and preliminary answer keys", (
     assert.equal(classifyOfficialPdfLink({ label: "Arquivo", url: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/" + filename }, pgePageText), "other", filename);
   }
   assert.equal(classifyOfficialPdfLink({ label: "Arquivo", url: "https://cdn.cebraspe.org.br/arquivo-generico.pdf" }, pgePageText), "other");
+});
+
+
+test("extrai o tipo impresso na capa do caderno oficial em vez de adivinhar pelo nome do arquivo", () => {
+  const cover = [
+    "CONCURSO PÚBLICO NACIONAL UNIFICADO",
+    "BLOCO TEMÁTICO 1 - SEGURIDADE SOCIAL",
+    "PROVA OBJETIVA - NÍVEL SUPERIOR",
+    "TIPO 1 - BRANCA"
+  ].join("\n");
+  assert.equal(extractExamVariantFromText(cover), "1");
+  assert.equal(extractExamVariantFromText("Caderno de prova - Tipo 3 – Verde"), "3");
+  assert.equal(extractExamVariantFromText("Prova objetiva do concurso público"), "");
 });
 
 test("extracts a booklet variant from caderno and answer-key labels", () => {

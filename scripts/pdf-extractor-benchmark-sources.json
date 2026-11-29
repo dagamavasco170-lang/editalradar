@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "description": "Benchmark local e sem publicação dos extratores abertos em provas FGV oficiais.",
+  "documents": [
+    {
+      "id": "dataprev-2026-ti",
+      "name": "DATAPREV 2026 — Analista de Tecnologia da Informação — Tipo 1",
+      "board": "FGV",
+      "questionFormat": "multiple_choice",
+      "expectedQuestions": 70,
+      "url": "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf"
+    },
+    {
+      "id": "tcepe-2026-contas-publicas",
+      "name": "TCE-PE 2026 — Analista de Controle Externo — Tipo 1",
+      "board": "FGV",
+      "questionFormat": "multiple_choice",
+      "expectedQuestions": 80,
+      "url": "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf"
+    },
+    {
+      "id": "cpnu2-bloco1-b1101",
+      "name": "CPNU 2 — Bloco 1 — Caderno B1101",
+      "board": "FGV",
+      "questionFormat": "multiple_choice",
+      "expectedQuestions": 90,
+      "url": "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf"
+    }
+  ]
+}

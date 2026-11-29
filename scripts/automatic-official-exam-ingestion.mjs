@@ -1086,6 +1086,16 @@ export function variantIdentity(value) {
   return match ? (match[1] || match[2]) : "";
 }
 
+
+export function extractExamVariantFromText(value) {
+  const text = String(value || "")
+    .normalize("NFKC")
+    .replace(/[‐‑‒–—−]/g, "-")
+    .replace(/\u00a0/g, " ");
+  const match = text.match(/\b(?:tipo|caderno(?:\s+de\s+prova)?)\s*([1-9]\d?)\b(?:\s*-\s*(?:branca|verde|amarela|azul))?/iu);
+  return match ? String(Number(match[1])) : "";
+}
+
 export function pairExamWithAnswerKey(exam, keys, examCount = 1) {
   if (exam?.registeredSourcePair) {
     const registeredKeys = keys.filter(key => key?.registeredSourcePair);
@@ -1161,6 +1171,24 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const proofPath = await writeValidatedDownloadedPdf(tempDir, "exam.pdf", proof);
     const keyPath = await writeValidatedDownloadedPdf(tempDir, "answer-key.pdf", answerKeyFile);
     const proofHash = sha256(proof.bytes);
+    let printedVariant = "";
+    try {
+      const coverText = execFileSync("pdftotext", [
+        "-f", "1", "-l", "2", "-layout", "-enc", "UTF-8", proofPath, "-"
+      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000 });
+      printedVariant = extractExamVariantFromText(coverText);
+    } catch {
+      // A leitura da capa é auxiliar. O importador continua protegido pelo
+      // vínculo de origem e não inventa a variante quando não consegue lê-la.
+    }
+    const registeredVariant = variantIdentity([examLink.label, examLink.url].join(" "));
+    if (printedVariant && registeredVariant && printedVariant !== registeredVariant) {
+      throw new Error("O tipo impresso na capa diverge do tipo informado no nome/URL oficial do caderno.");
+    }
+    const matchingExamLink = printedVariant && !registeredVariant
+      ? { ...examLink, label: [examLink.label, "Tipo " + printedVariant].filter(Boolean).join(" — ") }
+      : examLink;
+    diagnostic.examVariant = printedVariant || registeredVariant || null;
     const keyHash = sha256(answerKeyFile.bytes);
     const questionFormat = questionFormatFor(record, examLink);
     diagnostic.questionFormat = questionFormat;
@@ -1253,7 +1281,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.answerKeySections = answerKeySections.map(section => ({ role: section.role, bookletNumber: section.bookletNumber, shift: section.shift, parsedCount: section.parsedCount, sampleLines: section.sampleLines }));
     let parsedKey;
     if (answerKeySections.length) {
-      const matchedSection = selectAnswerKeySection(examLink, record, answerKeySections);
+      const matchedSection = selectAnswerKeySection(matchingExamLink, record, answerKeySections);
       if (!matchedSection) {
         const candidates = definitiveText.split("\n")
           .map(line => line.trim())
@@ -1268,7 +1296,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         const debugExam = {
           label: examLink.label,
           roleName: record.role_name || "",
-          variant: variantIdentity([examLink.label, examLink.url].join(" ")),
+          variant: variantIdentity([matchingExamLink.label, matchingExamLink.url].join(" ")),
           normalizedSignal: normalizeDocumentLabel([examLink.label, examLink.url, record.role_name, record.exam_name].join(" "))
         };
         const error = new Error(

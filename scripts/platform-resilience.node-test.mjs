@@ -143,6 +143,7 @@ test("workflow Android extrai versão do Gradle de forma consistente e docs apon
   const versionDescription = versionName[1] + " (versionCode " + versionCode[1] + ")";
   assert.ok(
     androidReadme.includes("Versão estável publicada: " + versionDescription) ||
+    androidReadme.includes("Versão estável: " + versionDescription) ||
     androidReadme.includes("Versão em validação: " + versionDescription)
   );
   assert.ok(androidReadme.includes("android-v" + versionName[1]));

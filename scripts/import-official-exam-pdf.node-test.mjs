@@ -10,6 +10,7 @@ import {
   scoreTextSpacingQuality,
   parseTesseractTsv,
   parseExamPages,
+  ocrPreservesQuestionStructure,
   splitPdfColumns,
   sha256,
   scoreQuestionExtraction
@@ -65,6 +66,22 @@ test("detecta palavras coladas e mantém compostos legítimos", () => {
   assert.ok(scoreTextSpacingQuality(corrected) > scoreTextSpacingQuality(extracted));
   const legitimateCompound = "A palavra Donaudampfschifffahrselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft aparece como exemplo de composto alemão em um texto corretamente espaçado.";
   assert.equal(hasSuspiciousWordSpacing(legitimateCompound), false);
+});
+
+test("não confunde termos técnicos e alternativas FGV densas com palavras concatenadas", () => {
+  for (const term of ["compará", "particionamento", "multiprofissional", "microempreendedora"]) {
+    assert.equal(findPortugueseDictionarySegmentation(term), null, term);
+  }
+
+  const denseButReadable = [
+    "a capacitação e sensibilização de agentes públicos e a institucionalização de mecanismos adequados de gestão interministerial podem ser formas de transversalidade;",
+    "a existência de conselhos, conferências e espaços de articulação com a sociedade civil torna desnecessário o diálogo intragovernamental.",
+    "A concessão de incentivos fiscais pelo Poder Executivo depende de autorização dos entes federativos beneficiários do FPM, sob pena de inconstitucionalidade.",
+    "A Defensoria Pública não tem autonomia orçamentária plena, sendo legítima a retenção de duodécimos suplementares pelo Executivo em razão da discricionariedade administrativa.",
+    "os Serviços Residenciais Terapêuticos (SRT) foram criados para abrigar pessoas com deficiência intelectual em situação de rua, independentemente do histórico de institucionalização;",
+    "tem a possibilidade de aderir ao sistema previdenciário como microempreendedora individual (MEI), devendo verter os recolhimentos previstos na legislação específica."
+  ];
+  for (const text of denseButReadable) assert.equal(hasSuspiciousWordSpacing(text), false, text);
 });
 
 test("rejeita questão com palavras coladas e registra o motivo", () => {
@@ -149,6 +166,123 @@ test("usa o dicionário pt-BR para identificar possíveis junções e preservar 
   assert.ok(findPortugueseDictionarySegmentation("Nadata"));
   assert.equal(hasSuspiciousWordSpacing("A operação foi adiada. A equipe confirmou a decisão."), false);
 
+});
+
+test("OCR não substitui texto nativo quando perde questões já identificadas", () => {
+  const nativeText = [
+    "6",
+    "Enunciado completo da questão seis para avaliar políticas públicas.",
+    "(A) Primeira alternativa da questão seis.",
+    "(B) Segunda alternativa da questão seis.",
+    "(C) Terceira alternativa da questão seis.",
+    "(D) Quarta alternativa da questão seis.",
+    "(E) Quinta alternativa da questão seis.",
+    "7",
+    "Enunciado completo da questão sete para avaliar políticas públicas.",
+    "(A) Primeira alternativa da questão sete.",
+    "(B) Segunda alternativa da questão sete.",
+    "(C) Terceira alternativa da questão sete.",
+    "(D) Quarta alternativa da questão sete.",
+    "(E) Quinta alternativa da questão sete."
+  ].join("\n");
+  const nativePage = { page: 5, text: nativeText };
+  const ocrWithoutMarkers = nativeText
+    .replace(/^6\s*$/m, "")
+    .replace(/^7\s*$/m, "");
+
+  assert.equal(ocrPreservesQuestionStructure(nativePage, nativeText), true);
+  assert.equal(ocrPreservesQuestionStructure(nativePage, ocrWithoutMarkers), false);
+  assert.equal(ocrPreservesQuestionStructure(nativePage, nativeText.replace(/^7$/m, "8")), false);
+});
+
+test("reconhece questões FGV quando o enunciado contém enumerações numéricas", () => {
+  const pages = [{
+    page: 4,
+    text: [
+      "13",
+      "Considere os elementos essenciais à responsabilização de agentes públicos.",
+      "1. Identificação do responsável",
+      "2. Conduta",
+      "3. Nexo de causalidade",
+      "Assinale a alternativa correta.",
+      "(A) Primeira alternativa com conteúdo completo para validação.",
+      "(B) Segunda alternativa com conteúdo completo para validação.",
+      "(C) Terceira alternativa com conteúdo completo para validação.",
+      "(D) Quarta alternativa com conteúdo completo para validação.",
+      "(E) Quinta alternativa com conteúdo completo para validação.",
+      "47",
+      "Leia o trecho a seguir e considere a situação apresentada.",
+      "1. Primeiro elemento da lista de auditoria.",
+      "2. Segundo elemento da lista de auditoria.",
+      "3. Terceiro elemento da lista de auditoria.",
+      "4. Quarto elemento da lista de auditoria.",
+      "Assinale a alternativa correta.",
+      "(A) Primeira alternativa da questão quarenta e sete.",
+      "(B) Segunda alternativa da questão quarenta e sete.",
+      "(C) Terceira alternativa da questão quarenta e sete.",
+      "(D) Quarta alternativa da questão quarenta e sete.",
+      "(E) Quinta alternativa da questão quarenta e sete.",
+      "60",
+      "Leia o trecho a seguir e analise as afirmativas.",
+      "1) A primeira afirmação descrita no trecho.",
+      "2) A segunda afirmação descrita no trecho.",
+      "I. Primeira afirmativa do item.",
+      "II. Segunda afirmativa do item.",
+      "III. Terceira afirmativa do item.",
+      "Está correto o que se afirma em:",
+      "(A) I, apenas.",
+      "(B) II, apenas.",
+      "(C) I e II, apenas.",
+      "(D) II e III, apenas.",
+      "(E) I, II e III."
+    ].join("\n")
+  }];
+  const diagnostics = [];
+  const questions = parseExamPages(pages, documentHash, { diagnostics });
+  assert.deepEqual(questions.map(item => item.source_question_number), [13, 47, 60]);
+  assert.deepEqual(
+    diagnostics.filter(item => [13, 47, 60].includes(item.questionNumber) && item.rejectionReasons?.includes("no_following_option_sequence")),
+    []
+  );
+});
+
+test("ignora seção discursiva e não confunde subitens (a)-(d) com alternativas", () => {
+  const pages = [
+    {
+      page: 1,
+      text: [
+        "1",
+        "Enunciado objetivo suficientemente longo para validar a questão e seu contexto jurídico.",
+        "(A) Primeira alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(B) Segunda alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(C) Terceira alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(D) Quarta alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(E) Quinta alternativa objetiva com conteúdo suficiente para avaliação."
+      ].join("\n")
+    },
+    {
+      page: 2,
+      text: [
+        "Questão Discursiva (Contas Públicas)",
+        "1",
+        "Uma sociedade empresária deve indicar e explicar os fluxos de caixa das atividades.",
+        "(a) O fluxo de caixa gerado ou consumido pela atividade operacional.",
+        "(b) O fluxo de caixa gerado ou consumido pela atividade de investimento.",
+        "(c) O fluxo de caixa gerado ou consumido pela atividade de financiamento.",
+        "(d) A informação a evidenciar caso seja usado o método direto."
+      ].join("\n")
+    }
+  ];
+
+  const rows = parseExamPages(pages, documentHash, {
+    questionFormat: "multiple_choice",
+    allowNumberedMultipleChoice: true,
+    allowBareOptions: false
+  });
+
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows.map(row => row.source_question_number), [1]);
+  assert.equal(rows[0].source_page, 1);
 });
 
 test("interpreta confiança do OCR e reconstrói linhas a partir do TSV do Tesseract", () => {
@@ -471,6 +605,18 @@ test("parse o layout Cebraspe ANS com numeração simples e separa comandos entr
 
 
 
+test("não usa espaços simples entre palavras como divisor de colunas", () => {
+  const text = [
+    "37 Uma questão sobre o regime jurídico dos servidores públicos.",
+    "O enunciado continua com palavras comuns e espaços simples na frase.",
+    "(A) A primeira alternativa contém texto suficiente para ser validada.",
+    "(B) A segunda alternativa contém texto suficiente para ser validada."
+  ].join("\n");
+  const result = splitPdfColumns(text);
+  assert.equal(result.split, false);
+  assert.equal(result.text, text);
+});
+
 test("separa colunas de texto extraído com layout e mantém ordem das questões", () => {
   const layout = [
     "A respeito da evolução dos sistemas de saúde, julgue os itens.          Em relação à regulação econômica, julgue os itens.",
@@ -489,6 +635,277 @@ test("separa colunas de texto extraído com layout e mantém ordem das questões
 
 
 
+
+test("detecta colunas quando o espaçamento varia entre uma e várias posições", () => {
+  const left = [
+    "37",
+    "Roberto é analista de TI em órgão federal.",
+    "Possui credenciais válidas para acessar dados.",
+    "Extraiu propostas sigilosas e vendeu a terceiros.",
+    "Considerando o crime de invasão, escolha.",
+    "(A) Roberto responde pela forma qualificada.",
+    "(B) A conduta depende de instalação de malware.",
+    "(C) Houve causa de aumento de pena.",
+    "(D) Aplica-se a lei penal indicada.",
+    "(E) A conduta não configura o crime."
+  ];
+  const right = [
+    "38",
+    "Nos termos do Marco Civil da Internet,",
+    "analise os deveres de retenção de dados.",
+    "Considere provedores de conexão e aplicação.",
+    "Assinale a afirmativa correta.",
+    "(A) O provedor guarda registros por seis meses.",
+    "(B) O provedor guarda histórico por um ano.",
+    "(C) Aplicações não podem guardar registros.",
+    "(D) Aplicações guardam registros por seis meses.",
+    "(E) As regras e prazos são diferentes."
+  ];
+  const layout = left.map((line, index) => {
+    const gap = index % 3 === 0 ? " " : index % 3 === 1 ? "   " : "  ";
+    return line.padEnd(70, " ") + gap + right[index];
+  }).join("\n");
+  const separated = splitPdfColumns(layout, "multiple_choice", { allowBareOptions: false });
+  assert.equal(separated.split, true, JSON.stringify({
+    reason: separated.columnSplitReason,
+    votes: separated.columnGapVotes,
+    boundary: separated.columnBoundary,
+    rows: separated.columnSplitRows,
+    leftHasItems: separated.leftHasItems,
+    rightHasItems: separated.rightHasItems,
+    leftOptionCount: separated.leftOptionCount,
+    rightOptionCount: separated.rightOptionCount
+  }));
+  const rows = parseExamPages([{ page: 9, text: separated.text }], documentHash);
+  assert.deepEqual(rows.map(row => row.source_question_number), [37, 38]);
+  assert.deepEqual(rows.map(row => row.options.map(option => option.id)), [
+    ["a", "b", "c", "d", "e"],
+    ["a", "b", "c", "d", "e"]
+  ]);
+});
+
+test("separa colunas FGV com somente três linhas de alinhamento entre os blocos", () => {
+  const left = [
+    "37. A primeira questão ocupa a coluna esquerda do caderno.",
+    "(A) A alternativa A da coluna esquerda possui texto suficiente.",
+    "(B) A alternativa B da coluna esquerda também possui texto."
+  ];
+  const right = [
+    "38. A segunda questão ocupa a coluna direita do caderno.",
+    "(A) A alternativa A da coluna direita possui texto suficiente.",
+    "(B) A alternativa B da coluna direita também possui texto."
+  ];
+  const layout = left.map((line, index) => line.padEnd(68, " ") + "  " + right[index]).join("\n");
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true);
+  assert.match(separated.text, /37\. A primeira questão/);
+  assert.match(separated.text, /38\. A segunda questão/);
+});
+
+
+
+test("separa linhas com marcador curto e vão direito deslocado até oito colunas", () => {
+  const aligned = [
+    "Cabeçalho esquerdo".padEnd(70, " ") + "  Cabeçalho direito",
+    "25".padEnd(70, " ") + "  28",
+    "Enunciado da questão vinte e cinco ocupa a coluna esquerda.".padEnd(70, " ") + "  Enunciado da questão vinte e oito ocupa a direita.",
+    "Continuação do enunciado esquerdo com dados relevantes.".padEnd(70, " ") + "  Continuação do enunciado direito com dados relevantes."
+  ];
+  const leftOptions = [
+    "(A) Primeira alternativa da questão vinte e cinco.",
+    "(B) Segunda alternativa da questão vinte e cinco.",
+    "(C) Terceira alternativa da questão vinte e cinco.",
+    "(D) Quarta alternativa da questão vinte e cinco.",
+    "(E) Quinta alternativa da questão vinte e cinco."
+  ];
+  const secondQuestion = [
+    "26",
+    "Enunciado da questão vinte e seis com conteúdo suficientemente longo.",
+    "(A) Primeira alternativa da questão vinte e seis.",
+    "(B) Segunda alternativa da questão vinte e seis.",
+    "(C) Terceira alternativa da questão vinte e seis.",
+    "(D) Quarta alternativa da questão vinte e seis.",
+    "(E) Quinta alternativa da questão vinte e seis."
+  ];
+  aligned.push(...leftOptions);
+  aligned.push("26" + " ".repeat(73) + "continuação exclusiva da coluna direita após o marcador curto");
+  aligned.push(...secondQuestion.slice(1));
+  aligned.push(...[
+    "(A) Primeira alternativa da questão vinte e oito.",
+    "(B) Segunda alternativa da questão vinte e oito.",
+    "(C) Terceira alternativa da questão vinte e oito.",
+    "(D) Quarta alternativa da questão vinte e oito.",
+    "(E) Quinta alternativa da questão vinte e oito."
+  ].map(line => " ".repeat(80) + line));
+
+  const separated = splitPdfColumns(aligned.join("\n"));
+  assert.equal(separated.split, true, JSON.stringify(separated));
+  assert.match(separated.text.split("\n\n")[0], /26\s*$/m);
+  assert.ok(separated.text.includes("continuação exclusiva da coluna direita"));
+  const rows = parseExamPages([{ page: 6, text: separated.text }], documentHash);
+  assert.ok(rows.some(row => row.source_question_number === 26), JSON.stringify(rows.map(row => row.source_question_number)));
+});
+
+test("mantém alternativas de duas questões em colunas opostas quando o recuo da direita varia", () => {
+  const leftAligned = [
+    "25",
+    "Considere a regra lógica e assinale a alternativa correta.",
+    "A equipe avalia as proposições e seus efeitos no sistema.",
+    "O enunciado continua com informações para a resolução.",
+    "A conclusão deve considerar as condições apresentadas.",
+    "Escolha a opção que representa corretamente a situação."
+  ];
+  const rightAligned = [
+    "28",
+    "Um sistema utiliza sensores e pode operar em manutenção.",
+    "Considere as proposições definidas para o monitoramento.",
+    "O sistema aciona alertas de acordo com a regra descrita.",
+    "A expressão deve representar o comportamento esperado.",
+    "Selecione a alternativa que descreve essa condição."
+  ];
+  const layout = leftAligned.map((line, index) =>
+    line.padEnd(70, " ") + "  " + rightAligned[index]
+  );
+  const leftOptions = [
+    "(A) Primeira alternativa da questão vinte e cinco.",
+    "(B) Segunda alternativa da questão vinte e cinco.",
+    "(C) Terceira alternativa da questão vinte e cinco.",
+    "(D) Quarta alternativa da questão vinte e cinco.",
+    "(E) Quinta alternativa da questão vinte e cinco."
+  ];
+  const rightOptions = [
+    "(A) Primeira alternativa da questão vinte e oito.",
+    "(B) Segunda alternativa da questão vinte e oito.",
+    "(C) Terceira alternativa da questão vinte e oito.",
+    "(D) Quarta alternativa da questão vinte e oito.",
+    "(E) Quinta alternativa da questão vinte e oito."
+  ];
+  layout.push(...leftOptions);
+  layout.push(...rightOptions.map(line => " ".repeat(80) + line));
+
+  const separated = splitPdfColumns(layout.join("\n"));
+  assert.equal(separated.split, true, JSON.stringify(separated));
+  const diagnostics = [];
+  const rows = parseExamPages([{ page: 6, text: separated.text }], documentHash, { diagnostics });
+  assert.deepEqual(rows.map(row => row.source_question_number), [25, 28], JSON.stringify(diagnostics));
+  assert.deepEqual(rows.map(row => row.options.map(option => option.id)), [
+    ["a", "b", "c", "d", "e"],
+    ["a", "b", "c", "d", "e"]
+  ]);
+});
+
+test("separa colunas quando apenas uma coluna contém questões", () => {
+  const left = [
+    "An article explains public service management.",
+    "It describes how information guides decisions.",
+    "The passage compares strategy and daily work.",
+    "It highlights responsibilities and objectives.",
+    "The final paragraph summarizes the central point.",
+    "It also addresses the use of shared resources.",
+    "The text ends with an important observation."
+  ];
+  const right = [
+    "13",
+    "Based on the passage, select the correct statement.",
+    "(A) The first statement follows from the information presented.",
+    "(B) The second statement contradicts the central argument.",
+    "(C) The passage does not provide enough information.",
+    "(D) The third statement is clearly supported by the text.",
+    "(E) All statements are necessarily incorrect."
+  ];
+  const layout = left.map((line, index) => line.padEnd(76, " ") + right[index]).join("\n");
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true);
+  const diagnostics = [];
+  const rows = parseExamPages([{ page: 4, text: separated.text }], documentHash, { diagnostics });
+  assert.deepEqual(rows.map(row => row.source_question_number), [13], JSON.stringify(diagnostics));
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.match(rows[0].prompt, /^Based on the passage/);
+});
+ 
+test("separa colunas FGV quando questões e texto de apoio não se sobrepõem verticalmente", () => {
+  const questionColumn = [
+    "25. Considere a regra apresentada e assinale a alternativa correta.",
+    "(A) Primeira alternativa com conteúdo suficiente para validação.",
+    "(B) Segunda alternativa com conteúdo suficiente para validação.",
+    "(C) Terceira alternativa com conteúdo suficiente para validação.",
+    "(D) Quarta alternativa com conteúdo suficiente para validação.",
+    "(E) Quinta alternativa com conteúdo suficiente para validação."
+  ];
+  const passageColumn = [
+    "Texto de apoio sobre a legislação aplicável ao caso concreto.",
+    "O documento descreve as etapas administrativas e seus objetivos.",
+    "A situação exige considerar as regras estabelecidas pela banca.",
+    "O texto continua em parágrafos independentes na coluna direita.",
+    "As informações servem de contexto para a questão apresentada.",
+    "A leitura deve permanecer separada das alternativas da questão."
+  ];
+  const layout = [
+    ...questionColumn,
+    ...passageColumn.map(line => " ".repeat(76) + line)
+  ].join("\n");
+
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true, JSON.stringify(separated));
+  const diagnostics = [];
+  const rows = parseExamPages([{ page: 9, text: separated.text }], documentHash, { diagnostics });
+  assert.deepEqual(rows.map(row => row.source_question_number), [25], JSON.stringify(diagnostics));
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.match(separated.text, /Texto de apoio sobre a legislação/);
+});
+
+
+test("não rejeita texto inglês corretamente espaçado nem deixa passar um bloco longo concatenado", () => {
+  const english = "The action mentioned in \"skip the exclamation marks\" (6th paragraph) is semantically equivalent to";
+  assert.equal(hasSuspiciousWordSpacing(english), false);
+  for (const option of [
+    "The first statement follows from the information presented.",
+    "The second statement contradicts the central argument.",
+    "The passage does not provide enough information.",
+    "The third statement is clearly supported by the text.",
+    "All statements are necessarily incorrect."
+  ]) assert.equal(hasSuspiciousWordSpacing(option), false, option);
+  const corrupted = "Theactionmentionedinthisparagraph and the answer options are joined without spaces in context.";
+  assert.equal(hasSuspiciousWordSpacing(corrupted), true);
+});
+
+test("não confunde referências de lei com marcadores de questão e recupera os itens 36 e 62", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "36",
+      "Uma universidade federal decidiu desenvolver um sistema de inscrição inteligente.",
+      "O objetivo é que o candidato digite apenas o seu CPF e, a partir de uma integração",
+      "de banco de dados, o sistema preencha automaticamente informações cadastrais básicas.",
+      "Considerando as normativas de compartilhamento de dados na Administração Pública,",
+      "a Lei nº 12.527/2011 e a Lei Geral de Proteção de Dados (Lei nº",
+      "13.709/2018), assinale a opção que indica corretamente como a universidade deve proceder.",
+      "(A) Deve formular um pedido via Serviço de Informações ao Cidadão com base na transparência passiva.",
+      "(B) Está impedida de realizar essa integração automatizada, pois o cruzamento exige consentimento prévio.",
+      "(C) Deve solicitar que o ente gestor publique a relação de CPFs, nomes e datas de nascimento.",
+      "(D) Deve utilizar os mecanismos oficiais de interoperabilidade governamental para execução das competências legais.",
+      "(E) Deve ser concedido, de forma ampla e irrestrita, o acesso ao banco de dados a todos os servidores.",
+      "62",
+      "Durante a execução de um contrato administrativo, ocorreu um sinistro previsto na matriz de riscos, que impediu a continuidade da execução contratual.",
+      "Segundo a matriz de alocação de riscos, prevista na Lei nº 14.133/2021, essa situação corresponde à hipótese de",
+      "(A) resolução do contrato.",
+      "(B) prorrogação do prazo contratual.",
+      "(C) contratação de seguro obrigatório.",
+      "(D) alteração unilateral do contrato pela Administração Pública.",
+      "(E) restabelecimento da equação econômico-financeira do contrato."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash, {
+    allowNumberedMultipleChoice: true,
+    allowBareOptions: false
+  });
+  assert.deepEqual(rows.map(row => row.source_question_number), [36, 62]);
+  assert.match(rows[0].prompt, /12\.527\/2011/);
+  assert.match(rows[0].prompt, /13\.709\/2018/);
+  assert.match(rows[1].prompt, /14\.133\/2021/);
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(rows[1].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+});
 
 test("mantém itens Cebraspe numerados com ponto no formato Certo/Errado", () => {
   const pages = [{
