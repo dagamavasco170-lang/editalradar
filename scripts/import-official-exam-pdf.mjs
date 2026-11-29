@@ -272,7 +272,10 @@ export function hasSuspiciousWordSpacing(value, { englishContext = false } = {})
     || (metrics.joinedWordMarkers >= 3 && metrics.averageWordLength >= 5.4)
     || (metrics.joinedWordMarkers >= 2 && metrics.averageWordLength >= 4.5)
     || (metrics.spaceRatio < 0.095 && metrics.averageWordLength >= 5.5 && metrics.veryLongWordCount === 0)
-    || (metrics.averageWordLength >= 5.7 && metrics.spaceRatio < 0.15
+    // Dense but well-spaced technical/legal alternatives are common in FGV
+    // booklets. Keep this coarse density heuristic conservative; actual
+    // concatenations are still caught by dictionary segmentation above.
+    || (metrics.averageWordLength >= 5.7 && metrics.spaceRatio < 0.13
       && metrics.longWordCount >= 1 && metrics.veryLongWordCount === 0);
 }
 

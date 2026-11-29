@@ -68,6 +68,26 @@ test("detecta palavras coladas e mantém compostos legítimos", () => {
   assert.equal(hasSuspiciousWordSpacing(legitimateCompound), false);
 });
 
+test("não confunde termos técnicos e alternativas FGV densas com palavras concatenadas", () => {
+  for (const term of ["compará", "particionamento", "multiprofissional", "microempreendedora"]) {
+    assert.equal(findPortugueseDictionarySegmentation(term), null, term);
+  }
+
+  const denseButReadable = [
+    "a capacitação e sensibilização de agentes públicos e a institucionalização de mecanismos adequados de gestão interministerial podem ser formas de transversalidade;",
+    "a existência de conselhos, conferências e espaços de articulação com a sociedade civil torna desnecessário o diálogo intragovernamental.",
+    "A concessão de incentivos fiscais pelo Poder Executivo depende de autorização dos entes federativos beneficiários do FPM, sob pena de inconstitucionalidade.",
+    "A Defensoria Pública não tem autonomia orçamentária plena, sendo legítima a retenção de duodécimos suplementares pelo Executivo em razão da discricionariedade administrativa.",
+    "os Serviços Residenciais Terapêuticos (SRT) foram criados para abrigar pessoas com deficiência intelectual em situação de rua, independentemente do histórico de institucionalização;",
+    "tem a possibilidade de aderir ao sistema previdenciário como microempreendedora individual (MEI), devendo verter os recolhimentos previstos na legislação específica."
+  ];
+  for (const text of denseButReadable) assert.equal(hasSuspiciousWordSpacing(text), false, text);
+  assert.equal(hasSuspiciousWordSpacing(
+    "Oácidofosfórico pode ser obtido principalmente por meio de processos industriais; " +
+    "a substância permanece concentrada em soluções aquosas durante a preparação laboratorial."
+  ), true);
+});
+
 test("rejeita questão com palavras coladas e registra o motivo", () => {
   const diagnostics = [];
   const pages = [{

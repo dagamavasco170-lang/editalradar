@@ -10,3 +10,7 @@ autolesão
 cacheamento
 quiritariedade
 service
+compará
+particionamento
+multiprofissional
+microempreendedora
