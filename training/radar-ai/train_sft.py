@@ -23,7 +23,7 @@ def main():
     if len(data["train"]) < 2 or len(data["validation"]) < 1:
         raise SystemExit("SFT exige no mínimo 2 exemplos de treino e 1 de validação.")
     if not torch.cuda.is_available():
-        print("AVISO: GPU não detectada; treinamento em CPU pode ser muito lento. Nenhum serviço pago será iniciado.")
+        raise SystemExit("GPU gratuita não detectada. O treinamento foi interrompido; não existe fallback pago ou em CPU.")
     tokenizer = AutoTokenizer.from_pretrained(args.model_id, trust_remote_code=False)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
