@@ -468,12 +468,18 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   let sourceMatchedQuestions = 0;
   let confirmedWhitespaceFields = 0;
   let manualReviewQuestions = 0;
+  const whitespaceQuestionIds = new Set();
   for (const document of documents) {
     const audited = await auditDocument(document, questionById);
     documentReports.push(audited.report);
     sourceMatchedQuestions += Number(audited.report.sourceMatchedQuestions) || 0;
-    confirmedWhitespaceFields += Number(audited.report.suggestions) || 0;
     manualReviewQuestions += Number(audited.report.manualReviews) || 0;
+    for (const finding of audited.findings || []) {
+      confirmedWhitespaceFields += Number(finding.confirmedWhitespaceFieldCount) || 0;
+      const id = String(finding.questionId ?? "");
+      if (id && (finding.status === "source_confirmed_whitespace_only"
+        || Number(finding.confirmedWhitespaceFieldCount) > 0)) whitespaceQuestionIds.add(id);
+    }
     allFindings.push(...(audited.findings || []));
   }
 
@@ -529,7 +535,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       questionsLocatedInSource: documentReports.reduce((sum, item) => sum + (Number(item.questionsLocatedInSource) || 0), 0),
       sourceMatchedQuestions,
       confirmedWhitespaceFields,
-      questionsWithConfirmedWhitespace: allFindings.filter(item => item.status === "source_confirmed_whitespace_only").length,
+      questionsWithConfirmedWhitespace: whitespaceQuestionIds.size,
       manualReviewQuestions,
       questionsWithoutOfficialPdf
     },
