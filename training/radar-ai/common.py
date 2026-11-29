@@ -176,6 +176,7 @@ def normalize_sft(row):
             (row.get("metadata") or {}).get("exam_group_key")
             if isinstance(row.get("metadata"), dict) else None
         ),
+        "metadata": row.get("metadata", {}) if isinstance(row.get("metadata"), dict) else {},
     }
 
 def normalize_dpo(row):
