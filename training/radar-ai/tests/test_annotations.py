@@ -16,7 +16,7 @@ def annotation(**changes):
         "scores": scores(),
         "reviewers": [reviewer, second],
         "reviewed_at": "2026-11-29T12:00:00Z",
-        "evidence_refs": [{"url": "https://example.gov.br/gabarito"}],
+        "evidence_refs": [{"title": "Gabarito oficial definitivo", "url": "https://example.gov.br/gabarito"}],
     }
     value.update(changes)
     return value
