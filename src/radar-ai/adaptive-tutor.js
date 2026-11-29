@@ -13,7 +13,7 @@ export function buildAdaptiveTutorState({ questions = [], attempts = [], now = n
   // One canonical learner model supplies mastery, confidence and error patterns.
   // The adaptive selector keeps its legacy field names for backwards compatibility.
   const learningProfile = buildLearningProfile(
-    normalizedAttempts.map((attempt) => ({ ...attempt, subject: String(attempt.subject ?? attempt.discipline ?? "Não classificada") })),
+    normalizedAttempts.map((attempt) => ({ ...attempt, subject: String(attempt.subject ?? attempt.discipline ?? "").trim() || "Não classificada" })),
     { now: new Date(now), topicImportance: topicWeights },
   );
   const topics = learningProfile.topics.map((topic) => ({
