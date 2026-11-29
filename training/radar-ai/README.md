@@ -21,7 +21,7 @@ Questões e provas oficiais publicadas podem ser incorporadas em lote sob a auto
 
 ## Curadoria e revisão especializada
 
-Siga training/radar-ai/ANNOTATION_GUIDE.md para verificar proveniência e direitos, revisar gabaritos, aplicar a rubrica pedagógica, fazer revisão dupla/adjudicação e preservar o conjunto de teste cego. O guia documenta uma extensão annotation; os scripts atuais ainda não validam esse objeto nem calculam suas notas. Não considerar a anotação documental como validação automática.
+Siga training/radar-ai/ANNOTATION_GUIDE.md para proveniência, direitos, hierarquia de fontes, rubrica e adjudicação. O formato operacional e a validação estão em training/radar-ai/ANNOTATION_SCHEMA.md e training/radar-ai/annotation_metrics.py. A promoção usa os dois relatórios humanos no gate descrito abaixo; nenhuma dessas etapas substitui a comprovação de direitos nem autoriza automaticamente conteúdo para SFT.
 
 ## Executar em Kaggle ou Colab gratuitos
 
@@ -42,7 +42,23 @@ python training/radar-ai/train_dpo.py --data-dir /kaggle/working/radar-pref --sf
 Gere uma fila de revisão humana a partir do split de teste:
 python training/radar-ai/evaluate.py --test-file /kaggle/working/radar-data/sft-test.jsonl --adapter /kaggle/working/radar-dpo --label candidate --output /kaggle/working/candidate-review.jsonl
 
-Execute também o baseline sem --adapter. Avaliadores devem comparar as respostas sem saber qual é o candidato e preencher métricas agregadas em JSON para promotion_gate.py. Não promova o modelo usando a avaliação dele próprio.
+Execute também o baseline sem --adapter e use --label baseline. Para o candidato, use --label candidate. Os rótulos são identificadores cegos distintos; mantenha a correspondência dos IDs de caso e o mesmo arquivo de teste. Avaliadores independentes devem preencher as anotações sem conhecer a identidade do modelo.
+
+## Anotação especializada e relatório estratificado
+
+A fila gerada por evaluate.py deve ser revisada por duas pessoas distintas. Consulte training/radar-ai/ANNOTATION_SCHEMA.md para o formato JSON obrigatório e as regras de adjudicação. Em cada registro, acrescente annotation com schema_version 1.0, answer_key_status, decision, scores, reviewers, reviewed_at e evidence_refs. Cada parecer em reviewers contém reviewer_id, decision e as oito notas inteiras (1–4): factual_accuracy, currency, grounding, solution, distractor_analysis, pedagogical_quality, calibration e syllabus_alignment. Se houver qualquer divergência, inclua adjudication com reviewer_id de uma terceira pessoa, decision, scores e justificativa de pelo menos 20 caracteres; o resultado final deve corresponder à adjudicação. Veja training/radar-ai/ANNOTATION_SCHEMA.md.
+
+Gere o relatório após preencher as anotações:
+python training/radar-ai/annotation_metrics.py --input /kaggle/working/candidate-review-annotated.jsonl --output /kaggle/working/candidate-human-metrics.json
+
+O relatório valida as anotações, rejeita registros inconsistentes e agrupa notas, decisões e concordância exata por banca, disciplina, assunto e dificuldade. Cada linha herda o hash do conjunto de teste e o rótulo cego da fila. As médias são notas ordinais de revisão humana (1–4), e não acurácia automática nem ganho de aprendizagem.
+
+A promoção exige quatro arquivos: métricas independentes baseline/candidate (com as dimensões contínuas 0–1 já definidas) e os dois relatórios humanos correspondentes. Os relatórios precisam identificar o mesmo hash e a mesma quantidade de casos, mas rótulos baseline/candidate distintos. O candidato precisa ter pelo menos 30 anotações válidas, nenhuma inválida, todas as respostas aprovadas pelos revisores e médias mínimas de 3/4 em correção factual, fundamentação, qualidade pedagógica, aderência ao edital e calibração. O baseline também precisa de 30 anotações válidas para comparação. As notas ordinais humanas são um gate adicional; nunca são convertidas em acurácia ou substituem as métricas contínuas independentes.
+
+Execute o gate:
+python training/radar-ai/promotion_gate.py --baseline baseline-metrics.json --candidate candidate-metrics.json --baseline-human-report baseline-human-metrics.json --candidate-human-report candidate-human-metrics.json
+
+Sem os dois relatórios humanos, o gate reprova. Nenhuma promoção automática, publicação ou deploy é executado por esse comando.
 
 ## Custo, privacidade e limites
 
