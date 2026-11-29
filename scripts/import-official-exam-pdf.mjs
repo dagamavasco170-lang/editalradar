@@ -198,8 +198,12 @@ export function measureTextSpacing(value) {
   const spaceRatio = letterCount ? spaceCount / letterCount : 0;
   const proseForSpacing = text.replace(/https?:\/\/\S+/giu, " ").replace(/`[^`]*`/gu, " ");
   const proseWords = proseForSpacing.match(/\p{L}+/gu) || [];
-  const joinedWordMarkers = proseWords.filter(isLikelyConcatenatedPortugueseWord).length;
-  return { letterCount, wordCount: words.length, spaceCount, spaceRatio, averageWordLength, longWordCount, veryLongWordCount, joinedWordMarkers };
+  const joinedWordExamples = proseWords.filter(isLikelyConcatenatedPortugueseWord).slice(0, 12);
+  const joinedWordMarkers = joinedWordExamples.length;
+  return {
+    letterCount, wordCount: words.length, spaceCount, spaceRatio, averageWordLength,
+    longWordCount, veryLongWordCount, joinedWordMarkers, joinedWordExamples
+  };
 }
 
 export function parseTesseractTsv(tsv) {
@@ -259,13 +263,14 @@ export function hasSuspiciousWordSpacing(value, { englishContext = false } = {})
   if (englishContext || isLikelyEnglishSpacingText(value)) {
     return metrics.veryLongWordCount >= 1 || metrics.longWordCount >= 4;
   }
-  if (metrics.joinedWordMarkers >= 1) return true;
+  const longConcatenatedToken = metrics.joinedWordExamples.some(word => [...word].length >= 18);
+  if (longConcatenatedToken) return true;
   if (metrics.letterCount < 100 || metrics.wordCount < 8) return false;
   return metrics.veryLongWordCount >= 2
-    || (metrics.veryLongWordCount >= 1 && metrics.joinedWordMarkers >= 2 && metrics.averageWordLength >= 5.4)
+    || (metrics.veryLongWordCount >= 1 && metrics.joinedWordMarkers >= 1 && metrics.averageWordLength >= 5.4)
     || (metrics.longWordCount >= 4 && metrics.averageWordLength >= 5.4)
     || (metrics.joinedWordMarkers >= 3 && metrics.averageWordLength >= 5.4)
-    || (metrics.joinedWordMarkers >= 1 && metrics.averageWordLength >= 4.5)
+    || (metrics.joinedWordMarkers >= 2 && metrics.averageWordLength >= 4.5)
     || (metrics.spaceRatio < 0.095 && metrics.averageWordLength >= 5.5 && metrics.veryLongWordCount === 0)
     || (metrics.averageWordLength >= 5.7 && metrics.spaceRatio < 0.15
       && metrics.longWordCount >= 1 && metrics.veryLongWordCount === 0);
@@ -324,33 +329,63 @@ function isTrueFalseCommandLine(line) {
 }
 
 
-export function splitPdfColumns(pageText, questionFormat = "multiple_choice") {
-  const lines = String(pageText || "").replace(/\r/g, "").split("\n");
-  const positions = [];
-  for (const line of lines) {
-    const match = line.match(/^(.*?\S)( {2,})(\S.*)$/);
-    if (match) positions.push(match[1].length + match[2].length);
-  }
-  if (positions.length < 2) return { text: String(pageText || ""), split: false };
+export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { allowBareOptions = true } = {}) {
+  const text = String(pageText || "").replace(/\r/g, "");
+  const lines = text.split("\n");
+  const maxLineLength = Math.max(0, ...lines.map(line => line.length));
+  const unchanged = (reason, gapVotes = 0) => ({
+    text, split: false, columnSplitReason: reason, columnGapVotes: gapVotes
+  });
+  if (maxLineLength < 90) return unchanged("page_width_too_short");
 
-  const sorted = [...positions].sort((a, b) => a - b);
-  const boundary = sorted[Math.floor(sorted.length / 2)];
-  if (!Number.isFinite(boundary) || boundary < 12) return { text: String(pageText || ""), split: false };
+  // pdftotext -layout aligns the two columns at a stable character position,
+  // but the gap may be only one space or may vary by a few columns. Collect
+  // the end of each whitespace run and look for a recurring vertical boundary.
+  const gaps = [];
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex];
+    const matcher = /\s+/g;
+    let match;
+    while ((match = matcher.exec(line))) {
+      const end = match.index + match[0].length;
+      if (end < 24 || end > maxLineLength * 0.78) continue;
+      if (!line.slice(end).trim()) continue;
+      gaps.push({ lineIndex, start: match.index, end, width: match[0].length });
+    }
+  }
+  if (!gaps.length) return unchanged("no_recurrent_column_gap");
+
+  let best = null;
+  for (const candidate of gaps) {
+    const supporters = gaps.filter(gap => Math.abs(gap.end - candidate.end) <= 2);
+    const lineIds = new Set(supporters.map(gap => gap.lineIndex));
+    const profile = {
+      votes: lineIds.size,
+      boundary: Math.round(supporters.reduce((sum, gap) => sum + gap.end, 0) / supporters.length),
+      averageGapWidth: supporters.reduce((sum, gap) => sum + gap.width, 0) / supporters.length,
+      supporters
+    };
+    const score = profile.votes * 100 + Math.min(profile.averageGapWidth, 12);
+    if (!best || score > best.score) best = { ...profile, score };
+  }
+  if (!best || best.votes < 3) return unchanged("insufficient_column_gap_votes", best?.votes || 0);
 
   const left = [];
   const right = [];
   let splitRows = 0;
-  for (const line of lines) {
-    const leftPart = line.slice(0, boundary);
-    const rightPart = line.slice(boundary);
-    const hasLeft = Boolean(leftPart.trim());
-    const hasRight = Boolean(rightPart.trim());
-    const gapAtBoundary = /\s{2,}$/.test(leftPart);
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex];
+    const nearby = best.supporters
+      .filter(gap => gap.lineIndex === lineIndex)
+      .sort((a, b) => Math.abs(a.end - best.boundary) - Math.abs(b.end - best.boundary)
+        || b.width - a.width)[0];
 
-    if (hasRight && (!hasLeft || gapAtBoundary)) {
-      left.push(leftPart.trimEnd());
-      right.push(rightPart.trim());
-      if (hasLeft) splitRows += 1;
+    if (nearby) {
+      const leftText = line.slice(0, nearby.start).trimEnd();
+      const rightText = line.slice(nearby.end).trim();
+      left.push(leftText);
+      right.push(rightText);
+      if (leftText && rightText) splitRows += 1;
     } else {
       left.push(line.trimEnd());
       right.push("");
@@ -359,21 +394,32 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice") {
 
   const leftHasItems = left.some(line => parseQuestionStart(line, questionFormat));
   const rightHasItems = right.some(line => parseQuestionStart(line, questionFormat));
+  const countOptions = column => column.filter(line =>
+    parseOption(line) || (allowBareOptions && parseBareOption(line))
+  ).length;
+  const leftOptionCount = countOptions(left);
+  const rightOptionCount = countOptions(right);
   const leftHasContent = left.some(line => line.trim());
   const rightHasContent = right.some(line => line.trim());
-  // A column may contain a shared reading passage while the opposite column
-  // contains every question. Requiring question markers in both columns loses
-  // those questions, so accept either side as the question-bearing column.
   const bothColumnsHaveQuestions = leftHasItems && rightHasItems;
-  const minimumSplitRows = bothColumnsHaveQuestions ? 2 : 3;
-  if (!leftHasContent || !rightHasContent || (!leftHasItems && !rightHasItems)
-    || splitRows < minimumSplitRows || (!bothColumnsHaveQuestions && positions.length < 4)) {
-    return { text: String(pageText || ""), split: false };
+  const oneQuestionColumnWithPassage = leftHasItems !== rightHasItems
+    && (leftHasItems
+      ? leftOptionCount >= 2 && rightOptionCount === 0
+      : rightOptionCount >= 2 && leftOptionCount === 0);
+  if (!leftHasContent || !rightHasContent
+    || (!bothColumnsHaveQuestions && !oneQuestionColumnWithPassage)
+    || splitRows < 2) {
+    return unchanged("column_evidence_not_strong_enough", best.votes);
   }
 
   return {
     text: left.join("\n") + "\n\n" + right.join("\n"),
-    split: true
+    split: true,
+    columnBoundary: best.boundary,
+    columnGapVotes: best.votes,
+    columnSplitRows: splitRows,
+    leftHasItems,
+    rightHasItems
   };
 }
 
@@ -454,9 +500,17 @@ export function parseExamPages(pages, documentSha256, {
     // não pode diluir e esconder espaços ausentes no enunciado.
     const spacingMetrics = measureTextSpacing(prompt);
     const spacingQuality = Math.min(...spacingSegments.map(scoreTextSpacingQuality));
-    const suspiciousWordSpacing = spacingSegments.some(segment => hasSuspiciousWordSpacing(segment, {
-      englishContext: Boolean(current.englishContext)
-    }));
+    const spacingSegmentDiagnostics = spacingSegments.map((segment, index) => {
+      const metrics = measureTextSpacing(segment);
+      return {
+        segment: index === 0 ? "prompt" : "option_" + options[index - 1]?.id,
+        suspicious: hasSuspiciousWordSpacing(segment, { englishContext: Boolean(current.englishContext) }),
+        joinedWordExamples: metrics.joinedWordExamples,
+        averageWordLength: Number(metrics.averageWordLength.toFixed(2)),
+        spaceRatio: Number(metrics.spaceRatio.toFixed(3))
+      };
+    }).filter(segment => segment.suspicious);
+    const suspiciousWordSpacing = spacingSegmentDiagnostics.length > 0;
     if (suspiciousWordSpacing) {
       issues.push("Espaçamento entre palavras suspeito; OCR ou revisão visual necessária.");
       rejectionReasons.push("suspicious_word_spacing");
@@ -514,6 +568,7 @@ export function parseExamPages(pages, documentSha256, {
       optionIds,
       spacingQuality,
       spacingMetrics,
+      spacingSegmentDiagnostics,
       hasVisualDependency,
       ocrUsed: Boolean(current.ocrUsed),
       accepted: false,
@@ -771,7 +826,13 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
       ? splitPdfColumns(text, questionFormat)
       : { text, split: false };
     if (layout.split) columnWarnings.push(index + 1);
-    return { page: index + 1, text: layout.text, extractionMode: "layout", columnsSplit: layout.split };
+    return {
+      page: index + 1, text: layout.text, extractionMode: "layout",
+      columnsSplit: layout.split, columnBoundary: layout.columnBoundary ?? null,
+      columnGapVotes: layout.columnGapVotes ?? 0, columnSplitRows: layout.columnSplitRows ?? 0,
+      columnSplitReason: layout.columnSplitReason ?? null,
+      leftHasItems: layout.leftHasItems ?? null, rightHasItems: layout.rightHasItems ?? null
+    };
   });
 
   // Compare both question coverage and textual integrity. A PDF extraction that
@@ -960,6 +1021,12 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
       ocrUsed: Boolean(page.ocrUsed),
       extractionMode: page.extractionMode || extractionSelection?.mode || "layout",
       columnsSplit: Boolean(page.columnsSplit),
+      columnBoundary: page.columnBoundary ?? null,
+      columnGapVotes: page.columnGapVotes ?? 0,
+      columnSplitRows: page.columnSplitRows ?? 0,
+      columnSplitReason: page.columnSplitReason ?? null,
+      leftHasItems: page.leftHasItems ?? null,
+      rightHasItems: page.rightHasItems ?? null,
       layoutScore: page.layoutScore ?? extractionSelection?.layoutScore ?? null,
       rawScore: page.rawScore ?? extractionSelection?.rawScore ?? null,
       questionStartCandidates: starts,

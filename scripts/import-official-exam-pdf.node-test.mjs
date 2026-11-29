@@ -490,6 +490,46 @@ test("separa colunas de texto extraído com layout e mantém ordem das questões
 
 
 
+test("detecta colunas quando o espaçamento varia entre uma e várias posições", () => {
+  const left = [
+    "37 Roberto é Analista de Tecnologia da Informação em órgão federal",
+    "e possui credenciais legítimas com autorização expressa para acessar",
+    "o banco de dados sigiloso de licitações do órgão.",
+    "(A) Roberto responderá pelo crime de invasão de dispositivo informático.",
+    "(B) A conduta configura o crime apenas se houver instalação de malware.",
+    "(C) Roberto praticou o crime com causa de aumento de pena.",
+    "(D) Roberto responderá pelo crime da Lei nº 12.737/2012.",
+    "(E) A conduta não configura o crime de invasão de dispositivo informático."
+  ];
+  const right = [
+    "38 Nos termos do Marco Civil da Internet, a lei estabelece",
+    "obrigações sobre a guarda de dados dos usuários para equilibrar",
+    "a privacidade e a segurança.",
+    "(A) O provedor de conexão deve manter registros sob sigilo.",
+    "(B) O provedor de conexão tem o dever de guardar histórico.",
+    "(C) O provedor de aplicações não pode guardar registros.",
+    "(D) O provedor de aplicações deve manter registros por seis meses.",
+    "(E) As regras de conexão e aplicação têm prazos diferentes."
+  ];
+  const layout = left.map((line, index) => {
+    const gap = index % 3 === 0 ? " " : index % 3 === 1 ? "   " : "  ";
+    return line.padEnd(70, " ") + gap + right[index];
+  }).join("\n");
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true, JSON.stringify({
+    reason: separated.columnSplitReason,
+    votes: separated.columnGapVotes,
+    boundary: separated.columnBoundary,
+    rows: separated.columnSplitRows
+  }));
+  const rows = parseExamPages([{ page: 9, text: separated.text }], documentHash);
+  assert.deepEqual(rows.map(row => row.source_question_number), [37, 38]);
+  assert.deepEqual(rows.map(row => row.options.map(option => option.id)), [
+    ["a", "b", "c", "d", "e"],
+    ["a", "b", "c", "d", "e"]
+  ]);
+});
+
 test("separa colunas FGV com somente três linhas de alinhamento entre os blocos", () => {
   const left = [
     "37. A primeira questão ocupa a coluna esquerda do caderno.",
