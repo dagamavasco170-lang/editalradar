@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { parseExamPages } from "./import-official-exam-pdf.mjs";
 import {
   compareFieldWithOfficialSource,
   findLexicalSignals,
