@@ -788,7 +788,7 @@ async function loadRegisteredSources(mode = "dry-run") {
 export function filterSourcesByConfiguredUrls(rows, filterValue = "") {
   const allowed = [...new Set(
     String(filterValue || "")
-      .split(/[;,\\r\\n]+/)
+      .split(/[;,\r\n]+/)
       .map(value => safeOfficialUrl(value.trim()))
       .filter(Boolean)
   )];
