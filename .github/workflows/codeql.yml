@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, java-kotlin]
+        language: [javascript-typescript, java-kotlin, actions]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
