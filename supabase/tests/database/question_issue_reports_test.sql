@@ -24,6 +24,7 @@ values
 create temporary table issue_report_fixture_ids (exam_name text primary key, question_id bigint);
 insert into issue_report_fixture_ids
 select exam_name,id from public.study_questions where exam_name in ('ER issue report fixture','ER unpublished issue report fixture');
+grant select on issue_report_fixture_ids to authenticated;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{}}';
