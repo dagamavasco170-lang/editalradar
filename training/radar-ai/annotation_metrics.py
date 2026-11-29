@@ -130,8 +130,15 @@ def build_report(rows):
             valid.append(row)
         except AnnotationError as exc:
             rejected.append({"line": index, "id": row.get("id") if isinstance(row, dict) else None, "reason": str(exc)})
+    hashes = {row.get("test_set_sha256") for row in valid if row.get("test_set_sha256")}
+    labels = {row.get("label") for row in valid if row.get("label")}
     report = {
         "schema_version": "1.0",
+        "test_set_sha256": next(iter(hashes)) if len(hashes) == 1 else None,
+        "test_set_hash_consistent": len(hashes) == 1 and all(row.get("test_set_sha256") for row in valid),
+        "evaluation_label": next(iter(labels)) if len(labels) == 1 else None,
+        "evaluation_label_consistent": len(labels) == 1 and all(row.get("label") for row in valid),
+
         "domain": "public-exams-br",
         "metric_interpretation": "Notas ordinais de revisão humana (1-4), concordância e proporção de decisões aprovadas. Não são acurácia automática do modelo nem evidência de ganho de aprendizagem.",
         "accepted": len(valid), "rejected": len(rejected), "overall": _summarize(valid),
