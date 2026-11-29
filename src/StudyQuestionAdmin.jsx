@@ -135,7 +135,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
   if(!confirmOfficialBatch){setTrainingMessage("Confirme a autorização informada para iniciar a curadoria em lote.");setTrainingKind("error");return;}
   setTrainingBusy(true);setTrainingMessage("");
   try{
-   const data=await invokeTraining({mode:"curate_official_corpus"});
+   const data=await invokeTraining({mode:"curate_official_corpus",confirmAuthorization:true});
    setTrainingMessage(
     (data.curated||0)+" questões oficiais adicionadas ao treinamento; "+
     (data.already_curated||0)+" já estavam incluídas; "+

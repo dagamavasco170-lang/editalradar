@@ -506,6 +506,7 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, example });
       }
       case "curate_official_corpus": {
+        if (body.confirmAuthorization !== true) throw new Error("Confirmação administrativa de autorização obrigatória.");
         const result = await curateOfficialCorpus(service, user);
         return json({ ok: true, ...result });
       }
