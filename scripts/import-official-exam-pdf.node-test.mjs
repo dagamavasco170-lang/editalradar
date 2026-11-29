@@ -471,6 +471,18 @@ test("parse o layout Cebraspe ANS com numeração simples e separa comandos entr
 
 
 
+test("não usa espaços simples entre palavras como divisor de colunas", () => {
+  const text = [
+    "37 Uma questão sobre o regime jurídico dos servidores públicos.",
+    "O enunciado continua com palavras comuns e espaços simples na frase.",
+    "(A) A primeira alternativa contém texto suficiente para ser validada.",
+    "(B) A segunda alternativa contém texto suficiente para ser validada."
+  ].join("\n");
+  const result = splitPdfColumns(text);
+  assert.equal(result.split, false);
+  assert.equal(result.text, text);
+});
+
 test("separa colunas de texto extraído com layout e mantém ordem das questões", () => {
   const layout = [
     "A respeito da evolução dos sistemas de saúde, julgue os itens.          Em relação à regulação econômica, julgue os itens.",

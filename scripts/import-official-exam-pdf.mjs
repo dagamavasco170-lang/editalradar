@@ -348,6 +348,10 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
     let match;
     while ((match = matcher.exec(line))) {
       const end = match.index + match[0].length;
+      // A single space is ordinary word separation. Treat only visible
+      // multi-space runs as column gutters, otherwise wrapped prose creates
+      // false boundaries near the middle of the paragraph.
+      if (match[0].length < 2) continue;
       if (end < 24 || end > maxLineLength * 0.78) continue;
       if (!line.slice(end).trim()) continue;
       gaps.push({ lineIndex, start: match.index, end, width: match[0].length });
