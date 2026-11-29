@@ -29,6 +29,7 @@ def main():
     if args.adapter:
         model=PeftModel.from_pretrained(model,str(args.adapter))
     model.eval()
+    test_set_sha256=file_sha256(args.test_file)
     results=[]
     for row in rows:
         messages=row.get("messages")
@@ -44,16 +45,18 @@ def main():
         answer=tokenizer.decode(completion,skip_special_tokens=True).strip()
         results.append({
             "id":row.get("id"),"label":args.label,"domain":row["domain"],
+            "test_set_sha256":test_set_sha256,
             "exam_context":row.get("exam_context"),"task":row.get("task"),
             "prompt_messages":messages[:-1],"reference_answer":messages[-1]["content"],
-            "candidate_answer":answer,"rubric":row.get("rubric",[]),"references":row.get("references",[])
+            "candidate_answer":answer,"rubric":row.get("rubric",[]),"references":row.get("references",[]),
+            "exam_group_key":row.get("exam_group_key"),"metadata":row.get("metadata",{})
         })
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open("w",encoding="utf-8") as handle:
         for result in results:
             handle.write(json.dumps(result,ensure_ascii=False)+"\n")
     print(json.dumps({"domain":"public-exams-br","label":args.label,
-        "test_set_sha256":file_sha256(args.test_file),"sample_count":len(results),
+        "test_set_sha256":test_set_sha256,"sample_count":len(results),
         "review_queue":str(args.output),"human_review_required":True},ensure_ascii=False,indent=2))
 
 if __name__=="__main__":
