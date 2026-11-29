@@ -158,6 +158,18 @@ test("classifies prova, cadernos FGV, definitive and preliminary answer keys", (
   assert.equal(classifyOfficialPdfLink({ label: "Gabarito preliminar", url: "https://cdn.cebraspe.org.br/gab_preliminar.pdf" }), "preliminary_answer_key");
   assert.equal(classifyOfficialPdfLink({ label: "Resultado Preliminar da Prova Objetiva", url: "https://cdn.cebraspe.org.br/resultado.pdf" }, "Prova objetiva"), "other");
   assert.equal(classifyOfficialPdfLink({ label: "Edital", url: "https://cdn.cebraspe.org.br/edital.pdf" }), "other");
+  // Candidate-level negatives override broad page context mentioning objective exams.
+  const pgePageText = "Prova objetiva do concurso e documentos relacionados.";
+  for (const filename of [
+    "PGE_AL_08_DEMANDA.PDF",
+    "PGE_AL_RELACAO_DE_ATENDIMENTO_ESPECIAL_DEFERIDO.PDF",
+    "PGE_AL_RELACAO_DE_CANDIDATOS_CONCORRER_PORTADOR_DEFICIENCIA.PDF",
+    "PGE_AL_ISENCAO_INCLUSAO.PDF",
+    "PGE_AL_ISENCAO.PDF"
+  ]) {
+    assert.equal(classifyOfficialPdfLink({ label: "Arquivo", url: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/" + filename }, pgePageText), "other", filename);
+  }
+  assert.equal(classifyOfficialPdfLink({ label: "Arquivo", url: "https://cdn.cebraspe.org.br/arquivo-generico.pdf" }, pgePageText), "other");
 });
 
 test("extracts a booklet variant from caderno and answer-key labels", () => {
