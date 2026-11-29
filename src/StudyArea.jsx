@@ -449,7 +449,8 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const randomQuestion=()=>{
   if(filtered.length<2)return;
   const choices=filtered.map((_,i)=>i).filter(i=>i!==index);
-  setIndex(choices[Math.floor(Math.random()*choices.length)]);
+  const randomValues=globalThis.crypto?.getRandomValues?.(new Uint32Array(1));
+  setIndex(choices[randomValues ? randomValues[0]%choices.length : 0]);
   setAnswer("");setChecked(false);setAnswerFeedback(null);
  };
  const toggleSavedQuestion=()=>{
