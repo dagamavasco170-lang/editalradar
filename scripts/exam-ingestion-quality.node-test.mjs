@@ -23,6 +23,14 @@ test("sinaliza enunciados ou alternativas incompletos", () => {
   assert.ok(review.flags.some(flag => flag.code === "incomplete_questions"));
 });
 
+test("sinaliza marcador numérico sem sequência de alternativas", () => {
+  const review = buildExamIngestionQualityReview({
+    pages: [{ page: 5, text: "Texto suficientemente longo para passar a análise de página." }],
+    diagnostics: [{ page: 5, questionNumber: 7, accepted: false, rejectionReasons: ["no_following_option_sequence"] }]
+  });
+  assert.ok(review.flags.some(flag => flag.code === "incomplete_questions"));
+});
+
 test("compara questões extraídas com a quantidade esperada", () => {
   const review = buildExamIngestionQualityReview({
     pages: [{ page: 1, text: "Texto suficientemente longo para passar a análise de página." }],
