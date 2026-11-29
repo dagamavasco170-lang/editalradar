@@ -36,6 +36,8 @@ def validate_annotation(annotation):
         raise AnnotationError("answer_key_status inválido")
     if annotation.get("decision") not in DECISIONS:
         raise AnnotationError("decision inválida")
+    if annotation.get("answer_key_status") in {"annulled", "disputed"} and annotation.get("decision") == "approved":
+        raise AnnotationError("questão anulada ou gabarito disputado não pode ser aprovado")
     final_scores = _scores(annotation.get("scores"), "annotation")
     reviewers = annotation.get("reviewers")
     if not isinstance(reviewers, list) or len(reviewers) != 2:
@@ -76,11 +78,13 @@ def validate_annotation(annotation):
     if not isinstance(annotation.get("reviewed_at"), str) or not annotation["reviewed_at"].strip():
         raise AnnotationError("reviewed_at obrigatório")
     refs = annotation.get("evidence_refs")
-    if not isinstance(refs, list):
-        raise AnnotationError("evidence_refs deve ser uma lista")
+    if not isinstance(refs, list) or not refs:
+        raise AnnotationError("evidence_refs deve conter ao menos uma fonte")
     for ref in refs:
-        if not isinstance(ref, dict) or not isinstance(ref.get("url"), str) or not ref["url"].startswith("https://"):
-            raise AnnotationError("cada evidence_ref deve conter URL HTTPS")
+        if (not isinstance(ref, dict) or not isinstance(ref.get("title"), str)
+                or not ref["title"].strip() or not isinstance(ref.get("url"), str)
+                or not ref["url"].startswith("https://")):
+            raise AnnotationError("cada evidence_ref deve conter título e URL HTTPS")
     return True
 
 
