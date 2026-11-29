@@ -286,13 +286,13 @@ export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_
     .replace(/[‐‑‒–—−]/g, "-")
     .replace(/\s+/g, " ")
     .trim();
-  const headingPattern = /^(?:p[aá]gina\\s+\\d+\\s+de\\s+\\d+\\s*)?(.+?)\\s*-\\s*(?:(\\d{1,2})\\s*-\\s*turno\\s+([\\p{L}]+)|(?:tipo\\s+)?(\\d{1,2}))\\s*$/iu;
+  const headingPattern = /^(?:p[aá]gina\s+\d+\s+de\s+\d+\s*)?(.+?)\s*-\s*(?:(\d{1,2})\s*-\s*turno\s+([\p{L}]+)|(?:tipo\s+)?(\d{1,2}))\s*$/iu;
   const lines = String(text || "").replace(/\r/g, "").split("\n");
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = normalizeHeadingLine(lines[index]);
     let heading = line.match(headingPattern);
-    const mayBeWrappedHeading = /(?:-\\s*\\d{1,2}(?:\\s*-\\s*turno)?|\\btipo\\s+\\d{1,2}|\\bturno)\\s*$/iu.test(line);
+    const mayBeWrappedHeading = /(?:-\s*\d{1,2}(?:\s*-\s*turno)?|\btipo\s+\d{1,2}|\bturno)\s*$/iu.test(line);
     if (!heading && mayBeWrappedHeading && index + 1 < lines.length) {
       const joined = normalizeHeadingLine(line + " " + lines[index + 1]);
       heading = joined.match(headingPattern);
