@@ -20,7 +20,7 @@ export function buildExamIngestionQualityReview({
 } = {}) {
   const flags = [];
   const sparsePages = pages
-    .filter(page => String(page?.text ?? "").replace(/\\s/gu, "").length < 40)
+    .filter(page => String(page?.text ?? "").replace(/\s/gu, "").length < 40)
     .map(page => Number(page.page))
     .filter(Number.isInteger);
 
