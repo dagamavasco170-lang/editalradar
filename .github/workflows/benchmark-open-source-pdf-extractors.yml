@@ -45,7 +45,7 @@ jobs:
       - name: Install system tools for baseline comparison
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng libxml2-dev libxslt1-dev build-essential pkg-config
 
       - name: Install Docling (pinned release)
         if: matrix.engine == 'docling'
