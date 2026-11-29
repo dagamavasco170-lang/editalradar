@@ -46,7 +46,8 @@ def main():
             "id":row.get("id"),"label":args.label,"domain":row["domain"],
             "exam_context":row.get("exam_context"),"task":row.get("task"),
             "prompt_messages":messages[:-1],"reference_answer":messages[-1]["content"],
-            "candidate_answer":answer,"rubric":row.get("rubric",[]),"references":row.get("references",[])
+            "candidate_answer":answer,"rubric":row.get("rubric",[]),"references":row.get("references",[]),
+            "exam_group_key":row.get("exam_group_key"),"metadata":row.get("metadata",{})
         })
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open("w",encoding="utf-8") as handle:
