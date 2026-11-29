@@ -28,7 +28,7 @@ export function evaluateAnswer(answer, retrievedSources = []) {
 
 const normalizeEvidenceText = value => String(value ?? "")
   .normalize("NFC")
-  .replace(/\\s+/gu, " ")
+  .replace(/\s+/gu, " ")
   .trim()
   .toLocaleLowerCase("pt-BR");
 
