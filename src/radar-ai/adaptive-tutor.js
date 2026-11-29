@@ -2,6 +2,7 @@
  * Integrated, deterministic adaptive tutor core for Radar AI.
  * Consumes normalized question records and privacy-minimal learning attempts.
  */
+import { buildLearningProfile } from "./learning-profile.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const keyOf = (value) => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const validQuestion = (q) => q && typeof q === "object" && q.id && q.topicKey && Array.isArray(q.options) && Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < q.options.length;
@@ -9,25 +10,25 @@ const validQuestion = (q) => q && typeof q === "object" && q.id && q.topicKey &&
 export function buildAdaptiveTutorState({ questions = [], attempts = [], now = new Date(), topicWeights = {} } = {}) {
   const validQuestions = questions.filter(validQuestion);
   const normalizedAttempts = attempts.filter((a) => a && typeof a.topicKey === "string" && typeof a.correct === "boolean" && a.timestamp && Number.isFinite(new Date(a.timestamp).getTime()));
-  const groups = new Map();
-  for (const attempt of normalizedAttempts) {
-    const group = groups.get(attempt.topicKey) ?? [];
-    group.push(attempt);
-    groups.set(attempt.topicKey, group);
-  }
-  const topics = [...groups.entries()].map(([topicKey, group]) => {
-    const ordered = [...group].sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp)).slice(-20);
-    const weights = ordered.map((_, i) => 1 + i / Math.max(1, ordered.length - 1));
-    const denom = weights.reduce((sum, w) => sum + w, 0);
-    const accuracy = denom ? ordered.reduce((sum, a, i) => sum + (a.correct ? weights[i] : 0), 0) / denom : 0;
-    const latest = ordered.at(-1)?.timestamp;
-    const days = latest ? Math.max(0, (new Date(now).getTime() - new Date(latest).getTime()) / 86400000) : null;
-    return { topicKey, attempts: group.length, accuracy, mastery: group.length < 5 ? "insufficient-data" : accuracy >= .85 ? "mastered" : accuracy >= .65 ? "developing" : "needs-review", daysSince: days };
-  });
-  const topicMap = Object.fromEntries(topics.map((t) => [t.topicKey, t]));
+  // One canonical learner model supplies mastery, confidence and error patterns.
+  // The adaptive selector keeps its legacy field names for backwards compatibility.
+  const learningProfile = buildLearningProfile(
+    normalizedAttempts.map((attempt) => ({ ...attempt, subject: String(attempt.subject ?? attempt.discipline ?? "").trim() || "Não classificada" })),
+    { now: new Date(now), topicImportance: topicWeights },
+  );
+  const topics = learningProfile.topics.map((topic) => ({
+    topicKey: topic.topicKey,
+    attempts: topic.totalAttempts,
+    accuracy: topic.weightedAccuracy,
+    mastery: topic.mastery,
+    confidence: topic.confidence,
+    daysSince: topic.daysSinceLastAttempt,
+    errorCounts: topic.errorCounts,
+  }));
+  const topicMap = Object.fromEntries(topics.map((topic) => [topic.topicKey, topic]));
   const questionCounts = {};
   for (const q of validQuestions) questionCounts[q.topicKey] = (questionCounts[q.topicKey] ?? 0) + 1;
-  return { questions: validQuestions, attempts: normalizedAttempts, topics, topicMap, questionCounts, topicWeights, now: new Date(now).toISOString() };
+  return { questions: validQuestions, attempts: normalizedAttempts, topics, topicMap, questionCounts, topicWeights, learningProfile, now: new Date(now).toISOString() };
 }
 
 export function selectAdaptiveQuestion(state, { excludedQuestionIds = [], topicKey = null } = {}) {
