@@ -20,6 +20,20 @@ const isHttps=value=>{
  try{const url=new URL(String(value||""));return url.protocol==="https:"&&!url.username&&!url.password;}
  catch{return false;}
 };
+const qualityFlagReferences=flag=>{
+ const parts=[];
+ if(Array.isArray(flag.pages)&&flag.pages.length)parts.push("Páginas: "+flag.pages.filter(Number.isInteger).join(", "));
+ if(Array.isArray(flag.items)&&flag.items.length){
+  const references=flag.items.map(item=>{
+   const question=Number.isInteger(item?.questionNumber)?"questão "+item.questionNumber:null;
+   const page=Number.isInteger(item?.page)?"página "+item.page:null;
+   return [question,page].filter(Boolean).join(" · ");
+  }).filter(Boolean);
+  if(references.length)parts.push(references.join("; "));
+ }
+ if(Array.isArray(flag.missingQuestionNumbers)&&flag.missingQuestionNumbers.length)parts.push("Numeração ausente: "+flag.missingQuestionNumbers.join(", "));
+ return parts.join(" — ");
+};
 
 export default function OfficialExamImportAdmin({authClient,userId}){
  const [rows,setRows]=useState([]);
@@ -234,7 +248,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      {question.quality_review&&<div className={"official-exam-quality-review "+(question.quality_review.status==="attention_required"?"warning":"success")} role="status">
       <strong>{question.quality_review.status==="attention_required"?"Revisão de qualidade necessária":"Verificações estruturais sem alertas"}</strong>
       <span>{question.quality_review.flags.length} alerta(s) · revisão humana obrigatória</span>
-      {question.quality_review.flags.map((flag,index)=><p key={flag.code+"-"+index}><strong>{flag.code}:</strong> {flag.message}</p>)}
+      {question.quality_review.flags.map((flag,index)=><div key={flag.code+"-"+index}><p><strong>{flag.code}:</strong> {flag.message}</p>{qualityFlagReferences(flag)&&<small>{qualityFlagReferences(flag)}</small>}</div>)}
      </div>}
      <p>{question.prompt}</p>
      {options.length>0&&<ul>{options.map(option=><li key={option.id}><strong>{String(option.id).toUpperCase()} — </strong>{option.text}</li>)}</ul>}
