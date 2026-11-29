@@ -34,4 +34,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check protected Radar AI training Edge Function
-        run: deno check supabase/functions/radar-ai-training/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/radar-ai-training/index.ts
