@@ -29,6 +29,25 @@ def preference(**changes):
 class DatasetTests(unittest.TestCase):
     def test_valid_example_is_accepted(self):
         self.assertEqual(normalize_sft(sample())["domain"],"public-exams-br")
+
+    def test_official_import_requires_exam_group_key(self):
+        row=sample(metadata={"source_origin":"exam_import"})
+        with self.assertRaises(DatasetError):
+            normalize_sft(row)
+
+    def test_automated_global_authorization_does_not_fake_human_review(self):
+        row=sample(
+            review_status="auto_approved",
+            reviewed_by=None,
+            training_rights_checked_by=None,
+            curation_method="automated_quality_gate",
+            authorization_id="global-authorization",
+            metadata={
+                "source_origin":"exam_import",
+                "exam_group_key":"fgv|concurso-a|2025",
+            },
+        )
+        self.assertEqual(normalize_sft(row)["exam_group_key"],"fgv|concurso-a|2025")
     def test_general_domain_and_context_are_rejected(self):
         for update in ({"domain":"general-assistant"},{"exam_context":"general-chat"}):
             with self.subTest(update=update), self.assertRaises(DatasetError):
@@ -60,19 +79,54 @@ class DatasetTests(unittest.TestCase):
             self.assertEqual(manifest["counts_by_split"],{"train":1,"validation":0,"test":0})
             self.assertEqual(manifest["rejected"],1)
 
-    def test_splits_are_exported_separately(self):
+    def test_splits_are_exported_by_distinct_exam_groups(self):
         with tempfile.TemporaryDirectory() as directory:
             source=Path(directory)/"raw.jsonl"
             output=Path(directory)/"prepared"
             rows=[
-                sample(id="a",dataset_split="train",input={"prompt":"Explique legalidade administrativa no concurso A."}),
-                sample(id="b",dataset_split="validation",input={"prompt":"Explique impessoalidade administrativa no concurso B."}),
-                sample(id="c",dataset_split="test",input={"prompt":"Explique publicidade administrativa no concurso C."}),
+                sample(id="train-a",dataset_split="train",input={"prompt":"Explique legalidade administrativa no concurso A."},metadata={"source_origin":"exam_import","exam_group_key":"fgv|concurso-a|2025"}),
+                sample(id="train-b",dataset_split="train",input={"prompt":"Explique impessoalidade administrativa no concurso A."},metadata={"source_origin":"exam_import","exam_group_key":"fgv|concurso-a|2025"}),
+                sample(id="validation",dataset_split="validation",input={"prompt":"Explique publicidade administrativa no concurso B."},metadata={"source_origin":"exam_import","exam_group_key":"cebraspe|concurso-b|2025"}),
+            ]
+            for number in range(30):
+                rows.append(sample(
+                    id=f"test-{number}",
+                    dataset_split="test",
+                    input={"prompt":f"Explique controle externo no concurso C, questão {number}."},
+                    metadata={"source_origin":"exam_import","exam_group_key":"vunesp|concurso-c|2025"},
+                ))
+            source.write_text(chr(10).join(json.dumps(row) for row in rows) + chr(10),encoding="utf-8")
+            manifest=prepare(source,output,"sft")
+            self.assertEqual(manifest["counts_by_split"],{"train":2,"validation":1,"test":30})
+            self.assertEqual(manifest["distinct_exam_groups"],3)
+            self.assertTrue(manifest["ready_for_training"])
+            self.assertTrue(manifest["ready_for_promotion_evaluation"])
+
+    def test_same_exam_group_cannot_leak_across_splits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/"raw.jsonl"
+            output=Path(directory)/"prepared"
+            rows=[
+                sample(id="train",dataset_split="train",input={"prompt":"Questão 1 de uma mesma prova."},metadata={"source_origin":"exam_import","exam_group_key":"fgv|concurso-a|2025"}),
+                sample(id="test",dataset_split="test",input={"prompt":"Questão 2 de uma mesma prova."},metadata={"source_origin":"exam_import","exam_group_key":"fgv|concurso-a|2025"}),
+            ]
+            source.write_text(chr(10).join(json.dumps(row) for row in rows) + chr(10),encoding="utf-8")
+            with self.assertRaises(DatasetError):
+                prepare(source,output,"sft")
+
+    def test_single_exam_is_not_ready_for_sft(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/"raw.jsonl"
+            output=Path(directory)/"prepared"
+            rows=[
+                sample(id="one",dataset_split="train",input={"prompt":"Questão 1 do concurso único."},metadata={"source_origin":"exam_import","exam_group_key":"fgv|concurso-a|2025"}),
+                sample(id="two",dataset_split="train",input={"prompt":"Questão 2 do concurso único."},metadata={"source_origin":"exam_import","exam_group_key":"fgv|concurso-a|2025"}),
             ]
             source.write_text(chr(10).join(json.dumps(row) for row in rows) + chr(10),encoding="utf-8")
             manifest=prepare(source,output,"sft")
-            self.assertEqual(manifest["counts_by_split"],{"train":1,"validation":1,"test":1})
-            self.assertTrue(manifest["ready_for_promotion_evaluation"])
+            self.assertFalse(manifest["ready_for_training"])
+            self.assertFalse(manifest["ready_for_promotion_evaluation"])
+            self.assertEqual(manifest["counts_by_split"],{"train":2,"validation":0,"test":0})
 
 class PromotionTests(unittest.TestCase):
     def metrics(self,**scores):
