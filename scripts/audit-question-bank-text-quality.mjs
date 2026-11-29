@@ -67,9 +67,18 @@ function authHeaders() {
 }
 
 async function readTable(table) {
-  const select = TABLE_SELECTS[table];
-  if (!select) throw new Error("Tabela fora da allowlist de auditoria.");
-  const endpoint = new URL("/rest/v1/" + table, validateSupabaseBaseUrl(SUPABASE_URL));
+  const baseUrl = validateSupabaseBaseUrl(SUPABASE_URL);
+  let endpoint;
+  let select;
+  if (table === "study_questions") {
+    endpoint = new URL("/rest/v1/study_questions", baseUrl);
+    select = TABLE_SELECTS.study_questions;
+  } else if (table === "study_exam_question_imports") {
+    endpoint = new URL("/rest/v1/study_exam_question_imports", baseUrl);
+    select = TABLE_SELECTS.study_exam_question_imports;
+  } else {
+    throw new Error("Tabela fora da allowlist de auditoria.");
+  }
   endpoint.searchParams.set("select", select);
   endpoint.searchParams.set("limit", String(MAX_ROWS));
   const response = await fetch(endpoint.href, {
