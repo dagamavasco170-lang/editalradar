@@ -67,9 +67,7 @@ test("aceita apenas a origem Supabase do projeto EditalRadar", async () => {
   assert.throws(() => validateSupabaseBaseUrl("http://xrdtqbatynoofkjtjgeq.supabase.co"));
 });
 
-
-// Benchmark inicial de mutações: o comparador deve separar alterações de layout
-// (espaços) de alterações de conteúdo, sem aprovar automaticamente estas últimas.
+// Benchmark de mutações: alterações de conteúdo exigem revisão manual.
 test("benchmark de mutações textuais: conteúdo alterado exige revisão", () => {
   const reference = "A administração pública deve observar os princípios da legalidade e eficiência.";
   const mutations = [
@@ -80,8 +78,8 @@ test("benchmark de mutações textuais: conteúdo alterado exige revisão", () =
     ["truncamento", "A administração pública deve observar os princípios da legalidade"],
     ["ordem alterada", "A eficiência e legalidade devem ser observadas pela administração pública."]
   ];
-  for (const [mutation, candidate] of mutations) {
-    const result = compareFieldWithOfficialSource(candidate, reference);
+  for (const [mutation, candidate, source = reference] of mutations) {
+    const result = compareFieldWithOfficialSource(candidate, source);
     assert.equal(result.status, "content_mismatch_manual_review", mutation);
     assert.equal(result.nonWhitespaceContentPreserved, false, mutation);
   }
