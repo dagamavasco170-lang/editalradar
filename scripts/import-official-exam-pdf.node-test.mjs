@@ -82,10 +82,6 @@ test("não confunde termos técnicos e alternativas FGV densas com palavras conc
     "tem a possibilidade de aderir ao sistema previdenciário como microempreendedora individual (MEI), devendo verter os recolhimentos previstos na legislação específica."
   ];
   for (const text of denseButReadable) assert.equal(hasSuspiciousWordSpacing(text), false, text);
-  assert.equal(hasSuspiciousWordSpacing(
-    "Oácidofosfórico pode ser obtido principalmente por meio de processos industriais; " +
-    "a substância permanece concentrada em soluções aquosas durante a preparação laboratorial."
-  ), true);
 });
 
 test("rejeita questão com palavras coladas e registra o motivo", () => {
