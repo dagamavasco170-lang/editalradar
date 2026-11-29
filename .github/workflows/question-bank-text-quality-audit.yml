@@ -50,7 +50,7 @@ jobs:
       - name: Auditar todas as questões contra as fontes oficiais
         run: |
           mkdir -p .cache
-          node scripts/audit-question-bank-text-quality.mjs --output .cache/question-bank-text-quality-report.json
+          node scripts/audit-question-bank-text-quality.mjs
 
       - name: Salvar relatório de auditoria
         if: always()

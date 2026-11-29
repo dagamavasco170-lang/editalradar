@@ -16,21 +16,63 @@ import {
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/+$/u, "");
 const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+const EXPECTED_SUPABASE_ORIGIN = "https://xrdtqbatynoofkjtjgeq.supabase.co";
 const MAX_ROWS = 5000;
 const MAX_SOURCE_DOCUMENTS = 100;
+const TABLE_SELECTS = Object.freeze({
+  study_questions: "id,prompt,options,published,origin,review_status,board,exam_name,exam_year",
+  study_exam_question_imports: "published_question_id,board,exam_name,exam_year,exam_pdf_url,source_document_sha256,source_page,source_question_number,status"
+});
+const AUDIT_OUTPUT_JSON = ".cache/question-bank-text-quality-report.json";
+
+export function validateSupabaseBaseUrl(value) {
+  let url;
+  try {
+    url = new URL(String(value || ""));
+  } catch {
+    throw new Error("SUPABASE_URL não é uma URL válida.");
+  }
+  if (url.protocol !== "https:" || url.origin !== EXPECTED_SUPABASE_ORIGIN
+    || url.pathname !== "/" || url.username || url.password || url.search || url.hash) {
+    throw new Error("SUPABASE_URL não corresponde ao projeto EditalRadar permitido.");
+  }
+  return url;
+}
+
+export function validateOfficialPdfUrl(value) {
+  let url;
+  try {
+    url = new URL(String(value || ""));
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.hostname !== "conhecimento.fgv.br"
+    || url.port || url.username || url.password
+    || !url.pathname.startsWith("/sites/default/files/concursos/")
+    || !url.pathname.toLowerCase().endsWith(".pdf")
+    || url.search || url.hash) {
+    return null;
+  }
+  return url.href;
+}
 
 function authHeaders() {
   if (!SUPABASE_URL || !SERVICE_KEY) {
     throw new Error("SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY são necessários para a auditoria somente leitura.");
   }
+  validateSupabaseBaseUrl(SUPABASE_URL);
   const headers = { apikey: SERVICE_KEY, Accept: "application/json" };
   if (!SERVICE_KEY.startsWith("sb_secret_")) headers.Authorization = "Bearer " + SERVICE_KEY;
   return headers;
 }
 
-async function readTable(table, select) {
-  const query = "select=" + encodeURIComponent(select) + "&limit=" + MAX_ROWS;
-  const response = await fetch(SUPABASE_URL + "/rest/v1/" + table + "?" + query, {
+async function readTable(table) {
+  const select = TABLE_SELECTS[table];
+  if (!select) throw new Error("Tabela fora da allowlist de auditoria.");
+  const endpoint = new URL("/rest/v1/" + table, validateSupabaseBaseUrl(SUPABASE_URL));
+  endpoint.searchParams.set("select", select);
+  endpoint.searchParams.set("limit", String(MAX_ROWS));
+  const response = await fetch(endpoint.href, {
     method: "GET",
     headers: authHeaders(),
     signal: AbortSignal.timeout(60000)
@@ -261,17 +303,18 @@ async function auditOfficialDocument(document, questionById) {
     manualReviews: 0,
     error: null
   };
-  const urls = [...document.urls];
-  if (urls.length !== 1) {
-    report.status = "source_url_ambiguous";
-    report.error = "O hash está associado a " + urls.length + " URLs oficiais distintas.";
+  const storedUrls = [...document.urls];
+  const officialUrls = storedUrls.map(validateOfficialPdfUrl).filter(Boolean);
+  if (storedUrls.length !== 1 || officialUrls.length !== 1) {
+    report.status = storedUrls.length === 1 ? "source_url_not_allowed" : "source_url_ambiguous";
+    report.error = "A origem deve ser uma única URL HTTPS de PDF no caminho oficial permitido da FGV.";
     report.manualReviews = document.rows.length;
     return { report, findings: [] };
   }
 
   let temporaryDirectory = null;
   try {
-    const resource = await fetchOfficialResource(urls[0], { maxBytes: MAX_PDF_BYTES, attempts: 3 });
+    const resource = await fetchOfficialResource(officialUrls[0], { maxBytes: MAX_PDF_BYTES, attempts: 3 });
     report.sourceUrl = resource.url;
     if (!resource.isPdf) throw new Error("A URL oficial não retornou um PDF válido.");
     const actualHash = sha256(resource.bytes);
@@ -382,8 +425,8 @@ async function auditOfficialDocument(document, questionById) {
 
 async function fetchOfficialQuestionData() {
   const [questions, imports] = await Promise.all([
-    readTable("study_questions", "id,prompt,options,published,origin,review_status,board,exam_name,exam_year"),
-    readTable("study_exam_question_imports", "published_question_id,board,exam_name,exam_year,exam_pdf_url,source_document_sha256,source_page,source_question_number,status")
+    readTable("study_questions"),
+    readTable("study_exam_question_imports")
   ]);
   const questionById = new Map(questions.map(question => [String(question.id), question]));
   return { questions, questionById, imports, groupedImports: groupDocuments(imports) };
@@ -506,25 +549,14 @@ function markdownReport(report) {
   return lines.join("\n") + "\n";
 }
 
-function parseArgs(argv) {
-  const result = { output: ".cache/question-bank-text-quality-report.json" };
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === "--output" && argv[index + 1]) result.output = argv[++index];
-    else if (argv[index] === "--help" || argv[index] === "-h") result.help = true;
-    else throw new Error("Argumento desconhecido: " + argv[index]);
-  }
-  return result;
-}
-
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  if (args.help) {
-    console.log("Uso: node scripts/audit-question-bank-text-quality.mjs [--output caminho.json]");
+  if (process.argv.slice(2).some(argument => argument === "--help" || argument === "-h")) {
+    console.log("Uso: node scripts/audit-question-bank-text-quality.mjs");
     return;
   }
   const { questions, imports } = await fetchOfficialQuestionData();
   const report = await auditQuestionRecords(questions, imports);
-  const outputPath = path.resolve(args.output);
+  const outputPath = path.resolve(AUDIT_OUTPUT_JSON);
   await mkdir(path.dirname(outputPath), { recursive: true });
   await writeFile(outputPath, JSON.stringify(report, null, 2) + "\n", "utf8");
   await writeFile(outputPath.replace(/\.json$/u, ".md"), markdownReport(report), "utf8");

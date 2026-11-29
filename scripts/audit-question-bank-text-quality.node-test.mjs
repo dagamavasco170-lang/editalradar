@@ -46,3 +46,24 @@ test("a auditoria não aprova sinais lexicais quando não há PDF oficial", asyn
   assert.equal(report.findings[0].status, "no_official_pdf_source_manual_review");
   assert.equal(report.summary.confirmedWhitespaceFields, 0);
 });
+
+test("recusa URLs de prova fora do host e caminho oficial da FGV", async () => {
+  const { validateOfficialPdfUrl } = await import("./audit-question-bank-text-quality.mjs");
+  assert.equal(
+    validateOfficialPdfUrl("https://conhecimento.fgv.br/sites/default/files/concursos/prova.pdf"),
+    "https://conhecimento.fgv.br/sites/default/files/concursos/prova.pdf"
+  );
+  assert.equal(validateOfficialPdfUrl("https://evil.example/prova.pdf"), null);
+  assert.equal(validateOfficialPdfUrl("http://conhecimento.fgv.br/sites/default/files/concursos/prova.pdf"), null);
+  assert.equal(validateOfficialPdfUrl("https://conhecimento.fgv.br/redirect?url=evil"), null);
+});
+
+test("aceita apenas a origem Supabase do projeto EditalRadar", async () => {
+  const { validateSupabaseBaseUrl } = await import("./audit-question-bank-text-quality.mjs");
+  assert.equal(
+    validateSupabaseBaseUrl("https://xrdtqbatynoofkjtjgeq.supabase.co").origin,
+    "https://xrdtqbatynoofkjtjgeq.supabase.co"
+  );
+  assert.throws(() => validateSupabaseBaseUrl("https://evil.example"));
+  assert.throws(() => validateSupabaseBaseUrl("http://xrdtqbatynoofkjtjgeq.supabase.co"));
+});
