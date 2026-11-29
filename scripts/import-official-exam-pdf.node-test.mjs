@@ -213,6 +213,35 @@ test("FGV não confunde artigo A no início do enunciado com alternativa", () =>
   assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
 });
 
+test("FGV reconhece questões com marcador numérico e opções, sem quebrar numeração interna", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "12. Leia o enunciado e assinale a alternativa correta sobre a situação apresentada.",
+      "21. A referência numérica interna faz parte do texto do enunciado e não inicia outra questão.",
+      "A) Primeira alternativa com conteúdo suficientemente extenso para validação.",
+      "B) Segunda alternativa com conteúdo suficientemente extenso para validação.",
+      "C) Terceira alternativa com conteúdo suficientemente extenso para validação.",
+      "D) Quarta alternativa com conteúdo suficientemente extenso para validação.",
+      "E) Quinta alternativa com conteúdo suficientemente extenso para validação.",
+      "13. Considere a segunda situação e assinale a resposta que descreve corretamente o procedimento.",
+      "A) Primeira alternativa com conteúdo suficientemente extenso para validação.",
+      "B) Segunda alternativa com conteúdo suficientemente extenso para validação.",
+      "C) Terceira alternativa com conteúdo suficientemente extenso para validação.",
+      "D) Quarta alternativa com conteúdo suficientemente extenso para validação.",
+      "E) Quinta alternativa com conteúdo suficientemente extenso para validação."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash, {
+    allowNumberedMultipleChoice: true,
+    allowBareOptions: false
+  });
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(row => row.source_question_number), [12, 13]);
+  assert.match(rows[0].prompt, /21\. A referência numérica interna/);
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+});
+
 test("FGV ignora numeração interna no formato número-ponto-texto", () => {
   const pages = [{
     page: 3,

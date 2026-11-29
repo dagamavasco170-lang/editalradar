@@ -544,6 +544,11 @@ export function parseExamPages(pages, documentSha256, {
           rejectionReasons: ["numbered_marker_not_allowed_for_board"]
         });
         start = null;
+      } else if (start?.style === "multiple_choice" && current && current.options.length === 0) {
+        // FGV may use "21. texto" inside a prompt. Before any alternatives
+        // have begun, treat dotted numeric lines as prompt continuation rather
+        // than a new question. Real numbered questions resume after options.
+        start = null;
       }
 
       if (start?.style === "bare_multiple_choice"
@@ -874,7 +879,9 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
       await safeHandle.close();
     }
   const isFgvBoard = /fgv/i.test(String(metadata.board || ""));
-  const allowNumberedMultipleChoice = !isFgvBoard;
+  // FGV PDFs commonly use "12." question markers. Accept them, but keep bare
+  // option labels disabled to avoid treating prose as answer choices.
+  const allowNumberedMultipleChoice = true;
   const allowBareOptions = !isFgvBoard;
   const { pages, warnings, extractionSelection } = await extractPdfPages(
     safePdfPath,

@@ -119,22 +119,25 @@ export function extractOfficialSubpageLinks(html, pageUrl) {
 }
 
 export function classifyOfficialPdfLink(link, pageText = "", notes = "") {
-  const signal = normalizeDocumentLabel([link?.label, link?.url, pageText, notes].join(" "));
   const linkSignal = normalizeDocumentLabel([link?.label, link?.url].join(" "));
   const pageSignal = normalizeDocumentLabel(pageText);
   const isPdf = /\.pdf(?:$|[?#])/i.test(String(link?.url || ""));
+  // Candidate-level negative evidence must win. Broad contest page text is not
+  // allowed to turn demand files, lists or administrative PDFs into exam booklets.
+  if (/\b(demanda|atendimento especial|relacao|lista de candidatos|candidatos|portador deficiencia|deficiencia|isencao|inclusao|convocacao|homologacao|resultado|retificacao|cronograma|comunicado|recurso|inscricao|solicitacao|edital)\b/.test(linkSignal)) return "other";
   if (/\b(gab(?:arito)?|respostas?)\b/.test(linkSignal)) {
     if (/\b(preliminar|provisorio|rascunho)\b/.test(linkSignal)) return "preliminary_answer_key";
     return isDefinitiveAnswerKey(linkSignal, pageText, notes) ? "definitive_answer_key" : "unconfirmed_answer_key";
   }
-  if (/\b(edital|convocacao|homologacao|resultado|retificacao|cronograma|comunicado|recurso|inscricao)\b/.test(linkSignal)) return "other";
   if (/\b(prova|caderno|questoes|questao objetiva)\b/.test(linkSignal)) return "exam_pdf";
+  // A bare booklet type is accepted only when the candidate is a PDF and the
+  // contest page explicitly identifies objective exams; never use generic page
+  // context to classify unrelated documents.
   if (isPdf
     && /\btipo\s+[1-9][a-z]?\b/.test(linkSignal)
     && /\b(prova objetiva|caderno de prova|cadernos de prova|provas objetivas)\b/.test(pageSignal)) {
     return "exam_pdf";
   }
-  if (/\b(prova|caderno)\b/.test(signal) && isPdf) return "exam_pdf";
   return "other";
 }
 
