@@ -2,6 +2,8 @@
 CREATE TABLE IF NOT EXISTS public.radar_ai_training_examples (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   example_key text NOT NULL UNIQUE,
+  domain text NOT NULL DEFAULT 'public-exams-br' CHECK (domain = 'public-exams-br'),
+  exam_context text NOT NULL CHECK (exam_context IN ('public-exam','exam-board','public-notice','exam-question','exam-syllabus','study-preparation','exam-relevant-legislation','exam-current-affairs','public-career')),
   task text NOT NULL CHECK (task IN ('tutor-explanation','question-analysis','error-diagnosis','question-generation','study-planning')),
   input jsonb NOT NULL CHECK (jsonb_typeof(input) = 'object'),
   target text NOT NULL CHECK (char_length(btrim(target)) >= 20),

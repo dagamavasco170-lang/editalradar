@@ -21,6 +21,19 @@ export default function StudyQuestionAdmin({authClient,userId}){
  const [busyId,setBusyId]=useState("");
  const [automationMessage,setAutomationMessage]=useState("");
  const [automationKind,setAutomationKind]=useState("info");
+ const [trainingCandidates,setTrainingCandidates]=useState([]);
+ const [trainingCandidatesBusy,setTrainingCandidatesBusy]=useState(false);
+ const [trainingBusy,setTrainingBusy]=useState(false);
+ const [trainingMessage,setTrainingMessage]=useState("");
+ const [trainingKind,setTrainingKind]=useState("info");
+ const [confirmOfficialBatch,setConfirmOfficialBatch]=useState(false);
+ const [selectedTrainingQuestion,setSelectedTrainingQuestion]=useState("");
+ const [trainingForm,setTrainingForm]=useState({
+  examContext:"exam-question",task:"question-analysis",datasetSplit:"train",
+  target:"",trainingRightsBasis:"official_publication",trainingRightsProofUrl:"",
+  trainingRightsNote:"Publicação oficial da banca e autorização de uso em treinamento confirmada pelo responsável do EditalRadar.",
+  confirmed:false
+ });
 
  const update=(key,value)=>setForm(old=>({...old,[key]:value}));
  const updateTopic=(key,value)=>setTopicForm(old=>({...old,[key]:value}));
@@ -50,6 +63,115 @@ export default function StudyQuestionAdmin({authClient,userId}){
  };
 
  useEffect(()=>{void refreshAutomation();},[authClient,userId]);
+
+
+ const invokeTraining=async body=>{
+  const {data,error}=await authClient.functions.invoke("radar-ai-training",{body});
+  if(error){
+   let detail=error.message||"Falha na operação de treinamento.";
+   try{const payload=await error.context?.clone?.().json?.();if(payload?.error)detail=payload.error;}catch{}
+   throw new Error(detail);
+  }
+  if(data?.error)throw new Error(data.error);
+  return data;
+ };
+
+ const refreshTrainingCandidates=async()=>{
+  if(!authClient||!userId){setTrainingMessage("Entre com uma conta administrativa.");setTrainingKind("error");return;}
+  setTrainingCandidatesBusy(true);setTrainingMessage("");
+  try{
+   const data=await invokeTraining({mode:"list_candidates"});
+   setTrainingCandidates(data.candidates||[]);
+   setTrainingMessage((data.candidate_count||0)+" questões disponíveis para curadoria. Itens já incluídos aparecem identificados.");
+   setTrainingKind("success");
+  }catch(error){setTrainingMessage(error?.message||"Não foi possível carregar as questões.");setTrainingKind("error");}
+  finally{setTrainingCandidatesBusy(false);}
+ };
+
+ const chooseTrainingQuestion=id=>{
+  setSelectedTrainingQuestion(String(id));
+  const question=trainingCandidates.find(item=>String(item.id)===String(id));
+  if(!question)return;
+  const official=question.origin==="exam_import";
+  setTrainingForm(old=>({
+   ...old,
+   examContext:"exam-question",
+   task:"question-analysis",
+   target:question.suggested_target||"",
+   trainingRightsBasis:official?"official_publication":"own_content",
+   trainingRightsProofUrl:question.license_proof_url||question.source_url||"",
+   trainingRightsNote:official
+    ?"Publicação oficial da banca, registrada na origem da questão; autorização de uso em treinamento confirmada pelo responsável do EditalRadar."
+    :"Conteúdo original ou licenciado publicado no banco do EditalRadar; autorização para treinamento confirmada pelo responsável.",
+   confirmed:false
+  }));
+ };
+
+ const curateTrainingQuestion=async event=>{
+  event.preventDefault();setTrainingMessage("");
+  const question=trainingCandidates.find(item=>String(item.id)===selectedTrainingQuestion);
+  if(!question){setTrainingMessage("Selecione uma questão.");setTrainingKind("error");return;}
+  if(!trainingForm.confirmed){setTrainingMessage("Confirme a autorização para uso desta questão no treinamento da Radar AI.");setTrainingKind("error");return;}
+  if(trainingForm.target.trim().length<40){setTrainingMessage("Revise e complete o gabarito e a justificativa com pelo menos 40 caracteres.");setTrainingKind("error");return;}
+  setTrainingBusy(true);
+  try{
+   await invokeTraining({
+    mode:"curate_question",questionId:question.id,examContext:trainingForm.examContext,
+    task:trainingForm.task,datasetSplit:trainingForm.datasetSplit,target:trainingForm.target,
+    trainingRightsBasis:trainingForm.trainingRightsBasis,
+    trainingRightsProofUrl:trainingForm.trainingRightsProofUrl,
+    trainingRightsNote:trainingForm.trainingRightsNote
+   });
+   setTrainingCandidates(old=>old.map(item=>String(item.id)===String(question.id)?{...item,already_curated:true}:item));
+   setTrainingMessage("Questão #"+question.id+" incluída no conjunto de treinamento supervisionado, com origem e revisão registradas.");
+   setTrainingKind("success");
+   setTrainingForm(old=>({...old,confirmed:false}));
+  }catch(error){setTrainingMessage(error?.message||"Não foi possível incluir a questão.");setTrainingKind("error");}
+  finally{setTrainingBusy(false);}
+ };
+
+
+ const curateOfficialTrainingBatch=async()=>{
+  if(!confirmOfficialBatch){setTrainingMessage("Confirme a autorização informada para iniciar a curadoria em lote.");setTrainingKind("error");return;}
+  setTrainingBusy(true);setTrainingMessage("");
+  try{
+   const data=await invokeTraining({mode:"curate_official_corpus",confirmAuthorization:true});
+   const summary=
+    (data.curated||0)+" questões oficiais adicionadas ao treinamento; "+
+    (data.already_curated||0)+" já estavam incluídas; "+
+    (data.rejected||0)+" ignoradas por falta de dados suficientes. "+
+    "Divisão por documento: treino "+(data.split_counts?.train||0)+", validação "+(data.split_counts?.validation||0)+", teste "+(data.split_counts?.test||0)+
+    " em "+(data.documents||0)+" documentos.";
+   setConfirmOfficialBatch(false);
+   await refreshTrainingCandidates();
+   setTrainingMessage(summary);
+   setTrainingKind(data.rejected?"info":"success");
+  }catch(error){setTrainingMessage(error?.message||"Não foi possível curar o lote oficial.");setTrainingKind("error");}
+  finally{setTrainingBusy(false);}
+ };
+
+ const exportTrainingDataset=async mode=>{
+  setTrainingBusy(true);setTrainingMessage("");
+  try{
+   const data=await invokeTraining({mode});
+   const records=Array.isArray(data.records)?data.records:[];
+   if(!records.length){
+    setTrainingMessage(mode==="export_sft"?"Ainda não há exemplos SFT aprovados e com direitos confirmados para exportar.":"Ainda não há pares DPO aprovados para exportar.");
+    setTrainingKind("info");
+    return;
+   }
+   const body=records.map(record=>JSON.stringify(record)).join("\n")+"\n";
+   const blob=new Blob([body],{type:"application/x-ndjson;charset=utf-8"});
+   const url=URL.createObjectURL(blob);
+   const anchor=document.createElement("a");
+   anchor.href=url;anchor.download=data.filename||"radar-ai-training.jsonl";
+   document.body.appendChild(anchor);anchor.click();anchor.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+   setTrainingMessage(records.length+" registros exportados em "+anchor.download+". O arquivo contém apenas dados aprovados e elegíveis.");
+   setTrainingKind("success");
+  }catch(error){setTrainingMessage(error?.message||"Falha ao exportar o conjunto.");setTrainingKind("error");}
+  finally{setTrainingBusy(false);}
+ };
 
  const saveTopic=async event=>{
   event.preventDefault();setAutomationMessage("");
@@ -137,6 +259,72 @@ export default function StudyQuestionAdmin({authClient,userId}){
  };
 
  return <div className="study-question-admin-stack">
+
+  <section className="panel admin-panel radar-ai-training-curator" aria-label="Curadoria e treinamento da Radar AI">
+   <div className="admin-panel-heading">
+    <div><strong>Treinamento especializado da Radar AI</strong><small>Curadoria de questões oficiais e autorais, separação dos conjuntos e exportação segura para treinamento gratuito.</small></div>
+    <span className="discovery-status-pill">Concursos públicos</span>
+   </div>
+   <div className="question-ai-how">
+    <strong>Como as questões entram no treinamento</strong>
+    <p>As questões publicadas no EditalRadar podem ser selecionadas como exemplos. O sistema preserva banca, concurso, disciplina, enunciado, alternativas, gabarito, justificativa e endereço da publicação. A inclusão exige confirmação administrativa de autorização, revisão do gabarito e registro da origem. Respostas e dados dos estudantes nunca entram neste conjunto.</p>
+   </div>
+   <div className="question-ai-form-footer">
+    <button type="button" className="primary-btn" disabled={trainingCandidatesBusy||trainingBusy} onClick={refreshTrainingCandidates}>
+     {trainingCandidatesBusy?"Carregando questões…":"Carregar banco de questões"}
+    </button>
+    <small>{trainingCandidates.length} questão(ões) carregadas · {trainingCandidates.filter(item=>item.already_curated).length} já curadas</small>
+   </div>
+   <div className="study-rights-confirm">
+    <input type="checkbox" checked={confirmOfficialBatch} onChange={e=>setConfirmOfficialBatch(e.target.checked)}/>
+    <span>Confirmo que as questões oficialmente publicadas com revisão de direitos aceita no EditalRadar estão autorizadas para uso no treinamento da Radar AI.</span>
+   </div>
+   <div className="question-ai-form-footer">
+    <button type="button" className="primary-btn" disabled={trainingBusy||!confirmOfficialBatch} onClick={curateOfficialTrainingBatch}>
+     {trainingBusy?"Curando lote oficial…":"Incluir lote de questões oficiais elegíveis"}
+    </button>
+    <small>O sistema verifica as 558 questões importadas atualmente registradas e evita dividir itens do mesmo documento entre treino, validação e teste.</small>
+   </div>
+   {trainingCandidates.length>0&&<form className="study-question-admin-form" onSubmit={curateTrainingQuestion}>
+    <div className="study-admin-grid">
+     <label className="study-admin-wide">Questão do banco<select value={selectedTrainingQuestion} onChange={e=>chooseTrainingQuestion(e.target.value)} required>
+      <option value="">Selecione uma questão</option>
+      {trainingCandidates.map(item=><option key={item.id} value={item.id} disabled={item.already_curated}>
+       #{item.id} · {item.discipline} · {item.topic} · {item.board||"Autoral"} · {item.exam_name||"Banco EditalRadar"}{item.already_curated?" · já incluída":""}
+      </option>)}
+     </select></label>
+     <label>Tipo de exemplo<select value={trainingForm.task} onChange={e=>setTrainingForm(old=>({...old,task:e.target.value}))}>
+      <option value="question-analysis">Análise de questão</option><option value="tutor-explanation">Explicação de conteúdo</option>
+      <option value="error-diagnosis">Diagnóstico de erro</option><option value="question-generation">Elaboração de questão</option>
+     </select></label>
+     <label>Conjunto<select value={trainingForm.datasetSplit} onChange={e=>setTrainingForm(old=>({...old,datasetSplit:e.target.value}))}>
+      <option value="train">Treinamento</option><option value="validation">Validação</option><option value="test">Teste independente</option>
+     </select></label>
+     <label>Contexto<select value={trainingForm.examContext} onChange={e=>setTrainingForm(old=>({...old,examContext:e.target.value}))}>
+      <option value="exam-question">Questão de concurso</option><option value="exam-board">Banca organizadora</option>
+      <option value="public-notice">Edital</option><option value="exam-syllabus">Conteúdo programático</option>
+      <option value="study-preparation">Preparação para prova</option><option value="exam-relevant-legislation">Legislação de concurso</option>
+     </select></label>
+     <label>Fundamento de uso em treinamento<select value={trainingForm.trainingRightsBasis} onChange={e=>setTrainingForm(old=>({...old,trainingRightsBasis:e.target.value}))}>
+      <option value="official_publication">Publicação oficial com autorização confirmada</option>
+      <option value="own_content">Conteúdo autoral do EditalRadar</option><option value="written_permission">Autorização expressa</option>
+      <option value="public_domain">Domínio público</option><option value="cc_by">Creative Commons BY</option><option value="cc_by_sa">Creative Commons BY-SA</option>
+     </select></label>
+     <label className="study-admin-wide">Link da publicação / comprovante HTTPS<input type="url" value={trainingForm.trainingRightsProofUrl} onChange={e=>setTrainingForm(old=>({...old,trainingRightsProofUrl:e.target.value}))} required placeholder="https://..."/></label>
+    </div>
+    <label>Gabarito e justificativa revisados<textarea rows={5} maxLength={5000} value={trainingForm.target} onChange={e=>setTrainingForm(old=>({...old,target:e.target.value}))} required placeholder="Revise o gabarito e explique por que a alternativa está correta."/></label>
+    <label>Registro da confirmação de direitos<textarea rows={2} maxLength={1000} value={trainingForm.trainingRightsNote} onChange={e=>setTrainingForm(old=>({...old,trainingRightsNote:e.target.value}))} required/></label>
+    <label className="study-rights-confirm"><input type="checkbox" checked={trainingForm.confirmed} onChange={e=>setTrainingForm(old=>({...old,confirmed:e.target.checked}))}/><span>Confirmo que esta questão possui autorização para ser utilizada no treinamento da Radar AI e que o gabarito/justificativa foram revisados.</span></label>
+    <div className="study-admin-footer"><small>A confirmação fica vinculada à conta administrativa, data, questão e fonte.</small><button className="primary-btn" type="submit" disabled={trainingBusy||!selectedTrainingQuestion||trainingCandidates.find(item=>String(item.id)===selectedTrainingQuestion)?.already_curated}>{trainingBusy?"Salvando…":"Aprovar para treinamento"}</button></div>
+   </form>}
+   <div className="question-ai-form-footer">
+    <button type="button" className="detail-btn" disabled={trainingBusy} onClick={()=>exportTrainingDataset("export_sft")}>Exportar SFT (JSONL)</button>
+    <button type="button" className="detail-btn" disabled={trainingBusy} onClick={()=>exportTrainingDataset("export_dpo")}>Exportar DPO (JSONL)</button>
+   </div>
+   {trainingMessage&&<p className={"auth-message "+trainingKind} role="status">{trainingMessage}</p>}
+   <p className="study-disclaimer">O arquivo é exportado apenas para administrador autenticado. As respostas de estudantes e identificadores pessoais não fazem parte do treinamento. O treino permanece fora do Supabase e usa somente GPU gratuita disponível; nenhum serviço pago será iniciado automaticamente.</p>
+  </section>
+
   <section className="panel admin-panel question-ai-automation" aria-label="Geração e revisão automática de questões">
    <div className="admin-panel-heading"><div><strong>Elaboração e revisão automática por IA</strong><small>Gera questões originais a partir de material aberto ou licenciado, executa revisão independente e publica apenas as aprovadas.</small></div><span className="discovery-status-pill">Automação diária</span></div>
    <div className="question-ai-summary">

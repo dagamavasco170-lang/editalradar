@@ -469,6 +469,11 @@ export function parseExamPages(pages, documentSha256, {
       && (validMultipleChoiceIds || validTrueFalseIds)
       && !suspiciousWordSpacing;
 
+    const canAttemptSpacingRepair = suspiciousWordSpacing
+      && prompt.length >= 20 && prompt.length <= 5000
+      && options.length >= 2 && options.length <= 6
+      && (validMultipleChoiceIds || validTrueFalseIds)
+      && uniqueOptionIds.size === options.length;
     const entry = {
       page: Number(current.page),
       questionNumber: Number(current.number),
@@ -481,7 +486,13 @@ export function parseExamPages(pages, documentSha256, {
       hasVisualDependency,
       ocrUsed: Boolean(current.ocrUsed),
       accepted: false,
-      rejectionReasons
+      rejectionReasons,
+      ...(canAttemptSpacingRepair ? {
+        repairCandidate: {
+          prompt,
+          options: options.map(item => ({ id: item.id, text: item.text }))
+        }
+      } : {})
     };
 
     if (structurallyEligible) {

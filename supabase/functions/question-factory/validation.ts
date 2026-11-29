@@ -116,7 +116,7 @@ export function hasMissingSpacesAfterPunctuation(value: unknown): boolean {
   const text = String(value ?? "")
     .replace(/https?:\/\/\S+/giu, " ")
     .replace(/`[^`]*`/gu, " ");
-  return /[,;:!?](?=\p{L})/u.test(text) || /[.!?](?=\p{Lu}\p{Ll})/u.test(text);
+  return /[,;:!?)](?=\p{L})/u.test(text) || /[.!?](?=\p{Lu}\p{Ll})/u.test(text);
 }
 
 export function findPortugueseConcatenatedWords(value: unknown, lexicon: Set<string>): string[] {
@@ -155,7 +155,10 @@ export function findPortugueseConcatenatedWords(value: unknown, lexicon: Set<str
         && contentWords.length === 2 && contentWords.every(part => part.length >= 5);
       const shortJoin = word.length <= 13 && parts.length <= 3
         && contentWords.length === 1 && contentWords[0].length >= 4 && hasShortFunctionWord;
-      return longJoin || twoWordJoin || shortJoin;
+      const shortAuxiliaryChain = word.length <= 16 && parts.length === 3
+        && contentWords.length === 2 && contentWords.every(part => part.length >= 4)
+        && parts.some(part => ["ser", "estar", "ter", "haver"].includes(part));
+      return longJoin || twoWordJoin || shortJoin || shortAuxiliaryChain;
     });
   });
 }

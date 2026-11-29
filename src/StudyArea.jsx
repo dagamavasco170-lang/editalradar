@@ -19,6 +19,15 @@ const ExamSourcesPanel = React.lazy(() => import("./ExamSourcesPanel.jsx"));
 
 const subjects=["Língua Portuguesa","Direito Constitucional","Raciocínio lógico","Direito Administrativo","Informática"];
 const days=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];
+const studySections=[
+ {id:"visao-geral",label:"Visão geral"},
+ {id:"plano",label:"Plano de estudos"},
+ {id:"questoes",label:"Questões"},
+ {id:"simulados",label:"Simulados"},
+ {id:"provas",label:"Provas oficiais"},
+ {id:"desempenho",label:"Desempenho"},
+ {id:"foco",label:"Foco"}
+];
 const storageKey=(userId)=>"er-study-plan:"+(userId||"visitor");
 const focusStorageKey=(userId)=>"er-focus-sessions:"+(userId||"visitor");
 const loadFocusSessions=(userId)=>{
@@ -46,13 +55,27 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const [plan,setPlan]=useState(()=>loadPlan(activeUserId));
  const [activeStudySection,setActiveStudySection]=useState("visao-geral");
  const studyPageRef=useRef(null);
+ const studyTabRefs=useRef([]);
  const [simulatorVisited,setSimulatorVisited]=useState(false);
  const [officialExamsVisited,setOfficialExamsVisited]=useState(false);
  const openStudySection=(section)=>{
   setActiveStudySection(section);
   if(section==="simulados")setSimulatorVisited(true);
   if(section==="provas")setOfficialExamsVisited(true);
-  studyPageRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});
+  studyPageRef.current?.scrollIntoView?.({behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches?"auto":"smooth",block:"start"});
+ };
+ const handleStudyTabKeyDown=(event,index)=>{
+  let nextIndex=index;
+  if(event.key==="ArrowRight")nextIndex=(index+1)%studySections.length;
+  else if(event.key==="ArrowLeft")nextIndex=(index-1+studySections.length)%studySections.length;
+  else if(event.key==="Home")nextIndex=0;
+  else if(event.key==="End")nextIndex=studySections.length-1;
+  else return;
+  event.preventDefault();
+  const nextSection=studySections[nextIndex];
+  studyTabRefs.current[nextIndex]?.focus();
+  openStudySection(nextSection.id);
+  studyTabRefs.current[nextIndex]?.scrollIntoView?.({block:"nearest",inline:"nearest"});
  };
  const [discipline,setDiscipline]=useState("Todas");
  const [board,setBoard]=useState("Todas");
@@ -438,19 +461,26 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
   }));
  };
 
- return <section className="content study-page">
+ return <section ref={studyPageRef} className="content study-page">
   <div className="eyebrow">SUA ROTINA, SEU RITMO</div><h1>Área de estudos</h1>
   <p className="subhead">Monte uma rotina semanal, pratique por disciplina e acompanhe seu progresso.</p>
-  <nav className="study-section-nav" aria-label="Seções da área de estudos">
-   <button type="button" aria-pressed={activeStudySection==="visao-geral"} className={activeStudySection==="visao-geral"?"active":""} onClick={()=>openStudySection("visao-geral")}>Visão geral</button>
-   <button type="button" aria-pressed={activeStudySection==="plano"} className={activeStudySection==="plano"?"active":""} onClick={()=>openStudySection("plano")}>Plano de estudos</button>
-   <button type="button" aria-pressed={activeStudySection==="questoes"} className={activeStudySection==="questoes"?"active":""} onClick={()=>openStudySection("questoes")}>Questões</button>
-   <button type="button" aria-pressed={activeStudySection==="simulados"} className={activeStudySection==="simulados"?"active":""} onClick={()=>openStudySection("simulados")}>Simulados</button>
-   <button type="button" aria-pressed={activeStudySection==="provas"} className={activeStudySection==="provas"?"active":""} onClick={()=>openStudySection("provas")}>Provas oficiais</button>
-   <button type="button" aria-pressed={activeStudySection==="desempenho"} className={activeStudySection==="desempenho"?"active":""} onClick={()=>openStudySection("desempenho")}>Desempenho</button>
-   <button type="button" aria-pressed={activeStudySection==="foco"} className={activeStudySection==="foco"?"active":""} onClick={()=>openStudySection("foco")}>Foco</button>
-  </nav>
+  <div className="study-section-nav" role="tablist" aria-label="Seções da área de estudos" aria-orientation="horizontal">
+   {studySections.map((section,index)=><button
+    key={section.id}
+    ref={node=>{studyTabRefs.current[index]=node;}}
+    type="button"
+    role="tab"
+    id={"study-tab-"+section.id}
+    aria-selected={activeStudySection===section.id}
+    aria-controls="study-section-panel"
+    tabIndex={activeStudySection===section.id?0:-1}
+    className={activeStudySection===section.id?"active":""}
+    onClick={()=>openStudySection(section.id)}
+    onKeyDown={event=>handleStudyTabKeyDown(event,index)}
+   >{section.label}</button>)}
+  </div>
   {selected&&<section className="study-target-card" aria-label="Concurso selecionado para preparação"><div><div className="eyebrow">FOCO DA SUA PREPARAÇÃO</div><strong>{selected.cargo}</strong><p>{selected.orgao} · {selected.sigla||selected.estado||"Seleção selecionada"}</p><small>O planejamento é uma sugestão inicial. Consulte o conteúdo programático e os pesos do edital.</small></div><div className="study-target-actions"><button className="detail-btn" onClick={onBackDetails}>Voltar aos detalhes</button><button className="alert-remove" onClick={onClearFocus}>Limpar foco</button></div></section>}
+  <div id="study-section-panel" className="study-section-panel" role="tabpanel" aria-labelledby={"study-tab-"+activeStudySection} tabIndex={-1}>
   {activeStudySection==="foco" && (
   <section className="panel focus-timer-panel" aria-label="Cronômetro de foco">
    <div className="focus-timer-copy">
@@ -605,5 +635,6 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
     </div>
    </section>
   )}
+  </div>
  </section>;
 }

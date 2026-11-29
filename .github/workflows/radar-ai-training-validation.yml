@@ -1,0 +1,37 @@
+name: Radar AI training pipeline validation
+on:
+  pull_request:
+    paths:
+      - "training/radar-ai/**"
+      - "supabase/functions/radar-ai-training/**"
+      - "src/radar-ai/domain-scope.js"
+      - "src/radar-ai/training-dataset.js"
+      - ".github/workflows/radar-ai-training-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "training/radar-ai/**"
+      - "src/radar-ai/domain-scope.js"
+      - "src/radar-ai/training-dataset.js"
+      - ".github/workflows/radar-ai-training-validation.yml"
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python scripts
+        run: python -m compileall -q training/radar-ai
+      - name: Run offline governance tests
+        working-directory: training/radar-ai
+        run: python -m unittest discover -s tests -v
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check protected Radar AI training Edge Function
+        run: deno check --node-modules-dir=auto supabase/functions/radar-ai-training/index.ts

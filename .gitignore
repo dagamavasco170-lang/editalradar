@@ -16,3 +16,15 @@ android/app/google-services.json
 *.keystore
 *.p12
 *.pfx
+
+# Local Radar AI training data and model artifacts (never commit datasets or weights)
+/training/datasets/
+/training/runs/
+/training/checkpoints/
+/training/outputs/
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.onnx
+.kaggle/

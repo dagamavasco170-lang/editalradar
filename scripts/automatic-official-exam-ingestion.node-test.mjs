@@ -15,6 +15,9 @@ import {
   parseOfficialAnswerKeyVariants,
   selectAnswerKeySection,
   validateQuestionForAutoPublication,
+  collectSuspiciousSpacingQuestionPositions,
+  validateRadarAiSpacingRepair,
+  requestRadarAiSpacingRepairs,
   canPromoteStagedImport,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
@@ -333,6 +336,107 @@ test("answer-key coverage compares the extracted caderno against all non-annulle
     { source_question_number: 1 },
     { source_question_number: 2 }
   ], answers), 2 / 3);
+});
+
+test("aceita correção do Radar AI quando apenas espaços mudam e fórmulas permanecem intactas", () => {
+  const diagnostic = {
+    page: 14,
+    questionNumber: 17,
+    repairCandidate: {
+      prompt: "Oácidofosfórico(H3PO4)podeserobtido principalmente pormeio de dois processos industriais.",
+      options: [
+        { id: "a", text: "Primeiraalternativa com conteúdo suficientemente extenso para a validação." },
+        { id: "b", text: "Segunda alternativa com texto suficientemente extenso para a validação." },
+        { id: "c", text: "Terceira alternativa com texto suficientemente extenso para a validação." },
+        { id: "d", text: "Quarta alternativa com texto suficientemente extenso para a validação." }
+      ]
+    }
+  };
+  const repair = {
+    page: 14,
+    questionNumber: 17,
+    prompt: "O ácido fosfórico (H3PO4) pode ser obtido principalmente por meio de dois processos industriais.",
+    options: [
+      { id: "a", text: "Primeira alternativa com conteúdo suficientemente extenso para a validação." },
+      { id: "b", text: "Segunda alternativa com texto suficientemente extenso para a validação." },
+      { id: "c", text: "Terceira alternativa com texto suficientemente extenso para a validação." },
+      { id: "d", text: "Quarta alternativa com texto suficientemente extenso para a validação." }
+    ],
+    confidence: 99,
+    safeToRepair: true
+  };
+  const result = validateRadarAiSpacingRepair(diagnostic, repair);
+  assert.equal(result.valid, true, result.errors.join("; "));
+  assert.equal(result.question.options[0].id, "a");
+  assert.match(result.question.prompt, /H3PO4/);
+});
+
+test("bloqueia qualquer alteração de caractere não branco, inclusive números, símbolos e fórmulas", () => {
+  const diagnostic = {
+    page: 1,
+    questionNumber: 2,
+    repairCandidate: {
+      prompt: "Oácido(H3PO4)tem 2 etapas e 15% de rendimento.",
+      options: [
+        { id: "a", text: "Alternativa primeira, com valor de 10 unidades." },
+        { id: "b", text: "Alternativa segunda, com valor de 20 unidades." }
+      ]
+    }
+  };
+  const repair = {
+    page: 1,
+    questionNumber: 2,
+    prompt: "O ácido (H3PO3) tem 2 etapas e 15% de rendimento.",
+    options: diagnostic.repairCandidate.options,
+    confidence: 100,
+    safeToRepair: true
+  };
+  const result = validateRadarAiSpacingRepair(diagnostic, repair);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("prompt_non_whitespace_content_changed"));
+});
+
+test("envia reparos ao endpoint protegido do question-factory e rejeita falha HTTP", async () => {
+  let request;
+  const repairs = [{ index: 0, page: 1, questionNumber: 2 }];
+  const result = await requestRadarAiSpacingRepairs([
+    { page: 1, questionNumber: 2, prompt: "Enunciado concatenado", options: [] }
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    serviceKey: "server-secret",
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return { ok: true, status: 200, json: async () => ({ ok: true, repairs }) };
+    }
+  });
+  assert.deepEqual(result, repairs);
+  assert.equal(request.url, "https://example.supabase.co/functions/v1/question-factory");
+  assert.equal(request.options.headers.Authorization, "Bearer server-secret");
+  assert.equal(JSON.parse(request.options.body).mode, "repair_spacing");
+
+  await assert.rejects(requestRadarAiSpacingRepairs([
+    { page: 1, questionNumber: 2, prompt: "Enunciado concatenado", options: [] }
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    serviceKey: "server-secret",
+    fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: "Gemini indisponível" }) })
+  }), /HTTP 503/);
+});
+
+test("separa posições exatas de questões com espaçamento suspeito e elimina diagnósticos duplicados", () => {
+  const positions = collectSuspiciousSpacingQuestionPositions([
+    { page: 5, questionNumber: 12, rejectionReasons: ["suspicious_word_spacing"] },
+    { page: "5", questionNumber: "12", rejectionReasons: ["suspicious_word_spacing", "prompt_too_short"] },
+    { page: 6, questionNumber: 1, rejectionReasons: ["prompt_too_short"] },
+    { page: 7, questionNumber: 3, rejectionReasons: ["suspicious_word_spacing"] },
+    { page: 0, questionNumber: 4, rejectionReasons: ["suspicious_word_spacing"] },
+    { page: 7, questionNumber: "x", rejectionReasons: ["suspicious_word_spacing"] }
+  ]);
+
+  assert.deepEqual(positions, [
+    { page: 5, questionNumber: 12, rejectionReasons: ["suspicious_word_spacing", "prompt_too_short"] },
+    { page: 7, questionNumber: 3, rejectionReasons: ["suspicious_word_spacing"] }
+  ]);
 });
 
 test("auto-publication gate accepts a complete text question with matching official answer", () => {

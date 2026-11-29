@@ -38,8 +38,93 @@ test.describe("Experiência móvel do EditalRadar", () => {
 
     await studyNavigation.tap();
     await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Seções da área de estudos" }).getByRole("button", { name: "Questões" }).tap();
+    await page.getByRole("tablist", { name: "Seções da área de estudos" }).getByRole("tab", { name: "Questões" }).tap();
     await expect(page.getByRole("region", { name: "Banco de questões" })).toBeVisible();
+  });
+
+  test("as subtelas aceitam navegação por teclado e permanecem abaixo do cabeçalho fixo", async ({ page }) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("./");
+      await page.getByRole("button", { name: /Área de estudos/ }).tap();
+
+      const tabs = page.getByRole("tablist", { name: "Seções da área de estudos" });
+      const overviewTab = tabs.getByRole("tab", { name: "Visão geral" });
+      await expect(overviewTab).toBeVisible();
+      await overviewTab.focus();
+      await page.keyboard.press("ArrowRight");
+
+      const planTab = tabs.getByRole("tab", { name: "Plano de estudos" });
+      await expect(planTab).toHaveAttribute("aria-selected", "true");
+      await expect(planTab).toBeFocused();
+      await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "study-tab-plano");
+
+      await tabs.getByRole("tab", { name: "Questões" }).tap();
+      const navigationStyle = await page.evaluate(() => {
+        const tabs = document.querySelector('[role="tablist"][aria-label="Seções da área de estudos"]');
+        const topbar = document.querySelector(".topbar");
+        return {
+          tabPosition: tabs ? getComputedStyle(tabs).position : null,
+          tabTop: tabs ? getComputedStyle(tabs).top : null,
+          headerPosition: topbar ? getComputedStyle(topbar).position : null,
+          headerTop: topbar ? getComputedStyle(topbar).top : null,
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth
+        };
+      });
+
+      expect(navigationStyle.tabPosition).toBe("sticky");
+      expect(navigationStyle.tabTop).toBe("60px");
+      expect(navigationStyle.headerPosition).toBe("sticky");
+      expect(navigationStyle.headerTop).toBe("0px");
+      expect(navigationStyle.document).toBeLessThanOrEqual(navigationStyle.viewport + 1);
+    }
+  });
+
+  test("usa escala de fonte legível nas subtelas em celulares estreitos", async ({ page }) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("./");
+      await page.getByRole("button", { name: /Área de estudos/ }).tap();
+
+      const nav = page.getByRole("tablist", { name: "Seções da área de estudos" });
+      const overviewMetrics = await page.evaluate(() => {
+        const size = (selector) => {
+          const node = document.querySelector(selector);
+          return node ? Number.parseFloat(getComputedStyle(node).fontSize) : 0;
+        };
+        return {
+          nav: size(".study-section-nav [role='tab']"),
+          title: size(".study-overview-heading h2"),
+          cardTitle: size(".study-overview-card strong"),
+          cardText: size(".study-overview-card small")
+        };
+      });
+      expect(overviewMetrics.nav).toBeGreaterThanOrEqual(13);
+      expect(overviewMetrics.title).toBeGreaterThanOrEqual(19);
+      expect(overviewMetrics.cardTitle).toBeGreaterThanOrEqual(15);
+      expect(overviewMetrics.cardText).toBeGreaterThanOrEqual(13);
+
+      await nav.getByRole("tab", { name: "Questões" }).tap();
+      const bank = page.getByRole("region", { name: "Banco de questões" });
+      await expect(bank.getByRole("heading", { name: "Banco de questões" })).toBeVisible();
+      const questionMetrics = await bank.evaluate((element) => {
+        const size = (selector) => {
+          const node = element.querySelector(selector);
+          return node ? Number.parseFloat(getComputedStyle(node).fontSize) : 0;
+        };
+        return {
+          prompt: size(".question-card h3"),
+          option: size(".question-options .option"),
+          metadata: size(".question-meta span"),
+          input: size(".question-toolbar input")
+        };
+      });
+      expect(questionMetrics.prompt).toBeGreaterThanOrEqual(16);
+      expect(questionMetrics.option).toBeGreaterThanOrEqual(14);
+      expect(questionMetrics.metadata).toBeGreaterThanOrEqual(11);
+      expect(questionMetrics.input).toBeGreaterThanOrEqual(14);
+    }
   });
 
   test("os controles principais permanecem utilizáveis em orientação estreita", async ({ page }) => {

@@ -11,7 +11,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { concursos } from "../src/data/concursos.js";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
-import { extractPdfPages, hasSuspiciousWordSpacing, importPdfToManifest, sha256 } from "./import-official-exam-pdf.mjs";
+import { extractPdfPages, hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, scoreTextSpacingQuality, sha256 } from "./import-official-exam-pdf.mjs";
 
 export const MAX_SOURCE_PAGES = 120;
 export const MAX_DOCUMENTS_PER_RUN = 15;
@@ -452,6 +452,151 @@ export function enforceWholeBookletGate(validatedQuestions, { allowValidatedSubs
     };
   }
   return { approved: items.length > 0 && rejected.length === 0, total: items.length, rejected: rejected.length };
+}
+
+export const MAX_RADAR_AI_SPACING_REPAIRS_PER_DOCUMENT = 8;
+export const MAX_RADAR_AI_SPACING_REPAIR_INPUT_CHARS = 12000;
+export const MIN_RADAR_AI_SPACING_CONFIDENCE = 98;
+
+const stripWhitespace = value => String(value ?? "").replace(/\s+/gu, "");
+
+export function validateRadarAiSpacingRepair(diagnostic, repair) {
+  const original = diagnostic?.repairCandidate;
+  const errors = [];
+  if (!original || typeof original.prompt !== "string" || !Array.isArray(original.options)) {
+    return { valid: false, errors: ["repair_candidate_missing"] };
+  }
+  if (!repair || typeof repair !== "object") return { valid: false, errors: ["repair_response_invalid"] };
+  if (Number(repair.page) !== Number(diagnostic.page)
+    || Number(repair.questionNumber) !== Number(diagnostic.questionNumber)) errors.push("question_identity_changed");
+  if (repair.safeToRepair !== true) errors.push("model_not_confident");
+  if (!Number.isInteger(Number(repair.confidence)) || Number(repair.confidence) < MIN_RADAR_AI_SPACING_CONFIDENCE) {
+    errors.push("model_confidence_below_threshold");
+  }
+  if (typeof repair.prompt !== "string" || stripWhitespace(repair.prompt) !== stripWhitespace(original.prompt)) {
+    errors.push("prompt_non_whitespace_content_changed");
+  }
+  if (!Array.isArray(repair.options) || repair.options.length !== original.options.length) {
+    errors.push("option_count_changed");
+  } else {
+    for (let index = 0; index < original.options.length; index += 1) {
+      const before = original.options[index];
+      const after = repair.options[index];
+      if (!after || String(after.id || "").toLowerCase() !== String(before.id || "").toLowerCase()) {
+        errors.push("option_identity_or_order_changed_" + index);
+        continue;
+      }
+      if (typeof after.text !== "string" || stripWhitespace(after.text) !== stripWhitespace(before.text)) {
+        errors.push("option_non_whitespace_content_changed_" + index);
+      }
+    }
+  }
+
+  if (typeof repair.prompt === "string" && hasSuspiciousWordSpacing(repair.prompt)) {
+    errors.push("prompt_spacing_still_suspicious");
+  }
+  if (Array.isArray(repair.options) && repair.options.some(option => hasSuspiciousWordSpacing(option?.text || ""))) {
+    errors.push("option_spacing_still_suspicious");
+  }
+  if (typeof repair.prompt === "string" && scoreTextSpacingQuality(repair.prompt) < scoreTextSpacingQuality(original.prompt)) {
+    errors.push("prompt_spacing_quality_not_improved");
+  }
+  if (Array.isArray(repair.options)) {
+    for (let index = 0; index < original.options.length; index += 1) {
+      if (typeof repair.options[index]?.text === "string"
+        && scoreTextSpacingQuality(repair.options[index].text) < scoreTextSpacingQuality(original.options[index].text)) {
+        errors.push("option_spacing_quality_not_improved_" + index);
+      }
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    question: errors.length ? null : {
+      page: Number(diagnostic.page),
+      questionNumber: Number(diagnostic.questionNumber),
+      prompt: repair.prompt,
+      options: repair.options.map(option => ({
+        id: String(option.id).toLowerCase(),
+        text: option.text
+      })),
+      confidence: Number(repair.confidence)
+    }
+  };
+}
+
+export async function requestRadarAiSpacingRepairs(
+  questions,
+  { fetchImpl = fetch, supabaseUrl = SUPABASE_URL, serviceKey = SERVICE_KEY } = {}
+) {
+  if (!supabaseUrl || !serviceKey) throw new Error("A chamada Radar AI exige credenciais de servidor do Supabase.");
+  if (!Array.isArray(questions) || questions.length < 1 || questions.length > MAX_RADAR_AI_SPACING_REPAIRS_PER_DOCUMENT) {
+    throw new Error("Lote de reparo do Radar AI fora do limite permitido.");
+  }
+  const response = await fetchImpl(supabaseUrl + "/functions/v1/question-factory", {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json"
+    },
+    signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({ mode: "repair_spacing", questions })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error("Radar AI respondeu HTTP " + response.status + ": " + String(payload?.error || "falha sem detalhe").slice(0, 500));
+  }
+  if (payload?.ok !== true || !Array.isArray(payload.repairs)) {
+    throw new Error("Resposta estruturada do Radar AI ausente ou inválida.");
+  }
+  return payload.repairs;
+}
+
+function buildRadarAiSpacingRepairBatch(diagnostics = []) {
+  const batch = [];
+  let totalCharacters = 0;
+  for (const diagnostic of Array.isArray(diagnostics) ? diagnostics : []) {
+    if (batch.length >= MAX_RADAR_AI_SPACING_REPAIRS_PER_DOCUMENT) break;
+    const candidate = diagnostic?.repairCandidate;
+    if (!candidate || typeof candidate.prompt !== "string" || !Array.isArray(candidate.options)) continue;
+    const characters = candidate.prompt.length + candidate.options.reduce(
+      (sum, option) => sum + String(option?.text || "").length,
+      0
+    );
+    if (!characters || totalCharacters + characters > MAX_RADAR_AI_SPACING_REPAIR_INPUT_CHARS) continue;
+    batch.push({
+      diagnostic,
+      question: {
+        page: Number(diagnostic.page),
+        questionNumber: Number(diagnostic.questionNumber),
+        prompt: candidate.prompt,
+        options: candidate.options.map(option => ({ id: String(option.id).toLowerCase(), text: String(option.text) }))
+      }
+    });
+    totalCharacters += characters;
+  }
+  return batch;
+}
+
+export function collectSuspiciousSpacingQuestionPositions(diagnostics = []) {
+  const positions = new Map();
+  for (const item of Array.isArray(diagnostics) ? diagnostics : []) {
+    const reasons = Array.isArray(item?.rejectionReasons) ? item.rejectionReasons : [];
+    if (!reasons.includes("suspicious_word_spacing") || item?.spacingRepairStatus === "repaired") continue;
+    const page = Number(item?.page);
+    const questionNumber = Number(item?.questionNumber);
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(questionNumber) || questionNumber < 1) continue;
+    const key = page + ":" + questionNumber;
+    const existing = positions.get(key);
+    positions.set(key, {
+      page,
+      questionNumber,
+      rejectionReasons: [...new Set([...(existing?.rejectionReasons || []), ...reasons.map(String)])]
+    });
+  }
+  return [...positions.values()].sort((left, right) => left.page - right.page || left.questionNumber - right.questionNumber);
 }
 
 export function validateQuestionForAutoPublication(question, answer, questionFormat, { ocrAllowed = false } = {}) {
@@ -994,7 +1139,119 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
-    diagnostic.questionParsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
+    const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
+    diagnostic.spacingRepairs = [];
+    if (mode === "publish") {
+      const repairBatch = buildRadarAiSpacingRepairBatch(parsingDiagnostics);
+      if (repairBatch.length) {
+        stage = diagnostic.stage = "radar_ai_spacing_repair";
+        try {
+          const modelRepairs = await requestRadarAiSpacingRepairs(repairBatch.map(item => item.question));
+          if (modelRepairs.length !== repairBatch.length) {
+            throw new Error("O Radar AI não retornou uma correção para cada candidato.");
+          }
+          for (let index = 0; index < repairBatch.length; index += 1) {
+            const { diagnostic: candidateDiagnostic } = repairBatch[index];
+            const validation = validateRadarAiSpacingRepair(candidateDiagnostic, modelRepairs[index]);
+            if (!validation.valid) {
+              candidateDiagnostic.spacingRepairStatus = "review_required";
+              diagnostic.spacingRepairs.push({
+                page: candidateDiagnostic.page,
+                questionNumber: candidateDiagnostic.questionNumber,
+                status: "review_required",
+                reasons: validation.errors
+              });
+              continue;
+            }
+
+            const repaired = validation.question;
+            const existingKey = repaired.page + ":" + repaired.questionNumber;
+            const existing = new Set((manifest.imports || []).map(question =>
+              Number(question.source_page) + ":" + Number(question.source_question_number)
+            ));
+            if (existing.has(existingKey)) {
+              candidateDiagnostic.spacingRepairStatus = "review_required";
+              diagnostic.spacingRepairs.push({
+                page: repaired.page,
+                questionNumber: repaired.questionNumber,
+                status: "review_required",
+                reasons: ["duplicate_source_page_number"]
+              });
+              continue;
+            }
+            const canonical = normalizeQuestionText(
+              repaired.prompt + " " + repaired.options.map(option => option.id + " " + option.text).join(" ")
+            );
+            manifest.imports.push({
+              source_page: repaired.page,
+              source_question_number: repaired.questionNumber,
+              prompt: repaired.prompt,
+              options: repaired.options,
+              suggested_answer: null,
+              fingerprint: sha256(canonical),
+              ocr_used: Boolean(candidateDiagnostic.ocrUsed),
+              ocr_confidence: Number(candidateDiagnostic.ocrConfidence) || null,
+              review_notes: "Espaçamento restaurado pelo Radar AI. A validação preservou todos os caracteres não brancos e a identidade das alternativas."
+            });
+            candidateDiagnostic.spacingRepairStatus = "repaired";
+            diagnostic.spacingRepairs.push({
+              page: repaired.page,
+              questionNumber: repaired.questionNumber,
+              status: "repaired",
+              confidence: repaired.confidence
+            });
+          }
+        } catch (error) {
+          for (const { diagnostic: candidateDiagnostic } of repairBatch) {
+            candidateDiagnostic.spacingRepairStatus = "review_required";
+            diagnostic.spacingRepairs.push({
+              page: candidateDiagnostic.page,
+              questionNumber: candidateDiagnostic.questionNumber,
+              status: "review_required",
+              reasons: [String(error?.message || error).slice(0, 300)]
+            });
+          }
+        }
+      }
+    }
+    diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : diagnostic.extractedQuestions;
+    const spacingQuarantineCandidates = collectSuspiciousSpacingQuestionPositions(parsingDiagnostics);
+    diagnostic.spacingQuarantineCandidates = spacingQuarantineCandidates;
+    diagnostic.spacingQuarantined = [];
+    // Candidate text is never copied into CI logs or persisted in the run report.
+    diagnostic.questionParsingDiagnostics = parsingDiagnostics.map(({ repairCandidate, ...entry }) => entry);
+    if (mode === "publish" && spacingQuarantineCandidates.length) {
+      stage = diagnostic.stage = "quarantine_suspicious_spacing";
+      for (const candidate of spacingQuarantineCandidates) {
+        const questionId = await supabaseRest("rpc/quarantine_study_exam_question_import_automated", {
+          method: "POST",
+          body: JSON.stringify({
+            p_source_document_sha256: proofHash,
+            p_source_page: candidate.page,
+            p_source_question_number: candidate.questionNumber,
+            p_reason: "Texto com espaçamento entre palavras suspeito na extração do PDF. Item retirado do catálogo até reextração confiável ou revisão visual.",
+            p_run_id: runId
+          })
+        });
+        const quarantined = Number.isSafeInteger(Number(questionId)) && Number(questionId) > 0;
+        diagnostic.spacingQuarantined.push({
+          page: candidate.page,
+          questionNumber: candidate.questionNumber,
+          quarantined,
+          questionId: quarantined ? Number(questionId) : null
+        });
+        if (quarantined) {
+          report.quarantined += 1;
+          report.quarantineReasons.push({
+            booklet: examLink.url,
+            page: candidate.page,
+            question: candidate.questionNumber,
+            reasons: ["suspicious_word_spacing"],
+            action: "existing_published_question_unpublished_for_review"
+          });
+        }
+      }
+    }
     stage = diagnostic.stage = "extract_answer_key";
     const keyExtraction = await extractPdfPages(keyPath, questionFormat, { splitColumns: false });
     diagnostic.answerKeyPages = Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null;

@@ -1,0 +1,14 @@
+{
+  "domain": "public-exams-br",
+  "language": "pt-BR",
+  "jurisdiction": "BR",
+  "candidate_base_model": "Qwen/Qwen3-0.6B",
+  "candidate_parameter_count": "0.6B",
+  "candidate_license": "Apache-2.0",
+  "training_methods": ["SFT-LoRA", "DPO-LoRA"],
+  "default_sequence_length": 2048,
+  "train_from_scratch": false,
+  "compute_policy": "free-tier-only",
+  "automatic_paid_fallback": false,
+  "human_review_required_for_promotion": true
+}

@@ -337,7 +337,7 @@ describe("EditalRadar", () => {
     expect(await screen.findByRole("heading", { name: "Banco de questões" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Seu desempenho" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Desempenho" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Desempenho" }));
     expect(await screen.findByRole("heading", { name: "Seu desempenho" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Banco de questões" })).not.toBeInTheDocument();
   });
@@ -701,7 +701,7 @@ describe("EditalRadar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Área de estudos/ }));
     expect(await screen.findByRole("heading", { name: "Área de estudos" })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Plano de estudos" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Plano de estudos" }));
     const task = await screen.findByRole("checkbox", { name: /Revisar português/ });
 
     expect(task).not.toBeChecked();

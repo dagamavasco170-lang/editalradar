@@ -4591,9 +4591,11 @@ html[data-theme="dark"] .welcome-secondary-btn,html[data-theme="dark"] .welcome-
 
 
 /* Navegação por subtelas: mantém cada tarefa de estudo em uma página curta. */
+.study-section-panel{min-width:0;scroll-margin-top:76px}
+.study-section-nav button:focus-visible{outline:3px solid var(--er-primary,#2d65c8);outline-offset:3px;position:relative;z-index:1}
 .study-section-nav{
   display:flex;gap:8px;align-items:center;overflow-x:auto;padding:5px 2px 12px;margin:18px 0 22px;
-  border-bottom:1px solid var(--er-border,#e4eaf0);scrollbar-width:thin;overscroll-behavior-inline:contain
+  border-bottom:1px solid var(--er-border,#e4eaf0);scrollbar-width:thin;overscroll-behavior-inline:contain;scroll-behavior:smooth
 }
 .study-section-nav button{
   flex:0 0 auto;min-height:42px;padding:9px 15px;border:1px solid var(--er-border,#e1e8ef);
@@ -4601,7 +4603,7 @@ html[data-theme="dark"] .welcome-secondary-btn,html[data-theme="dark"] .welcome-
   font-size:12px;font-weight:700;white-space:nowrap;transition:background .16s,border-color .16s,color .16s
 }
 .study-section-nav button:hover{border-color:var(--er-primary,#2d65c8);color:var(--er-primary,#2d65c8)}
-.study-section-nav button[aria-pressed="true"]{
+.study-section-nav button[role="tab"][aria-selected="true"]{
   border-color:var(--er-primary,#2d65c8);background:var(--er-primary-soft,#eaf1ff);color:var(--er-primary,#245bc0)
 }
 .study-overview-view,.study-performance-page{display:grid;gap:18px}
@@ -4632,7 +4634,7 @@ html[data-theme="dark"] .welcome-secondary-btn,html[data-theme="dark"] .welcome-
 }
 html[data-theme="dark"] .study-section-nav{border-bottom-color:var(--er-border,#30445c)}
 html[data-theme="dark"] .study-section-nav button{background:var(--er-surface,#142235);border-color:var(--er-border,#30445c);color:var(--er-muted,#aebed2)}
-html[data-theme="dark"] .study-section-nav button[aria-pressed="true"]{background:#203858;border-color:#78a7e8;color:#b7d1ff}
+html[data-theme="dark"] .study-section-nav button[role="tab"][aria-selected="true"]{background:#203858;border-color:#78a7e8;color:#b7d1ff}
 html[data-theme="dark"] .study-overview-heading h2,
 html[data-theme="dark"] .study-overview-card{color:var(--er-ink,#e5edf8)}
 html[data-theme="dark"] .study-overview-card{background:var(--er-surface,#142235);border-color:var(--er-border,#30445c)}
@@ -4666,7 +4668,7 @@ html[data-theme="dark"] .notice-section-nav button.active{background:#203858;bor
 
 .alerts-intro-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:650px){.alerts-intro-actions{width:100%;justify-content:stretch}.alerts-intro-actions button{flex:1}}
-@media(max-width:760px){.study-section-nav{position:sticky;top:0;z-index:4;background:var(--er-background,#f5f7fa);padding-top:9px;padding-bottom:11px}}
+@media(max-width:760px){.study-section-nav{position:sticky;top:60px;z-index:4;background:var(--er-background,#f5f7fa);padding-top:9px;padding-bottom:11px}}
 html[data-theme="dark"] .study-section-nav{background:var(--er-background,#0f1b2b)}
 
 @media(max-width:760px){.sidebar-nav[data-items="5"]:not(.desktop-hidden){grid-template-columns:repeat(5,minmax(0,1fr))}.sidebar-nav[data-items="6"]:not(.desktop-hidden){grid-template-columns:repeat(6,minmax(0,1fr))}}
@@ -4698,3 +4700,82 @@ html[data-theme="dark"] .catalog-pagination-status{color:var(--er-ink,#e5edf8)}
 html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-color:#3a526e;color:#b7d1ff}
 
 @media(max-width:760px){.sidebar-nav[data-items="5"]:has(> .nav-item:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+
+/* Typography benchmark: readable study screens inspired by question-first apps. */
+.study-page{
+  --study-body-size:14px;
+  --study-meta-size:12px;
+  --study-control-size:14px;
+}
+.study-page .study-section-nav button{min-height:44px;font-size:13px}
+.study-page .study-overview-heading h2{font-size:22px;line-height:1.3}
+.study-page .study-overview-heading p{font-size:14px;line-height:1.6}
+.study-page .study-overview-card strong{font-size:15px}
+.study-page .study-overview-card small{font-size:13px;line-height:1.5}
+.study-page .study-section-panel{font-size:var(--study-body-size)}
+.study-page .study-section-panel p{font-size:14px;line-height:1.6}
+.study-page .study-section-panel small{font-size:var(--study-meta-size);line-height:1.45}
+.study-page .study-section-panel .panel-head h2,
+.study-page .study-section-panel h2{font-size:21px;line-height:1.3}
+.study-page .study-section-panel h3{font-size:17px;line-height:1.5}
+.study-page .study-section-panel .panel-head p,
+.study-page .study-section-panel .question-bank-subtitle{font-size:14px;line-height:1.55}
+.study-page .study-section-panel .task{font-size:14px}
+.study-page .study-section-panel .task small{font-size:12px}
+.study-page .study-section-panel .study-field,
+.study-page .study-section-panel .study-days>span{font-size:13px}
+.study-page .study-section-panel .study-days label{font-size:12px;min-height:40px}
+.study-page .study-section-panel .study-session strong{font-size:14px}
+.study-page .study-section-panel .study-session small{font-size:12px}
+.study-page .study-section-panel .study-session>small:last-child{font-size:12px}
+.study-page .study-section-panel .adaptive-daily-goal strong,
+.study-page .study-section-panel .adaptive-daily-goal small{font-size:12px}
+.study-page .study-section-panel .adaptive-daily-goal span{font-size:15px}
+.study-page .study-section-panel .focus-timer-copy p{font-size:14px}
+.study-page .study-section-panel .focus-timer-presets button,
+.study-page .study-section-panel .focus-timer-buttons button{font-size:13px;min-height:44px}
+.study-page .study-section-panel .focus-timer-dial small{font-size:11px}
+.study-page .study-section-panel .focus-timer-summary{font-size:13px}
+.study-page .study-section-panel .focus-timer-notice{font-size:13px}
+.study-page .study-question-bank .question-toolbar label{font-size:13px}
+.study-page .study-question-bank .question-toolbar input,
+.study-page .study-question-bank .question-toolbar select{font-size:14px;min-height:44px}
+.study-page .study-question-bank .question-stat span{font-size:12px;line-height:1.4}
+.study-page .study-question-bank .question-meta span{font-size:12px;line-height:1.35}
+.study-page .study-question-bank .question-card h3{font-size:17px;line-height:1.6}
+.study-page .study-question-bank .question-options .option{font-size:14px;line-height:1.55;min-height:48px}
+.study-page .study-question-bank .question-collections button{font-size:12px;min-height:40px}
+.study-page .study-question-bank .question-sync-status{font-size:12px;line-height:1.5}
+.study-page .study-question-bank .question-progress-summary{font-size:12px}
+.study-page .study-question-bank .adaptive-question-coach p{font-size:12px}
+.study-page .study-question-bank .adaptive-coach-stats small{font-size:11px}
+.study-page .study-question-bank .adaptive-coach-stats b{font-size:13px}
+.study-page .study-question-bank .question-keyboard-hints{font-size:12px}
+.study-page .study-question-bank .question-actions button{font-size:13px;min-height:44px}
+.study-page .study-question-bank .study-disclaimer{font-size:11px;line-height:1.55}
+.study-page .study-section-panel .performance-report-summary small,
+.study-page .study-section-panel .performance-report-row small,
+.study-page .study-section-panel .study-mastery-topic small,
+.study-page .study-section-panel .study-mastery-status small,
+.study-page .study-section-panel .study-recommendation-row small{font-size:12px;line-height:1.45}
+.study-page .study-section-panel .performance-report-row>span{font-size:14px}
+.study-page .study-section-panel .performance-report-columns>div>strong,
+.study-page .study-section-panel .performance-report-trend>strong{font-size:14px}
+.study-page .study-section-panel .performance-report-recommendation{font-size:13px;line-height:1.55}
+.study-page .study-section-panel .tutor-readiness-metrics small,
+.study-page .study-section-panel .tutor-readiness-disclaimer{font-size:11px;line-height:1.45}
+.study-page .study-section-panel .study-weekly-panel>p,
+.study-page .study-section-panel .study-mastery-heading p{font-size:13px}
+.study-page .study-section-panel button:focus-visible{outline-offset:3px}
+@media(max-width:650px){
+  .study-page .study-overview-heading h2{font-size:20px}
+  .study-page .study-overview-card strong{font-size:15px}
+  .study-page .study-overview-card small{font-size:13px}
+  .study-page .study-section-panel .panel-head h2,
+  .study-page .study-section-panel h2{font-size:20px}
+  .study-page .study-section-panel h3,
+  .study-page .study-question-bank .question-card h3{font-size:16px}
+  .study-page .study-question-bank .question-options .option{font-size:14px}
+  .study-page .study-question-bank .question-meta span{font-size:11px}
+}
