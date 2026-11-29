@@ -51,3 +51,33 @@ test("não considera completa uma extração com questão ausente ou alternativa
   assert.equal(result.completeOptionSets, 0);
   assert.equal(result.complete, false);
 });
+
+test("normaliza alternativas Docling em listas Markdown antes de avaliar opções", () => {
+  const pages = [{
+    page: 1,
+    text: [
+      "1",
+      "Assinale a alternativa correta sobre a situação descrita no enunciado.",
+      "- (A) Primeira alternativa com conteúdo suficientemente extenso.",
+      "- (B) Segunda alternativa com conteúdo suficientemente extenso.",
+      "- (C) Terceira alternativa com conteúdo suficientemente extenso.",
+      "- (D) Quarta alternativa com conteúdo suficientemente extenso.",
+      "- (E) Quinta alternativa com conteúdo suficientemente extenso.",
+      "2",
+      "Considere a segunda situação e escolha a alternativa correta.",
+      "* (A) Primeira alternativa com conteúdo suficientemente extenso.",
+      "* (B) Segunda alternativa com conteúdo suficientemente extenso.",
+      "* (C) Terceira alternativa com conteúdo suficientemente extenso.",
+      "* (D) Quarta alternativa com conteúdo suficientemente extenso.",
+      "* (E) Quinta alternativa com conteúdo suficientemente extenso."
+    ].join("\\n")
+  }];
+
+  const result = evaluateEngineDocument({ expectedQuestions: 2, questionFormat: "multiple_choice" }, pages);
+
+  assert.equal(result.uniqueQuestions, 2);
+  assert.equal(result.coveragePercent, 100);
+  assert.equal(result.completeOptionSets, 2);
+  assert.deepEqual(result.missing, []);
+  assert.equal(result.complete, true);
+});

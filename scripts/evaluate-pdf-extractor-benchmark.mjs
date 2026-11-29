@@ -21,7 +21,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
   const normalizedPages = (Array.isArray(pages) ? pages : [])
     .map((page, index) => ({
       page: Number(page.page ?? page.pageNo ?? index + 1),
-      text: String(page.text ?? "")
+      text: String(page.text ?? "").replace(/^([ \\t]*)[-*+]\\s+(?=\\([A-F]\\)|[A-F][).:-])/gim, "$1")
     }))
     .sort((left, right) => left.page - right.page);
 
