@@ -1,9 +1,9 @@
-import { buildLearningProfile } from "./learning-profile.js";
+import { buildUnifiedLearningEngine } from "./unified-learning-engine.js";
 
 const normalizeTopic = (value) => String(value ?? "Geral").trim();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-/** Converts existing question-bank history into the learning engine's topic-level events. */
+/** Converts existing question-bank history into the learner engine's topic-level events. */
 export function toRadarLearningAttempts({ attempts = [], questions = [] } = {}) {
   const questionById = new Map(questions.map(question => [String(question.id), question]));
   return attempts.flatMap(attempt => {
@@ -11,9 +11,10 @@ export function toRadarLearningAttempts({ attempts = [], questions = [] } = {}) 
     const question = questionById.get(String(attempt.questionId));
     if (!question) return [];
     const topic = normalizeTopic(question.topic || question.discipline);
-    const subject = normalizeTopic(question?.discipline || "Outras");
+    const subject = normalizeTopic(question.discipline || "Outras");
     const timestamp = attempt.at || attempt.timestamp;
     return [{
+      questionId: String(attempt.questionId),
       topicKey: subject + "::" + topic,
       subject,
       correct: attempt.correct,
@@ -35,9 +36,33 @@ export function deriveTopicImportance(questions = []) {
   return Object.fromEntries([...counts].map(([key, count]) => [key, clamp(0.75 + (count / max) * 1.25, 0.75, 2)]));
 }
 
+/**
+ * Adapts the existing bank schema to the canonical engine without changing
+ * persisted question or attempt records. Questions without a usable answer key
+ * are excluded from selection, while their attempts remain part of profile validation.
+ */
 export function buildRadarLearningInsights({ attempts = [], questions = [], now = new Date() } = {}) {
   const learningAttempts = toRadarLearningAttempts({ attempts, questions });
-  return buildLearningProfile(learningAttempts, { now, topicImportance: deriveTopicImportance(questions) });
+  const engineQuestions = questions.flatMap(question => {
+    if (!question || !question.id || !Array.isArray(question.options)) return [];
+    const answerIndex = question.options.findIndex(option => Array.isArray(option) && option[1] === question.answer);
+    if (answerIndex < 0) return [];
+    const subject = normalizeTopic(question.discipline || "Outras");
+    const topic = normalizeTopic(question.topic || question.discipline);
+    return [{
+      id: String(question.id),
+      topicKey: subject + "::" + topic,
+      options: question.options,
+      answerIndex,
+      subject,
+    }];
+  });
+  return buildUnifiedLearningEngine({
+    questions: engineQuestions,
+    attempts: learningAttempts,
+    now,
+    topicImportance: deriveTopicImportance(questions),
+  });
 }
 
 /** Selects the next existing question using tutor plan scores and learning-profile priorities. */
