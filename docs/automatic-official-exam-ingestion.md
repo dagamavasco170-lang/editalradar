@@ -47,3 +47,8 @@ A execução 46100811601 analisou 12 PDFs oficiais da FGV/PCPR: 1.200 itens extr
 - Layouts de PDF, gabaritos em imagem, OCR, retificações e associações ambíguas permanecem sujeitos a revisão.
 - O worker não importa comentários, explicações ou taxonomias de Qconcursos, Gran ou outros agregadores.
 - Ainda é necessário implementar explicações próprias e reconciliação automática de retificações de gabaritos.
+
+
+### Execução sem custo de API
+
+O modo automático de publicação não chama o reparador Gemini/`question-factory` nem qualquer API externa de modelo. Questões cuja extração apresenta espaçamento suspeito são enviadas diretamente à quarentena de espaçamento, junto da página e número de questão; o restante do caderno continua sujeito à correspondência integral do gabarito e aos filtros existentes.
