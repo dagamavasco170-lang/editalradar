@@ -412,7 +412,10 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
       : rightOptionCount >= 2 && leftOptionCount === 0);
   if (!leftHasContent || !rightHasContent
     || (!bothColumnsHaveQuestions && !oneQuestionColumnWithPassage)
-    || splitRows < 2) {
+    // When questions and their passage occupy separate vertical blocks, the
+    // two columns have no same-row overlap. One-sided question evidence plus
+    // a stable gutter and at least two options is sufficient to split safely.
+    || (bothColumnsHaveQuestions && splitRows < 2)) {
     return unchanged("column_evidence_not_strong_enough", best.votes, {
       columnBoundary: best.boundary, columnSplitRows: splitRows,
       leftHasItems, rightHasItems, leftHasContent, rightHasContent,

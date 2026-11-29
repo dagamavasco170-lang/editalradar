@@ -596,6 +596,38 @@ test("separa colunas quando apenas uma coluna contém questões", () => {
   assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
   assert.match(rows[0].prompt, /^Based on the passage/);
 });
+ 
+test("separa colunas FGV quando questões e texto de apoio não se sobrepõem verticalmente", () => {
+  const questionColumn = [
+    "25. Considere a regra apresentada e assinale a alternativa correta.",
+    "(A) Primeira alternativa com conteúdo suficiente para validação.",
+    "(B) Segunda alternativa com conteúdo suficiente para validação.",
+    "(C) Terceira alternativa com conteúdo suficiente para validação.",
+    "(D) Quarta alternativa com conteúdo suficiente para validação.",
+    "(E) Quinta alternativa com conteúdo suficiente para validação."
+  ];
+  const passageColumn = [
+    "Texto de apoio sobre a legislação aplicável ao caso concreto.",
+    "O documento descreve as etapas administrativas e seus objetivos.",
+    "A situação exige considerar as regras estabelecidas pela banca.",
+    "O texto continua em parágrafos independentes na coluna direita.",
+    "As informações servem de contexto para a questão apresentada.",
+    "A leitura deve permanecer separada das alternativas da questão."
+  ];
+  const layout = [
+    ...questionColumn,
+    ...passageColumn.map(line => " ".repeat(76) + line)
+  ].join("\\n");
+
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true, JSON.stringify(separated));
+  const diagnostics = [];
+  const rows = parseExamPages([{ page: 9, text: separated.text }], documentHash, { diagnostics });
+  assert.deepEqual(rows.map(row => row.source_question_number), [25], JSON.stringify(diagnostics));
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.match(separated.text, /Texto de apoio sobre a legislação/);
+});
+
 
 test("não rejeita texto inglês corretamente espaçado nem deixa passar um bloco longo concatenado", () => {
   const english = "The action mentioned in \"skip the exclamation marks\" (6th paragraph) is semantically equivalent to";
