@@ -1,0 +1,518 @@
+#!/usr/bin/env node
+import { constants as fsConstants } from "node:fs";
+import { mkdtemp, open, mkdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { fetchOfficialResource } from "./automatic-official-exam-ingestion.mjs";
+import {
+  extractPdfPages,
+  findPortugueseDictionarySegmentation,
+  hasMissingSpacesAfterPunctuation,
+  MAX_PDF_BYTES,
+  parseExamPages,
+  sha256
+} from "./import-official-exam-pdf.mjs";
+
+const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/+$/u, "");
+const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+const MAX_ROWS = 5000;
+const MAX_SOURCE_DOCUMENTS = 100;
+
+function authHeaders() {
+  if (!SUPABASE_URL || !SERVICE_KEY) {
+    throw new Error("SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY são necessários para a auditoria somente leitura.");
+  }
+  const headers = { apikey: SERVICE_KEY, Accept: "application/json" };
+  if (!SERVICE_KEY.startsWith("sb_secret_")) headers.Authorization = "Bearer " + SERVICE_KEY;
+  return headers;
+}
+
+async function readTable(table, select) {
+  const query = "select=" + encodeURIComponent(select) + "&limit=" + MAX_ROWS;
+  const response = await fetch(SUPABASE_URL + "/rest/v1/" + table + "?" + query, {
+    method: "GET",
+    headers: authHeaders(),
+    signal: AbortSignal.timeout(60000)
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error("Supabase REST " + table + " respondeu HTTP " + response.status + ": " + body.slice(0, 800));
+  }
+  const rows = body ? JSON.parse(body) : [];
+  if (!Array.isArray(rows)) throw new Error("Resposta inesperada ao consultar " + table + ".");
+  if (rows.length >= MAX_ROWS) {
+    throw new Error("A consulta de " + table + " atingiu o limite de segurança de " + MAX_ROWS + " linhas; auditoria interrompida para evitar cobertura parcial.");
+  }
+  return rows;
+}
+
+function stripWhitespace(value) {
+  return String(value ?? "").normalize("NFC").replace(/\s+/gu, "");
+}
+
+export function compareFieldWithOfficialSource(databaseValue, sourceValue) {
+  const databaseText = String(databaseValue ?? "");
+  const sourceText = String(sourceValue ?? "");
+  if (databaseText === sourceText) return { status: "exact_match", changed: false };
+  if (stripWhitespace(databaseText) === stripWhitespace(sourceText)) {
+    return {
+      status: "source_confirmed_whitespace_only",
+      changed: true,
+      originalText: databaseText,
+      suggestedText: sourceText,
+      nonWhitespaceContentPreserved: true
+    };
+  }
+  return {
+    status: "content_mismatch_manual_review",
+    changed: true,
+    originalText: databaseText,
+    sourceText,
+    nonWhitespaceContentPreserved: false
+  };
+}
+
+export function findLexicalSignals(value, limit = 30) {
+  const text = String(value ?? "")
+    .replace(/https?:\/\/\S+/giu, " ")
+    .replace(/\x60[^\x60]*\x60/gu, " ");
+  const tokens = text.match(/\p{L}+/gu) || [];
+  const findings = [];
+  const seen = new Set();
+  for (const token of tokens) {
+    const normalized = token.normalize("NFC").toLocaleLowerCase("pt-BR");
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    const segmentation = findPortugueseDictionarySegmentation(token);
+    if (!segmentation) continue;
+    findings.push({ token, suggestedParts: segmentation });
+    if (findings.length >= limit) break;
+  }
+  return findings;
+}
+
+function lexicalIssues(question) {
+  const fields = [
+    { field: "prompt", text: question.prompt },
+    ...(Array.isArray(question.options)
+      ? question.options.map(option => ({ field: "option", optionId: option?.id, text: option?.text }))
+      : [])
+  ];
+  const signals = [];
+  for (const field of fields) {
+    const words = findLexicalSignals(field.text);
+    const punctuation = hasMissingSpacesAfterPunctuation(field.text);
+    if (!words.length && !punctuation) continue;
+    signals.push({
+      field: field.field,
+      ...(field.optionId ? { optionId: String(field.optionId) } : {}),
+      concatenatedCandidates: words,
+      missingSpaceAfterPunctuation: punctuation
+    });
+  }
+  return signals;
+}
+
+function getQuestionFields(question, sourceQuestion) {
+  const fields = [{
+    field: "prompt",
+    originalText: String(question.prompt ?? ""),
+    sourceText: String(sourceQuestion.prompt ?? "")
+  }];
+  const databaseOptions = Array.isArray(question.options) ? question.options : [];
+  const sourceOptions = Array.isArray(sourceQuestion.options) ? sourceQuestion.options : [];
+  const sourceById = new Map(sourceOptions.map(option => [String(option.id || "").toLowerCase(), option]));
+  for (const option of databaseOptions) {
+    const optionId = String(option?.id || "").toLowerCase();
+    const sourceOption = sourceById.get(optionId);
+    if (!sourceOption) {
+      fields.push({
+        field: "option",
+        optionId,
+        status: "source_option_missing",
+        originalText: String(option?.text ?? "")
+      });
+      continue;
+    }
+    fields.push({
+      field: "option",
+      optionId,
+      originalText: String(option?.text ?? ""),
+      sourceText: String(sourceOption.text ?? "")
+    });
+  }
+  for (const sourceOption of sourceOptions) {
+    const optionId = String(sourceOption?.id || "").toLowerCase();
+    if (!databaseOptions.some(option => String(option?.id || "").toLowerCase() === optionId)) {
+      fields.push({
+        field: "option",
+        optionId,
+        status: "database_option_missing",
+        sourceText: String(sourceOption?.text ?? "")
+      });
+    }
+  }
+  return fields;
+}
+
+function buildQuestionFinding(question, importRow, sourceQuestion, sourceInfo) {
+  const fieldFindings = [];
+  for (const field of getQuestionFields(question, sourceQuestion)) {
+    if (field.status) {
+      fieldFindings.push(field);
+      continue;
+    }
+    const comparison = compareFieldWithOfficialSource(field.originalText, field.sourceText);
+    if (comparison.status === "exact_match") continue;
+    fieldFindings.push({
+      field: field.field,
+      ...(field.optionId ? { optionId: field.optionId } : {}),
+      ...comparison
+    });
+  }
+  const lexical = lexicalIssues(question);
+  if (!fieldFindings.length && !lexical.length) return null;
+
+  const confirmedCount = fieldFindings.filter(item => item.status === "source_confirmed_whitespace_only").length;
+  const mismatchCount = fieldFindings.filter(item => item.status === "content_mismatch_manual_review").length;
+  const structuralMismatch = fieldFindings.some(item => /missing/.test(item.status || ""));
+  let status = "lexical_flag_only_source_text_matches";
+  if (confirmedCount && !mismatchCount && !structuralMismatch) status = "source_confirmed_whitespace_only";
+  else if (mismatchCount || structuralMismatch) status = "manual_review_content_mismatch";
+  else if (fieldFindings.length) status = "source_structure_mismatch";
+
+  return {
+    questionId: question.id,
+    published: Boolean(question.published),
+    origin: question.origin || null,
+    reviewStatus: question.review_status || null,
+    board: importRow.board || question.board || "",
+    examName: importRow.exam_name || question.exam_name || "",
+    examYear: Number(importRow.exam_year || question.exam_year) || null,
+    sourcePdfUrl: sourceInfo.url,
+    sourceDocumentSha256: sourceInfo.sha256,
+    sourcePage: Number(importRow.source_page),
+    sourceQuestionNumber: Number(importRow.source_question_number),
+    importStatus: importRow.status || null,
+    status,
+    confirmedWhitespaceFieldCount: confirmedCount,
+    contentMismatchFieldCount: mismatchCount,
+    fieldFindings,
+    lexicalSignals: lexical
+  };
+}
+
+function groupDocuments(importRows) {
+  const documents = new Map();
+  for (const row of importRows) {
+    const hash = String(row.source_document_sha256 || "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/u.test(hash)) continue;
+    const current = documents.get(hash) || {
+      hash,
+      urls: new Set(),
+      board: row.board || "",
+      examName: row.exam_name || "",
+      year: row.exam_year || null,
+      rows: []
+    };
+    if (row.exam_pdf_url) current.urls.add(String(row.exam_pdf_url));
+    current.rows.push(row);
+    documents.set(hash, current);
+  }
+  return [...documents.values()];
+}
+
+function makeQuestionKey(page, number) {
+  return String(Number(page)) + ":" + String(Number(number));
+}
+
+async function writePrivatePdf(bytes, directory) {
+  if (!Buffer.isBuffer(bytes) || bytes.length < 8 || bytes.length > MAX_PDF_BYTES
+    || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    throw new Error("PDF oficial não passou pela validação de tamanho e assinatura.");
+  }
+  const target = path.join(directory, "official-source.pdf");
+  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL
+    | (fsConstants.O_NOFOLLOW || 0);
+  const handle = await open(target, flags, 0o600);
+  try {
+    await handle.writeFile(bytes);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  return target;
+}
+
+async function auditOfficialDocument(document, questionById) {
+  const report = {
+    sha256: document.hash,
+    board: document.board,
+    examName: document.examName,
+    examYear: document.year,
+    importedRows: document.rows.length,
+    status: "pending",
+    sourceUrl: null,
+    pdfPages: 0,
+    parsedQuestions: 0,
+    sourceMatchedQuestions: 0,
+    suggestions: 0,
+    manualReviews: 0,
+    error: null
+  };
+  const urls = [...document.urls];
+  if (urls.length !== 1) {
+    report.status = "source_url_ambiguous";
+    report.error = "O hash está associado a " + urls.length + " URLs oficiais distintas.";
+    return { report, findings: [] };
+  }
+
+  let temporaryDirectory = null;
+  try {
+    const resource = await fetchOfficialResource(urls[0], { maxBytes: MAX_PDF_BYTES, attempts: 3 });
+    report.sourceUrl = resource.url;
+    if (!resource.isPdf) throw new Error("A URL oficial não retornou um PDF válido.");
+    const actualHash = sha256(resource.bytes);
+    if (actualHash !== document.hash) {
+      report.status = "source_hash_mismatch";
+      report.error = "O SHA-256 do PDF atual difere do documento originalmente importado.";
+      return { report, findings: [] };
+    }
+
+    temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), "editalradar-text-quality-"));
+    const pdfPath = await writePrivatePdf(resource.bytes, temporaryDirectory);
+    const extraction = await extractPdfPages(pdfPath, "multiple_choice", {
+      splitColumns: true,
+      allowNumberedMultipleChoice: true,
+      allowBareOptions: false
+    });
+    report.pdfPages = extraction.pageCount;
+    const parsed = parseExamPages(extraction.pages, actualHash, {
+      questionFormat: "multiple_choice",
+      allowNumberedMultipleChoice: true,
+      allowBareOptions: false
+    });
+    report.parsedQuestions = parsed.length;
+
+    const parsedByKey = new Map();
+    const duplicateKeys = new Set();
+    for (const sourceQuestion of parsed) {
+      const key = makeQuestionKey(sourceQuestion.source_page, sourceQuestion.source_question_number);
+      if (parsedByKey.has(key)) duplicateKeys.add(key);
+      else parsedByKey.set(key, sourceQuestion);
+    }
+
+    const findings = [];
+    report.status = "completed";
+    for (const row of document.rows) {
+      const question = questionById.get(String(row.published_question_id));
+      if (!question) continue;
+      const key = makeQuestionKey(row.source_page, row.source_question_number);
+      if (duplicateKeys.has(key)) {
+        findings.push({
+          questionId: question.id,
+          published: Boolean(question.published),
+          examName: row.exam_name || "",
+          sourcePdfUrl: resource.url,
+          sourceDocumentSha256: actualHash,
+          sourcePage: Number(row.source_page),
+          sourceQuestionNumber: Number(row.source_question_number),
+          status: "manual_review_duplicate_source_question",
+          fieldFindings: [],
+          lexicalSignals: lexicalIssues(question)
+        });
+        report.manualReviews += 1;
+        continue;
+      }
+      const sourceQuestion = parsedByKey.get(key);
+      if (!sourceQuestion) {
+        const lexical = lexicalIssues(question);
+        if (lexical.length) {
+          findings.push({
+            questionId: question.id,
+            published: Boolean(question.published),
+            examName: row.exam_name || "",
+            sourcePdfUrl: resource.url,
+            sourceDocumentSha256: actualHash,
+            sourcePage: Number(row.source_page),
+            sourceQuestionNumber: Number(row.source_question_number),
+            status: "manual_review_question_not_parsed_from_source",
+            fieldFindings: [],
+            lexicalSignals: lexical
+          });
+        }
+        report.manualReviews += 1;
+        continue;
+      }
+
+      report.sourceMatchedQuestions += 1;
+      const finding = buildQuestionFinding(question, row, sourceQuestion, {
+        url: resource.url,
+        sha256: actualHash
+      });
+      if (!finding) continue;
+      if (finding.status === "source_confirmed_whitespace_only") report.suggestions += finding.confirmedWhitespaceFieldCount;
+      else report.manualReviews += 1;
+      findings.push(finding);
+    }
+    return { report, findings };
+  } catch (error) {
+    report.status = "failed";
+    report.error = String(error?.message || error).slice(0, 1200);
+    return { report, findings: [] };
+  } finally {
+    if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+async function fetchOfficialQuestionData() {
+  const [questions, imports] = await Promise.all([
+    readTable("study_questions", "id,prompt,options,published,origin,review_status,board,exam_name,exam_year"),
+    readTable("study_exam_question_imports", "published_question_id,board,exam_name,exam_year,exam_pdf_url,source_document_sha256,source_page,source_question_number,status")
+  ]);
+  const questionById = new Map(questions.map(question => [String(question.id), question]));
+  return { questions, questionById, imports, groupedImports: groupDocuments(imports) };
+}
+
+export async function auditQuestionRecords(questions, importRows, { auditDocument = auditOfficialDocument } = {}) {
+  const questionById = new Map(questions.map(question => [String(question.id), question]));
+  const documents = groupDocuments(importRows);
+  if (documents.length > MAX_SOURCE_DOCUMENTS) {
+    throw new Error("Quantidade de PDFs (" + documents.length + ") acima do limite de " + MAX_SOURCE_DOCUMENTS + ".");
+  }
+
+  const documentReports = [];
+  const allFindings = [];
+  let sourceMatchedQuestions = 0;
+  let confirmedWhitespaceFields = 0;
+  let manualReviewQuestions = 0;
+  for (const document of documents) {
+    const audited = await auditDocument(document, questionById);
+    documentReports.push(audited.report);
+    sourceMatchedQuestions += Number(audited.report.sourceMatchedQuestions) || 0;
+    confirmedWhitespaceFields += Number(audited.report.suggestions) || 0;
+    manualReviewQuestions += Number(audited.report.manualReviews) || 0;
+    allFindings.push(...(audited.findings || []));
+  }
+
+  const importedIds = new Set(importRows
+    .map(row => String(row.published_question_id ?? ""))
+    .filter(id => id && questionById.has(id)));
+  let questionsWithoutOfficialPdf = 0;
+  for (const question of questions) {
+    if (importedIds.has(String(question.id))) continue;
+    questionsWithoutOfficialPdf += 1;
+    const lexical = lexicalIssues(question);
+    if (!lexical.length) continue;
+    allFindings.push({
+      questionId: question.id,
+      published: Boolean(question.published),
+      origin: question.origin || null,
+      reviewStatus: question.review_status || null,
+      board: question.board || "",
+      examName: question.exam_name || "",
+      examYear: Number(question.exam_year) || null,
+      sourcePdfUrl: null,
+      sourceDocumentSha256: question.source_document_sha256 || null,
+      sourcePage: question.source_page ?? null,
+      sourceQuestionNumber: question.source_question_number ?? null,
+      status: "no_official_pdf_source_manual_review",
+      confirmedWhitespaceFieldCount: 0,
+      contentMismatchFieldCount: 0,
+      fieldFindings: [],
+      lexicalSignals: lexical
+    });
+    manualReviewQuestions += 1;
+  }
+
+  return {
+    schemaVersion: 1,
+    mode: "read_only_source_comparison",
+    generatedAt: new Date().toISOString(),
+    summary: {
+      totalQuestions: questions.length,
+      importedQuestions: importedIds.size,
+      sourceDocuments: documents.length,
+      verifiedDocuments: documentReports.filter(item => item.status === "completed").length,
+      failedDocuments: documentReports.filter(item => item.status !== "completed").length,
+      sourceMatchedQuestions,
+      confirmedWhitespaceFields,
+      questionsWithConfirmedWhitespace: allFindings.filter(item => item.status === "source_confirmed_whitespace_only").length,
+      manualReviewQuestions,
+      questionsWithoutOfficialPdf
+    },
+    documents: documentReports,
+    findings: allFindings
+  };
+}
+
+function markdownReport(report) {
+  const lines = [
+    "# Auditoria retroativa de qualidade textual",
+    "",
+    "Modo: **somente leitura**. Nenhuma questão foi alterada ou publicada.",
+    "",
+    "| Prova / documento | Itens vinculados | Extraídos do PDF | Correspondências | Campos com espaços confirmados | Revisão humana | Estado |",
+    "|---|---:|---:|---:|---:|---:|---|"
+  ];
+  for (const document of report.documents) {
+    lines.push(
+      "| " + String(document.examName || document.sourceUrl || "Documento").replace(/\|/gu, "\\|")
+      + " | " + document.importedRows
+      + " | " + document.parsedQuestions
+      + " | " + document.sourceMatchedQuestions
+      + " | " + document.suggestions
+      + " | " + document.manualReviews
+      + " | " + document.status + " |"
+    );
+  }
+  lines.push(
+    "",
+    "## Resumo",
+    "",
+    "- Questões no banco: " + report.summary.totalQuestions,
+    "- Questões importadas com vínculo de PDF: " + report.summary.importedQuestions,
+    "- Documentos oficiais verificados: " + report.summary.verifiedDocuments + "/" + report.summary.sourceDocuments,
+    "- Questões correspondidas ao PDF original: " + report.summary.sourceMatchedQuestions,
+    "- Campos com diferença exclusivamente de espaços, confirmada pelo PDF: " + report.summary.confirmedWhitespaceFields,
+    "- Questões com propostas de correção baseadas no PDF: " + report.summary.questionsWithConfirmedWhitespace,
+    "- Questões para revisão humana: " + report.summary.manualReviewQuestions,
+    "- Questões sem PDF oficial associado: " + report.summary.questionsWithoutOfficialPdf,
+    "",
+    "As sugestões são propostas para revisão. O script não grava alterações no banco de dados."
+  );
+  return lines.join("\n") + "\n";
+}
+
+function parseArgs(argv) {
+  const result = { output: ".cache/question-bank-text-quality-report.json" };
+  for (let index = 0; index < argv.length; index += 1) {
+    if (argv[index] === "--output" && argv[index + 1]) result.output = argv[++index];
+    else if (argv[index] === "--help" || argv[index] === "-h") result.help = true;
+    else throw new Error("Argumento desconhecido: " + argv[index]);
+  }
+  return result;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log("Uso: node scripts/audit-question-bank-text-quality.mjs [--output caminho.json]");
+    return;
+  }
+  const { questions, imports } = await fetchOfficialQuestionData();
+  const report = await auditQuestionRecords(questions, imports);
+  const outputPath = path.resolve(args.output);
+  await mkdir(path.dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+  await writeFile(outputPath.replace(/\.json$/u, ".md"), markdownReport(report), "utf8");
+  process.stdout.write(markdownReport(report));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => {
+    console.error(error?.stack || error);
+    process.exitCode = 1;
+  });
+}
