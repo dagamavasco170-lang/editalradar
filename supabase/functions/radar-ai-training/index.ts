@@ -293,9 +293,21 @@ function assignDocumentSplits(imports: any[]) {
 }
 
 async function curateOfficialCorpus(service: any, user: any) {
+  const { data: grants, error: grantError } = await service
+    .from("radar_ai_training_authorizations")
+    .select("id,authorization_key,source_context")
+    .eq("scope", "official_exam_questions")
+    .eq("rights_basis", "official_publication")
+    .eq("is_active", true)
+    .order("confirmed_at", { ascending: false })
+    .limit(1);
+  if (grantError) throw grantError;
+  const activeGrant = (grants || [])[0];
+  if (!activeGrant) throw new Error("Não existe autorização global ativa para o corpus oficial.");
+
   const { data: imports, error: importError } = await service
     .from("study_exam_question_imports")
-    .select("published_question_id,board,exam_name,exam_year,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,suggested_answer,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_license,source_attribution,rights_review_status,status")
+    .select("published_question_id,board,exam_name,exam_year,source_url,exam_pdf_url,gabarito_source_url,source_document_sha256,source_page,source_question_number,suggested_answer,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_license,source_attribution,rights_review_status,status")
     .eq("status", "published")
     .eq("rights_review_status", "accepted")
     .eq("rights_basis", "official_publication")
@@ -359,9 +371,11 @@ async function curateOfficialCorpus(service: any, user: any) {
     const correct = options.find((option: any) =>
       String(option?.id || "").toLowerCase() === String(answer.answer).toLowerCase()
     );
-    const explanation = csvSafeText(answer.explanation || question.explanation || source.suggested_answer, 5000);
+    const explanation = csvSafeText(answer.explanation || question.explanation || "", 5000);
+    const hasPedagogicalExplanation = explanation.length >= 80 &&
+      !/(gabarito definitivo publicado|consulte a publicação oficial|gabarito oficial publicado)/i.test(explanation);
     const correctText = csvSafeText(correct?.text, 1200);
-    if (!correctText || explanation.length < 40) { reject("gabarito_ou_justificativa_insuficiente"); continue; }
+    if (!correctText) { reject("gabarito_sem_alternativa_correspondente"); continue; }
 
     const prompt = [
       "Contexto: concurso público brasileiro.",
@@ -373,16 +387,20 @@ async function curateOfficialCorpus(service: any, user: any) {
       "Alternativas:",
       ...options.map((option: any)=>String(option?.id||"").toUpperCase()+") "+csvSafeText(option?.text,1000)),
     ].join("\n");
-    const target = "Gabarito: " + String(answer.answer).toUpperCase() + ". Alternativa correta: " + correctText + ". Justificativa: " + explanation;
+    const task = hasPedagogicalExplanation ? "question-analysis" : "source-validation";
+    const target = hasPedagogicalExplanation
+      ? "Gabarito oficial: " + String(answer.answer).toUpperCase() + ". Alternativa correta: " + correctText + ". Justificativa publicada: " + explanation
+      : "Gabarito oficial: " + String(answer.answer).toUpperCase() + ". Alternativa correta: " + correctText + ". Limite da evidência: o registro importado contém o gabarito oficial, mas não apresenta justificativa pedagógica detalhada. Não invente explicação, lei ou fundamento que não esteja na fonte.";
     if (containsPersonalData({prompt,target})) { reject("possivel_dado_pessoal"); continue; }
 
-    const note = "Questão de prova oficialmente publicada, com publicação oficial verificada e revisão de direitos aceita no EditalRadar; autorização de uso em treinamento confirmada pelo responsável do projeto.";
+    const keyUrl = httpsUrl(source.gabarito_source_url) || sourceUrl;
+    const note = "Autorização global registrada pelo responsável do projeto em 2026-11-28. Questão publicada oficialmente, publicação verificada e revisão de direitos aceita no EditalRadar; filtros automáticos validaram gabarito, alternativa, fontes HTTPS e privacidade.";
     payloads.push({
       example_key: "official-exam-question-" + questionId,
       source_question_id: questionId,
       domain: DOMAIN,
       exam_context: "exam-question",
-      task: "question-analysis",
+      task,
       input: { prompt },
       target,
       rubric: [
@@ -391,19 +409,22 @@ async function curateOfficialCorpus(service: any, user: any) {
         "Não inventar lei, súmula, artigo ou fundamento ausente das fontes.",
       ],
       references_json: [
-        { title: csvSafeText(source.exam_name || question.exam_name || question.topic,180), url: sourceUrl },
-        { title: "Prova oficial / registro de direitos", url: proofUrl },
+        { title: csvSafeText(source.exam_name || question.exam_name || question.topic,180) + " — prova oficial", url: sourceUrl },
+        { title: "Gabarito oficial da banca", url: keyUrl },
+        { title: "Registro de publicação oficial e direitos", url: proofUrl },
       ],
       rights_status: "official_publication",
-      review_status: "approved",
+      review_status: "auto_approved",
       dataset_split: split,
-      reviewed_by: user.id,
+      reviewed_by: null,
       reviewed_at: now,
       training_rights_basis: "official_publication",
       training_rights_proof_url: proofUrl,
       training_rights_note: note,
-      training_rights_checked_by: user.id,
+      training_rights_checked_by: null,
       training_rights_checked_at: now,
+      authorization_id: activeGrant.id,
+      curation_method: "automated_quality_gate",
       metadata: {
         source_origin: "exam_import",
         source_license_status: question.license_status,
@@ -414,6 +435,21 @@ async function curateOfficialCorpus(service: any, user: any) {
         source_attribution: csvSafeText(source.source_attribution || question.source_attribution,1000),
         official_release_verified: true,
         rights_review_status: "accepted",
+        curation_method: "automated_quality_gate",
+        curation_actor: "radar-ai-training-service",
+        authorization_key: activeGrant.authorization_key,
+        authorization_source_context: activeGrant.source_context,
+        triggered_by_admin_id: user.id,
+        answer_kind: hasPedagogicalExplanation ? "official-answer-with-explanation" : "official-answer-key-only",
+        pedagogical_explanation_available: hasPedagogicalExplanation,
+        quality_checks: [
+          "published_question",
+          "official_release_verified",
+          "accepted_rights_record",
+          "answer_matches_option",
+          "https_sources",
+          "personal_data_pattern_screen",
+        ],
       },
     });
   }
@@ -440,26 +476,46 @@ async function curateOfficialCorpus(service: any, user: any) {
 }
 
 async function exportSft(service: any) {
+  const { data: activeGrants, error: grantError } = await service
+    .from("radar_ai_training_authorizations")
+    .select("id")
+    .eq("is_active", true);
+  if (grantError) throw grantError;
+  const activeGrantIds = new Set((activeGrants || []).map((grant: any) => String(grant.id)));
+
   const { data, error } = await service
     .from("radar_ai_training_examples")
-    .select("example_key,domain,exam_context,task,input,target,rubric,references_json,rights_status,review_status,dataset_split,reviewed_by,reviewed_at,training_rights_basis,training_rights_proof_url,training_rights_note,training_rights_checked_by,training_rights_checked_at")
+    .select("example_key,domain,exam_context,task,input,target,rubric,references_json,rights_status,review_status,dataset_split,reviewed_by,reviewed_at,training_rights_basis,training_rights_proof_url,training_rights_note,training_rights_checked_by,training_rights_checked_at,authorization_id,curation_method,metadata")
     .eq("domain", DOMAIN)
-    .eq("review_status", "approved")
-    .not("reviewed_by", "is", null)
-    .not("training_rights_checked_by", "is", null)
+    .in("review_status", ["approved","auto_approved"])
     .not("training_rights_checked_at", "is", null)
     .not("training_rights_basis", "is", null)
     .not("training_rights_proof_url", "is", null)
     .order("created_at", { ascending: true })
     .limit(2000);
   if (error) throw error;
-  const rows = (data || []).filter((row: any) =>
-    CONTEXTS.has(row.exam_context) &&
-    Object.hasOwn(RIGHTS, row.training_rights_basis) &&
-    httpsUrl(row.training_rights_proof_url) &&
-    csvSafeText(row.training_rights_note, 1000).length >= 20 &&
-    !containsPersonalData({ input: row.input, target: row.target })
-  );
+  const rows = (data || []).filter((row: any) => {
+    const manualReviewIsValid =
+      row.review_status === "approved" &&
+      row.curation_method === "manual" &&
+      Boolean(row.reviewed_by) &&
+      Boolean(row.training_rights_checked_by);
+    const automatedCurationIsValid =
+      row.review_status === "auto_approved" &&
+      row.curation_method === "automated_quality_gate" &&
+      Boolean(row.authorization_id) &&
+      activeGrantIds.has(String(row.authorization_id)) &&
+      row.reviewed_by == null &&
+      row.training_rights_checked_by == null;
+    return (
+      (manualReviewIsValid || automatedCurationIsValid) &&
+      CONTEXTS.has(row.exam_context) &&
+      Object.hasOwn(RIGHTS, row.training_rights_basis) &&
+      httpsUrl(row.training_rights_proof_url) &&
+      csvSafeText(row.training_rights_note, 1000).length >= 20 &&
+      !containsPersonalData({ input: row.input, target: row.target })
+    );
+  });
   return { filename: "radar-ai-sft-approved.jsonl", records: rows, count: rows.length };
 }
 
@@ -511,7 +567,6 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, example });
       }
       case "curate_official_corpus": {
-        if (body.confirmAuthorization !== true) throw new Error("Confirmação administrativa de autorização obrigatória.");
         const result = await curateOfficialCorpus(service, user);
         return json({ ok: true, ...result });
       }

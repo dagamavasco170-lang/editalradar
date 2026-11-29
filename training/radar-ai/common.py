@@ -66,7 +66,7 @@ def get_references(row):
     value = field(row, "references_json", "references", [])
     return value if isinstance(value, list) else []
 
-def validate_record(row):
+def validate_record(row, allow_automated=False):
     errors = []
     if row.get("domain") != DOMAIN:
         errors.append("outside-radar-domain")
@@ -74,8 +74,19 @@ def validate_record(row):
         errors.append("unsupported-exam-context")
     if row.get("task") not in TASKS:
         errors.append("unsupported-task")
-    if field(row, "review_status", "reviewStatus") != "approved":
-        errors.append("not-human-approved")
+
+    review_status = field(row, "review_status", "reviewStatus")
+    curation_method = field(row, "curation_method", "curationMethod")
+    authorization_id = field(row, "authorization_id", "authorizationId")
+    automated = (
+        allow_automated
+        and review_status == "auto_approved"
+        and curation_method == "automated_quality_gate"
+        and bool(authorization_id)
+    )
+    if review_status != "approved" and not automated:
+        errors.append("not-approved-by-allowed-curation-path")
+
     if field(row, "rights_status", "rightsStatus") not in RIGHTS:
         errors.append("rights-not-cleared")
     if field(row, "training_rights_basis", "trainingRightsBasis") not in TRAINING_RIGHTS_BASES:
@@ -86,12 +97,21 @@ def validate_record(row):
     note = field(row, "training_rights_note", "trainingRightsNote")
     if not isinstance(note, str) or len(note.strip()) < 20:
         errors.append("training-rights-note-missing")
-    if not field(row, "training_rights_checked_by", "trainingRightsCheckedBy") or not field(row, "training_rights_checked_at", "trainingRightsCheckedAt"):
-        errors.append("training-rights-review-audit-missing")
+
+    checked_by = field(row, "training_rights_checked_by", "trainingRightsCheckedBy")
+    checked_at = field(row, "training_rights_checked_at", "trainingRightsCheckedAt")
+    reviewer = field(row, "reviewed_by", "reviewedBy")
+    reviewed_at = field(row, "reviewed_at", "reviewedAt")
+    if not checked_at or not reviewed_at:
+        errors.append("training-review-timestamp-missing")
+    if automated:
+        if checked_by or reviewer:
+            errors.append("automated-curation-must-not-claim-human-review")
+    elif not checked_by or not reviewer:
+        errors.append("human-review-audit-missing")
+
     if field(row, "dataset_split", "datasetSplit", "train") not in SPLITS:
         errors.append("invalid-dataset-split")
-    if not field(row, "reviewed_by", "reviewedBy") or not field(row, "reviewed_at", "reviewedAt"):
-        errors.append("missing-reviewer-audit")
     refs = get_references(row)
     if not refs:
         errors.append("missing-references")
@@ -127,7 +147,7 @@ def build_messages(row):
     return [{"role": "system", "content": SYSTEM_PROMPT}, *messages]
 
 def normalize_sft(row):
-    errors = validate_record(row)
+    errors = validate_record(row, allow_automated=True)
     target = row.get("target")
     if not isinstance(target, str) or len(target.strip()) < 20:
         errors.append("target-too-short")
