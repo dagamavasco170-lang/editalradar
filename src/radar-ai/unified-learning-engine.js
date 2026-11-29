@@ -43,6 +43,7 @@ export function buildUnifiedLearningEngine({
   const questionCountByTopic = new Map();
   for (const question of validQuestions) {
     questionCountByTopic.set(question.topicKey, (questionCountByTopic.get(question.topicKey) ?? 0) + 1);
+  }
   const topics = profile.topics.map((topic) => ({
     ...topic,
     availableQuestions: questionCountByTopic.get(topic.topicKey) ?? 0,
