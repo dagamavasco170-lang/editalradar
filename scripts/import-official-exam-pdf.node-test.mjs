@@ -179,6 +179,57 @@ test("OCR não substitui texto nativo quando perde questões já identificadas",
   assert.equal(ocrPreservesQuestionStructure(nativePage, nativeText.replace(/^7$/m, "8")), false);
 });
 
+test("reconhece questões FGV quando o enunciado contém enumerações numéricas", () => {
+  const pages = [{
+    page: 4,
+    text: [
+      "13",
+      "Considere os elementos essenciais à responsabilização de agentes públicos.",
+      "1. Identificação do responsável",
+      "2. Conduta",
+      "3. Nexo de causalidade",
+      "Assinale a alternativa correta.",
+      "(A) Primeira alternativa com conteúdo completo para validação.",
+      "(B) Segunda alternativa com conteúdo completo para validação.",
+      "(C) Terceira alternativa com conteúdo completo para validação.",
+      "(D) Quarta alternativa com conteúdo completo para validação.",
+      "(E) Quinta alternativa com conteúdo completo para validação.",
+      "47",
+      "Leia o trecho a seguir e considere a situação apresentada.",
+      "1. Primeiro elemento da lista de auditoria.",
+      "2. Segundo elemento da lista de auditoria.",
+      "3. Terceiro elemento da lista de auditoria.",
+      "4. Quarto elemento da lista de auditoria.",
+      "Assinale a alternativa correta.",
+      "(A) Primeira alternativa da questão quarenta e sete.",
+      "(B) Segunda alternativa da questão quarenta e sete.",
+      "(C) Terceira alternativa da questão quarenta e sete.",
+      "(D) Quarta alternativa da questão quarenta e sete.",
+      "(E) Quinta alternativa da questão quarenta e sete.",
+      "60",
+      "Leia o trecho a seguir e analise as afirmativas.",
+      "1) A primeira afirmação descrita no trecho.",
+      "2) A segunda afirmação descrita no trecho.",
+      "I. Primeira afirmativa do item.",
+      "II. Segunda afirmativa do item.",
+      "III. Terceira afirmativa do item.",
+      "Está correto o que se afirma em:",
+      "(A) I, apenas.",
+      "(B) II, apenas.",
+      "(C) I e II, apenas.",
+      "(D) II e III, apenas.",
+      "(E) I, II e III."
+    ].join("\n")
+  }];
+  const diagnostics = [];
+  const questions = parseExamPages(pages, documentHash, { diagnostics });
+  assert.deepEqual(questions.map(item => item.source_question_number), [13, 47, 60]);
+  assert.deepEqual(
+    diagnostics.filter(item => [13, 47, 60].includes(item.questionNumber) && item.rejectionReasons?.includes("no_following_option_sequence")),
+    []
+  );
+});
+
 test("interpreta confiança do OCR e reconstrói linhas a partir do TSV do Tesseract", () => {
   const tsv = [
     "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",

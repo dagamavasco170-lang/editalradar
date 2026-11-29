@@ -485,7 +485,18 @@ function hasQuestionOptionSequenceAfterNumber(lines, startIndex, options = {}) {
   const end = Math.min(lines.length, startIndex + MAX_BARE_QUESTION_LOOKAHEAD_LINES + 1);
   for (let index = startIndex + 1; index < end; index += 1) {
     const nextStart = parseQuestionStart(lines[index], options.questionFormat || "multiple_choice");
-    if (nextStart && (options.allowNumberedMultipleChoice !== false || nextStart.style !== "multiple_choice")) break;
+    if (nextStart && (options.allowNumberedMultipleChoice !== false || nextStart.style !== "multiple_choice")) {
+      // Exam booklets often contain enumerated statements inside a prompt
+      // (for example 1., 2), 3.). For a bare FGV question marker, small
+      // numbered items are prompt content, not a new question. A genuine
+      // subsequent FGV question is represented by a bare marker and remains
+      // a hard boundary; numbered question markers above the current item
+      // also remain boundaries.
+      const isPromptEnumeration = nextStart.style === "multiple_choice"
+        && Number(nextStart.number) <= 10
+        && Number(options.currentQuestionNumber) > Number(nextStart.number);
+      if (!isPromptEnumeration) break;
+    }
     const option = parseOption(lines[index]) || (options.allowBareOptions !== false ? parseBareOption(lines[index]) : null);
     if (option?.id === "a" && hasFollowingBareOptionSequence(lines, index, options)) return true;
   }
@@ -664,7 +675,10 @@ export function parseExamPages(pages, documentSha256, {
       }
 
       if (start?.style === "bare_multiple_choice"
-        && !hasQuestionOptionSequenceAfterNumber(lines, lineIndex, { questionFormat, allowNumberedMultipleChoice, allowBareOptions })) {
+        && !hasQuestionOptionSequenceAfterNumber(lines, lineIndex, {
+          questionFormat, allowNumberedMultipleChoice, allowBareOptions,
+          currentQuestionNumber: start.number
+        })) {
         addDiagnostic({
           page: pageNumber,
           questionNumber: Number(start.number),
