@@ -1,6 +1,6 @@
 -- RLS and workflow contract for learner-submitted question issue reports.
 begin;
-select plan(10);
+select plan(11);
 
 insert into auth.users (id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
@@ -13,6 +13,13 @@ values
  ('Direito Administrativo','Atos administrativos','Fácil','Fixture','ER issue report fixture',2026,
   'Enunciado de teste para sinalização de qualidade.','["A","B"]'::jsonb,'A','Explicação de teste.',
   'https://example.com/issue-report','Fixture','public_domain',true,'22222222-2222-2222-2222-222222222222');
+
+insert into public.study_questions
+ (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,answer,explanation,source_url,rights_holder,license_status,published,created_by)
+values
+ ('Direito Administrativo','Atos administrativos','Fácil','Fixture','ER unpublished issue report fixture',2026,
+  'Enunciado privado de teste para sinalização.','["A","B"]'::jsonb,'A','Explicação de teste.',
+  'https://example.com/issue-report-private','Fixture','public_domain',false,'22222222-2222-2222-2222-222222222222');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{}}';
@@ -33,12 +40,20 @@ select is(
  'reporter can read own report'
 );
 select throws_ok(
- $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+ $insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
    select id,'22222222-2222-2222-2222-222222222222','other','Tentativa de falsificar o autor do relato.'
-   from public.study_questions where exam_name='ER issue report fixture'$$,
+   from public.study_questions where exam_name='ER issue report fixture'$,
  '42501',
  'new row violates row-level security policy for table "study_question_issue_reports"',
  'reporter cannot submit a report as another user'
+);
+select throws_ok(
+ $insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
+   select id,'33333333-3333-3333-3333-333333333333','other','Relato sobre questão não publicada.'
+   from public.study_questions where exam_name='ER unpublished issue report fixture'$,
+ '42501',
+ 'new row violates row-level security policy for table "study_question_issue_reports"',
+ 'reporter cannot report an unpublished question'
 );
 select throws_ok(
  $$insert into public.study_question_issue_reports(question_id,reported_by,issue_type,description)
