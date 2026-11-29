@@ -26,7 +26,7 @@ Cada linha do JSONL de revisão deve manter o objeto de resposta gerado e acresc
     {"reviewer_id": "expert-b", "decision": "approved", "scores": {"factual_accuracy":3,"currency":3,"grounding":3,"solution":3,"distractor_analysis":3,"pedagogical_quality":3,"calibration":3,"syllabus_alignment":3}}
   ],
   "reviewed_at": "2026-11-29T12:00:00Z",
-  "evidence_refs": [{"url": "https://fonte.oficial.gov.br/documento"}]
+  "evidence_refs": [{"title": "Documento oficial", "url": "https://fonte.oficial.gov.br/documento"}]
 }
 ```
 
