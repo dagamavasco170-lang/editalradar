@@ -20,6 +20,20 @@ const isHttps=value=>{
  try{const url=new URL(String(value||""));return url.protocol==="https:"&&!url.username&&!url.password;}
  catch{return false;}
 };
+const qualityFlagReferences=flag=>{
+ const parts=[];
+ if(Array.isArray(flag.pages)&&flag.pages.length)parts.push("Páginas: "+flag.pages.filter(Number.isInteger).join(", "));
+ if(Array.isArray(flag.items)&&flag.items.length){
+  const references=flag.items.map(item=>{
+   const question=Number.isInteger(item?.questionNumber)?"questão "+item.questionNumber:null;
+   const page=Number.isInteger(item?.page)?"página "+item.page:null;
+   return [question,page].filter(Boolean).join(" · ");
+  }).filter(Boolean);
+  if(references.length)parts.push(references.join("; "));
+ }
+ if(Array.isArray(flag.missingQuestionNumbers)&&flag.missingQuestionNumbers.length)parts.push("Numeração ausente: "+flag.missingQuestionNumbers.join(", "));
+ return parts.join(" — ");
+};
 
 export default function OfficialExamImportAdmin({authClient,userId}){
  const [rows,setRows]=useState([]);
@@ -39,7 +53,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   setLoading(true);
   try{
    const {data,error}=await authClient.from("study_exam_question_imports")
-    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,prompt,options,suggested_answer,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,status,review_notes,created_at")
+    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,prompt,options,suggested_answer,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,status,review_notes,created_at")
     .eq("status","pending").order("created_at",{ascending:false}).limit(100);
    if(error)throw error;
    setRows(data||[]);setTableReady(true);
@@ -69,6 +83,20 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    }
    if(manifest.imports.length>300)throw new Error("O manifesto excede o limite de 300 questões por envio.");
    const meta=manifest.metadata||{};
+   const qualityReview=manifest.qualityReview??null;
+   if(qualityReview!==null&&(
+    !qualityReview||typeof qualityReview!=="object"||Array.isArray(qualityReview)
+    ||!["checks_passed","attention_required"].includes(qualityReview.status)
+    ||qualityReview.autoPublishAllowed!==false
+    ||qualityReview.humanReviewRequired!==true
+    ||!Array.isArray(qualityReview.flags)||qualityReview.flags.length>20
+    ||JSON.stringify(qualityReview).length>50000
+    ||qualityReview.flags.some(flag=>!flag||typeof flag!=="object"||Array.isArray(flag)
+      ||!/^[a-z0-9_]{1,64}$/.test(String(flag.code||""))
+      ||typeof flag.message!=="string"||flag.message.length>500)
+   )){
+    throw new Error("O relatório de qualidade do manifesto é inválido ou excede os limites permitidos.");
+   }
    const examYear=Number(meta.exam_year);
    const questionFormat=String(meta.question_format||"multiple_choice");
    if(!["multiple_choice","true_false"].includes(questionFormat))throw new Error("Formato de questão inválido no manifesto.");
@@ -124,7 +152,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      source_terms_url:isHttps(meta.source_terms_url)?meta.source_terms_url:null,
      source_restrictions:String(meta.source_restrictions||"").slice(0,2000),
      source_license:meta.source_license||null,source_attribution:meta.source_attribution||null,
-     rights_review_status:"not_reviewed",status:"pending",
+     rights_review_status:"not_reviewed",quality_review:qualityReview,status:"pending",
      review_notes:[...(Array.isArray(manifest.warnings)?manifest.warnings:[]),String(item.review_notes||"")].join(" ").slice(0,4000),
      created_by:userId
     };
@@ -217,6 +245,11 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <span>Questão {question.source_question_number} · página {question.source_page}</span>
      </div>
      <div className="official-exam-meta"><span>{question.discipline}</span><span>{question.topic}</span><span>{rightsLabel(question.rights_basis)}</span></div>
+     {question.quality_review&&<div className={"official-exam-quality-review "+(question.quality_review.status==="attention_required"?"warning":"success")} role="status">
+      <strong>{question.quality_review.status==="attention_required"?"Revisão de qualidade necessária":"Verificações estruturais sem alertas"}</strong>
+      <span>{question.quality_review.flags.length} alerta(s) · revisão humana obrigatória</span>
+      {question.quality_review.flags.map((flag,index)=><div key={flag.code+"-"+index}><p><strong>{flag.code}:</strong> {flag.message}</p>{qualityFlagReferences(flag)&&<small>{qualityFlagReferences(flag)}</small>}</div>)}
+     </div>}
      <p>{question.prompt}</p>
      {options.length>0&&<ul>{options.map(option=><li key={option.id}><strong>{String(option.id).toUpperCase()} — </strong>{option.text}</li>)}</ul>}
      {question.review_notes&&<small>{question.review_notes}</small>}

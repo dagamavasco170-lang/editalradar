@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
+import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
 export const MAX_PDF_PAGES = 300;
@@ -1134,6 +1135,16 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
   });
   manifest.extractionSelection = extractionSelection;
   manifest.questionParsingDiagnostics = questionParsingDiagnostics;
+  manifest.qualityReview = buildExamIngestionQualityReview({
+    pages,
+    questions,
+    diagnostics: questionParsingDiagnostics,
+    expectedQuestionCount: metadata.expected_question_count
+  });
+  if (manifest.qualityReview.flags.length) {
+    warnings.push("Revisão de qualidade necessária: " + manifest.qualityReview.flags.map(flag => flag.code).join(", ") + ".");
+    manifest.warnings = warnings;
+  }
   return manifest;
   } finally {
     if (inputHandle) await inputHandle.close().catch(() => {});

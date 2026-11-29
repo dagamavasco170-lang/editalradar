@@ -24,6 +24,12 @@ A Lei 9.610/1998 exclui textos de atos oficiais de proteção autoral (art. 8º,
 
 O modo `stage` preserva o trabalho de extração e permite que os itens sejam revisados; não os torna automaticamente públicos. O modo `publish` exige uma decisão de fonte documentada. A autorização não precisa ser repetida para cada item quando o mesmo fundamento cobre a prova/caderno.
 
+## Quality gates e revisão humana
+
+O manifesto inclui `qualityReview`, com alertas determinísticos para páginas com pouco texto, questões rejeitadas por estrutura incompleta, dependência de conteúdo visual, OCR abaixo do limiar e lacunas de numeração quando `expected_question_count` é informado nos metadados. Os alertas indicam páginas e números de questão para facilitar a conferência.
+
+`autoPublishAllowed` permanece sempre `false`; mesmo quando não há alertas, a revisão humana, a conferência do gabarito definitivo e a análise dos direitos de reutilização continuam obrigatórias. A camada não interpreta imagens ou tabelas e não comprova correção factual.
+
 ## Critérios de qualidade
 
 - PDF obtido diretamente da banca ou órgão oficial; não copiar acervos de agregadores.
