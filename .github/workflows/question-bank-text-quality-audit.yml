@@ -55,7 +55,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: radar-text-quality-audit-\${{ github.run_id }}
+          name: radar-text-quality-audit-${{ github.run_id }}
           path: |
             .cache/question-bank-text-quality-report.json
             .cache/question-bank-text-quality-report.md
