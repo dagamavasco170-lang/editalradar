@@ -21,6 +21,7 @@ import {
   canPromoteStagedImport,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
+  filterSourcesByConfiguredUrls,
   variantIdentity
 } from "./automatic-official-exam-ingestion.mjs";
 
