@@ -246,6 +246,45 @@ test("reconhece questões FGV quando o enunciado contém enumerações numérica
   );
 });
 
+test("ignora seção discursiva e não confunde subitens (a)-(d) com alternativas", () => {
+  const pages = [
+    {
+      page: 1,
+      text: [
+        "1",
+        "Enunciado objetivo suficientemente longo para validar a questão e seu contexto jurídico.",
+        "(A) Primeira alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(B) Segunda alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(C) Terceira alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(D) Quarta alternativa objetiva com conteúdo suficiente para avaliação.",
+        "(E) Quinta alternativa objetiva com conteúdo suficiente para avaliação."
+      ].join("\n")
+    },
+    {
+      page: 2,
+      text: [
+        "Questão Discursiva (Contas Públicas)",
+        "1",
+        "Uma sociedade empresária deve indicar e explicar os fluxos de caixa das atividades.",
+        "(a) O fluxo de caixa gerado ou consumido pela atividade operacional.",
+        "(b) O fluxo de caixa gerado ou consumido pela atividade de investimento.",
+        "(c) O fluxo de caixa gerado ou consumido pela atividade de financiamento.",
+        "(d) A informação a evidenciar caso seja usado o método direto."
+      ].join("\n")
+    }
+  ];
+
+  const rows = parseExamPages(pages, documentHash, {
+    questionFormat: "multiple_choice",
+    allowNumberedMultipleChoice: true,
+    allowBareOptions: false
+  });
+
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows.map(row => row.source_question_number), [1]);
+  assert.equal(rows[0].source_page, 1);
+});
+
 test("interpreta confiança do OCR e reconstrói linhas a partir do TSV do Tesseract", () => {
   const tsv = [
     "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",

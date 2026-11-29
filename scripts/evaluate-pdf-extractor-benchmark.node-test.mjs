@@ -84,6 +84,28 @@ test("normaliza alternativas Docling em listas Markdown antes de avaliar opçõe
 });
 
 
+test("separa alternativas Docling inline A-E antes de avaliar a questão", () => {
+  const pages = [{
+    page: 1,
+    text: [
+      "1",
+      "Enunciado completo com alternativas apresentadas em um único parágrafo. (A) Primeira alternativa com conteúdo suficientemente extenso. (B) Segunda alternativa com conteúdo suficientemente extenso. (C) Terceira alternativa com conteúdo suficientemente extenso. (D) Quarta alternativa com conteúdo suficientemente extenso.",
+      "- (E) Quinta alternativa com conteúdo suficientemente extenso."
+    ].join("\n")
+  }];
+
+  const result = evaluateEngineDocument(
+    { expectedQuestions: 1, questionFormat: "multiple_choice" },
+    pages
+  );
+
+  assert.equal(result.uniqueQuestions, 1);
+  assert.equal(result.extractedQuestionRows, 1);
+  assert.equal(result.completeOptionSets, 1);
+  assert.deepEqual(result.missing, []);
+  assert.equal(result.complete, true);
+});
+
 test("inclui dados dos candidatos rejeitados no relatório de avaliação", () => {
   const pages = [{
     page: 2,

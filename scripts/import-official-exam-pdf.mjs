@@ -657,8 +657,19 @@ export function parseExamPages(pages, documentSha256, {
       current.ocrConfidence = Number(page.ocrConfidence) || current.ocrConfidence || null;
     }
     const lines = String(page.text || "").replace(/\r/g, "").split("\n");
+    let discursiveSectionStarted = false;
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const line = lines[lineIndex];
+      if (!discursiveSectionStarted && questionFormat === "multiple_choice"
+        && /^\s*(?:(?:QUEST(?:Ã|A)O|PROVA)\s+)?DISCURSIVA\b/iu.test(line)) {
+        // FGV discursiva sections use (a), (b), ... subitems. They are not
+        // objective alternatives and must not become duplicate question rows.
+        flush();
+        activeCommandLines = [];
+        discursiveSectionStarted = true;
+        continue;
+      }
+      if (discursiveSectionStarted) continue;
       let start = parseQuestionStart(line, questionFormat);
 
       if (start?.style === "multiple_choice" && !allowNumberedMultipleChoice) {

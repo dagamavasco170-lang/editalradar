@@ -16,12 +16,43 @@ function expectedRange(count) {
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
+function normalizeDoclingPageText(value) {
+  const bulletNormalized = String(value ?? "")
+    .replace(/^([ \t]*)[-*+]\s+(?=\([A-F]\)|[A-F][).:-])/gim, "$1");
+
+  return bulletNormalized.split("\n").flatMap(line => {
+    const markers = [...line.matchAll(/\(([A-E])\)\s+/giu)];
+    const labels = markers.map(marker => marker[1].toLowerCase());
+    let sequenceStart = -1;
+    for (let index = 0; index <= labels.length - 4; index += 1) {
+      if (labels.slice(index, index + 4).join("") === "abcd") {
+        sequenceStart = index;
+        break;
+      }
+    }
+    if (sequenceStart < 0) return [line];
+
+    const sequenceEnd = sequenceStart + (labels[sequenceStart + 4] === "e" ? 5 : 4);
+    const sequence = markers.slice(sequenceStart, sequenceEnd);
+    const normalized = [];
+    const promptPrefix = line.slice(0, sequence[0].index).trim();
+    if (promptPrefix) normalized.push(promptPrefix);
+    for (let index = 0; index < sequence.length; index += 1) {
+      const start = sequence[index].index;
+      const end = sequence[index + 1]?.index ?? line.length;
+      const optionLine = line.slice(start, end).trim();
+      if (optionLine) normalized.push(optionLine);
+    }
+    return normalized;
+  }).join("\n");
+}
+
 export function evaluateEngineDocument(document, pages, { documentHash = "a".repeat(64) } = {}) {
   const diagnostics = [];
   const normalizedPages = (Array.isArray(pages) ? pages : [])
     .map((page, index) => ({
       page: Number(page.page ?? page.pageNo ?? index + 1),
-      text: String(page.text ?? "").replace(/^([ \t]*)[-*+]\s+(?=\([A-F]\)|[A-F][).:-])/gim, "$1")
+      text: normalizeDoclingPageText(page.text)
     }))
     .sort((left, right) => left.page - right.page);
 
