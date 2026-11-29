@@ -53,6 +53,12 @@ create policy "Users submit own question issue reports"
     and reviewed_by is null
     and reviewed_at is null
     and admin_notes = ''
+    and exists (
+      select 1
+        from public.study_questions q
+       where q.id = question_id
+         and q.published = true
+    )
   );
 
 drop policy if exists "Admins read all question issue reports"
