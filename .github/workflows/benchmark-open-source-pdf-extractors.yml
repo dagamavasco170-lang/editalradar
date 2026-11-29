@@ -35,14 +35,6 @@ jobs:
       fail-fast: false
       matrix:
         engine: [docling, paddleocr]
-    env:
-      HF_HOME: ${{ runner.temp }}/huggingface
-      PADDLE_HOME: ${{ runner.temp }}/paddle
-      DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
-      PADDLE_PDX_CACHE_HOME: ${{ runner.temp }}/paddlex
-      OMP_NUM_THREADS: "4"
-      OPENBLAS_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "4"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,7 +45,6 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-          cache: pip
 
       - name: Configure Node.js
         uses: actions/setup-node@v7
@@ -67,12 +58,25 @@ jobs:
 
       - name: Install Docling (pinned release)
         if: matrix.engine == 'docling'
+        env:
+          HF_HOME: ${{ runner.temp }}/huggingface
+          DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
+          OMP_NUM_THREADS: "4"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "4"
         run: |
           python -m pip install --upgrade pip
           python -m pip install "docling==2.154.0"
 
       - name: Install PaddlePaddle CPU and PP-StructureV3 (pinned releases)
         if: matrix.engine == 'paddleocr'
+        env:
+          HF_HOME: ${{ runner.temp }}/huggingface
+          PADDLE_HOME: ${{ runner.temp }}/paddle
+          PADDLE_PDX_CACHE_HOME: ${{ runner.temp }}/paddlex
+          OMP_NUM_THREADS: "4"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "4"
         run: |
           python -m pip install --upgrade pip
           python -m pip install "paddlepaddle==3.2.0" \
@@ -86,6 +90,14 @@ jobs:
           node --test scripts/evaluate-pdf-extractor-benchmark.node-test.mjs
 
       - name: Run ${{ matrix.engine }} extraction on official FGV PDFs
+        env:
+          HF_HOME: ${{ runner.temp }}/huggingface
+          PADDLE_HOME: ${{ runner.temp }}/paddle
+          DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
+          PADDLE_PDX_CACHE_HOME: ${{ runner.temp }}/paddlex
+          OMP_NUM_THREADS: "4"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "4"
         run: |
           mkdir -p .cache/pdf-extractor-benchmark
           python scripts/pdf-extractor-benchmark.py \
