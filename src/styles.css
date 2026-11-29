@@ -4779,3 +4779,15 @@ html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-col
   .study-page .study-question-bank .question-options .option{font-size:14px}
   .study-page .study-question-bank .question-meta span{font-size:11px}
 }
+
+
+/* Relatos de qualidade das questões */
+.question-issue-report{display:grid;gap:12px;margin:16px 0;padding-top:12px;border-top:1px solid var(--border,#d8dee8)}
+.question-issue-report-form{display:grid;gap:12px;padding:14px;border:1px solid var(--border,#d8dee8);border-radius:12px;background:var(--surface-soft,#f7f8fa)}
+.question-issue-report-form label,.question-issue-reports-admin label{display:grid;gap:6px;font-weight:600}
+.question-issue-report-form textarea,.question-issue-reports-admin textarea{width:100%;min-height:84px}
+.question-issue-report-footer,.question-issue-reports-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.question-issue-report-footer small{color:var(--text-muted,#667085)}
+.question-issue-reports-admin{display:grid;gap:14px}
+.question-issue-reports-admin blockquote{margin:10px 0;padding:12px 14px;border-left:3px solid var(--accent,#64748b);background:var(--surface-soft,#f7f8fa);white-space:pre-wrap}
+@media(max-width:640px){.question-issue-report-footer{align-items:stretch;flex-direction:column}.question-issue-report-footer button{width:100%}}
