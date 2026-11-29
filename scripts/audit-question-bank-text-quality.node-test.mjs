@@ -79,7 +79,7 @@ test("métricas contam campos de whitespace mesmo quando a questão também exig
   };
   const report = await auditQuestionRecords([question], [importRow], {
     auditDocument: async (document, questionById) => ({
-      report: { status: "completed", sourceMatchedQuestions: 1, suggestions: 0, manualReviews: 1 },
+      report: { status: "completed", sourceMatchedQuestions: 1, questionsLocatedInSource: 1, locationCoverageRatio: 1, verifiedForCoverage: true, suggestions: 0, manualReviews: 1 },
       findings: [{
         questionId: 77,
         status: "manual_review_content_mismatch",
@@ -93,4 +93,25 @@ test("métricas contam campos de whitespace mesmo quando a questão também exig
   });
   assert.equal(report.summary.confirmedWhitespaceFields, 1);
   assert.equal(report.summary.questionsWithConfirmedWhitespace, 1);
+});
+
+test("documento com baixa cobertura não conta como questão auditada com fonte", async () => {
+  const question = { id: 88, prompt: "Texto", options: [], published: true };
+  const importRow = {
+    published_question_id: 88,
+    source_document_sha256: "b".repeat(64),
+    exam_pdf_url: "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf",
+    source_page: 1,
+    source_question_number: 1,
+    status: "imported"
+  };
+  const report = await auditQuestionRecords([question], [importRow], {
+    auditDocument: async () => ({
+      report: { status: "completed_low_coverage", parsedQuestions: 10, questionsLocatedInSource: 0, locationCoverageRatio: 0, verifiedForCoverage: false, sourceMatchedQuestions: 0, suggestions: 0, manualReviews: 1 },
+      findings: []
+    })
+  });
+  assert.equal(report.summary.verifiedDocuments, 0);
+  assert.equal(report.summary.documentsWithLowCoverage, 1);
+  assert.equal(report.summary.questionsWithoutOfficialPdf, 1);
 });
