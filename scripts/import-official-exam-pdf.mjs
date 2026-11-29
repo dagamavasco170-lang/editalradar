@@ -244,7 +244,7 @@ const ENGLISH_FUNCTION_WORDS = new Set([
 ]);
 
 function isLikelyEnglishSpacingText(value) {
-  const words = String(value ?? "").toLocaleLowerCase("en").match(/\\p{L}+/gu) || [];
+  const words = String(value ?? "").toLocaleLowerCase("en").match(/\p{L}+/gu) || [];
   if (words.length < 8) return false;
   const commonWords = words.filter(word => ENGLISH_FUNCTION_WORDS.has(word)).length;
   return commonWords >= 2 && commonWords / words.length >= 0.16;
