@@ -58,6 +58,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: codeql-sarif-${{ matrix.language }}-${{ github.run_id }}
-          path: post-processed-results/**/*.sarif
+          path: results/**/*.sarif
+            post-processed-results/**/*.sarif
           if-no-files-found: warn
           retention-days: 7
