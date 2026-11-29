@@ -568,6 +568,55 @@ test("separa colunas FGV com somente três linhas de alinhamento entre os blocos
   assert.match(separated.text, /38\. A segunda questão/);
 });
 
+
+test("mantém alternativas de duas questões em colunas opostas quando o recuo da direita varia", () => {
+  const leftAligned = [
+    "25",
+    "Considere a regra lógica e assinale a alternativa correta.",
+    "A equipe avalia as proposições e seus efeitos no sistema.",
+    "O enunciado continua com informações para a resolução.",
+    "A conclusão deve considerar as condições apresentadas.",
+    "Escolha a opção que representa corretamente a situação."
+  ];
+  const rightAligned = [
+    "28",
+    "Um sistema utiliza sensores e pode operar em manutenção.",
+    "Considere as proposições definidas para o monitoramento.",
+    "O sistema aciona alertas de acordo com a regra descrita.",
+    "A expressão deve representar o comportamento esperado.",
+    "Selecione a alternativa que descreve essa condição."
+  ];
+  const layout = leftAligned.map((line, index) =>
+    line.padEnd(70, " ") + "  " + rightAligned[index]
+  );
+  const leftOptions = [
+    "(A) Primeira alternativa da questão vinte e cinco.",
+    "(B) Segunda alternativa da questão vinte e cinco.",
+    "(C) Terceira alternativa da questão vinte e cinco.",
+    "(D) Quarta alternativa da questão vinte e cinco.",
+    "(E) Quinta alternativa da questão vinte e cinco."
+  ];
+  const rightOptions = [
+    "(A) Primeira alternativa da questão vinte e oito.",
+    "(B) Segunda alternativa da questão vinte e oito.",
+    "(C) Terceira alternativa da questão vinte e oito.",
+    "(D) Quarta alternativa da questão vinte e oito.",
+    "(E) Quinta alternativa da questão vinte e oito."
+  ];
+  layout.push(...leftOptions);
+  layout.push(...rightOptions.map(line => " ".repeat(80) + line));
+
+  const separated = splitPdfColumns(layout.join("\\n"));
+  assert.equal(separated.split, true, JSON.stringify(separated));
+  const diagnostics = [];
+  const rows = parseExamPages([{ page: 6, text: separated.text }], documentHash, { diagnostics });
+  assert.deepEqual(rows.map(row => row.source_question_number), [25, 28], JSON.stringify(diagnostics));
+  assert.deepEqual(rows.map(row => row.options.map(option => option.id)), [
+    ["a", "b", "c", "d", "e"],
+    ["a", "b", "c", "d", "e"]
+  ]);
+});
+
 test("separa colunas quando apenas uma coluna contém questões", () => {
   const left = [
     "An article explains public service management.",
