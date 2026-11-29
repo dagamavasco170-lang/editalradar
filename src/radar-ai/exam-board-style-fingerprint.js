@@ -1,7 +1,6 @@
 /** Evidence-based descriptive fingerprint for exam-board question styles. */
 import { normalizeQuestionRecord } from "./question-intelligence.js";
 
-const clean = (value) => typeof value === "string" ? value.trim() : "";
 const patterns = [
   { key: "negative-command", label: "Comando negativo (incorreta, exceto, não)", regex: /\b(incorreta|incorrecta|exceto|não|nao|assinale a alternativa que não)\b/i },
   { key: "legal-citation", label: "Referência normativa explícita", regex: /\b(art(?:igo)?\.?\s*\d+|lei\s*(?:n[ºo.]?\s*)?\d|decreto\s*(?:n[ºo.]?\s*)?\d|constitui[cç][aã]o)\b/i },
@@ -42,7 +41,7 @@ export function analyzeExamBoardStyle(records = []) {
       statementLength: { average: average(statementLengths), min: Math.min(...statementLengths), max: Math.max(...statementLengths) },
       optionsPerQuestion: { average: average(optionCounts), min: Math.min(...optionCounts), max: Math.max(...optionCounts) },
       signals: signalCounts,
-      disclaimer: "Descriptiveo corpus informado; não representa toda a banca nem prevê prova futura."
+      disclaimer: "Descritivo do corpus informado; não representa toda a banca nem prevê prova futura."
     };
   }).sort((a,b) => b.sampleSize - a.sampleSize || a.board.localeCompare(b.board));
   return { totalValid: valid.length, rejectedCount: rejected.length, boards, rejected };
