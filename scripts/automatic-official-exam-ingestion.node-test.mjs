@@ -697,6 +697,21 @@ test("recovers FGV aligned answer rows with annulled asterisks", () => {
 });
 
 
+test("source filter restricts PR ingestion to explicitly registered exam pages", () => {
+  const rows = [
+    { source_url: "https://conhecimento.fgv.br/concursos/dataprev26" },
+    { source_url: "https://conhecimento.fgv.br/concursos/tcepe" },
+    { source_url: "https://conhecimento.fgv.br/cpnu2" },
+    { source_url: "https://conhecimento.fgv.br/concursos/other" }
+  ];
+  const selected = filterSourcesByConfiguredUrls(
+    rows,
+    "https://conhecimento.fgv.br/concursos/dataprev26;https://conhecimento.fgv.br/concursos/tcepe;https://conhecimento.fgv.br/cpnu2"
+  );
+  assert.equal(selected.length, 3);
+  assert.equal(filterSourcesByConfiguredUrls(rows, "").length, 4);
+});
+
 test("official-publication sources are approved at source level without per-question permission", () => {
   const officialSource = {
     published: true,
