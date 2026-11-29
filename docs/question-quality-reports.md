@@ -1,7 +1,7 @@
 # Sinalizações de qualidade de questões
 
 ## Fluxo do estudante
-- Questões persistidas em `study_questions` podem receber sinalizações autenticadas.
+- Somente questões persistidas e publicadas em `study_questions` podem receber sinalizações autenticadas; a regra também é imposta por RLS no banco.
 - O estudante escolhe uma categoria e descreve o problema (10–1.000 caracteres).
 - A aplicação envia apenas a identidade da questão, categoria e relato; não copia automaticamente o enunciado nem dados pessoais adicionais.
 - Um mesmo estudante não pode manter dois relatos pendentes da mesma categoria para a mesma questão.
