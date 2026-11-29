@@ -516,6 +516,7 @@ jobs:
           - Verificação automática de novas versões, com nova tentativa após falhas temporárias.
           - Download com conferência SHA-256 e validação da assinatura antes de instalar.
           - Instalação encaminhada pelo instalador seguro do Android, com confirmação do usuário.
+          - Sincronização de conta resiliente: favoritos, alertas, tarefas e notificações ficam em fila local por usuário e são reenviados após a reconexão.
           - Melhorias de estabilidade, segurança e experiência de uso.
           EOF
 
