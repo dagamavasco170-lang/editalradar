@@ -17,7 +17,7 @@ Não treinamos um foundation model do zero. Esse processo exigiria uma quantidad
 
 Todo exemplo precisa declarar o domínio public-exams-br, um contexto permitido de concurso, tarefa aceita, revisão humana aprovada e identificada, direito de uso liberado, referências HTTPS e split train/validation/test. Dados pessoais, exemplos genéricos, fontes sem direitos claros, duplicatas e registros sem trilha de revisão são rejeitados.
 
-Conteúdo público na internet não é automaticamente livre para treinamento. Use domínio público, conteúdo licenciado ou fontes cujo termo autorize esse uso. Dados de desempenho dos estudantes devem ficar separados e não entram automaticamente no conjunto geral.
+Questões oficiais publicadas podem ser usadas neste projeto conforme a autorização informada pelo responsável, desde que a questão importada tenha revisão de direitos aceita no EditalRadar e a curadoria administrativa registre a origem, o link de publicação e a confirmação específica de uso em treinamento. Conteúdo autoral e licenciado também exige registro de fundamento. Dados de desempenho dos estudantes devem ficar separados e não entram automaticamente no conjunto geral.
 
 ## Executar em Kaggle ou Colab gratuitos
 
@@ -44,4 +44,4 @@ Execute também o baseline sem --adapter. Avaliadores devem comparar as resposta
 
 Kaggle e Colab gratuitos têm cotas, filas, interrupções e disponibilidade variável; não garantem treinamento contínuo nem inferência 24 horas por dia. Os scripts não criam máquina paga nem usam fallback para API paga. Treinamento acontece fora das Edge Functions. Nunca coloque chaves Supabase ou dados pessoais em notebooks públicos. Datasets, pesos e checkpoints não devem ser enviados ao Git.
 
-O pipeline não inclui corpus real, não inicia treinamento sozinho, não exporta dados de produção, não hospeda inferência e não publica uma nova versão. Primeiro será necessário formar um dataset autorizado e representativo. O modelo 0.6B pode ser insuficiente para questões complexas; só será escolhido após benchmarking.
+A função administrativa `radar-ai-training` permite listar as questões publicadas, curar exemplos com gabarito e justificativa revisados e exportar somente registros SFT/DPO aprovados para JSONL. A função exige sessão verificada e `app_metadata.role=admin`; as tabelas permanecem privadas. O pipeline ainda não inicia treinamento sozinho, não hospeda inferência nem publica uma nova versão. Primeiro será necessário formar um dataset autorizado e representativo. O modelo 0.6B pode ser insuficiente para questões complexas; só será escolhido após benchmarking.

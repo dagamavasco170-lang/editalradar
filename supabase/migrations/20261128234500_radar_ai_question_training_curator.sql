@@ -1,4 +1,6 @@
 -- Explicit, auditable rights review for question-based Radar AI training.
+-- The project owner confirms that the official exam materials included here are authorized for training;
+-- imports must still have an accepted upstream rights review and an administrator attestation.
 ALTER TABLE public.radar_ai_training_examples
   ADD COLUMN IF NOT EXISTS source_question_id bigint REFERENCES public.study_questions(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS training_rights_basis text,
@@ -20,7 +22,7 @@ BEGIN
     ALTER TABLE public.radar_ai_training_examples
       ADD CONSTRAINT radar_ai_training_examples_training_rights_basis_check
       CHECK (training_rights_basis IS NULL OR training_rights_basis IN (
-        'own_content','written_permission','public_domain','cc_by','cc_by_sa'
+        'own_content','written_permission','official_publication','public_domain','cc_by','cc_by_sa'
       )) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='radar_ai_training_preferences_training_rights_basis_check') THEN
@@ -77,6 +79,6 @@ CREATE INDEX IF NOT EXISTS radar_ai_training_preferences_approved_export_idx
 COMMENT ON COLUMN public.radar_ai_training_examples.source_question_id IS
   'Provenance link to the EditalRadar question used to curate this supervised example.';
 COMMENT ON COLUMN public.radar_ai_training_examples.training_rights_basis IS
-  'Specific basis confirmed by an administrator for model-training use; official publication alone is not a basis.';
+  'Specific training-rights basis confirmed by an administrator; official-publication imports also require an accepted upstream rights review.';
 COMMENT ON COLUMN public.radar_ai_training_preferences.training_rights_basis IS
   'Specific basis confirmed by an administrator for model-training use; official publication alone is not a basis.';

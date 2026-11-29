@@ -33,6 +33,7 @@ const RIGHTS: Record<string,string> = {
   public_domain: "public_domain",
   cc_by: "cc_by",
   cc_by_sa: "cc_by_sa",
+  official_publication: "official_publication",
 };
 const EMAIL = /\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/;
 const CPF = /\b\d{3}[.]?\d{3}[.]?\d{3}[-]?\d{2}\b/;
@@ -103,7 +104,7 @@ async function listCandidates(service: any) {
     .select("id,discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,origin,review_status,source_license,source_attribution,content_license")
     .eq("published", true)
     .order("id", { ascending: false })
-    .limit(200);
+    .limit(1000);
   if (error) throw error;
   const rows = data || [];
   const ids = rows.map((row: any) => row.id);
@@ -146,19 +147,34 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
   const task = csvSafeText(body.task || "question-analysis", 60);
   const split = csvSafeText(body.datasetSplit || "train", 20);
   const rightsBasis = csvSafeText(body.trainingRightsBasis, 40);
-  const proofUrl = httpsUrl(body.trainingRightsProofUrl);
-  const rightsNote = csvSafeText(body.trainingRightsNote, 1000);
+  let proofUrl = httpsUrl(body.trainingRightsProofUrl);
+  let rightsNote = csvSafeText(body.trainingRightsNote, 1000);
   const target = csvSafeText(body.target, 5000);
 
   if (!CONTEXTS.has(examContext)) throw new Error("Contexto de concurso inválido.");
   if (!TASKS.has(task)) throw new Error("Tarefa de treinamento inválida.");
   if (!["train","validation","test"].includes(split)) throw new Error("Divisão do conjunto inválida.");
   if (!Object.hasOwn(RIGHTS, rightsBasis)) throw new Error("Fundamento de direitos de treinamento inválido.");
-  if (!proofUrl) throw new Error("Informe um comprovante HTTPS de licença ou autorização para uso em treinamento.");
   if (rightsNote.length < 20) throw new Error("Explique o fundamento de uso em pelo menos 20 caracteres.");
 
   const { question, answer } = await fetchQuestion(service, questionId);
   if (!httpsUrl(question.source_url)) throw new Error("A questão não possui uma fonte HTTPS válida.");
+  if (rightsBasis === "official_publication") {
+    if (question.origin !== "exam_import") {
+      throw new Error("O fundamento publicação oficial só pode ser usado para questão importada de uma banca/órgão.");
+    }
+    const { data: imported, error: importError } = await service
+      .from("study_exam_question_imports")
+      .select("rights_review_status,status,rights_basis,source_license,license_proof_url")
+      .eq("published_question_id", questionId)
+      .maybeSingle();
+    if (importError) throw importError;
+    if (!imported || imported.status !== "published" || imported.rights_review_status !== "accepted" || imported.rights_basis !== "official_publication") {
+      throw new Error("A questão não possui revisão de direitos aprovada no registro de importação oficial.");
+    }
+    proofUrl = proofUrl || httpsUrl(imported.license_proof_url) || httpsUrl(question.source_url);
+    rightsNote = rightsNote || "Publicação oficial da banca com revisão de direitos aceita no EditalRadar; responsável confirmou autorização para uso em treinamento.";
+  }
   if (question.origin === "exam_import" && rightsBasis === "own_content") {
     throw new Error("Uma questão importada de banca não pode ser declarada conteúdo próprio do EditalRadar.");
   }
@@ -184,6 +200,9 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
   }
   if (containsPersonalData({ prompt, target: finalTarget })) throw new Error("O exemplo parece conter dados pessoais; remova-os antes de incluir no treinamento.");
 
+  proofUrl = proofUrl || httpsUrl(question.license_proof_url) || httpsUrl(question.source_url);
+  if (!proofUrl) throw new Error("A questão não possui link HTTPS para registrar sua origem e comprovante.");
+  if (rightsNote.length < 20) throw new Error("Explique o fundamento de uso em pelo menos 20 caracteres.");
   const references = [
     { title: csvSafeText(question.exam_name || question.topic, 180), url: question.source_url },
     { title: "Comprovante de direitos para treinamento", url: proofUrl },
