@@ -88,6 +88,9 @@ test.describe("Experiência móvel do EditalRadar", () => {
       await page.getByRole("button", { name: /Área de estudos/ }).tap();
 
       const nav = page.getByRole("tablist", { name: "Seções da área de estudos" });
+      await expect(nav).toBeVisible();
+      await expect(page.locator(".study-overview-heading h2")).toBeVisible();
+      await expect(page.locator(".study-overview-card strong").first()).toBeVisible();
       const overviewMetrics = await page.evaluate(() => {
         const size = (selector) => {
           const node = document.querySelector(selector);
