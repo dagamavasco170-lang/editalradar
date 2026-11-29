@@ -1167,76 +1167,18 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
     diagnostic.spacingRepairs = [];
     if (mode === "publish") {
+      // Política gratuita: a ingestão automática não chama modelos externos.
+      // Itens com espaçamento suspeito são mantidos fora do dataset e passam
+      // pelo fluxo de quarentena abaixo, sem tentar "corrigir" texto por Gemini/API.
       const repairBatch = buildRadarAiSpacingRepairBatch(parsingDiagnostics);
-      if (repairBatch.length) {
-        stage = diagnostic.stage = "radar_ai_spacing_repair";
-        try {
-          const modelRepairs = await requestRadarAiSpacingRepairs(repairBatch.map(item => item.question));
-          if (modelRepairs.length !== repairBatch.length) {
-            throw new Error("O Radar AI não retornou uma correção para cada candidato.");
-          }
-          for (let index = 0; index < repairBatch.length; index += 1) {
-            const { diagnostic: candidateDiagnostic } = repairBatch[index];
-            const validation = validateRadarAiSpacingRepair(candidateDiagnostic, modelRepairs[index]);
-            if (!validation.valid) {
-              candidateDiagnostic.spacingRepairStatus = "review_required";
-              diagnostic.spacingRepairs.push({
-                page: candidateDiagnostic.page,
-                questionNumber: candidateDiagnostic.questionNumber,
-                status: "review_required",
-                reasons: validation.errors
-              });
-              continue;
-            }
-
-            const repaired = validation.question;
-            const existingKey = repaired.page + ":" + repaired.questionNumber;
-            const existing = new Set((manifest.imports || []).map(question =>
-              Number(question.source_page) + ":" + Number(question.source_question_number)
-            ));
-            if (existing.has(existingKey)) {
-              candidateDiagnostic.spacingRepairStatus = "review_required";
-              diagnostic.spacingRepairs.push({
-                page: repaired.page,
-                questionNumber: repaired.questionNumber,
-                status: "review_required",
-                reasons: ["duplicate_source_page_number"]
-              });
-              continue;
-            }
-            const canonical = normalizeQuestionText(
-              repaired.prompt + " " + repaired.options.map(option => option.id + " " + option.text).join(" ")
-            );
-            manifest.imports.push({
-              source_page: repaired.page,
-              source_question_number: repaired.questionNumber,
-              prompt: repaired.prompt,
-              options: repaired.options,
-              suggested_answer: null,
-              fingerprint: sha256(canonical),
-              ocr_used: Boolean(candidateDiagnostic.ocrUsed),
-              ocr_confidence: Number(candidateDiagnostic.ocrConfidence) || null,
-              review_notes: "Espaçamento restaurado pelo Radar AI. A validação preservou todos os caracteres não brancos e a identidade das alternativas."
-            });
-            candidateDiagnostic.spacingRepairStatus = "repaired";
-            diagnostic.spacingRepairs.push({
-              page: repaired.page,
-              questionNumber: repaired.questionNumber,
-              status: "repaired",
-              confidence: repaired.confidence
-            });
-          }
-        } catch (error) {
-          for (const { diagnostic: candidateDiagnostic } of repairBatch) {
-            candidateDiagnostic.spacingRepairStatus = "review_required";
-            diagnostic.spacingRepairs.push({
-              page: candidateDiagnostic.page,
-              questionNumber: candidateDiagnostic.questionNumber,
-              status: "review_required",
-              reasons: [String(error?.message || error).slice(0, 300)]
-            });
-          }
-        }
+      for (const { diagnostic: candidateDiagnostic } of repairBatch) {
+        candidateDiagnostic.spacingRepairStatus = "quarantined_free_only";
+        diagnostic.spacingRepairs.push({
+          page: candidateDiagnostic.page,
+          questionNumber: candidateDiagnostic.questionNumber,
+          status: "quarantined",
+          reasons: ["external_ai_spacing_repair_disabled_free_only"]
+        });
       }
     }
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : diagnostic.extractedQuestions;
