@@ -19,6 +19,10 @@ Todo exemplo precisa declarar o domínio public-exams-br, contexto de concurso, 
 
 Questões e provas oficiais publicadas podem ser incorporadas em lote sob a autorização global expressa registrada no ledger `radar_ai_training_authorizations`; não é necessário confirmar direito de uso questão por questão. Cada item ainda passa por filtros automáticos de publicação verificada, registro de direitos aceito, gabarito correspondente a uma alternativa, links HTTPS, hash do documento e triagem de dados pessoais. A autorização do responsável não substitui essas verificações técnicas nem constitui, por si só, uma conclusão jurídica independente. Conteúdo autoral/licenciado segue sua própria trilha. Dados de desempenho dos estudantes permanecem separados.
 
+## Curadoria e revisão especializada
+
+Siga training/radar-ai/ANNOTATION_GUIDE.md para proveniência, direitos, hierarquia de fontes, rubrica e adjudicação. O formato operacional e a validação estão em training/radar-ai/ANNOTATION_SCHEMA.md e training/radar-ai/annotation_metrics.py. A promoção usa os dois relatórios humanos no gate descrito abaixo; nenhuma dessas etapas substitui a comprovação de direitos nem autoriza automaticamente conteúdo para SFT.
+
 ## Executar em Kaggle ou Colab gratuitos
 
 Instale training/radar-ai/requirements.txt. Se necessário, instale PyTorch com a versão CUDA compatível com o runtime gratuito disponível.
