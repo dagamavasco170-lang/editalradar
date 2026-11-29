@@ -21,6 +21,7 @@ import {
   canPromoteStagedImport,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
+  filterSourcesByConfiguredUrls,
   variantIdentity
 } from "./automatic-official-exam-ingestion.mjs";
 
@@ -177,6 +178,65 @@ test("one consolidated official answer key is only a candidate until its section
   assert.equal(pairExamWithAnswerKey(examB, [answerKey], 15).requiresSectionMatch, true);
   assert.equal(pairExamWithAnswerKey(examA, [{ label: "Gabarito tipo 2 definitivo", url: "https://cdn.cebraspe.org.br/gabarito-tipo-2-definitivo.pdf" }], 2), null);
   assert.equal(pairExamWithAnswerKey(examA, [{ label: "Gabarito tipo 1 definitivo", url: "https://cdn.cebraspe.org.br/gabarito-tipo-1-definitivo.pdf" }], 2).label, "Gabarito tipo 1 definitivo");
+});
+
+test("parses DATAPREV and CPNU definitive-key sections without turno labels", () => {
+  const sections = parseOfficialAnswerKeyVariants([
+    "Administração e Governança - 1",
+    "1", "B", "2", "A", "3", "C", "4", "D", "5", "E",
+    "Administração e Governança - 2",
+    "1", "A", "2", "B", "3", "C", "4", "D", "5", "E",
+    "Bloco Temático 1 - Seguridade Social - Saúde, Assistência Social e Previdência Social - TIPO 1",
+    "1", "C", "2", "D", "3", "A", "4", "B", "5", "E"
+  ].join("\n"));
+
+  assert.equal(sections.length, 3);
+  assert.equal(sections[0].role, "Administração e Governança");
+  assert.equal(sections[0].bookletNumber, "1");
+  assert.equal(sections[0].answers.get(1), "B");
+  assert.equal(sections[1].bookletNumber, "2");
+  assert.equal(
+    sections[2].role,
+    "Bloco Temático 1 - Seguridade Social - Saúde, Assistência Social e Previdência Social"
+  );
+  assert.equal(sections[2].bookletNumber, "1");
+
+  const dataprevRecord = { role_name: "Administração e Governança", exam_name: "DATAPREV 2026" };
+  const dataprevExam = {
+    label: "DATAPREV 2026 — Administração e Governança — Tipo 1",
+    url: "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf"
+  };
+  assert.equal(selectAnswerKeySection(dataprevExam, dataprevRecord, sections)?.answers.get(1), "B");
+
+  const cpnuRecord = {
+    role_name: "Bloco Temático 1 — Seguridade Social — Saúde, Assistência Social e Previdência Social",
+    exam_name: "Concurso Público Nacional Unificado 2"
+  };
+  const cpnuExam = {
+    label: "Concurso Público Nacional Unificado 2 — Bloco Temático 1 — Seguridade Social — Saúde, Assistência Social e Previdência Social — Tipo 1",
+    url: "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf"
+  };
+  assert.equal(selectAnswerKeySection(cpnuExam, cpnuRecord, sections)?.answers.get(1), "C");
+});
+
+test("registered source pairs take precedence over other page-linked answer keys", () => {
+  const exam = {
+    label: "DATAPREV — Administração e Governança — Tipo 1",
+    url: "https://conhecimento.fgv.br/prova-tipo-1.pdf",
+    registeredSourcePair: true
+  };
+  const directKey = {
+    label: "DATAPREV — Administração e Governança — gabarito definitivo",
+    url: "https://conhecimento.fgv.br/gabarito-definitivo.pdf",
+    registeredSourcePair: true
+  };
+  const unrelatedKey = {
+    label: "Outro cargo — gabarito definitivo",
+    url: "https://conhecimento.fgv.br/outro-gabarito.pdf"
+  };
+  const selected = pairExamWithAnswerKey(exam, [directKey, unrelatedKey], 1);
+  assert.equal(selected.url, directKey.url);
+  assert.equal(selected.requiresSectionMatch, true);
 });
 
 test("parses consolidated final keys by role and booklet, including annulled items", () => {
@@ -637,6 +697,21 @@ test("recovers FGV aligned answer rows with annulled asterisks", () => {
   assert.equal(sections[0].answers.get(48), "C");
 });
 
+
+test("source filter restricts PR ingestion to explicitly registered exam pages", () => {
+  const rows = [
+    { source_url: "https://conhecimento.fgv.br/concursos/dataprev26" },
+    { source_url: "https://conhecimento.fgv.br/concursos/tcepe" },
+    { source_url: "https://conhecimento.fgv.br/cpnu2" },
+    { source_url: "https://conhecimento.fgv.br/concursos/other" }
+  ];
+  const selected = filterSourcesByConfiguredUrls(
+    rows,
+    "https://conhecimento.fgv.br/concursos/dataprev26;https://conhecimento.fgv.br/concursos/tcepe;https://conhecimento.fgv.br/cpnu2"
+  );
+  assert.equal(selected.length, 3);
+  assert.equal(filterSourcesByConfiguredUrls(rows, "").length, 4);
+});
 
 test("official-publication sources are approved at source level without per-question permission", () => {
   const officialSource = {

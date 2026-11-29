@@ -259,36 +259,74 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
 }
 
 
-function assignDocumentSplits(imports: any[]) {
-  const total = imports.length;
+function normalizeExamGroupPart(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function examGroupKey(row: Record<string, any>): string | null {
+  const board = normalizeExamGroupPart(row.board);
+  const exam = normalizeExamGroupPart(row.exam_name);
+  const year = Number(row.exam_year);
+  if (!board || !exam || !Number.isInteger(year) || year < 1900 || year > 2200) return null;
+  return board + "|" + exam + "|" + String(year);
+}
+
+function assignExamGroupSplits(imports: any[]) {
   const grouped = new Map<string, any[]>();
+  const documents = new Set<string>();
   for (const row of imports) {
-    const fingerprint = String(row.source_document_sha256 || "");
-    if (!/^[a-f0-9]{64}$/i.test(fingerprint)) continue;
-    const group = grouped.get(fingerprint) || [];
+    const key = examGroupKey(row);
+    if (!key) continue;
+    const group = grouped.get(key) || [];
     group.push(row);
-    grouped.set(fingerprint, group);
+    grouped.set(key, group);
+    const fingerprint = String(row.source_document_sha256 || "");
+    if (/^[a-f0-9]{64}$/i.test(fingerprint)) documents.add(fingerprint);
   }
+
+  const groups = [...grouped.entries()].sort((a,b) =>
+    b[1].length-a[1].length || a[0].localeCompare(b[0])
+  );
+  const counts = { train: 0, validation: 0, test: 0 };
+  const assignment = new Map<string,string>();
+
+  // A single contest cannot provide independent train/validation/test evidence.
+  if (groups.length < 3) {
+    for (const [key, rows] of groups) {
+      assignment.set(key, "train");
+      counts.train += rows.length;
+    }
+    return {
+      assignment, counts, examGroupCount: groups.length,
+      documentCount: documents.size, splitsReady: false,
+      splitWarning: "São necessários pelo menos 3 concursos distintos para separar treino, validação e teste sem vazamento."
+    };
+  }
+
+  const total = imports.length;
   const buckets = [
     { split: "train", ratio: 0.8, count: 0 },
     { split: "validation", ratio: 0.1, count: 0 },
     { split: "test", ratio: 0.1, count: 0 },
   ];
-  const groups = [...grouped.entries()].sort((a,b) => b[1].length-a[1].length || a[0].localeCompare(b[0]));
-  const assignment = new Map<string,string>();
-  for (const [fingerprint, rows] of groups) {
+  for (const [key, rows] of groups) {
     const bucket = [...buckets].sort((a,b) => {
       const aDeficit = (total*a.ratio-a.count)/a.ratio;
       const bDeficit = (total*b.ratio-b.count)/b.ratio;
       return bDeficit-aDeficit || buckets.indexOf(a)-buckets.indexOf(b);
     })[0];
     bucket.count += rows.length;
-    assignment.set(fingerprint, bucket.split);
+    assignment.set(key, bucket.split);
   }
+  for (const bucket of buckets) counts[bucket.split as keyof typeof counts] = bucket.count;
   return {
-    assignment,
-    counts: Object.fromEntries(buckets.map(bucket=>[bucket.split,bucket.count])),
-    documentCount: groups.length,
+    assignment, counts, examGroupCount: groups.length,
+    documentCount: documents.size, splitsReady: true, splitWarning: null
   };
 }
 
@@ -331,7 +369,7 @@ async function curateOfficialCorpus(service: any, user: any) {
       .select("question_id,answer,explanation")
       .in("question_id", questionIds),
     service.from("radar_ai_training_examples")
-      .select("source_question_id")
+      .select("source_question_id,example_key,curation_method,review_status")
       .in("source_question_id", questionIds),
   ]);
   if (questionsResult.error) throw questionsResult.error;
@@ -345,17 +383,25 @@ async function curateOfficialCorpus(service: any, user: any) {
   for (const row of questionRows) questionMap.set(Number(row.id), row);
   const answerMap = new Map<number, Record<string, any>>();
   for (const row of answerRows) answerMap.set(Number(row.question_id), row);
-  const existing = new Set<number>(existingRows.map((row)=>Number(row.source_question_id)).filter(Number.isFinite));
-  const { assignment, counts, documentCount } = assignDocumentSplits(eligibleImports);
+  const existingByQuestion = new Map<number, Record<string, any>>();
+  for (const row of existingRows) {
+    if (row.source_question_id != null) existingByQuestion.set(Number(row.source_question_id), row);
+  }
+  const { assignment, counts, examGroupCount, documentCount, splitsReady, splitWarning } = assignExamGroupSplits(eligibleImports);
   const now = new Date().toISOString();
   const payloads: any[] = [];
+  const updateFlags: boolean[] = [];
   const reasons: Record<string,number> = {};
   let alreadyCurated = 0;
 
   const reject = (reason: string) => { reasons[reason] = (reasons[reason] || 0) + 1; };
   for (const source of eligibleImports) {
     const questionId = Number(source.published_question_id);
-    if (existing.has(questionId)) { alreadyCurated += 1; continue; }
+    const existingRow = existingByQuestion.get(questionId);
+    if (existingRow && existingRow.curation_method !== "automated_quality_gate") {
+      alreadyCurated += 1;
+      continue;
+    }
     const question = questionMap.get(questionId);
     const answer = answerMap.get(questionId);
     if (!question || question.origin !== "exam_import") { reject("questao_nao_encontrada_ou_origem_invalida"); continue; }
@@ -364,8 +410,11 @@ async function curateOfficialCorpus(service: any, user: any) {
     const proofUrl = httpsUrl(source.license_proof_url) || httpsUrl(question.license_proof_url) || sourceUrl;
     if (!sourceUrl || !proofUrl) { reject("sem_fonte_https"); continue; }
     const sourceDocument = String(source.source_document_sha256 || "");
-    const split = assignment.get(sourceDocument);
-    if (!split) { reject("sem_fingerprint_do_documento"); continue; }
+    if (!/^[a-f0-9]{64}$/i.test(sourceDocument)) { reject("sem_fingerprint_do_documento"); continue; }
+    const groupKey = examGroupKey(source as Record<string, any>);
+    if (!groupKey) { reject("metadados_do_concurso_invalidos"); continue; }
+    const split = assignment.get(groupKey);
+    if (!split) { reject("grupo_do_concurso_nao_classificado"); continue; }
 
     const options = Array.isArray(question.options) ? question.options : [];
     const correct = options.find((option: any) =>
@@ -430,6 +479,10 @@ async function curateOfficialCorpus(service: any, user: any) {
         source_license_status: question.license_status,
         source_rights_basis: source.rights_basis,
         source_document_sha256: sourceDocument,
+        exam_group_key: groupKey,
+        exam_board: source.board,
+        exam_name: source.exam_name,
+        exam_year: source.exam_year,
         source_page: source.source_page,
         source_question_number: source.source_question_number,
         source_attribution: csvSafeText(source.source_attribution || question.source_attribution,1000),
@@ -452,26 +505,37 @@ async function curateOfficialCorpus(service: any, user: any) {
         ],
       },
     });
+    updateFlags.push(Boolean(existingRow));
   }
 
   let inserted = 0;
+  let updated = 0;
   for (let offset=0;offset<payloads.length;offset+=50) {
     const batch=payloads.slice(offset,offset+50);
+    const flags=updateFlags.slice(offset,offset+50);
     const {data,error}=await service.from("radar_ai_training_examples")
-      .upsert(batch,{onConflict:"example_key",ignoreDuplicates:true})
+      .upsert(batch,{onConflict:"example_key"})
       .select("id");
     if (error) throw error;
-    inserted += (data || []).length;
+    const written=(data || []).length;
+    const batchUpdated=flags.slice(0,written).filter(Boolean).length;
+    updated += batchUpdated;
+    inserted += written-batchUpdated;
   }
   return {
     eligible: eligibleImports.length,
-    curated: inserted,
+    curated: inserted+updated,
+    inserted,
+    updated,
     already_curated: alreadyCurated,
     rejected: Object.values(reasons).reduce((sum,value)=>sum+value,0),
     rejected_reasons: reasons,
     documents: documentCount,
+    exam_groups: examGroupCount,
     split_counts: counts,
-    split_policy: "source_document_sha256_grouped_80_10_10_greedy",
+    splits_ready: splitsReady,
+    split_warning: splitWarning,
+    split_policy: "board_exam_name_year_grouped_80_10_10_greedy",
   };
 }
 
