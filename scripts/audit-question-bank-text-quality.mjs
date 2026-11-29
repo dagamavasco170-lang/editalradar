@@ -265,6 +265,7 @@ async function auditOfficialDocument(document, questionById) {
   if (urls.length !== 1) {
     report.status = "source_url_ambiguous";
     report.error = "O hash está associado a " + urls.length + " URLs oficiais distintas.";
+    report.manualReviews = document.rows.length;
     return { report, findings: [] };
   }
 
@@ -277,6 +278,7 @@ async function auditOfficialDocument(document, questionById) {
     if (actualHash !== document.hash) {
       report.status = "source_hash_mismatch";
       report.error = "O SHA-256 do PDF atual difere do documento originalmente importado.";
+      report.manualReviews = document.rows.length;
       return { report, findings: [] };
     }
 
@@ -307,7 +309,21 @@ async function auditOfficialDocument(document, questionById) {
     report.status = "completed";
     for (const row of document.rows) {
       const question = questionById.get(String(row.published_question_id));
-      if (!question) continue;
+      if (!question) {
+        report.manualReviews += 1;
+        findings.push({
+          questionId: row.published_question_id ?? null,
+          examName: row.exam_name || "",
+          sourcePdfUrl: resource.url,
+          sourceDocumentSha256: actualHash,
+          sourcePage: Number(row.source_page),
+          sourceQuestionNumber: Number(row.source_question_number),
+          status: "manual_review_import_without_database_question",
+          fieldFindings: [],
+          lexicalSignals: []
+        });
+        continue;
+      }
       const key = makeQuestionKey(row.source_page, row.source_question_number);
       if (duplicateKeys.has(key)) {
         findings.push({
@@ -327,21 +343,18 @@ async function auditOfficialDocument(document, questionById) {
       }
       const sourceQuestion = parsedByKey.get(key);
       if (!sourceQuestion) {
-        const lexical = lexicalIssues(question);
-        if (lexical.length) {
-          findings.push({
-            questionId: question.id,
-            published: Boolean(question.published),
-            examName: row.exam_name || "",
-            sourcePdfUrl: resource.url,
-            sourceDocumentSha256: actualHash,
-            sourcePage: Number(row.source_page),
-            sourceQuestionNumber: Number(row.source_question_number),
-            status: "manual_review_question_not_parsed_from_source",
-            fieldFindings: [],
-            lexicalSignals: lexical
-          });
-        }
+        findings.push({
+          questionId: question.id,
+          published: Boolean(question.published),
+          examName: row.exam_name || "",
+          sourcePdfUrl: resource.url,
+          sourceDocumentSha256: actualHash,
+          sourcePage: Number(row.source_page),
+          sourceQuestionNumber: Number(row.source_question_number),
+          status: "manual_review_question_not_parsed_from_source",
+          fieldFindings: [],
+          lexicalSignals: lexicalIssues(question)
+        });
         report.manualReviews += 1;
         continue;
       }
@@ -360,6 +373,7 @@ async function auditOfficialDocument(document, questionById) {
   } catch (error) {
     report.status = "failed";
     report.error = String(error?.message || error).slice(0, 1200);
+    report.manualReviews = document.rows.length;
     return { report, findings: [] };
   } finally {
     if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true });
@@ -399,12 +413,17 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   const importedIds = new Set(importRows
     .map(row => String(row.published_question_id ?? ""))
     .filter(id => id && questionById.has(id)));
+  const auditableImportIds = new Set(documents.flatMap(document =>
+    document.rows.map(row => String(row.published_question_id ?? ""))
+      .filter(id => id && questionById.has(id))
+  ));
   let questionsWithoutOfficialPdf = 0;
   for (const question of questions) {
-    if (importedIds.has(String(question.id))) continue;
+    if (auditableImportIds.has(String(question.id))) continue;
     questionsWithoutOfficialPdf += 1;
+    const linkedToImport = importedIds.has(String(question.id));
     const lexical = lexicalIssues(question);
-    if (!lexical.length) continue;
+    if (!lexical.length && !linkedToImport) continue;
     allFindings.push({
       questionId: question.id,
       published: Boolean(question.published),
@@ -417,7 +436,9 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       sourceDocumentSha256: question.source_document_sha256 || null,
       sourcePage: question.source_page ?? null,
       sourceQuestionNumber: question.source_question_number ?? null,
-      status: "no_official_pdf_source_manual_review",
+      status: linkedToImport
+        ? "source_link_not_auditable_manual_review"
+        : "no_official_pdf_source_manual_review",
       confirmedWhitespaceFieldCount: 0,
       contentMismatchFieldCount: 0,
       fieldFindings: [],

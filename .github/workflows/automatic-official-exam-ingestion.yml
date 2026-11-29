@@ -5,8 +5,6 @@ on:
     paths:
       - "scripts/automatic-official-exam-ingestion.mjs"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
-      - "scripts/audit-question-bank-text-quality.node-test.mjs"
-      - "scripts/audit-question-bank-text-quality.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
@@ -36,7 +34,6 @@ on:
           - dry-run
           - stage
           - publish
-          - audit-text-quality
       limit:
         description: "Máximo de cadernos processados nesta execução (1 a 15)"
         type: number
@@ -85,7 +82,7 @@ jobs:
       - name: Validar sintaxe e testes do importador autônomo
         run: |
           node --check scripts/automatic-official-exam-ingestion.mjs
-          node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/audit-question-bank-text-quality.node-test.mjs
+          node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs
 
       - name: Executar dry-run de PR sem credenciais Supabase
         if: github.event_name == 'pull_request'
@@ -99,18 +96,8 @@ jobs:
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 3
 
-
-      - name: Auditar banco de questões contra PDFs oficiais (somente leitura)
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'audit-text-quality'
-        env:
-          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          mkdir -p .cache
-          node scripts/audit-question-bank-text-quality.mjs --output .cache/question-bank-text-quality-report.json
-
       - name: Executar ingestão agendada ou manual
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.mode == 'audit-text-quality')
+        if: github.event_name != 'pull_request'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -124,10 +111,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ingestao-provas-oficiais-${{ github.run_id }}
-          path: |
-            .cache/official-exam-ingestion-report.json
-            .cache/question-bank-text-quality-report.json
-            .cache/question-bank-text-quality-report.md
+          path: .cache/official-exam-ingestion-report.json
           if-no-files-found: warn
           retention-days: 30
 
