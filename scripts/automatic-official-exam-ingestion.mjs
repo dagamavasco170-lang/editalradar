@@ -777,7 +777,23 @@ async function loadRegisteredSources(mode = "dry-run") {
       answer_key_url: row.answer_key_url ? safeOfficialUrl(row.answer_key_url) : null
     });
   }
-  return [...unique.values()].slice(0, MAX_SOURCE_PAGES);
+  const selected = [...unique.values()];
+  const explicitFilter = filterSourcesByConfiguredUrls(
+    selected,
+    process.env.EXAM_IMPORT_SOURCE_FILTER || ""
+  );
+  return explicitFilter.slice(0, MAX_SOURCE_PAGES);
+}
+
+export function filterSourcesByConfiguredUrls(rows, filterValue = "") {
+  const allowed = [...new Set(
+    String(filterValue || "")
+      .split(/[;,\\r\\n]+/)
+      .map(value => safeOfficialUrl(value.trim()))
+      .filter(Boolean)
+  )];
+  if (!allowed.length) return rows;
+  return rows.filter(row => allowed.includes(row.source_url));
 }
 
 async function readBoundedBody(response, maxBytes) {
