@@ -77,7 +77,7 @@ def download_pdf(url: str, destination: Path) -> dict[str, Any]:
     return {"finalUrl": final_url, "bytes": len(body), "sha256": digest.hexdigest()}
 
 
-def extract_docling(pdf_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def create_docling_converter():
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
@@ -86,21 +86,21 @@ def extract_docling(pdf_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any
     # Estes PDFs são nativos/textuais. Mantemos layout e leitura estruturada,
     # mas desativamos OCR para comparar apenas a reconstrução do documento.
     options.do_ocr = False
-    converter = DocumentConverter(
+    return DocumentConverter(
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
     )
 
+
+def extract_docling(pdf_path: Path, converter: Any) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     started = time.perf_counter()
     conversion = converter.convert(str(pdf_path))
     document = conversion.document
     page_numbers = sorted(int(page_no) for page_no in document.pages.keys())
     pages = []
     for page_no in page_numbers:
-        text = document.export_to_markdown(
-            page_no=page_no,
-            page_break_placeholder=None,
-            image_placeholder="",
-        )
+        # export_to_markdown() não aceita page_no. A API de texto simples
+        # aceita o filtro e preserva a ordem de leitura página a página.
+        text = document.export_to_text(page_no=page_no, page_break_placeholder=None)
         pages.append({"page": page_no, "text": str(text or "").strip()})
 
     return pages, {
@@ -230,13 +230,14 @@ def main() -> int:
         pdfs.append((document, pdf_path, download))
 
     paddle_results = extract_paddleocr([pdf_path for _, pdf_path, _ in pdfs]) if args.engine == "paddleocr" else None
+    docling_converter = create_docling_converter() if args.engine == "docling" else None
     failures = 0
     for document, pdf_path, download in pdfs:
         try:
             if paddle_results is not None:
                 pages, details = paddle_results[pdf_path.stem]
             else:
-                pages, details = extract_docling(pdf_path)
+                pages, details = extract_docling(pdf_path, docling_converter)
             record = {
                 "id": document["id"],
                 "name": document["name"],

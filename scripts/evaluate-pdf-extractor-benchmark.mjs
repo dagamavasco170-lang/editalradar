@@ -45,7 +45,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
     .map(([number]) => number)
     .sort((a, b) => a - b);
   const unexpected = extracted.filter(number => !expected.includes(number));
-  const completeOptions = rows.filter(row =>
+  const completeOptionSets = rows.filter(row =>
     JSON.stringify((row.options || []).map(option => option.id)) === JSON.stringify(["a", "b", "c", "d", "e"])
   ).length;
   const rejectionReasons = {};
@@ -61,7 +61,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
     extractedQuestionRows: rows.length,
     uniqueQuestions: extracted.length,
     coveragePercent: expected.length ? Number((extracted.length / expected.length * 100).toFixed(1)) : 0,
-    completeOptionSets: completeOptions,
+    completeOptionSets: completeOptionSets,
     optionCompletenessPercent: rows.length ? Number((completeOptions / rows.length * 100).toFixed(1)) : 0,
     missing,
     duplicates,
