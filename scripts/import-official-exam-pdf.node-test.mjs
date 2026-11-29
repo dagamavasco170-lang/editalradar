@@ -490,6 +490,24 @@ test("separa colunas de texto extraído com layout e mantém ordem das questões
 
 
 
+test("separa colunas FGV com somente três linhas de alinhamento entre os blocos", () => {
+  const left = [
+    "37. A primeira questão ocupa a coluna esquerda do caderno.",
+    "(A) A alternativa A da coluna esquerda possui texto suficiente.",
+    "(B) A alternativa B da coluna esquerda também possui texto."
+  ];
+  const right = [
+    "38. A segunda questão ocupa a coluna direita do caderno.",
+    "(A) A alternativa A da coluna direita possui texto suficiente.",
+    "(B) A alternativa B da coluna direita também possui texto."
+  ];
+  const layout = left.map((line, index) => line.padEnd(68, " ") + "  " + right[index]).join("\n");
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true);
+  assert.match(separated.text, /37\. A primeira questão/);
+  assert.match(separated.text, /38\. A segunda questão/);
+});
+
 test("separa colunas quando apenas uma coluna contém questões", () => {
   const left = [
     "An article explains public service management.",

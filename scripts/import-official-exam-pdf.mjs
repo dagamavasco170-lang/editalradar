@@ -328,10 +328,10 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice") {
   const lines = String(pageText || "").replace(/\r/g, "").split("\n");
   const positions = [];
   for (const line of lines) {
-    const match = line.match(/^(.*?\S)( {4,})(\S.*)$/);
+    const match = line.match(/^(.*?\S)( {2,})(\S.*)$/);
     if (match) positions.push(match[1].length + match[2].length);
   }
-  if (positions.length < 4) return { text: String(pageText || ""), split: false };
+  if (positions.length < 2) return { text: String(pageText || ""), split: false };
 
   const sorted = [...positions].sort((a, b) => a - b);
   const boundary = sorted[Math.floor(sorted.length / 2)];
@@ -364,7 +364,10 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice") {
   // A column may contain a shared reading passage while the opposite column
   // contains every question. Requiring question markers in both columns loses
   // those questions, so accept either side as the question-bearing column.
-  if (!leftHasContent || !rightHasContent || (!leftHasItems && !rightHasItems) || splitRows < 3) {
+  const bothColumnsHaveQuestions = leftHasItems && rightHasItems;
+  const minimumSplitRows = bothColumnsHaveQuestions ? 2 : 3;
+  if (!leftHasContent || !rightHasContent || (!leftHasItems && !rightHasItems)
+    || splitRows < minimumSplitRows || (!bothColumnsHaveQuestions && positions.length < 4)) {
     return { text: String(pageText || ""), split: false };
   }
 
