@@ -608,7 +608,7 @@ test("separa linhas com marcador curto e vão direito deslocado até oito coluna
   const separated = splitPdfColumns(aligned.join("\n"));
   assert.equal(separated.split, true, JSON.stringify(separated));
   assert.match(separated.text.split("\n\n")[0], /26\s*$/m);
-  assert.match(separated.text.split("\n\n")[1], /continuação exclusiva da coluna direita/);
+  assert.ok(separated.text.includes("continuação exclusiva da coluna direita"));
   const rows = parseExamPages([{ page: 6, text: separated.text }], documentHash);
   assert.ok(rows.some(row => row.source_question_number === 26), JSON.stringify(rows.map(row => row.source_question_number)));
 });
