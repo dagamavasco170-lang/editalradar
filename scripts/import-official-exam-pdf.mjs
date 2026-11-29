@@ -379,8 +379,13 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
   let splitRows = 0;
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex];
-    const nearby = best.supporters
-      .filter(gap => gap.lineIndex === lineIndex)
+    const nearby = gaps
+      // The PDF text layer shifts the right-column gutter by up to several
+      // characters on rows where the left column contains only a short marker
+      // (for example, "26"). Anchor the split to the dominant gutter but allow
+      // this small per-row drift; requiring a supporter row here interleaves
+      // the right-column prose into the left question.
+      .filter(gap => gap.lineIndex === lineIndex && Math.abs(gap.end - best.boundary) <= 8)
       .sort((a, b) => Math.abs(a.end - best.boundary) - Math.abs(b.end - best.boundary)
         || b.width - a.width)[0];
 

@@ -569,6 +569,50 @@ test("separa colunas FGV com somente três linhas de alinhamento entre os blocos
 });
 
 
+
+test("separa linhas com marcador curto e vão direito deslocado até oito colunas", () => {
+  const aligned = [
+    "Cabeçalho esquerdo".padEnd(70, " ") + "  Cabeçalho direito",
+    "25".padEnd(70, " ") + "  28",
+    "Enunciado da questão vinte e cinco ocupa a coluna esquerda.".padEnd(70, " ") + "  Enunciado da questão vinte e oito ocupa a direita.",
+    "Continuação do enunciado esquerdo com dados relevantes.".padEnd(70, " ") + "  Continuação do enunciado direito com dados relevantes."
+  ];
+  aligned.push("26" + " ".repeat(73) + "continuação exclusiva da coluna direita após o marcador curto");
+  aligned.push("Enunciado da questão vinte e seis com conteúdo suficiente.".padEnd(70, " ") + "  Mais texto de apoio da questão vinte e oito.");
+  const leftOptions = [
+    "(A) Primeira alternativa da questão vinte e cinco.",
+    "(B) Segunda alternativa da questão vinte e cinco.",
+    "(C) Terceira alternativa da questão vinte e cinco.",
+    "(D) Quarta alternativa da questão vinte e cinco.",
+    "(E) Quinta alternativa da questão vinte e cinco."
+  ];
+  const secondQuestion = [
+    "26",
+    "Enunciado da questão vinte e seis com conteúdo suficientemente longo.",
+    "(A) Primeira alternativa da questão vinte e seis.",
+    "(B) Segunda alternativa da questão vinte e seis.",
+    "(C) Terceira alternativa da questão vinte e seis.",
+    "(D) Quarta alternativa da questão vinte e seis.",
+    "(E) Quinta alternativa da questão vinte e seis."
+  ];
+  aligned.push(...leftOptions);
+  aligned.push(...secondQuestion.slice(1));
+  aligned.push(...[
+    "(A) Primeira alternativa da questão vinte e oito.",
+    "(B) Segunda alternativa da questão vinte e oito.",
+    "(C) Terceira alternativa da questão vinte e oito.",
+    "(D) Quarta alternativa da questão vinte e oito.",
+    "(E) Quinta alternativa da questão vinte e oito."
+  ].map(line => " ".repeat(80) + line));
+
+  const separated = splitPdfColumns(aligned.join("\n"));
+  assert.equal(separated.split, true, JSON.stringify(separated));
+  assert.match(separated.text.split("\n\n")[0], /26\s*$/m);
+  assert.match(separated.text.split("\n\n")[1], /continuação exclusiva da coluna direita/);
+  const rows = parseExamPages([{ page: 6, text: separated.text }], documentHash);
+  assert.ok(rows.some(row => row.source_question_number === 26), JSON.stringify(rows.map(row => row.source_question_number)));
+});
+
 test("mantém alternativas de duas questões em colunas opostas quando o recuo da direita varia", () => {
   const leftAligned = [
     "25",
