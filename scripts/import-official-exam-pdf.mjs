@@ -395,7 +395,7 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
       // right than the dominant gutter. If the first visible glyph is already
       // beyond the detected boundary, keep the whole line in the right column
       // instead of contaminating the left question's prompt/options.
-      const firstContent = line.search(/\\S/);
+      const firstContent = line.search(/\S/);
       if (firstContent >= 0 && firstContent >= best.boundary - 2) {
         left.push("");
         right.push(line.slice(firstContent).trim());

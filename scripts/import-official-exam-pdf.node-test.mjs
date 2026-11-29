@@ -606,7 +606,7 @@ test("mantém alternativas de duas questões em colunas opostas quando o recuo d
   layout.push(...leftOptions);
   layout.push(...rightOptions.map(line => " ".repeat(80) + line));
 
-  const separated = splitPdfColumns(layout.join("\\n"));
+  const separated = splitPdfColumns(layout.join("\n"));
   assert.equal(separated.split, true, JSON.stringify(separated));
   const diagnostics = [];
   const rows = parseExamPages([{ page: 6, text: separated.text }], documentHash, { diagnostics });
