@@ -73,7 +73,7 @@ test("normaliza alternativas Docling em listas Markdown antes de avaliar opçõe
       "* (C) Terceira alternativa com conteúdo suficientemente extenso.",
       "* (D) Quarta alternativa com conteúdo suficientemente extenso.",
       "* (E) Quinta alternativa com conteúdo suficientemente extenso."
-    ].join("\\n")
+    ].join("\n")
   }];
 
   const result = evaluateEngineDocument({ expectedQuestions: 2, questionFormat: "multiple_choice" }, pages);

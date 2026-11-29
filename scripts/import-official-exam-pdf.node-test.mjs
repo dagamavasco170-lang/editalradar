@@ -617,7 +617,7 @@ test("separa colunas FGV quando questões e texto de apoio não se sobrepõem ve
   const layout = [
     ...questionColumn,
     ...passageColumn.map(line => " ".repeat(76) + line)
-  ].join("\\n");
+  ].join("\n");
 
   const separated = splitPdfColumns(layout);
   assert.equal(separated.split, true, JSON.stringify(separated));
