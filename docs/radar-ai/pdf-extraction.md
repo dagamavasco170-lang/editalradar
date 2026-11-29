@@ -25,4 +25,4 @@ if (result.extracted) {
 }
 ```
 
-Image-only/scanned PDFs return a clear message. OCR is intentionally deferred to a separate, bounded step.
+Image-only/scanned PDFs return a clear message in this lightweight knowledge extractor. The official exam importer (`scripts/import-official-exam-pdf.mjs`) has a separate bounded OCR path: it selects sparse or spacing-suspect pages, rasterizes at 180 DPI, runs Tesseract in Portuguese/English, caps OCR at 60 pages, and accepts a replacement only when confidence and question-structure checks pass. OCR is not applied indiscriminately to every page.
