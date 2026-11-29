@@ -230,7 +230,7 @@ test("FGV reconhece questões com marcador numérico e opções, sem quebrar num
       "C) Terceira alternativa com conteúdo suficientemente extenso para validação.",
       "D) Quarta alternativa com conteúdo suficientemente extenso para validação.",
       "E) Quinta alternativa com conteúdo suficientemente extenso para validação."
-    ].join("\\n")
+    ].join("\n")
   }];
   const rows = parseExamPages(pages, documentHash, {
     allowNumberedMultipleChoice: true,
@@ -238,7 +238,7 @@ test("FGV reconhece questões com marcador numérico e opções, sem quebrar num
   });
   assert.equal(rows.length, 2);
   assert.deepEqual(rows.map(row => row.source_question_number), [12, 13]);
-  assert.match(rows[0].prompt, /21\\. A referência numérica interna/);
+  assert.match(rows[0].prompt, /21\. A referência numérica interna/);
   assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
 });
 
