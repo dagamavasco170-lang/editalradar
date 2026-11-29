@@ -8,15 +8,6 @@ on:
       - "scripts/evaluate-pdf-extractor-benchmark.mjs"
       - "scripts/evaluate-pdf-extractor-benchmark.node-test.mjs"
       - ".github/workflows/benchmark-open-source-pdf-extractors.yml"
-  push:
-    branches:
-      - "fix/fgv-two-column-exam-extraction"
-    paths:
-      - "scripts/pdf-extractor-benchmark.py"
-      - "scripts/pdf-extractor-benchmark-sources.json"
-      - "scripts/evaluate-pdf-extractor-benchmark.mjs"
-      - "scripts/evaluate-pdf-extractor-benchmark.node-test.mjs"
-      - ".github/workflows/benchmark-open-source-pdf-extractors.yml"
   workflow_dispatch:
 
 permissions:

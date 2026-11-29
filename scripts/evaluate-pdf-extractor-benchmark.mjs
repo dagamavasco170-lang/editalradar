@@ -62,7 +62,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
     uniqueQuestions: extracted.length,
     coveragePercent: expected.length ? Number((extracted.length / expected.length * 100).toFixed(1)) : 0,
     completeOptionSets: completeOptionSets,
-    optionCompletenessPercent: rows.length ? Number((completeOptions / rows.length * 100).toFixed(1)) : 0,
+    optionCompletenessPercent: rows.length ? Number((completeOptionSets / rows.length * 100).toFixed(1)) : 0,
     missing,
     duplicates,
     unexpected,
@@ -71,7 +71,7 @@ export function evaluateEngineDocument(document, pages, { documentHash = "a".rep
     textCharacters: normalizedPages.reduce((sum, page) => sum + page.text.length, 0),
     pageCount: normalizedPages.length,
     complete: missing.length === 0 && duplicates.length === 0 && unexpected.length === 0
-      && completeOptions === expected.length && rows.length === expected.length
+      && completeOptionSets === expected.length && rows.length === expected.length
   };
 }
 
