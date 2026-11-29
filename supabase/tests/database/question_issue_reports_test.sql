@@ -11,14 +11,14 @@ insert into public.study_questions
  (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,created_by)
 values
  ('Direito Administrativo','Atos administrativos','Fácil','Fixture','ER issue report fixture',2026,
-  'Enunciado de teste para sinalização de qualidade.','["A","B"]'::jsonb,'A','Explicação de teste.',
+  'Enunciado de teste para sinalização de qualidade.','["A","B"]'::jsonb,'Explicação de teste.',
   'https://example.com/issue-report','Fixture','public_domain',true,'22222222-2222-2222-2222-222222222222');
 
 insert into public.study_questions
  (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,created_by)
 values
  ('Direito Administrativo','Atos administrativos','Fácil','Fixture','ER unpublished issue report fixture',2026,
-  'Enunciado privado de teste para sinalização.','["A","B"]'::jsonb,'A','Explicação de teste.',
+  'Enunciado privado de teste para sinalização.','["A","B"]'::jsonb,'Explicação de teste.',
   'https://example.com/issue-report-private','Fixture','public_domain',false,'22222222-2222-2222-2222-222222222222');
 
 set local role authenticated;
