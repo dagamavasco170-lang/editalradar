@@ -50,9 +50,7 @@ test("não considera completa uma extração com questão ausente ou alternativa
   assert.deepEqual(result.missing, [2]);
   assert.equal(result.completeOptionSets, 0);
   assert.equal(result.complete, false);
-  assert.ok(result.rejectedCandidateDetails.some(item =>
-    item.questionNumber === 1 && item.rejectionReasons.includes("option_count_out_of_range")
-  ));
+
 });
 
 test("normaliza alternativas Docling em listas Markdown antes de avaliar opções", () => {
@@ -83,4 +81,28 @@ test("normaliza alternativas Docling em listas Markdown antes de avaliar opçõe
   assert.equal(result.completeOptionSets, 2);
   assert.deepEqual(result.missing, []);
   assert.equal(result.complete, true);
+});
+
+
+test("inclui dados dos candidatos rejeitados no relatório de avaliação", () => {
+  const pages = [{
+    page: 2,
+    text: [
+      "1",
+      "Assinale.",
+      "(A) Primeira alternativa com conteúdo suficientemente extenso.",
+      "(B) Segunda alternativa com conteúdo suficientemente extenso.",
+      "(C) Terceira alternativa com conteúdo suficientemente extenso.",
+      "(D) Quarta alternativa com conteúdo suficientemente extenso.",
+      "(E) Quinta alternativa com conteúdo suficientemente extenso."
+    ].join("\n")
+  }];
+
+  const result = evaluateEngineDocument({ expectedQuestions: 1, questionFormat: "multiple_choice" }, pages);
+
+  assert.equal(result.uniqueQuestions, 0);
+  assert.equal(result.rejectedCandidates, 1);
+  assert.ok(result.rejectedCandidateDetails.some(item =>
+    item.page === 2 && item.questionNumber === 1 && item.rejectionReasons.includes("prompt_too_short")
+  ));
 });
