@@ -104,8 +104,8 @@ const parserFixtureOptions = [
 
 test("parser real mantém questão que atravessa quebra de página", async () => {
   const pages = [
-    { page: 1, text: ["QUESTÃO 10", "Este enunciado continua na página seguinte e descreve um caso hipotético.", "A análise deve considerar as regras aplicáveis ao contexto apresentado."].join("\\n") },
-    { page: 2, text: parserFixtureOptions.join("\\n") }
+    { page: 1, text: ["QUESTÃO 10", "Este enunciado continua na página seguinte e descreve um caso hipotético.", "A análise deve considerar as regras aplicáveis ao contexto apresentado."].join("\n") },
+    { page: 2, text: parserFixtureOptions.join("\n") }
   ];
   const parsed = parseExamPages(pages, "fixture-page-break", { questionFormat: "multiple_choice" });
   assert.equal(parsed.length, 1);
@@ -120,7 +120,7 @@ test("parser real rejeita número de questão duplicado na mesma página", async
     ...parserFixtureOptions,
     "QUESTÃO 7", "Segundo enunciado suficientemente longo para ser uma questão de prova.",
     ...parserFixtureOptions
-  ].join("\\n") }];
+  ].join("\n") }];
   const diagnostics = [];
   const parsed = parseExamPages(pages, "fixture-duplicate", { questionFormat: "multiple_choice", diagnostics });
   assert.equal(parsed.length, 1);
@@ -133,7 +133,7 @@ test("parser real rejeita questão com alternativas incompletas", async () => {
     "QUESTÃO 11", "Enunciado suficientemente longo para validar o tamanho mínimo esperado.",
     "(A) Alternativa A com texto suficiente para ser identificada.",
     "(B) Alternativa B com texto suficiente para ser identificada."
-  ].join("\\n") }];
+  ].join("\n") }];
   const parsed = parseExamPages(pages, "fixture-missing-options", { questionFormat: "multiple_choice" });
   assert.equal(parsed.length, 0);
 });
