@@ -29,7 +29,7 @@ BEGIN
     ALTER TABLE public.radar_ai_training_preferences
       ADD CONSTRAINT radar_ai_training_preferences_training_rights_basis_check
       CHECK (training_rights_basis IS NULL OR training_rights_basis IN (
-        'own_content','written_permission','public_domain','cc_by','cc_by_sa'
+        'own_content','written_permission','official_publication','public_domain','cc_by','cc_by_sa'
       )) NOT VALID;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='radar_ai_training_examples_training_rights_approval_check') THEN
