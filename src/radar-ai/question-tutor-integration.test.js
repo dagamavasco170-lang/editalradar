@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildRadarLearningInsights, deriveTopicImportance, selectQuestionWithLearningProfile, toRadarLearningAttempts } from "./question-tutor-integration.js";
 
 const questions = [
-  { id: "q1", discipline: "Português", topic: "Crase" },
-  { id: "q2", discipline: "Português", topic: "Crase" },
-  { id: "q3", discipline: "Português", topic: "Concordância" },
-  { id: "q4", discipline: "Direito", topic: "Legalidade" },
+  { id: "q1", discipline: "Português", topic: "Crase", options: [["A", "a"], ["B", "b"]], answer: "a" },
+  { id: "q2", discipline: "Português", topic: "Crase", options: [["A", "a"], ["B", "b"]], answer: "a" },
+  { id: "q3", discipline: "Português", topic: "Concordância", options: [["A", "a"], ["B", "b"]], answer: "a" },
+  { id: "q4", discipline: "Direito", topic: "Legalidade", options: [["A", "a"], ["B", "b"]], answer: "a" },
 ];
 const attempts = [
   { questionId: "q1", correct: false, at: "2026-11-01T12:00:00Z" },
@@ -29,6 +29,15 @@ describe("Radar AI question/tutor integration", () => {
     const profile = buildRadarLearningInsights({ attempts, questions, now: new Date("2026-11-05T12:00:00Z") });
     expect(profile.topics.find(topic => topic.topicKey === "Português::Crase")).toMatchObject({ totalAttempts: 3, mastery: "insufficient-data" });
     expect(profile.recommendations[0].topicKey).toBe("Português::Crase");
+  });
+  it("exposes actionable recommendations and tutor selection from the unified engine", () => {
+    const engine = buildRadarLearningInsights({ attempts, questions, now: new Date("2026-11-05T12:00:00Z") });
+    const crase = engine.recommendations.find(item => item.topicKey === "Português::Crase");
+    expect(crase).toMatchObject({ availableQuestions: 2, actionable: true });
+    expect(engine.questionCountByTopic["Português::Crase"]).toBe(2);
+    expect(engine.nextStep).toMatchObject({ topicKey: "Português::Crase" });
+    expect(["q3", "q4"]).toContain(engine.nextQuestion?.id);
+    expect(engine.limitations).toContain("O motor unificado consolida indicadores determinísticos; não é um modelo de IA treinado.");
   });
   it("selects the next filtered question from the most prioritized learning topic", () => {
     const profile = { recommendations: [
