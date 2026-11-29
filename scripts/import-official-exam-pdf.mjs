@@ -236,18 +236,18 @@ export function scoreTextSpacingQuality(value) {
 }
 
 const ENGLISH_FUNCTION_WORDS = new Set([
-  "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
+  "all", "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by", "does",
   "for", "from", "had", "has", "have", "he", "her", "his", "in", "into",
-  "is", "it", "its", "of", "on", "or", "our", "she", "that", "the", "their",
+  "is", "it", "its", "not", "of", "on", "or", "our", "she", "that", "the", "their",
   "there", "these", "they", "this", "those", "to", "was", "were", "what",
   "when", "which", "who", "with", "would", "you", "your"
 ]);
 
 function isLikelyEnglishSpacingText(value) {
   const words = String(value ?? "").toLocaleLowerCase("en").match(/\p{L}+/gu) || [];
-  if (words.length < 8) return false;
+  if (words.length < 5) return false;
   const commonWords = words.filter(word => ENGLISH_FUNCTION_WORDS.has(word)).length;
-  return commonWords >= 2 && commonWords / words.length >= 0.16;
+  return commonWords >= 2 && commonWords / words.length >= 0.22;
 }
 
 export function hasSuspiciousWordSpacing(value) {

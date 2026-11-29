@@ -522,6 +522,13 @@ test("separa colunas quando apenas uma coluna contém questões", () => {
 test("não rejeita texto inglês corretamente espaçado nem deixa passar um bloco longo concatenado", () => {
   const english = "The action mentioned in \"skip the exclamation marks\" (6th paragraph) is semantically equivalent to";
   assert.equal(hasSuspiciousWordSpacing(english), false);
+  for (const option of [
+    "The first statement follows from the information presented.",
+    "The second statement contradicts the central argument.",
+    "The passage does not provide enough information.",
+    "The third statement is clearly supported by the text.",
+    "All statements are necessarily incorrect."
+  ]) assert.equal(hasSuspiciousWordSpacing(option), false, option);
   const corrupted = "Theactionmentionedinthisparagraph and the answer options are joined without spaces in context.";
   assert.equal(hasSuspiciousWordSpacing(corrupted), true);
 });
