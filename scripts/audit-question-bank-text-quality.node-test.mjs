@@ -75,7 +75,7 @@ test("benchmark de mutações textuais: conteúdo alterado exige revisão", () =
   const mutations = [
     ["substituição de palavra", "A administração pública deve observar os princípios da legalidade e eficácia."],
     ["alteração numérica", "A administração pública deve observar os princípios da legalidade e eficiência em 2 etapas."],
-    ["remoção de negação", "A administração pública deve observar os princípios da legalidade e eficiência."],
+    ["remoção de negação", "A administração pública deve observar os princípios da legalidade e eficiência.", "A administração pública não deve observar os princípios da legalidade e eficiência."],
     ["pontuação", "A administração pública deve observar os princípios da legalidade e eficiência!"],
     ["truncamento", "A administração pública deve observar os princípios da legalidade"],
     ["ordem alterada", "A eficiência e legalidade devem ser observadas pela administração pública."]
