@@ -42,6 +42,8 @@ describe("QuestionIssueReportForm", () => {
 
     rerender(<QuestionIssueReportForm key="43" authClient={authClient} userId="user-1" question={{ databaseId: 43 }} />);
     fireEvent.click(screen.getByRole("button", { name: /sinalizar problema/i }));
+    expect(screen.getByRole("button", { name: /enviar sinalização/i })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/descreva o que precisa/i), { target: { value: "O enunciado precisa ser conferido na fonte oficial." } });
     expect(screen.getByRole("button", { name: /enviar sinalização/i })).toBeEnabled();
   });
 
