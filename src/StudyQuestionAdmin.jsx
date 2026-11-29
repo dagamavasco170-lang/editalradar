@@ -136,16 +136,16 @@ export default function StudyQuestionAdmin({authClient,userId}){
   setTrainingBusy(true);setTrainingMessage("");
   try{
    const data=await invokeTraining({mode:"curate_official_corpus",confirmAuthorization:true});
-   setTrainingMessage(
+   const summary=
     (data.curated||0)+" questões oficiais adicionadas ao treinamento; "+
     (data.already_curated||0)+" já estavam incluídas; "+
     (data.rejected||0)+" ignoradas por falta de dados suficientes. "+
     "Divisão por documento: treino "+(data.split_counts?.train||0)+", validação "+(data.split_counts?.validation||0)+", teste "+(data.split_counts?.test||0)+
-    " em "+(data.documents||0)+" documentos."
-   );
-   setTrainingKind(data.rejected?"info":"success");
+    " em "+(data.documents||0)+" documentos.";
    setConfirmOfficialBatch(false);
    await refreshTrainingCandidates();
+   setTrainingMessage(summary);
+   setTrainingKind(data.rejected?"info":"success");
   }catch(error){setTrainingMessage(error?.message||"Não foi possível curar o lote oficial.");setTrainingKind("error");}
   finally{setTrainingBusy(false);}
  };
