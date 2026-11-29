@@ -10,7 +10,11 @@ def sample(**changes):
            "target":"O princípio da legalidade orienta a Administração Pública conforme a Constituição e as normas aplicáveis ao certame.",
            "rubric":["correção","clareza"],"references_json":[{"title":"Constituição Federal","url":"https://www.planalto.gov.br/"}],
            "rights_status":"official_publication","review_status":"approved","reviewed_by":"reviewer-1",
-           "reviewed_at":"2026-11-28T00:00:00Z","dataset_split":"train"}
+           "reviewed_at":"2026-11-28T00:00:00Z","training_rights_basis":"official_publication",
+           "training_rights_proof_url":"https://conhecimento.fgv.br/concursos/pcpr26",
+           "training_rights_note":"Autorização para uso no treinamento confirmada pelo responsável do projeto.",
+           "training_rights_checked_by":"reviewer-1","training_rights_checked_at":"2026-11-28T00:00:00Z",
+           "dataset_split":"train"}
     row.update(changes)
     return row
 
@@ -31,6 +35,10 @@ class DatasetTests(unittest.TestCase):
                 normalize_sft(sample(**update))
     def test_unreviewed_or_uncleared_examples_are_rejected(self):
         for update in ({"review_status":"pending"},{"reviewed_by":None},{"reviewed_at":None},{"rights_status":"unknown"}):
+            with self.subTest(update=update), self.assertRaises(DatasetError):
+                normalize_sft(sample(**update))
+    def test_training_rights_need_separate_audit_and_proof(self):
+        for update in ({"training_rights_basis":None},{"training_rights_proof_url":"http://invalid.test"},{"training_rights_checked_by":None},{"training_rights_note":"sem prova"}):
             with self.subTest(update=update), self.assertRaises(DatasetError):
                 normalize_sft(sample(**update))
     def test_personal_data_and_http_source_are_rejected(self):

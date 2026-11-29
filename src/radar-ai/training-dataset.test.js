@@ -12,12 +12,23 @@ const example = {
   rubric: ["Explicação correta", "Linguagem clara", "Sem inventar fonte"],
   references: [{ title: "Constituição Federal", url: "https://www.planalto.gov.br/" }],
   reviewStatus: "approved",
-  rightsStatus: "authorized",
+  rightsStatus: "official_publication",
+  trainingRightsBasis: "official_publication",
+  trainingRightsProofUrl: "https://conhecimento.fgv.br/concursos/pcpr26",
+  trainingRightsNote: "Autorização para uso no treinamento confirmada pelo responsável do projeto.",
+  trainingRightsCheckedBy: "reviewer-1",
+  trainingRightsCheckedAt: "2026-11-28T00:00:00Z",
 };
 
 describe("Radar AI training dataset", () => {
   it("accepts reviewed, referenced and rights-cleared examples", () => {
     expect(validateTrainingExample(example).valid).toBe(true);
+  });
+  it("requires separate approval and evidence for model-training rights", () => {
+    const result = validateTrainingExample({ ...example, trainingRightsBasis: null, trainingRightsProofUrl: "http://invalid.test", trainingRightsCheckedBy: null });
+    expect(result.errors).toContain("training-rights-basis-missing");
+    expect(result.errors).toContain("training-rights-proof-missing");
+    expect(result.errors).toContain("training-rights-review-audit-missing");
   });
   it("rejects unreviewed, rights-uncleared and PII-containing examples", () => {
     const result = validateTrainingExample({ ...example, reviewStatus: "pending", rightsStatus: "unreviewed", target: "Contato: aluno@example.com. " + example.target });

@@ -8,6 +8,7 @@ MODEL_ID = "Qwen/Qwen3-0.6B"
 TASKS = {"tutor-explanation","question-analysis","error-diagnosis","question-generation","study-planning","spacing-repair","source-validation","evidence-evaluation","belief-revision","failure-analysis"}
 EXAM_CONTEXTS = {"public-exam","exam-board","public-notice","exam-question","exam-syllabus","study-preparation","exam-relevant-legislation","exam-current-affairs","public-career"}
 RIGHTS = {"authorized","permission_granted","public_domain","official_publication","cc_by","cc_by_sa"}
+TRAINING_RIGHTS_BASES = {"own_content","written_permission","official_publication","public_domain","cc_by","cc_by_sa"}
 SPLITS = {"train","validation","test"}
 SYSTEM_PROMPT = (
     "Você é a Radar AI, tutora especializada exclusivamente em concursos públicos brasileiros. "
@@ -77,6 +78,16 @@ def validate_record(row):
         errors.append("not-human-approved")
     if field(row, "rights_status", "rightsStatus") not in RIGHTS:
         errors.append("rights-not-cleared")
+    if field(row, "training_rights_basis", "trainingRightsBasis") not in TRAINING_RIGHTS_BASES:
+        errors.append("training-rights-basis-missing")
+    proof = field(row, "training_rights_proof_url", "trainingRightsProofUrl")
+    if not isinstance(proof, str) or not proof.lower().startswith("https://"):
+        errors.append("training-rights-proof-missing")
+    note = field(row, "training_rights_note", "trainingRightsNote")
+    if not isinstance(note, str) or len(note.strip()) < 20:
+        errors.append("training-rights-note-missing")
+    if not field(row, "training_rights_checked_by", "trainingRightsCheckedBy") or not field(row, "training_rights_checked_at", "trainingRightsCheckedAt"):
+        errors.append("training-rights-review-audit-missing")
     if field(row, "dataset_split", "datasetSplit", "train") not in SPLITS:
         errors.append("invalid-dataset-split")
     if not field(row, "reviewed_by", "reviewedBy") or not field(row, "reviewed_at", "reviewedAt"):
