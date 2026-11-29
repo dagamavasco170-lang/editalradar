@@ -119,6 +119,11 @@ def validate_record(row, allow_automated=False):
              or not isinstance(ref.get("url"), str) or not ref["url"].lower().startswith("https://")
              for ref in refs):
         errors.append("invalid-reference")
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    if allow_automated and metadata.get("source_origin") == "exam_import":
+        exam_group = metadata.get("exam_group_key")
+        if not isinstance(exam_group, str) or not exam_group.strip():
+            errors.append("missing-exam-group-key")
     if contains_personal_data({key: row.get(key) for key in ("input", "target", "prompt", "chosen", "rejected")}):
         errors.append("possible-personal-data")
     return errors
@@ -167,6 +172,10 @@ def normalize_sft(row):
         "rubric": rubric,
         "references": get_references(row),
         "dataset_split": field(row, "dataset_split", "datasetSplit", "train"),
+        "exam_group_key": (
+            (row.get("metadata") or {}).get("exam_group_key")
+            if isinstance(row.get("metadata"), dict) else None
+        ),
     }
 
 def normalize_dpo(row):
