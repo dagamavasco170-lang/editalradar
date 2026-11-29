@@ -45,3 +45,8 @@ Execute também o baseline sem --adapter. Avaliadores devem comparar as resposta
 Kaggle e Colab gratuitos têm cotas, filas, interrupções e disponibilidade variável; não garantem treinamento contínuo nem inferência 24 horas por dia. Os scripts não criam máquina paga nem usam fallback para API paga. Treinamento acontece fora das Edge Functions. Nunca coloque chaves Supabase ou dados pessoais em notebooks públicos. Datasets, pesos e checkpoints não devem ser enviados ao Git.
 
 A função administrativa `radar-ai-training` permite listar as questões publicadas, curar exemplos individualmente ou incluir em lote as questões oficiais com revisão de direitos aceita, publicação verificada, gabarito e justificativa disponíveis; também exporta somente registros SFT/DPO aprovados para JSONL. O lote distribui documentos inteiros entre treino, validação e teste, sem separar questões da mesma prova. A função exige sessão verificada e `app_metadata.role=admin`; as tabelas permanecem privadas. O pipeline ainda não inicia treinamento sozinho, não hospeda inferência nem publica uma nova versão. Primeiro será necessário formar um dataset autorizado e representativo. O modelo 0.6B pode ser insuficiente para questões complexas; só será escolhido após benchmarking.
+
+
+## Primeiro treinamento gratuito
+
+O notebook `training/radar-ai/radar_ai_first_sft_colab.ipynb` orienta a exportação administrativa do JSONL, validação, treinamento SFT com LoRA em uma GPU gratuita do Colab, avaliação baseline/candidato e download do adaptador. Ele encerra a execução se não houver GPU gratuita; não escolhe runtime pago nem faz promoção automática.
