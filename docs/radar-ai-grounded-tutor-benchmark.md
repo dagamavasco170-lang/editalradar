@@ -15,16 +15,25 @@ A avaliação determinística do tutor usa um contrato complementar ao formato l
 
 A ausência de evidência, citações não rastreáveis, afirmações sem evidência e explicações pedagogicamente incompletas são sinalizadas como bloqueios pelo avaliador.
 
-## Benchmark determinístico
+## Benchmark determinístico e estratificação
 
 `runTutorBenchmark` executa fixtures revisadas e mede:
-- taxa de casos que respeitam o contrato esperado;
+- taxa de casos cujo resultado observado corresponde à expectativa da fixture;
 - bloqueio de citações fabricadas ou não rastreáveis;
-- presença de fontes correspondentes;
-- completude estrutural da explicação pedagógica.
+- presença de referências correspondentes às fontes recuperadas;
+- completude estrutural da explicação pedagógica;
+- resultados agregados por disciplina, assunto, dificuldade e banca.
 
-O benchmark não chama modelo, não mede acurácia factual, não verifica entailment semântico e não mede ganho de aprendizagem. A correspondência literal de trecho comprova rastreabilidade, não que a fonte implique logicamente a afirmação. Para medir qualidade pedagógica e correção jurídica, ainda é necessária revisão humana por especialistas e um conjunto de questões/gabaritos oficiais revisados.
+Cada fixture pode informar metadados em `metadata`: `discipline`, `topic`, `difficulty` e `examBoard`. Dimensões ausentes recebem o rótulo `Não classificada`. Os grupos são ordenados de forma determinística e apresentam quantidade de casos, aprovados, falhos e taxa de correspondência com o resultado esperado.
+
+**Interpretação:** a taxa mede conformidade do contrato determinístico com as expectativas codificadas nas fixtures. Ela não mede precisão do modelo. Os recortes por dimensão descrevem somente a amostra fornecida; não devem ser tratados como estimativas representativas sem dataset curado, amostragem documentada e cobertura suficiente.
+
+## Limitações e validação humana
+
+O benchmark não chama modelo, não mede acurácia factual, não verifica entailment semântico, não mede eficácia de ensino nem ganho de aprendizagem. Correspondência literal de trecho comprova rastreabilidade, não que a fonte implique logicamente a afirmação.
+
+A próxima etapa de avaliação substantiva exige conjunto de questões e gabaritos oficiais com proveniência e permissões verificadas, revisão por especialistas, rubrica de correção, divisão documentada entre desenvolvimento e teste e avaliação cega das explicações. Reportar resultados por disciplina, assunto, dificuldade e banca somente quando houver volume adequado; amostras pequenas devem ser identificadas explicitamente.
 
 ## Compatibilidade e ativação
 
-As funções existentes `evaluateAnswer` e `evaluateQuestion` permanecem compatíveis. O novo contrato é uma camada adicional provider-neutral; a integração no adaptador de modelo e na interface do Professor IA deve ocorrer quando esse adaptador estiver definido, sem alegar que esta PR ativa geração por IA em produção.
+As funções existentes `evaluateAnswer` e `evaluateQuestion` permanecem compatíveis. O contrato é provider-neutral; a integração no adaptador de modelo e na interface do Professor IA deve ocorrer quando esse adaptador estiver definido, sem alegar que esta mudança ativa geração por IA em produção.

@@ -61,4 +61,44 @@ describe("Radar AI tutor benchmark", () => {
     expect(result.passed).toBe(false);
     expect(result.metrics.failed).toBe(1);
   });
+
+  it("stratifies contract results by discipline, topic, difficulty and exam board", () => {
+    const result = runTutorBenchmark([
+      {
+        id: "cf-37-a",
+        answer: supportedAnswer,
+        sources,
+        metadata: { discipline: "Direito Constitucional", topic: "Administração Pública", difficulty: "Média", examBoard: "CEBRASPE" },
+      },
+      {
+        id: "cf-37-b",
+        answer: { ...supportedAnswer, claims: [{ text: "Afirmação sem trecho.", evidence: [] }] },
+        sources,
+        expected: "block",
+        metadata: { discipline: "Direito Constitucional", topic: "Administração Pública", difficulty: "Difícil", examBoard: "FGV" },
+      },
+    ]);
+
+    expect(result.metrics.byDimension.discipline["Direito Constitucional"]).toEqual({
+      cases: 2, passed: 2, failed: 0, passRate: 1,
+    });
+    expect(result.metrics.byDimension.difficulty["Média"].cases).toBe(1);
+    expect(result.metrics.byDimension.examBoard.FGV.cases).toBe(1);
+    expect(result.metrics.byDimension.topic["Administração Pública"].cases).toBe(2);
+  });
+
+  it("labels missing metadata and returns stable, sorted dimension groups", () => {
+    const result = runTutorBenchmark([
+      { id: "b", answer: supportedAnswer, sources, metadata: { discipline: "Z" } },
+      { id: "a", answer: supportedAnswer, sources, metadata: { discipline: "A" } },
+    ]);
+    expect(result.results[0].dimensions.topic).toBe("Não classificada");
+    expect(Object.keys(result.metrics.byDimension.discipline)).toEqual(["A", "Z"]);
+  });
+
+  it("does not describe structural pass rates as factual or learning accuracy", () => {
+    const result = runTutorBenchmark([{ id: "supported", answer: supportedAnswer, sources }]);
+    expect(result.limitations.join(" ")).toContain("no factual-accuracy");
+    expect(result.limitations.join(" ")).toContain("learning-outcome");
+  });
 });
