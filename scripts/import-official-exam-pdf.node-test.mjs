@@ -492,9 +492,10 @@ test("separa colunas de texto extraído com layout e mantém ordem das questões
 
 test("detecta colunas quando o espaçamento varia entre uma e várias posições", () => {
   const left = [
-    "37 Roberto é Analista de Tecnologia da Informação em órgão federal",
-    "e possui credenciais legítimas com autorização expressa para acessar",
-    "o banco de dados sigiloso de licitações do órgão.",
+    "37",
+    "Roberto é Analista de Tecnologia da Informação em órgão federal e possui credenciais legítimas.",
+    "Aproveitando-se de seu acesso regular, extraiu dados sigilosos de propostas comerciais.",
+    "Considerando o crime de invasão de dispositivo informático, assinale a afirmativa correta.",
     "(A) Roberto responderá pelo crime de invasão de dispositivo informático.",
     "(B) A conduta configura o crime apenas se houver instalação de malware.",
     "(C) Roberto praticou o crime com causa de aumento de pena.",
@@ -502,9 +503,10 @@ test("detecta colunas quando o espaçamento varia entre uma e várias posições
     "(E) A conduta não configura o crime de invasão de dispositivo informático."
   ];
   const right = [
-    "38 Nos termos do Marco Civil da Internet, a lei estabelece",
-    "obrigações sobre a guarda de dados dos usuários para equilibrar",
-    "a privacidade e a segurança.",
+    "38",
+    "Nos termos do Marco Civil da Internet, a lei estabelece obrigações sobre a guarda de dados.",
+    "Sobre os deveres de retenção aplicáveis aos diferentes tipos de provedores, assinale a afirmativa.",
+    "A regra considera os provedores de conexão e os provedores de aplicações.",
     "(A) O provedor de conexão deve manter registros sob sigilo.",
     "(B) O provedor de conexão tem o dever de guardar histórico.",
     "(C) O provedor de aplicações não pode guardar registros.",
@@ -515,7 +517,7 @@ test("detecta colunas quando o espaçamento varia entre uma e várias posições
     const gap = index % 3 === 0 ? " " : index % 3 === 1 ? "   " : "  ";
     return line.padEnd(70, " ") + gap + right[index];
   }).join("\n");
-  const separated = splitPdfColumns(layout);
+  const separated = splitPdfColumns(layout, "multiple_choice", { allowBareOptions: false });
   assert.equal(separated.split, true, JSON.stringify({
     reason: separated.columnSplitReason,
     votes: separated.columnGapVotes,

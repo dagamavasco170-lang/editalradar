@@ -823,7 +823,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
   const columnWarnings = [];
   const layoutPages = pageTexts.slice(0, pageCount).map((text, index) => {
     const layout = splitColumns
-      ? splitPdfColumns(text, questionFormat)
+      ? splitPdfColumns(text, questionFormat, { allowBareOptions })
       : { text, split: false };
     if (layout.split) columnWarnings.push(index + 1);
     return {
