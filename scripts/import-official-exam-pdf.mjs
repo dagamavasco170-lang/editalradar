@@ -235,9 +235,30 @@ export function scoreTextSpacingQuality(value) {
   return Math.max(0, Math.round(score * 10) / 10);
 }
 
+const ENGLISH_FUNCTION_WORDS = new Set([
+  "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
+  "for", "from", "had", "has", "have", "he", "her", "his", "in", "into",
+  "is", "it", "its", "of", "on", "or", "our", "she", "that", "the", "their",
+  "there", "these", "they", "this", "those", "to", "was", "were", "what",
+  "when", "which", "who", "with", "would", "you", "your"
+]);
+
+function isLikelyEnglishSpacingText(value) {
+  const words = String(value ?? "").toLocaleLowerCase("en").match(/\\p{L}+/gu) || [];
+  if (words.length < 8) return false;
+  const commonWords = words.filter(word => ENGLISH_FUNCTION_WORDS.has(word)).length;
+  return commonWords >= 2 && commonWords / words.length >= 0.16;
+}
+
 export function hasSuspiciousWordSpacing(value) {
   if (hasMissingSpacesAfterPunctuation(value)) return true;
   const metrics = measureTextSpacing(value);
+  // The Portuguese dictionary segmentation heuristic misclassifies legitimate
+  // English exam text. Keep strong long-token checks, but do not split English
+  // words using a Portuguese lexicon.
+  if (isLikelyEnglishSpacingText(value)) {
+    return metrics.veryLongWordCount >= 1 || metrics.longWordCount >= 4;
+  }
   if (metrics.joinedWordMarkers >= 1) return true;
   if (metrics.letterCount < 100 || metrics.wordCount < 8) return false;
   return metrics.veryLongWordCount >= 2

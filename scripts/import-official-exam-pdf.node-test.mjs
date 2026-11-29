@@ -512,10 +512,18 @@ test("separa colunas quando apenas uma coluna contém questões", () => {
   const layout = left.map((line, index) => line.padEnd(76, " ") + right[index]).join("\n");
   const separated = splitPdfColumns(layout);
   assert.equal(separated.split, true);
-  const rows = parseExamPages([{ page: 4, text: separated.text }], documentHash);
-  assert.deepEqual(rows.map(row => row.source_question_number), [13]);
+  const diagnostics = [];
+  const rows = parseExamPages([{ page: 4, text: separated.text }], documentHash, { diagnostics });
+  assert.deepEqual(rows.map(row => row.source_question_number), [13], JSON.stringify(diagnostics));
   assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
   assert.match(rows[0].prompt, /^Based on the passage/);
+});
+
+test("não rejeita texto inglês corretamente espaçado nem deixa passar um bloco longo concatenado", () => {
+  const english = "The action mentioned in \"skip the exclamation marks\" (6th paragraph) is semantically equivalent to";
+  assert.equal(hasSuspiciousWordSpacing(english), false);
+  const corrupted = "Theactionmentionedinthisparagraph and the answer options are joined without spaces in context.";
+  assert.equal(hasSuspiciousWordSpacing(corrupted), true);
 });
 
 test("mantém itens Cebraspe numerados com ponto no formato Certo/Errado", () => {
