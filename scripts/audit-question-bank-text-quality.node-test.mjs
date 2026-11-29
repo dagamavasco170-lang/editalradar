@@ -66,3 +66,47 @@ test("aceita apenas a origem Supabase do projeto EditalRadar", async () => {
   assert.throws(() => validateSupabaseBaseUrl("https://evil.example"));
   assert.throws(() => validateSupabaseBaseUrl("http://xrdtqbatynoofkjtjgeq.supabase.co"));
 });
+
+
+// Benchmark inicial de mutações: o comparador deve separar alterações de layout
+// (espaços) de alterações de conteúdo, sem aprovar automaticamente estas últimas.
+test("benchmark de mutações textuais: conteúdo alterado exige revisão", () => {
+  const reference = "A administração pública deve observar os princípios da legalidade e eficiência.";
+  const mutations = [
+    ["substituição de palavra", "A administração pública deve observar os princípios da legalidade e eficácia."],
+    ["alteração numérica", "A administração pública deve observar os princípios da legalidade e eficiência em 2 etapas."],
+    ["remoção de negação", "A administração pública deve observar os princípios da legalidade e eficiência."],
+    ["pontuação", "A administração pública deve observar os princípios da legalidade e eficiência!"],
+    ["truncamento", "A administração pública deve observar os princípios da legalidade"],
+    ["ordem alterada", "A eficiência e legalidade devem ser observadas pela administração pública."]
+  ];
+  for (const [mutation, candidate] of mutations) {
+    const result = compareFieldWithOfficialSource(candidate, reference);
+    assert.equal(result.status, "content_mismatch_manual_review", mutation);
+    assert.equal(result.nonWhitespaceContentPreserved, false, mutation);
+  }
+});
+
+test("benchmark de layout: somente espaços não é erro de conteúdo", () => {
+  const reference = "A administração pública deve observar os princípios da legalidade e eficiência.";
+  const candidate = "Aadministraçãopúblicadeveobservarosprincípiosdalegalidadeeeficiência.";
+  const result = compareFieldWithOfficialSource(candidate, reference);
+  assert.equal(result.status, "source_confirmed_whitespace_only");
+  assert.equal(result.nonWhitespaceContentPreserved, true);
+});
+
+test("benchmark de conteúdo: alterações de negação, números e alternativas não são normalizadas", () => {
+  const cases = [
+    ["É permitido o acesso.", "Não é permitido o acesso."],
+    ["O prazo é de 10 dias.", "O prazo é de 20 dias."],
+    ["Alternativa A", "Alternativa B"],
+    ["Art. 5º", "Art. 6º"]
+  ];
+  for (const [stored, official] of cases) {
+    assert.equal(
+      compareFieldWithOfficialSource(stored, official).status,
+      "content_mismatch_manual_review",
+      stored + " <> " + official
+    );
+  }
+});
