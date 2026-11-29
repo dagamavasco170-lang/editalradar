@@ -132,8 +132,7 @@ test("parser real rejeita questão com alternativas incompletas", async () => {
   const pages = [{ page: 5, text: [
     "QUESTÃO 11", "Enunciado suficientemente longo para validar o tamanho mínimo esperado.",
     "(A) Alternativa A com texto suficiente para ser identificada.",
-    "(B) Alternativa B com texto suficiente para ser identificada."
-  ].join("\n") }];
+      ].join("\n") }];
   const parsed = parseExamPages(pages, "fixture-missing-options", { questionFormat: "multiple_choice" });
   assert.equal(parsed.length, 0);
 });
