@@ -15,7 +15,7 @@ Não treinamos um foundation model do zero. Esse processo exigiria uma quantidad
 
 ## Governança de dados
 
-Todo exemplo precisa declarar o domínio public-exams-br, contexto de concurso, tarefa aceita, direito de uso, referências HTTPS e split train/validation/test. A trilha pode ser uma revisão humana identificada ou uma curadoria automática amparada por autorização global ativa e filtros objetivos de qualidade. Curadoria automática nunca é registrada como revisão humana. Dados pessoais, fontes sem direitos claros, duplicatas e registros sem trilha de autorização são rejeitados.
+Todo exemplo precisa declarar o domínio public-exams-br, contexto de concurso, tarefa aceita, direito de uso, referências HTTPS e split train/validation/test. A trilha pode ser uma revisão humana identificada ou uma curadoria automática amparada por autorização global ativa e filtros objetivos de qualidade. Curadoria automática nunca é registrada como revisão humana. Em SFT de provas oficiais, o grupo de separação é banca + concurso + ano: cadernos e tipos da mesma seleção não podem atravessar treino, validação e teste. São necessários ao menos três concursos distintos para liberar um split de avaliação.
 
 Questões e provas oficiais publicadas podem ser incorporadas em lote sob a autorização global expressa registrada no ledger `radar_ai_training_authorizations`; não é necessário confirmar direito de uso questão por questão. Cada item ainda passa por filtros automáticos de publicação verificada, registro de direitos aceito, gabarito correspondente a uma alternativa, links HTTPS, hash do documento e triagem de dados pessoais. A autorização do responsável não substitui essas verificações técnicas nem constitui, por si só, uma conclusão jurídica independente. Conteúdo autoral/licenciado segue sua própria trilha. Dados de desempenho dos estudantes permanecem separados.
 
@@ -49,4 +49,4 @@ A função `radar-ai-training` mantém a sessão de administrador para operaçõ
 
 ## Primeiro treinamento gratuito
 
-O notebook `training/radar-ai/radar_ai_first_sft_colab.ipynb` orienta a exportação administrativa do JSONL, validação, treinamento SFT com LoRA em uma GPU gratuita do Colab, avaliação baseline/candidato e download do adaptador. Ele encerra a execução se não houver GPU gratuita; não escolhe runtime pago nem faz promoção automática.
+O notebook `training/radar-ai/radar_ai_first_sft_colab.ipynb` funciona no Colab gratuito e no Kaggle com GPU gratuita, verifica a disponibilidade de GPU, localiza ou recebe o JSONL exportado e bloqueia o treinamento quando não há três concursos independentes ou teste suficiente. Não escolhe runtime pago nem faz promoção automática. O corpus atual contém apenas a PCPR/FGV 2026, portanto ainda não está pronto para SFT: foram cadastradas novas fontes oficiais DATAPREV 2026, TCE-PE 2025 e CPNU 2/2025, mas os respectivos PDFs precisam passar pela ingestão, extração e correspondência automatizadas antes de integrar o dataset.
