@@ -493,25 +493,27 @@ test("separa colunas de texto extraído com layout e mantém ordem das questões
 test("detecta colunas quando o espaçamento varia entre uma e várias posições", () => {
   const left = [
     "37",
-    "Roberto é Analista de Tecnologia da Informação em órgão federal e possui credenciais legítimas.",
-    "Aproveitando-se de seu acesso regular, extraiu dados sigilosos de propostas comerciais.",
-    "Considerando o crime de invasão de dispositivo informático, assinale a afirmativa correta.",
-    "(A) Roberto responderá pelo crime de invasão de dispositivo informático.",
-    "(B) A conduta configura o crime apenas se houver instalação de malware.",
-    "(C) Roberto praticou o crime com causa de aumento de pena.",
-    "(D) Roberto responderá pelo crime da Lei nº 12.737/2012.",
-    "(E) A conduta não configura o crime de invasão de dispositivo informático."
+    "Roberto é analista de TI em órgão federal.",
+    "Possui credenciais válidas para acessar dados.",
+    "Extraiu propostas sigilosas e vendeu a terceiros.",
+    "Considerando o crime de invasão, escolha.",
+    "(A) Roberto responde pela forma qualificada.",
+    "(B) A conduta depende de instalação de malware.",
+    "(C) Houve causa de aumento de pena.",
+    "(D) Aplica-se a lei penal indicada.",
+    "(E) A conduta não configura o crime."
   ];
   const right = [
     "38",
-    "Nos termos do Marco Civil da Internet, a lei estabelece obrigações sobre a guarda de dados.",
-    "Sobre os deveres de retenção aplicáveis aos diferentes tipos de provedores, assinale a afirmativa.",
-    "A regra considera os provedores de conexão e os provedores de aplicações.",
-    "(A) O provedor de conexão deve manter registros sob sigilo.",
-    "(B) O provedor de conexão tem o dever de guardar histórico.",
-    "(C) O provedor de aplicações não pode guardar registros.",
-    "(D) O provedor de aplicações deve manter registros por seis meses.",
-    "(E) As regras de conexão e aplicação têm prazos diferentes."
+    "Nos termos do Marco Civil da Internet,",
+    "analise os deveres de retenção de dados.",
+    "Considere provedores de conexão e aplicação.",
+    "Assinale a afirmativa correta.",
+    "(A) O provedor guarda registros por seis meses.",
+    "(B) O provedor guarda histórico por um ano.",
+    "(C) Aplicações não podem guardar registros.",
+    "(D) Aplicações guardam registros por seis meses.",
+    "(E) As regras e prazos são diferentes."
   ];
   const layout = left.map((line, index) => {
     const gap = index % 3 === 0 ? " " : index % 3 === 1 ? "   " : "  ";
@@ -522,7 +524,11 @@ test("detecta colunas quando o espaçamento varia entre uma e várias posições
     reason: separated.columnSplitReason,
     votes: separated.columnGapVotes,
     boundary: separated.columnBoundary,
-    rows: separated.columnSplitRows
+    rows: separated.columnSplitRows,
+    leftHasItems: separated.leftHasItems,
+    rightHasItems: separated.rightHasItems,
+    leftOptionCount: separated.leftOptionCount,
+    rightOptionCount: separated.rightOptionCount
   }));
   const rows = parseExamPages([{ page: 9, text: separated.text }], documentHash);
   assert.deepEqual(rows.map(row => row.source_question_number), [37, 38]);
