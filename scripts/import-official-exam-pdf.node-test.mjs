@@ -490,6 +490,34 @@ test("separa colunas de texto extraído com layout e mantém ordem das questões
 
 
 
+test("separa colunas quando apenas uma coluna contém questões", () => {
+  const left = [
+    "An article explains public service management.",
+    "It describes how information guides decisions.",
+    "The passage compares strategy and daily work.",
+    "It highlights responsibilities and objectives.",
+    "The final paragraph summarizes the central point.",
+    "It also addresses the use of shared resources.",
+    "The text ends with an important observation."
+  ];
+  const right = [
+    "13",
+    "Based on the passage, select the correct statement.",
+    "(A) The first statement follows from the information presented.",
+    "(B) The second statement contradicts the central argument.",
+    "(C) The passage does not provide enough information.",
+    "(D) The third statement is clearly supported by the text.",
+    "(E) All statements are necessarily incorrect."
+  ];
+  const layout = left.map((line, index) => line.padEnd(76, " ") + right[index]).join("\n");
+  const separated = splitPdfColumns(layout);
+  assert.equal(separated.split, true);
+  const rows = parseExamPages([{ page: 4, text: separated.text }], documentHash);
+  assert.deepEqual(rows.map(row => row.source_question_number), [13]);
+  assert.deepEqual(rows[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.match(rows[0].prompt, /^Based on the passage/);
+});
+
 test("mantém itens Cebraspe numerados com ponto no formato Certo/Errado", () => {
   const pages = [{
     page: 6,

@@ -338,7 +338,12 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice") {
 
   const leftHasItems = left.some(line => parseQuestionStart(line, questionFormat));
   const rightHasItems = right.some(line => parseQuestionStart(line, questionFormat));
-  if (!leftHasItems || !rightHasItems || splitRows < 3) {
+  const leftHasContent = left.some(line => line.trim());
+  const rightHasContent = right.some(line => line.trim());
+  // A column may contain a shared reading passage while the opposite column
+  // contains every question. Requiring question markers in both columns loses
+  // those questions, so accept either side as the question-bearing column.
+  if (!leftHasContent || !rightHasContent || (!leftHasItems && !rightHasItems) || splitRows < 3) {
     return { text: String(pageText || ""), split: false };
   }
 
