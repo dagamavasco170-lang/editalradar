@@ -31,6 +31,20 @@ describe("QuestionIssueReportForm", () => {
     expect(await screen.findByText(/obrigado por ajudar/i)).toBeTruthy();
   });
 
+  it("resets submission state when the learner navigates to another persisted question", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const authClient = { from: vi.fn(() => ({ insert })) };
+    const { rerender } = render(<QuestionIssueReportForm key="42" authClient={authClient} userId="user-1" question={question} />);
+    fireEvent.click(screen.getByRole("button", { name: /sinalizar problema/i }));
+    fireEvent.change(screen.getByLabelText(/descreva o que precisa/i), { target: { value: "O gabarito publicado não corresponde ao PDF oficial." } });
+    fireEvent.click(screen.getByRole("button", { name: /enviar sinalização/i }));
+    await screen.findByText(/obrigado por ajudar/i);
+
+    rerender(<QuestionIssueReportForm key="43" authClient={authClient} userId="user-1" question={{ databaseId: 43 }} />);
+    fireEvent.click(screen.getByRole("button", { name: /sinalizar problema/i }));
+    expect(screen.getByRole("button", { name: /enviar sinalização/i })).toBeEnabled();
+  });
+
   it("explains duplicate pending reports without creating a second record", async () => {
     const insert = vi.fn().mockResolvedValue({ error: { code: "23505" } });
     const authClient = { from: vi.fn(() => ({ insert })) };
