@@ -15,7 +15,7 @@ describe("exam board style fingerprint", () => {
   expect(result.totalValid).toBe(3);
   const x=result.boards.find(b=>b.board==="banca-x");
   expect(x.sampleSize).toBe(2);
-  expect(x.confidence).toBe("low");
+  expect(x.sampleBand).toBe("small");
   expect(x.signals.find(s=>s.key==="negative-command").count).toBe(1);
   expect(x.signals.find(s=>s.key==="legal-citation").count).toBe(1);
   expect(x.signals.find(s=>s.key==="scenario").count).toBe(1);
@@ -27,7 +27,7 @@ describe("exam board style fingerprint", () => {
   expect(result.rejectedCount).toBe(1);
   expect(result.rejected[0].errors).toContain("missing-subject");
  });
- it("returns no fabricated trend for an empty sample", () => {
+ it("rejects duplicate question IDs and avoids generic scenario false positives", () => {\n  const result = analyzeExamBoardStyle([\n   q("same","Banca","Servidor João trabalha em determinado órgão e aplica o conceito de legalidade."),\n   q("same","Banca","Caso concreto exige análise contextual."),\n   q("unique","Banca","Caso concreto exige análise contextual e texto com extensão suficiente.")\n  ]);\n  expect(result.totalValid).toBe(2);\n  expect(result.rejected).toContainEqual({ id: "same", errors: ["duplicate-id"] });\n  const board = result.boards[0];\n  expect(board.sampleBand).toBe("small");\n  expect(board.signals.find(s => s.key === "scenario").count).toBe(1);\n });\n it("returns no fabricated trend for an empty sample", () => {
   expect(analyzeExamBoardStyle([])).toEqual({totalValid:0,rejectedCount:0,boards:[],rejected:[]});
  });
 });
