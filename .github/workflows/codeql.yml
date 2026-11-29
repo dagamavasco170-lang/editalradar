@@ -47,15 +47,17 @@ jobs:
         working-directory: android
         run: gradle assembleDebug --no-daemon --max-workers=2
       - name: Executar análise
+        id: analyze
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          output: results
 
       - name: Exportar SARIF para diagnóstico
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: codeql-sarif-${{ matrix.language }}-${{ github.run_id }}
-          path: results/*.sarif
+          path: results
           if-no-files-found: warn
           retention-days: 7
