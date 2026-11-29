@@ -33,8 +33,8 @@ def validate_human_report(report, name):
         errors.append(f"{name}: schema/domínio do relatório humano inválido")
     if report.get("test_set_hash_consistent") is not True or not report.get("test_set_sha256"):
         errors.append(f"{name}: relatório não está vinculado a um único hash de teste")
-    if report.get("evaluation_label_consistent") is not True or not report.get("evaluation_label"):
-        errors.append(f"{name}: relatório mistura ou não identifica o rótulo da avaliação")
+    if report.get("evaluation_label_consistent") is not True or report.get("evaluation_label") != name:
+        errors.append(f"{name}: rótulo da avaliação deve ser {name} em todas as anotações")
     accepted, rejected = report.get("accepted"), report.get("rejected")
     if isinstance(accepted, bool) or not isinstance(accepted, int) or accepted < MINIMUM_SAMPLE_COUNT:
         errors.append(f"{name}: mínimo de {MINIMUM_SAMPLE_COUNT} anotações humanas válidas")
@@ -68,6 +68,10 @@ def decide(baseline, candidate, baseline_human=None, candidate_human=None):
             errors.append("relatórios humanos avaliam quantidades diferentes de casos")
         if baseline_human.get("evaluation_label") == candidate_human.get("evaluation_label"):
             errors.append("baseline e candidate devem ter rótulos cegos distintos")
+        if baseline.get("test_set_sha256") != baseline_human.get("test_set_sha256"):
+            errors.append("métricas e anotações do baseline não usam o mesmo conjunto de teste")
+        if candidate.get("test_set_sha256") != candidate_human.get("test_set_sha256"):
+            errors.append("métricas e anotações do candidate não usam o mesmo conjunto de teste")
     if errors:
         return False, errors
     if baseline["test_set_sha256"] != candidate["test_set_sha256"]:
