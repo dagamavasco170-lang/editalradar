@@ -27,13 +27,19 @@ export function buildUnifiedLearningEngine({
     && typeof attempt.correct === "boolean"
     && attempt.timestamp && Number.isFinite(Date.parse(attempt.timestamp))
   );
-  const profile = buildLearningProfile(
-    validAttempts.map((attempt) => ({
+  // Keep malformed records in the canonical validator so they are reported,
+  // rather than silently dropping them before rejectedAttempts is calculated.
+  const profileInput = attempts.map((attempt) => {
+    if (!attempt || typeof attempt !== "object") return attempt;
+    return {
       ...attempt,
       subject: String(attempt.subject ?? attempt.discipline ?? "").trim() || "Não classificada",
-    })),
-    { now: new Date(now), topicImportance },
-  );
+    };
+  });
+  const profile = buildLearningProfile(profileInput, {
+    now: new Date(now),
+    topicImportance,
+  });
   const tutorState = buildAdaptiveTutorState({
     questions: validQuestions,
     attempts: validAttempts,
