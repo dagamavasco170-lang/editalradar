@@ -258,6 +258,182 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
   return data;
 }
 
+
+function assignDocumentSplits(imports: any[]) {
+  const total = imports.length;
+  const grouped = new Map<string, any[]>();
+  for (const row of imports) {
+    const fingerprint = String(row.source_document_sha256 || "");
+    if (!/^[a-f0-9]{64}$/i.test(fingerprint)) continue;
+    const group = grouped.get(fingerprint) || [];
+    group.push(row);
+    grouped.set(fingerprint, group);
+  }
+  const buckets = [
+    { split: "train", ratio: 0.8, count: 0 },
+    { split: "validation", ratio: 0.1, count: 0 },
+    { split: "test", ratio: 0.1, count: 0 },
+  ];
+  const groups = [...grouped.entries()].sort((a,b) => b[1].length-a[1].length || a[0].localeCompare(b[0]));
+  const assignment = new Map<string,string>();
+  for (const [fingerprint, rows] of groups) {
+    const bucket = [...buckets].sort((a,b) => {
+      const aDeficit = (total*a.ratio-a.count)/a.ratio;
+      const bDeficit = (total*b.ratio-b.count)/b.ratio;
+      return bDeficit-aDeficit || buckets.indexOf(a)-buckets.indexOf(b);
+    })[0];
+    bucket.count += rows.length;
+    assignment.set(fingerprint, bucket.split);
+  }
+  return {
+    assignment,
+    counts: Object.fromEntries(buckets.map(bucket=>[bucket.split,bucket.count])),
+    documentCount: groups.length,
+  };
+}
+
+async function curateOfficialCorpus(service: any, user: any) {
+  const { data: imports, error: importError } = await service
+    .from("study_exam_question_imports")
+    .select("published_question_id,board,exam_name,exam_year,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,suggested_answer,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_license,source_attribution,rights_review_status,status")
+    .eq("status", "published")
+    .eq("rights_review_status", "accepted")
+    .eq("rights_basis", "official_publication")
+    .eq("official_release_verified", true)
+    .not("published_question_id", "is", null)
+    .not("source_document_sha256", "is", null)
+    .order("published_question_id", { ascending: true })
+    .limit(1000);
+  if (importError) throw importError;
+  const eligibleImports = imports || [];
+  if (!eligibleImports.length) {
+    return { eligible: 0, curated: 0, already_curated: 0, rejected: 0, documents: 0, split_counts: { train: 0, validation: 0, test: 0 } };
+  }
+
+  const questionIds = [...new Set(eligibleImports.map((row: any)=>Number(row.published_question_id)).filter(Number.isSafeInteger))];
+  const [questionsResult, answersResult, existingResult] = await Promise.all([
+    service.from("study_questions")
+      .select("id,discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,origin,review_status,source_license,source_attribution,content_license,rights_basis")
+      .in("id", questionIds).eq("published", true),
+    service.from("study_question_answers")
+      .select("question_id,answer,explanation")
+      .in("question_id", questionIds),
+    service.from("radar_ai_training_examples")
+      .select("source_question_id")
+      .in("source_question_id", questionIds),
+  ]);
+  if (questionsResult.error) throw questionsResult.error;
+  if (answersResult.error) throw answersResult.error;
+  if (existingResult.error) throw existingResult.error;
+
+  const questionMap = new Map((questionsResult.data || []).map((row: any)=>[Number(row.id),row]));
+  const answerMap = new Map((answersResult.data || []).map((row: any)=>[Number(row.question_id),row]));
+  const existing = new Set((existingResult.data || []).map((row: any)=>Number(row.source_question_id)).filter(Number.isFinite));
+  const { assignment, counts, documentCount } = assignDocumentSplits(eligibleImports);
+  const now = new Date().toISOString();
+  const payloads: any[] = [];
+  const reasons: Record<string,number> = {};
+  let alreadyCurated = 0;
+
+  const reject = (reason: string) => { reasons[reason] = (reasons[reason] || 0) + 1; };
+  for (const source of eligibleImports) {
+    const questionId = Number(source.published_question_id);
+    if (existing.has(questionId)) { alreadyCurated += 1; continue; }
+    const question = questionMap.get(questionId);
+    const answer = answerMap.get(questionId);
+    if (!question || question.origin !== "exam_import") { reject("questao_nao_encontrada_ou_origem_invalida"); continue; }
+    if (!answer?.answer) { reject("sem_gabarito"); continue; }
+    const sourceUrl = httpsUrl(question.source_url) || httpsUrl(source.source_url);
+    const proofUrl = httpsUrl(source.license_proof_url) || httpsUrl(question.license_proof_url) || sourceUrl;
+    if (!sourceUrl || !proofUrl) { reject("sem_fonte_https"); continue; }
+    const sourceDocument = String(source.source_document_sha256 || "");
+    const split = assignment.get(sourceDocument);
+    if (!split) { reject("sem_fingerprint_do_documento"); continue; }
+
+    const options = Array.isArray(question.options) ? question.options : [];
+    const correct = options.find((option: any) =>
+      String(option?.id || "").toLowerCase() === String(answer.answer).toLowerCase()
+    );
+    const explanation = csvSafeText(answer.explanation || question.explanation || source.suggested_answer, 5000);
+    const correctText = csvSafeText(correct?.text, 1200);
+    if (!correctText || explanation.length < 40) { reject("gabarito_ou_justificativa_insuficiente"); continue; }
+
+    const prompt = [
+      "Contexto: concurso público brasileiro.",
+      "Disciplina: " + csvSafeText(question.discipline,100),
+      "Assunto: " + csvSafeText(question.topic,160),
+      "Banca: " + csvSafeText(source.board || question.board,80),
+      "Concurso: " + csvSafeText(source.exam_name || question.exam_name,180) + " (" + String(source.exam_year || question.exam_year || "") + ")",
+      "Enunciado: " + csvSafeText(question.prompt,5000),
+      "Alternativas:",
+      ...options.map((option: any)=>String(option?.id||"").toUpperCase()+") "+csvSafeText(option?.text,1000)),
+    ].join("\n");
+    const target = "Gabarito: " + String(answer.answer).toUpperCase() + ". Alternativa correta: " + correctText + ". Justificativa: " + explanation;
+    if (containsPersonalData({prompt,target})) { reject("possivel_dado_pessoal"); continue; }
+
+    const note = "Questão de prova oficialmente publicada, com publicação oficial verificada e revisão de direitos aceita no EditalRadar; autorização de uso em treinamento confirmada pelo responsável do projeto.";
+    payloads.push({
+      example_key: "official-exam-question-" + questionId,
+      source_question_id: questionId,
+      domain: DOMAIN,
+      exam_context: "exam-question",
+      task: "question-analysis",
+      input: { prompt },
+      target,
+      rubric: [
+        "Gabarito e alternativa correta correspondem ao registro da prova.",
+        "Justificativa é clara, fundamentada e adequada a concursos públicos brasileiros.",
+        "Não inventar lei, súmula, artigo ou fundamento ausente das fontes.",
+      ],
+      references_json: [
+        { title: csvSafeText(source.exam_name || question.exam_name || question.topic,180), url: sourceUrl },
+        { title: "Prova oficial / registro de direitos", url: proofUrl },
+      ],
+      rights_status: "official_publication",
+      review_status: "approved",
+      dataset_split: split,
+      reviewed_by: user.id,
+      reviewed_at: now,
+      training_rights_basis: "official_publication",
+      training_rights_proof_url: proofUrl,
+      training_rights_note: note,
+      training_rights_checked_by: user.id,
+      training_rights_checked_at: now,
+      metadata: {
+        source_origin: "exam_import",
+        source_license_status: question.license_status,
+        source_rights_basis: source.rights_basis,
+        source_document_sha256: sourceDocument,
+        source_page: source.source_page,
+        source_question_number: source.source_question_number,
+        source_attribution: csvSafeText(source.source_attribution || question.source_attribution,1000),
+        official_release_verified: true,
+        rights_review_status: "accepted",
+      },
+    });
+  }
+
+  let inserted = 0;
+  for (let offset=0;offset<payloads.length;offset+=50) {
+    const batch=payloads.slice(offset,offset+50);
+    const {data,error}=await service.from("radar_ai_training_examples")
+      .upsert(batch,{onConflict:"example_key",ignoreDuplicates:true})
+      .select("id");
+    if (error) throw error;
+    inserted += (data || []).length;
+  }
+  return {
+    eligible: eligibleImports.length,
+    curated: inserted,
+    already_curated: alreadyCurated,
+    rejected: Object.values(reasons).reduce((sum,value)=>sum+value,0),
+    rejected_reasons: reasons,
+    documents: documentCount,
+    split_counts: counts,
+    split_policy: "source_document_sha256_grouped_80_10_10_greedy",
+  };
+}
+
 async function exportSft(service: any) {
   const { data, error } = await service
     .from("radar_ai_training_examples")
@@ -328,6 +504,10 @@ Deno.serve(async (req: Request) => {
       case "curate_question": {
         const example = await curateQuestion(service, user, body);
         return json({ ok: true, example });
+      }
+      case "curate_official_corpus": {
+        const result = await curateOfficialCorpus(service, user);
+        return json({ ok: true, ...result });
       }
       case "export_sft": {
         const dataset = await exportSft(service);

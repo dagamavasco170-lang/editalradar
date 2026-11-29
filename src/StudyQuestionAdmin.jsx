@@ -26,6 +26,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
  const [trainingBusy,setTrainingBusy]=useState(false);
  const [trainingMessage,setTrainingMessage]=useState("");
  const [trainingKind,setTrainingKind]=useState("info");
+ const [confirmOfficialBatch,setConfirmOfficialBatch]=useState(false);
  const [selectedTrainingQuestion,setSelectedTrainingQuestion]=useState("");
  const [trainingForm,setTrainingForm]=useState({
   examContext:"exam-question",task:"question-analysis",datasetSplit:"train",
@@ -126,6 +127,26 @@ export default function StudyQuestionAdmin({authClient,userId}){
    setTrainingKind("success");
    setTrainingForm(old=>({...old,confirmed:false}));
   }catch(error){setTrainingMessage(error?.message||"Não foi possível incluir a questão.");setTrainingKind("error");}
+  finally{setTrainingBusy(false);}
+ };
+
+
+ const curateOfficialTrainingBatch=async()=>{
+  if(!confirmOfficialBatch){setTrainingMessage("Confirme a autorização informada para iniciar a curadoria em lote.");setTrainingKind("error");return;}
+  setTrainingBusy(true);setTrainingMessage("");
+  try{
+   const data=await invokeTraining({mode:"curate_official_corpus"});
+   setTrainingMessage(
+    (data.curated||0)+" questões oficiais adicionadas ao treinamento; "+
+    (data.already_curated||0)+" já estavam incluídas; "+
+    (data.rejected||0)+" ignoradas por falta de dados suficientes. "+
+    "Divisão por documento: treino "+(data.split_counts?.train||0)+", validação "+(data.split_counts?.validation||0)+", teste "+(data.split_counts?.test||0)+
+    " em "+(data.documents||0)+" documentos."
+   );
+   setTrainingKind(data.rejected?"info":"success");
+   setConfirmOfficialBatch(false);
+   await refreshTrainingCandidates();
+  }catch(error){setTrainingMessage(error?.message||"Não foi possível curar o lote oficial.");setTrainingKind("error");}
   finally{setTrainingBusy(false);}
  };
 
@@ -253,6 +274,16 @@ export default function StudyQuestionAdmin({authClient,userId}){
      {trainingCandidatesBusy?"Carregando questões…":"Carregar banco de questões"}
     </button>
     <small>{trainingCandidates.length} questão(ões) carregadas · {trainingCandidates.filter(item=>item.already_curated).length} já curadas</small>
+   </div>
+   <div className="study-rights-confirm">
+    <input type="checkbox" checked={confirmOfficialBatch} onChange={e=>setConfirmOfficialBatch(e.target.checked)}/>
+    <span>Confirmo que as questões oficialmente publicadas com revisão de direitos aceita no EditalRadar estão autorizadas para uso no treinamento da Radar AI.</span>
+   </div>
+   <div className="question-ai-form-footer">
+    <button type="button" className="primary-btn" disabled={trainingBusy||!confirmOfficialBatch} onClick={curateOfficialTrainingBatch}>
+     {trainingBusy?"Curando lote oficial…":"Incluir lote de questões oficiais elegíveis"}
+    </button>
+    <small>O sistema verifica as 558 questões importadas atualmente registradas e evita dividir itens do mesmo documento entre treino, validação e teste.</small>
    </div>
    {trainingCandidates.length>0&&<form className="study-question-admin-form" onSubmit={curateTrainingQuestion}>
     <div className="study-admin-grid">
