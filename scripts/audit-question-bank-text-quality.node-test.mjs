@@ -66,3 +66,31 @@ test("aceita apenas a origem Supabase do projeto EditalRadar", async () => {
   assert.throws(() => validateSupabaseBaseUrl("https://evil.example"));
   assert.throws(() => validateSupabaseBaseUrl("http://xrdtqbatynoofkjtjgeq.supabase.co"));
 });
+
+test("métricas contam campos de whitespace mesmo quando a questão também exige revisão", async () => {
+  const question = { id: 77, prompt: "Texto", options: [], published: true };
+  const importRow = {
+    published_question_id: 77,
+    source_document_sha256: "a".repeat(64),
+    exam_pdf_url: "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf",
+    source_page: 1,
+    source_question_number: 1,
+    status: "imported"
+  };
+  const report = await auditQuestionRecords([question], [importRow], {
+    auditDocument: async (document, questionById) => ({
+      report: { status: "completed", sourceMatchedQuestions: 1, suggestions: 0, manualReviews: 1 },
+      findings: [{
+        questionId: 77,
+        status: "manual_review_content_mismatch",
+        confirmedWhitespaceFieldCount: 1,
+        fieldFindings: [
+          { field: "prompt", status: "source_confirmed_whitespace_only" },
+          { field: "option", status: "content_mismatch_manual_review" }
+        ]
+      }]
+    })
+  });
+  assert.equal(report.summary.confirmedWhitespaceFields, 1);
+  assert.equal(report.summary.questionsWithConfirmedWhitespace, 1);
+});
