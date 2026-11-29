@@ -262,7 +262,7 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
 function normalizeExamGroupPart(value: unknown): string {
   return String(value ?? "")
     .normalize("NFD")
-    .replace(/\\p{M}/gu, "")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
