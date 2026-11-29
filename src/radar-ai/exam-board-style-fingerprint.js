@@ -2,10 +2,10 @@
 import { normalizeQuestionRecord } from "./question-intelligence.js";
 
 const patterns = [
-  { key: "negative-command", label: "Comando negativo (incorreta, exceto, não)", regex: /\b(incorreta|incorrecta|exceto|não|nao|assinale a alternativa que não)\b/i },
+  { key: "negative-command", label: "Comando negativo (incorreta, exceto, não)", regex: /\b(incorreta|incorrecta|exceto|não|nao)\b/i },
   { key: "legal-citation", label: "Referência normativa explícita", regex: /\b(art(?:igo)?\.?\s*\d+|lei\s*(?:n[ºo.]?\s*)?\d|decreto\s*(?:n[ºo.]?\s*)?\d|constitui[cç][aã]o)\b/i },
-  { key: "scenario", label: "Enunciado contextualizado/caso", regex: /\b(caso hipotético|situa[cç][aã]o hipot[eé]tica|considere a situa[cç][aã]o|Jo[aã]o|Maria|servidor|em determinado)\b/i },
-  { key: "assertions", label: "Itens de afirmação (I, II, III)", regex: /\b(afirma[cç][oõ]es|assertivas|itens?\s+i\s+e\s+ii|\bI\s*[,;.]\s*II)\b/i },
+  { key: "scenario", label: "Enunciado contextualizado/caso", regex: /\b(caso hipotético|situa[cç][aã]o hipot[eé]tica|caso concreto|situa[cç][aã]o apresentada|contexto apresentado|considere o contexto)\b/i },
+  { key: "assertions", label: "Itens de afirmação (I, II, III)", regex: /\b(afirma[cç][oõ]es|assertivas|itens?\s+i\s+e\s+ii)\b|\bI\s*[,;.]?\s*II(?:\s*[,;.]?\s*III)?\b/i },
   { key: "direct-concept", label: "Pergunta conceitual direta", regex: /\b(conceito|define|defini[cç][aã]o|caracteriza|significa)\b/i },
 ];
 function sampleBandFor(n) { return n < 10 ? "small" : n < 30 ? "medium" : "large"; }
@@ -16,10 +16,13 @@ function sampleBandFor(n) { return n < 10 ? "small" : n < 30 ? "medium" : "large
  */
 export function analyzeExamBoardStyle(records = []) {
   const valid = [], rejected = [];
+  const ids = new Set();
   for (const record of Array.isArray(records) ? records : []) {
     const result = normalizeQuestionRecord(record);
     if (!result.valid) { rejected.push({ id: record?.id ?? null, errors: result.errors }); continue; }
-    if (ids.has(result.question.id)) { rejected.push({ id: result.question.id, errors: ["duplicate-id"] }); continue; }\n    ids.add(result.question.id);\n    valid.push(result.question);
+    if (ids.has(result.question.id)) { rejected.push({ id: result.question.id, errors: ["duplicate-id"] }); continue; }
+    ids.add(result.question.id);
+    valid.push(result.question);
   }
   const groups = new Map();
   for (const q of valid) {
