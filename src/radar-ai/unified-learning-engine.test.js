@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { buildUnifiedLearningEngine } from "./unified-learning-engine.js";
+
+const questions = [
+  { id: "q1", subject: "Direito", topicKey: "legalidade", options: ["A", "B"], answerIndex: 0 },
+  { id: "q2", subject: "Direito", topicKey: "legalidade", options: ["A", "B"], answerIndex: 1 },
+  { id: "q3", subject: "Português", topicKey: "crase", options: ["A", "B"], answerIndex: 0 },
+];
+const attempts = Array.from({ length: 5 }, (_, index) => ({
+  questionId: "past-" + index,
+  subject: "Direito",
+  topicKey: "legalidade",
+  correct: false,
+  timestamp: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+}));
+
+describe("unified learning engine", () => {
+  it("uses one learner profile to expose mastery and actionable recommendations", () => {
+    const result = buildUnifiedLearningEngine({ questions, attempts, now: new Date("2026-01-10T00:00:00Z") });
+    expect(result.topics.find((topic) => topic.topicKey === "legalidade").mastery).toBe("needs-review");
+    expect(result.recommendations.find((item) => item.topicKey === "legalidade").action).toBe("targeted-review");
+    expect(result.recommendations.find((item) => item.topicKey === "legalidade").actionable).toBe(true);
+    expect(result.nextQuestion?.topicKey).toBe("legalidade");
+  });
+
+  it("keeps sparse evidence explicitly insufficient and rejects malformed attempts", () => {
+    const result = buildUnifiedLearningEngine({
+      questions,
+      attempts: [{ topicKey: "crase", subject: "Português", correct: true, timestamp: "bad-date" }],
+      now: new Date("2026-01-10T00:00:00Z"),
+    });
+    expect(result.topics).toHaveLength(0);
+    expect(result.rejectedAttempts).toHaveLength(1);
+    expect(result.nextQuestion).toBeTruthy();
+  });
+
+  it("does not claim actionable practice when a topic has no available questions", () => {
+    const result = buildUnifiedLearningEngine({
+      questions: [],
+      attempts: [{ topicKey: "empty", subject: "Direito", correct: false, timestamp: "2026-01-01T00:00:00Z" }],
+      now: new Date("2026-01-10T00:00:00Z"),
+    });
+    expect(result.recommendations[0].actionable).toBe(false);
+    expect(result.nextQuestion).toBeNull();
+  });
+
+  it("returns deterministic output for equivalent inputs", () => {
+    const input = { questions, attempts, now: new Date("2026-01-10T00:00:00Z") };
+    expect(buildUnifiedLearningEngine(input)).toEqual(buildUnifiedLearningEngine(input));
+  });
+});
