@@ -40,6 +40,15 @@ python training/radar-ai/evaluate.py --test-file /kaggle/working/radar-data/sft-
 
 Execute também o baseline sem --adapter. Avaliadores devem comparar as respostas sem saber qual é o candidato e preencher métricas agregadas em JSON para promotion_gate.py. Não promova o modelo usando a avaliação dele próprio.
 
+## Anotação especializada e relatório estratificado
+
+A fila gerada por evaluate.py deve ser revisada por duas pessoas distintas. Em cada registro, acrescente annotation com schema_version 1.0, answer_key_status, decision, scores, reviewers, reviewed_at e evidence_refs. Cada parecer em reviewers contém reviewer_id, decision e as oito notas inteiras (1–4): factual_accuracy, currency, grounding, solution, distractor_analysis, pedagogical_quality, calibration e syllabus_alignment. Se houver qualquer divergência, inclua adjudication com reviewer_id de uma terceira pessoa, decision, scores e justificativa de pelo menos 20 caracteres; o resultado final deve corresponder à adjudicação. Veja training/radar-ai/ANNOTATION_GUIDE.md.
+
+Gere o relatório após preencher as anotações:
+python training/radar-ai/annotation_metrics.py --input /kaggle/working/candidate-review-annotated.jsonl --output /kaggle/working/candidate-human-metrics.json
+
+O relatório valida as anotações, rejeita registros inconsistentes e agrupa notas, decisões e concordância exata por banca, disciplina, assunto e dificuldade. As médias são notas ordinais de revisão humana (1–4), e não acurácia automática nem ganho de aprendizagem. O relatório não substitui os critérios independentes do promotion_gate.py.
+
 ## Custo, privacidade e limites
 
 Kaggle e Colab gratuitos têm cotas, filas, interrupções e disponibilidade variável; não garantem treinamento contínuo nem inferência 24 horas por dia. Os scripts não criam máquina paga nem usam fallback para API paga. A ingestão automática de provas também não chama Gemini ou outra API externa de IA: questões com espaçamento suspeito ficam em quarentena, sem correção paga. Treinamento acontece fora das Edge Functions. Nunca coloque chaves Supabase ou dados pessoais em notebooks públicos. Datasets, pesos e checkpoints não devem ser enviados ao Git.
