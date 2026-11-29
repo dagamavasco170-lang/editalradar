@@ -4,7 +4,8 @@ const INCOMPLETE_REASONS = new Set([
   "option_count_out_of_range",
   "duplicate_option_ids",
   "invalid_option_sequence",
-  "suspicious_word_spacing"
+  "suspicious_word_spacing",
+  "no_following_option_sequence"
 ]);
 
 /**
