@@ -314,6 +314,9 @@ async function auditOfficialDocument(document, questionById) {
     pdfPages: 0,
     parsedQuestions: 0,
     sourceMatchedQuestions: 0,
+    questionsLocatedInSource: 0,
+    locationCoverageRatio: 0,
+    verifiedForCoverage: false,
     suggestions: 0,
     manualReviews: 0,
     error: null
@@ -364,7 +367,7 @@ async function auditOfficialDocument(document, questionById) {
     }
 
     const findings = [];
-    report.status = "completed";
+    report.status = parsed.length > 0 ? "parsed" : "parsed_no_questions";
     for (const row of document.rows) {
       const question = questionById.get(String(row.published_question_id));
       if (!question) {
@@ -418,6 +421,7 @@ async function auditOfficialDocument(document, questionById) {
       }
 
       report.sourceMatchedQuestions += 1;
+      report.questionsLocatedInSource += 1;
       const finding = buildQuestionFinding(question, row, sourceQuestion, {
         url: resource.url,
         sha256: actualHash
@@ -427,6 +431,11 @@ async function auditOfficialDocument(document, questionById) {
       else report.manualReviews += 1;
       findings.push(finding);
     }
+    report.locationCoverageRatio = document.rows.length
+      ? report.questionsLocatedInSource / document.rows.length : 0;
+    report.verifiedForCoverage = report.parsedQuestions > 0
+      && report.questionsLocatedInSource === document.rows.length;
+    report.status = report.verifiedForCoverage ? "completed" : "completed_low_coverage";
     return { report, findings };
   } catch (error) {
     report.status = "failed";
@@ -477,7 +486,8 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   const importedIds = new Set(importRows
     .map(row => String(row.published_question_id ?? ""))
     .filter(id => id && questionById.has(id)));
-  const auditableImportIds = new Set(documents.flatMap(document =>
+  const verifiedHashes = new Set(documentReports.filter(item => item.verifiedForCoverage).map(item => item.sha256));
+  const auditableImportIds = new Set(documents.filter(document => verifiedHashes.has(document.hash)).flatMap(document =>
     document.rows.map(row => String(row.published_question_id ?? ""))
       .filter(id => id && questionById.has(id))
   ));
@@ -519,8 +529,10 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       totalQuestions: questions.length,
       importedQuestions: importedIds.size,
       sourceDocuments: documents.length,
-      verifiedDocuments: documentReports.filter(item => item.status === "completed").length,
-      failedDocuments: documentReports.filter(item => item.status !== "completed").length,
+      verifiedDocuments: documentReports.filter(item => item.verifiedForCoverage).length,
+      failedDocuments: documentReports.filter(item => !item.verifiedForCoverage).length,
+      documentsWithLowCoverage: documentReports.filter(item => item.status === "completed_low_coverage").length,
+      questionsLocatedInSource: documentReports.reduce((sum, item) => sum + (Number(item.questionsLocatedInSource) || 0), 0),
       sourceMatchedQuestions,
       confirmedWhitespaceFields,
       questionsWithConfirmedWhitespace: whitespaceQuestionIds.size,
