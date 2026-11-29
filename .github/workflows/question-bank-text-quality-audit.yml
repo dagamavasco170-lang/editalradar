@@ -7,6 +7,7 @@ on:
     paths:
       - "scripts/audit-question-bank-text-quality.mjs"
       - "scripts/audit-question-bank-text-quality.node-test.mjs"
+      - "scripts/question-audit-eval.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "scripts/automatic-official-exam-ingestion.mjs"
       - ".github/workflows/question-bank-text-quality-audit.yml"
@@ -42,7 +43,7 @@ jobs:
       - name: Validar script
         run: |
           node --check scripts/audit-question-bank-text-quality.mjs
-          node --test scripts/audit-question-bank-text-quality.node-test.mjs
+          node --test scripts/audit-question-bank-text-quality.node-test.mjs scripts/question-audit-eval.node-test.mjs
 
       - name: Auditar todas as questões contra as fontes oficiais
         env:
