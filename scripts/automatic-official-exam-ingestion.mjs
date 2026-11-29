@@ -286,13 +286,13 @@ export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_
     .replace(/[‐‑‒–—−]/g, "-")
     .replace(/\s+/g, " ")
     .trim();
-  const headingPattern = /^(?:p[aá]gina\s+\d+\s+de\s+\d+\s*)?(.+?)\s*-\s*(\d{1,2})\s*-\s*turno\s+([\p{L}]+)\s*$/iu;
+  const headingPattern = /^(?:p[aá]gina\\s+\\d+\\s+de\\s+\\d+\\s*)?(.+?)\\s*-\\s*(?:(\\d{1,2})\\s*-\\s*turno\\s+([\\p{L}]+)|(?:tipo\\s+)?(\\d{1,2}))\\s*$/iu;
   const lines = String(text || "").replace(/\r/g, "").split("\n");
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = normalizeHeadingLine(lines[index]);
     let heading = line.match(headingPattern);
-    const mayBeWrappedHeading = /(?:-\s*\d{1,2}\s*-|\bturno)\s*$/iu.test(line);
+    const mayBeWrappedHeading = /(?:-\\s*\\d{1,2}(?:\\s*-\\s*turno)?|\\btipo\\s+\\d{1,2}|\\bturno)\\s*$/iu.test(line);
     if (!heading && mayBeWrappedHeading && index + 1 < lines.length) {
       const joined = normalizeHeadingLine(line + " " + lines[index + 1]);
       heading = joined.match(headingPattern);
@@ -304,8 +304,8 @@ export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_
       role = role.replace(/^p[aá]gina\s+\d+\s+de\s+\d+\s+/iu, "").trim();
       current = {
         role,
-        bookletNumber: String(Number(heading[2])),
-        shift: heading[3].trim(),
+        bookletNumber: String(Number(heading[2] || heading[4])),
+        shift: String(heading[3] || "").trim(),
         lines: []
       };
       continue;
@@ -740,8 +740,8 @@ async function supabaseRest(endpoint, init = {}) {
 async function loadRegisteredSources(mode = "dry-run") {
   const configuredSources = JSON.parse(await readFile(new URL("./official-exam-sources.json", import.meta.url), "utf8"));
   const staticRows = [
-    ...contestContexts(),
-    ...(Array.isArray(configuredSources) ? configuredSources : [])
+    ...(Array.isArray(configuredSources) ? configuredSources : []),
+    ...contestContexts()
   ];
   const query = new URLSearchParams({
     select: "id,board,exam_name,exam_year,discipline,role_name,source_url,exam_url,answer_key_url,notes,published,question_reuse_status,question_reuse_basis,question_reuse_proof_url,question_reuse_terms_url,question_reuse_rights_holder,question_reuse_restrictions,question_reuse_review_notes,question_reuse_reviewed_by,question_reuse_reviewed_at,last_ingested_at",
@@ -1029,12 +1029,31 @@ export async function fetchOfficialResource(initialUrl, {
 
 function resolveExamAndKeyLinks(record, links, pageText) {
   const classified = links.map(link => ({ ...link, kind: classifyOfficialPdfLink(link, pageText, record.notes) }));
-  const exams = [];
-  const keys = [];
-  if (record.exam_url) exams.push({ url: record.exam_url, label: record.exam_name + " prova oficial", kind: "exam_pdf" });
-  if (record.answer_key_url && isDefinitiveAnswerKey(record.answer_key_url, pageText, record.notes)) {
-    keys.push({ url: record.answer_key_url, label: record.exam_name + " gabarito definitivo", kind: "definitive_answer_key" });
+  const registeredExam = record.exam_url
+    ? {
+      url: record.exam_url,
+      label: [record.exam_name, record.role_name, "prova oficial"].filter(Boolean).join(" — "),
+      kind: "exam_pdf",
+      registeredSourcePair: true
+    }
+    : null;
+  const registeredKey = record.answer_key_url && isDefinitiveAnswerKey(record.answer_key_url, pageText, record.notes)
+    ? {
+      url: record.answer_key_url,
+      label: [record.exam_name, record.role_name, "gabarito oficial definitivo"].filter(Boolean).join(" — "),
+      kind: "definitive_answer_key",
+      registeredSourcePair: true
+    }
+    : null;
+
+  // A source-level direct pair is the authoritative mapping for a selected
+  // booklet. Do not cross-pair it with other cargo/type PDFs on the same page.
+  if (registeredExam && registeredKey) {
+    return { exams: [registeredExam], keys: [registeredKey] };
   }
+
+  const exams = registeredExam ? [registeredExam] : [];
+  const keys = registeredKey ? [registeredKey] : [];
   for (const link of classified) {
     if (link.kind === "exam_pdf" && !exams.some(item => item.url === link.url)) exams.push(link);
     if (link.kind === "definitive_answer_key" && !keys.some(item => item.url === link.url)) keys.push(link);
@@ -1049,6 +1068,12 @@ export function variantIdentity(value) {
 }
 
 export function pairExamWithAnswerKey(exam, keys, examCount = 1) {
+  if (exam?.registeredSourcePair) {
+    const registeredKeys = keys.filter(key => key?.registeredSourcePair);
+    if (registeredKeys.length === 1) {
+      return { ...registeredKeys[0], requiresSectionMatch: true };
+    }
+  }
   if (keys.length === 1) {
     const examVariant = variantIdentity(exam.label + " " + exam.url);
     const keyVariant = variantIdentity(keys[0].label + " " + keys[0].url);
