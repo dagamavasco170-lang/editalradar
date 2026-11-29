@@ -333,8 +333,8 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
   const text = String(pageText || "").replace(/\r/g, "");
   const lines = text.split("\n");
   const maxLineLength = Math.max(0, ...lines.map(line => line.length));
-  const unchanged = (reason, gapVotes = 0) => ({
-    text, split: false, columnSplitReason: reason, columnGapVotes: gapVotes
+  const unchanged = (reason, gapVotes = 0, detail = {}) => ({
+    text, split: false, columnSplitReason: reason, columnGapVotes: gapVotes, ...detail
   });
   if (maxLineLength < 90) return unchanged("page_width_too_short");
 
@@ -409,7 +409,11 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
   if (!leftHasContent || !rightHasContent
     || (!bothColumnsHaveQuestions && !oneQuestionColumnWithPassage)
     || splitRows < 2) {
-    return unchanged("column_evidence_not_strong_enough", best.votes);
+    return unchanged("column_evidence_not_strong_enough", best.votes, {
+      columnBoundary: best.boundary, columnSplitRows: splitRows,
+      leftHasItems, rightHasItems, leftHasContent, rightHasContent,
+      leftOptionCount, rightOptionCount
+    });
   }
 
   return {
