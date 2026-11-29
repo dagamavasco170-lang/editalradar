@@ -23,9 +23,6 @@ jobs:
     name: Comparar banco com PDFs oficiais (somente leitura)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v7
@@ -48,6 +45,8 @@ jobs:
           node --test scripts/audit-question-bank-text-quality.node-test.mjs
 
       - name: Auditar todas as questões contra as fontes oficiais
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           mkdir -p .cache
           node scripts/audit-question-bank-text-quality.mjs

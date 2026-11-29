@@ -36,6 +36,7 @@ test("a auditoria não aprova sinais lexicais quando não há PDF oficial", asyn
     id: 10,
     prompt: "ASecretariadeSegurançaPúblicacompeteporproverosuporte.",
     options: [{ id: "a", text: "Alternativa válida e corretamente espaçada." }],
+    explanation: "ASecretariadeSegurançaPúblicacompeteporproverosuporte.",
     published: true,
     origin: "ai_generated",
     review_status: "auto_approved"
@@ -44,18 +45,16 @@ test("a auditoria não aprova sinais lexicais quando não há PDF oficial", asyn
   assert.equal(report.summary.totalQuestions, 1);
   assert.equal(report.summary.questionsWithoutOfficialPdf, 1);
   assert.equal(report.findings[0].status, "no_official_pdf_source_manual_review");
+  assert.ok(report.findings[0].lexicalSignals.some(signal => signal.field === "explanation"));
   assert.equal(report.summary.confirmedWhitespaceFields, 0);
 });
 
-test("recusa URLs de prova fora do host e caminho oficial da FGV", async () => {
-  const { validateOfficialPdfUrl } = await import("./audit-question-bank-text-quality.mjs");
-  assert.equal(
-    validateOfficialPdfUrl("https://conhecimento.fgv.br/sites/default/files/concursos/prova.pdf"),
-    "https://conhecimento.fgv.br/sites/default/files/concursos/prova.pdf"
-  );
-  assert.equal(validateOfficialPdfUrl("https://evil.example/prova.pdf"), null);
-  assert.equal(validateOfficialPdfUrl("http://conhecimento.fgv.br/sites/default/files/concursos/prova.pdf"), null);
-  assert.equal(validateOfficialPdfUrl("https://conhecimento.fgv.br/redirect?url=evil"), null);
+test("só permite PDFs constantes do inventário auditável", async () => {
+  const { getKnownOfficialPdfUrl } = await import("./audit-question-bank-text-quality.mjs");
+  const official = "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf";
+  assert.equal(getKnownOfficialPdfUrl(official), official);
+  assert.equal(getKnownOfficialPdfUrl("https://evil.example/prova.pdf"), null);
+  assert.equal(getKnownOfficialPdfUrl("https://conhecimento.fgv.br/sites/default/files/concursos/prova-nova.pdf"), null);
 });
 
 test("aceita apenas a origem Supabase do projeto EditalRadar", async () => {

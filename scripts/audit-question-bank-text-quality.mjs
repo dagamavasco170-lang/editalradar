@@ -14,13 +14,13 @@ import {
   sha256
 } from "./import-official-exam-pdf.mjs";
 
-const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/+$/u, "");
-const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const EXPECTED_SUPABASE_ORIGIN = "https://xrdtqbatynoofkjtjgeq.supabase.co";
+const SUPABASE_URL = EXPECTED_SUPABASE_ORIGIN;
+const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const MAX_ROWS = 5000;
 const MAX_SOURCE_DOCUMENTS = 100;
 const TABLE_SELECTS = Object.freeze({
-  study_questions: "id,prompt,options,published,origin,review_status,board,exam_name,exam_year",
+  study_questions: "id,prompt,options,explanation,published,origin,review_status,board,exam_name,exam_year",
   study_exam_question_imports: "published_question_id,board,exam_name,exam_year,exam_pdf_url,source_document_sha256,source_page,source_question_number,status"
 });
 const AUDIT_OUTPUT_JSON = ".cache/question-bank-text-quality-report.json";
@@ -39,21 +39,25 @@ export function validateSupabaseBaseUrl(value) {
   return url;
 }
 
-export function validateOfficialPdfUrl(value) {
-  let url;
-  try {
-    url = new URL(String(value || ""));
-  } catch {
-    return null;
+export function getKnownOfficialPdfUrl(value) {
+  switch (String(value || "")) {
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-1.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-1.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-2.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-2.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-3.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-3.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-4.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-4.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-2.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-2.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-3.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-3.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-4.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-4.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-1.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-1.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-2.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-2.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-3.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-3.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-4.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-4.pdf";
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf";
+    default: return null;
   }
-  if (url.protocol !== "https:" || url.hostname !== "conhecimento.fgv.br"
-    || url.port || url.username || url.password
-    || !url.pathname.startsWith("/sites/default/files/concursos/")
-    || !url.pathname.toLowerCase().endsWith(".pdf")
-    || url.search || url.hash) {
-    return null;
-  }
-  return url.href;
 }
 
 function authHeaders() {
@@ -146,6 +150,7 @@ export function findLexicalSignals(value, limit = 30) {
 function lexicalIssues(question) {
   const fields = [
     { field: "prompt", text: question.prompt },
+    { field: "explanation", text: question.explanation },
     ...(Array.isArray(question.options)
       ? question.options.map(option => ({ field: "option", optionId: option?.id, text: option?.text }))
       : [])
@@ -229,8 +234,9 @@ function buildQuestionFinding(question, importRow, sourceQuestion, sourceInfo) {
   const mismatchCount = fieldFindings.filter(item => item.status === "content_mismatch_manual_review").length;
   const structuralMismatch = fieldFindings.some(item => /missing/.test(item.status || ""));
   let status = "lexical_flag_only_source_text_matches";
-  if (confirmedCount && !mismatchCount && !structuralMismatch) status = "source_confirmed_whitespace_only";
-  else if (mismatchCount || structuralMismatch) status = "manual_review_content_mismatch";
+  const explanationNeedsReview = lexical.some(item => item.field === "explanation");
+  if (confirmedCount && !mismatchCount && !structuralMismatch && !explanationNeedsReview) status = "source_confirmed_whitespace_only";
+  else if (mismatchCount || structuralMismatch || explanationNeedsReview) status = "manual_review_content_mismatch";
   else if (fieldFindings.length) status = "source_structure_mismatch";
 
   return {
@@ -313,17 +319,17 @@ async function auditOfficialDocument(document, questionById) {
     error: null
   };
   const storedUrls = [...document.urls];
-  const officialUrls = storedUrls.map(validateOfficialPdfUrl).filter(Boolean);
-  if (storedUrls.length !== 1 || officialUrls.length !== 1) {
-    report.status = storedUrls.length === 1 ? "source_url_not_allowed" : "source_url_ambiguous";
-    report.error = "A origem deve ser uma única URL HTTPS de PDF no caminho oficial permitido da FGV.";
+  const officialUrl = storedUrls.length === 1 ? getKnownOfficialPdfUrl(storedUrls[0]) : null;
+  if (!officialUrl) {
+    report.status = storedUrls.length === 1 ? "source_url_not_in_audit_allowlist" : "source_url_ambiguous";
+    report.error = "A origem não pertence à lista fechada de PDFs oficiais auditáveis.";
     report.manualReviews = document.rows.length;
     return { report, findings: [] };
   }
 
   let temporaryDirectory = null;
   try {
-    const resource = await fetchOfficialResource(officialUrls[0], { maxBytes: MAX_PDF_BYTES, attempts: 3 });
+    const resource = await fetchOfficialResource(officialUrl, { maxBytes: MAX_PDF_BYTES, attempts: 3 });
     report.sourceUrl = resource.url;
     if (!resource.isPdf) throw new Error("A URL oficial não retornou um PDF válido.");
     const actualHash = sha256(resource.bytes);
