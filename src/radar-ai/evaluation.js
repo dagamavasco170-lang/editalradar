@@ -38,7 +38,13 @@ const normalizeEvidenceText = value => String(value ?? "")
  */
 export function evaluateTutorAnswer(answer, retrievedSources = []) {
   const issues = [];
-  const sourcesById = new Map(retrievedSources.filter(source => source?.id).map(source => [String(source.id), source]));
+  const sourcesById = new Map();
+  for (const source of retrievedSources.filter(item => item?.id || item?.sourceId)) {
+    const sourceId = String(source.sourceId ?? source.id);
+    const entries = sourcesById.get(sourceId) ?? [];
+    entries.push(source);
+    sourcesById.set(sourceId, entries);
+  }
   const claims = Array.isArray(answer?.claims) ? answer.claims : [];
   const references = Array.isArray(answer?.references) ? answer.references : [];
   const pedagogy = answer?.pedagogy && typeof answer.pedagogy === "object" ? answer.pedagogy : {};
@@ -56,9 +62,9 @@ export function evaluateTutorAnswer(answer, retrievedSources = []) {
       continue;
     }
     const supported = evidence.some(item => {
-      const source = sourcesById.get(String(item?.sourceId ?? ""));
+      const sourceEntries = sourcesById.get(String(item?.sourceId ?? "")) ?? [];
       const quote = normalizeEvidenceText(item?.quote);
-      return Boolean(source && quote.length >= 8 && normalizeEvidenceText(source.text).includes(quote));
+      return quote.length >= 8 && sourceEntries.some(source => normalizeEvidenceText(source.text).includes(quote));
     });
     if (supported) supportedClaims += 1;
     else invalidEvidenceCount += 1;
