@@ -261,6 +261,7 @@ test("audita questão com fonte declarada mesmo sem vínculo em study_exam_quest
   assert.equal(report.summary.questionsWithUnverifiedPdfSource, 0);
   assert.equal(report.summary.sourceMatchedQuestions, 1);
   assert.equal(report.summary.manualReviewQuestions, 0);
+  assert.equal(report.summary.sourceMetadataFallbackQuestions, 1);
 });
 
 test("distingue uma fonte declarada mas não verificável de uma questão sem fonte", async () => {
