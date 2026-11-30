@@ -1462,7 +1462,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.answerKeyPageImagesStored = storeImages ? answerKeyPageImages.size : 0;
     diagnostic.answerKeyImageObjectPrefix = storeImages ? keyHash + "/page-" : null;
 
-    stage = diagnostic.stage = "ocr_archived_rendered_images";
+    stage = diagnostic.stage = "ocr_rendered_source_images";
     const proofOcrExtraction = await ocrRenderedOfficialPageImages(proofPageImages);
     const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages);
     let printedVariant = "";
