@@ -45,6 +45,7 @@ test("rollback tenta import e questão para todos os pares, em ordem inversa", a
   ];
   const failures = await rollbackLinkedPairs(pairs, async (path, options) => {
     calls.push({ path, options });
+    return [{ id: "mock" }];
   });
   assert.deepEqual(failures, []);
   assert.equal(calls.length, 4);
@@ -61,6 +62,7 @@ test("rollback reporta falha de compensação e continua os demais vínculos", a
   const failures = await rollbackLinkedPairs(pairs, async (path) => {
     calls.push(path);
     if (path.includes("i9")) throw new Error("mock REST failure");
+    return [{ id: "mock" }];
   });
   assert.equal(calls.length, 2);
   assert.equal(failures.length, 1);
