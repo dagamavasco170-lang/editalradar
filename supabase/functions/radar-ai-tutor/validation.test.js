@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateTutorCandidate } from "./validation.js";
+import { hasQuestionAttempt, validateTutorCandidate } from "./validation.js";
 
 const source = {
   id: "question:42",
@@ -52,5 +52,16 @@ describe("grounded tutor response validation", () => {
       pedagogy: { steps: ["Uma etapa"], alternatives: [], takeaway: "", nextStep: "" },
     }, source);
     expect(result.issues).toContain("incomplete-pedagogical-explanation");
+  });
+});
+
+describe("tutor attempt gate", () => {
+  it("accepts a prior attempt for a licensed question", () => {
+    expect(hasQuestionAttempt({ attempts: [{ questionId: "licensed-42", correct: false }] }, 42)).toBe(true);
+  });
+
+  it("rejects missing attempts and malformed attempt records", () => {
+    expect(hasQuestionAttempt({ attempts: [] }, 42)).toBe(false);
+    expect(hasQuestionAttempt({ attempts: [{ questionId: "licensed-42", correct: "false" }] }, 42)).toBe(false);
   });
 });
