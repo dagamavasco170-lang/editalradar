@@ -931,7 +931,6 @@ async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers)
   const stored = new Map();
   try {
     for (const page of pages) {
-      const filename = "page-" + String(page).padStart(4, "0") + ".jpg";
       const prefix = path.join(directory, "source-page");
       execFileSync("pdftoppm", [
         "-f", String(page), "-l", String(page), "-r", String(OFFICIAL_PAGE_IMAGE_DPI),
