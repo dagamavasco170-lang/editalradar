@@ -145,5 +145,29 @@
     "exam_url": null,
     "answer_key_url": null,
     "notes": "Catálogo oficial Quadrix de provas anteriores 2025. O artigo lista arquivos ZIP por concurso; expandir apenas PDFs validados e manter staging privado até correspondência inequívoca entre caderno e gabarito definitivo."
+  },
+  {
+    "board": "Quadrix",
+    "exam_name": "Acervo oficial de provas anteriores Quadrix 2024",
+    "exam_year": 2024,
+    "discipline": "Diversas disciplinas",
+    "topic": "Provas anteriores",
+    "role_name": "",
+    "source_url": "https://ajuda.quadrix.org.br/pt-BR/articles/8765923-provas-anteriores-realizadas-em-2024",
+    "exam_url": null,
+    "answer_key_url": null,
+    "notes": "Catálogo oficial Quadrix de provas anteriores 2024. O artigo lista arquivos ZIP por concurso; expandir apenas PDFs validados e manter staging privado até correspondência inequívoca entre caderno e gabarito definitivo."
+  },
+  {
+    "board": "Quadrix",
+    "exam_name": "Acervo oficial de provas anteriores Quadrix 2023",
+    "exam_year": 2023,
+    "discipline": "Diversas disciplinas",
+    "topic": "Provas anteriores",
+    "role_name": "",
+    "source_url": "https://ajuda.quadrix.org.br/pt-BR/articles/8280906-provas-anteriores-realizadas-em-2023",
+    "exam_url": null,
+    "answer_key_url": null,
+    "notes": "Catálogo oficial Quadrix de provas anteriores 2023. O artigo lista arquivos ZIP por concurso; expandir apenas PDFs validados e manter staging privado até correspondência inequívoca entre caderno e gabarito definitivo."
   }
 ]
