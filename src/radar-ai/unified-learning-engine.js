@@ -47,19 +47,54 @@ export function buildUnifiedLearningEngine({
     topicWeights: topicImportance,
   });
   const questionCountByTopic = new Map();
+  const subjectByTopic = new Map();
   for (const question of validQuestions) {
     questionCountByTopic.set(question.topicKey, (questionCountByTopic.get(question.topicKey) ?? 0) + 1);
+    if (!subjectByTopic.has(question.topicKey)) {
+      subjectByTopic.set(question.topicKey, String(question.subject ?? "Não classificada").trim() || "Não classificada");
+    }
   }
-  const topics = profile.topics.map((topic) => ({
+
+  const profileTopicByKey = new Map(profile.topics.map((topic) => [topic.topicKey, topic]));
+  const recommendationByKey = new Map(profile.recommendations.map((item) => [item.topicKey, item]));
+  // Include catalog topics with no attempts. They are diagnostic opportunities,
+  // not evidence of weakness or mastery, and must not disappear from the plan.
+  for (const [topicKey, availableQuestions] of questionCountByTopic) {
+    if (profileTopicByKey.has(topicKey)) continue;
+    const subject = subjectByTopic.get(topicKey) ?? "Não classificada";
+    const importance = Math.max(0.5, Math.min(2, Number(topicImportance[topicKey] ?? 1)));
+    profileTopicByKey.set(topicKey, {
+      topicKey,
+      subject,
+      totalAttempts: 0,
+      recentAttempts: 0,
+      weightedAccuracy: null,
+      confidence: "low",
+      mastery: "insufficient-data",
+      daysSinceLastAttempt: null,
+      errorCounts: {},
+    });
+    recommendationByKey.set(topicKey, {
+      topicKey,
+      subject,
+      priority: Number(Math.min(2, 1.25 * importance).toFixed(4)),
+      action: "diagnostic-practice",
+      rationale: "Este assunto ainda não tem respostas registradas: comece com um bloco diagnóstico antes de concluir sobre domínio.",
+      coldStart: true,
+    });
+  }
+
+  const topics = [...profileTopicByKey.values()].map((topic) => ({
     ...topic,
     availableQuestions: questionCountByTopic.get(topic.topicKey) ?? 0,
-    recommendation: profile.recommendations.find((item) => item.topicKey === topic.topicKey) ?? null,
-  }));
-  const recommendations = profile.recommendations.map((recommendation) => ({
+    recommendation: recommendationByKey.get(topic.topicKey) ?? null,
+  })).sort((a, b) => a.topicKey.localeCompare(b.topicKey));
+
+  const recommendations = [...recommendationByKey.values()].map((recommendation) => ({
     ...recommendation,
     availableQuestions: questionCountByTopic.get(recommendation.topicKey) ?? 0,
     actionable: (questionCountByTopic.get(recommendation.topicKey) ?? 0) > 0,
-  }));
+  })).sort((a, b) => b.priority - a.priority || a.topicKey.localeCompare(b.topicKey));
   return {
     now: new Date(now).toISOString(),
     topics,
