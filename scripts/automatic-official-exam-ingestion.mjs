@@ -2177,24 +2177,29 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     expectedAnswerKeySha256: item.evidence.answerKeySha256
   })) return "staged";
 
-  // Preserve the reviewer attestation in immutable execution evidence because
-  // the publication RPC replaces the queue's operational review fields.
-  const autoEvidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
-    ? review.auto_validation_evidence
-    : {};
-  const attestation = {
-    reviewerId: review.reviewed_by,
-    reviewedAt: review.reviewed_at,
-    sourceDocumentSha256: review.source_document_sha256,
-    fingerprint: review.fingerprint,
-    contentSha256: expectedContentSha256,
-    notes: String(review.review_notes || "").replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").slice(0, 3800)
+  const publicationEvidence = {
+    ...autoEvidence,
+    publication: {
+      method: review.reviewed_by ? "human_review" : "automatic_validation",
+      publishedAt: new Date().toISOString(),
+      runId,
+      sourceDocumentSha256: review.source_document_sha256,
+      contentSha256: expectedContentSha256
+    },
+    ...(review.reviewed_by ? {
+      humanFidelityReview: {
+        reviewerId: review.reviewed_by,
+        reviewedAt: review.reviewed_at,
+        sourceDocumentSha256: review.source_document_sha256,
+        fingerprint: review.fingerprint,
+        contentSha256: expectedContentSha256,
+        notes: String(review.review_notes || "").replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").slice(0, 3800)
+      }
+    } : {})
   };
   await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId), {
     method: "PATCH",
-    body: JSON.stringify({
-      auto_validation_evidence: { ...autoEvidence, humanFidelityReview: attestation }
-    })
+    body: JSON.stringify({ auto_validation_evidence: publicationEvidence })
   });
 
   const publishedId = await supabaseRest("rpc/publish_study_exam_question_import_automated", {
