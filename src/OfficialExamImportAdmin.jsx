@@ -193,7 +193,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(!/^[0-9a-f]{64}$/.test(String(question.source_document_sha256||""))||!isHttps(question.exam_pdf_url)){setMessage("A origem do PDF não possui URL e SHA-256 válidos.");setKind("error");return;}
   if(!isHttps(question.gabarito_source_url)||!/^[0-9a-f]{64}$/.test(String(question.gabarito_document_sha256||""))){setMessage("O gabarito definitivo e seu hash oficial precisam estar disponíveis.");setKind("error");return;}
   if(!answer||!optionIds.includes(answer)){setMessage("Selecione o gabarito definitivo confirmado na publicação oficial.");setKind("error");return;}
-  if(question.suggested_answer&&String(question.suggested_answer).toLowerCase()!==String(answer).toLowerCase()){setMessage("O gabarito conferido diverge do gabarito extraído pela automação. O item ficará bloqueado para reconciliação.");setKind("error");return;}
+  if(String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
   if(question.rights_basis!=="official_publication"||question.official_release_verified!==true){setMessage("A autopublicação exige prova oficial divulgada e direitos aprovados sob o fundamento de publicação oficial.");setKind("error");return;}
   setBusyId(String(question.id));setMessage("");
@@ -214,6 +214,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    const now=new Date().toISOString();
    const {data:updatedRows,error}=await authClient.from("study_exam_question_imports").update({
     rights_review_status:"accepted",
+    suggested_answer:String(answer).toLowerCase(),
     created_by:userId,
     reviewed_by:userId,
     reviewed_at:now,
@@ -249,8 +250,8 @@ export default function OfficialExamImportAdmin({authClient,userId}){
 
  return <section className="panel admin-panel official-exam-import-admin" aria-label="Importação de questões de provas oficiais">
   <div className="admin-panel-heading">
-   <div><strong>Importar questões de provas oficiais</strong><small>A ingestão automática prepara os itens. Após conferir o PDF original, a página e o gabarito, a automação publica no próximo ciclo se o conteúdo e os hashes permanecerem idênticos.</small></div>
-   <span className="discovery-status-pill">Revisão humana</span>
+   <div><strong>Importar questões de provas oficiais</strong><small>A ingestão publica automaticamente os itens sem divergências. Somente exceções ficam nesta fila para conferência do PDF, correção do texto ou gabarito e registro da evidência.</small></div>
+   <span className="discovery-status-pill">Fila de exceções</span>
   </div>
   <div className="question-ai-how">
    <strong>Fonte e fundamento</strong>
@@ -261,14 +262,14 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     <input type="file" accept=".json,application/json" onChange={uploadManifest} disabled={uploadBusy||!authClient||!userId}/>
    </label>
    <div className="question-ai-form-footer">
-    <small>Limite: 300 questões e 12 MB por manifesto. Envio apenas para rascunhos; itens aprovados na conferência entram na próxima autopublicação.</small>
+    <small>Limite: 300 questões e 12 MB por manifesto. Esta fila recebe somente itens que não passaram pelos critérios de autopublicação.</small>
     <button type="button" className="detail-btn" onClick={()=>refresh()} disabled={loading||uploadBusy}>{loading?"Atualizando…":"Atualizar fila"}</button>
    </div>
    {uploadBusy&&<p className="muted">Validando manifesto e registrando itens pendentes…</p>}
   </div>
   {!tableReady&&<p className="auth-message error" role="alert">Aplique a migration supabase/migrations/20261126120000_official_exam_question_imports.sql antes de carregar a fila.</p>}
   {rows.length>0&&<div className="question-ai-review-queue">
-   <div className="question-ai-subheading"><strong>Questões aguardando revisão</strong><span>{rows.length}</span></div>
+   <div className="question-ai-subheading"><strong>Exceções aguardando conferência</strong><span>{rows.length}</span></div>
    {rows.map(question=>{
     const options=Array.isArray(question.options)?question.options:[];
     return <article className="question-ai-review-item" key={question.id}>
@@ -305,7 +306,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <span>Comparei diretamente com o PDF oficial e conferi integralmente a redação do enunciado, cada alternativa na ordem original, pontuação, acentuação, símbolos, tabelas e imagens da página, além da fonte do gabarito e dos direitos de reutilização. Não usei OCR ou IA como substitutos dessa conferência.</span>
      </label>
      <div className="question-ai-review-actions">
-      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Aprovar fidelidade para autopublicação"}</button>
+      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
      </div>
     </article>;
@@ -313,6 +314,6 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   </div>}
   {!rows.length&&tableReady&&<p className="muted">Nenhuma questão aguardando revisão.</p>}
   {message&&<p className={"auth-message "+kind} role="status">{message}</p>}
-  <p className="study-disclaimer">O gabarito não é inferido pelo OCR. Questões com elementos visuais exigem inspeção do PDF. A automação publica no próximo ciclo apenas quando a revisão humana, o hash do PDF, o hash exato do enunciado/alternativas/gabarito e os controles de direitos continuam válidos.</p>
+  <p className="study-disclaimer">O gabarito não é inferido pelo OCR. Questões com elementos visuais exigem inspeção do PDF. A publicação automática é o padrão para itens sem divergências. A fila manual recebe apenas exceções; após correção e conferência humana, o worker publica somente se os hashes da fonte, do conteúdo e do gabarito continuarem válidos.</p>
  </section>;
 }
