@@ -18,6 +18,8 @@ export const MAX_DOCUMENTS_PER_RUN = 15;
 export const MAX_SOURCE_SUBPAGES = 3;
 export const MAX_HTML_BYTES = 5 * 1024 * 1024;
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
+export const MAX_ZIP_ENTRIES = 40;
+export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
@@ -110,8 +112,9 @@ export function extractOfficialPdfLinks(html, pageUrl) {
     const label = extractAnchorLabel(match[1], match[2]);
     const signal = normalizeDocumentLabel(label + " " + href);
     const isPdf = /\.pdf(?:$|[?#&])/i.test(href);
+    const isArchive = /\.zip(?:$|[?#&])/i.test(href);
     const hasDocumentSignal = /\b(prova|caderno|gab(?:arito)?|respostas?|questoes|documentos?|arquivos?)\b/.test(signal);
-    if (!isPdf && !hasDocumentSignal) continue;
+    if (!isPdf && !isArchive && !hasDocumentSignal) continue;
     if (!found.has(href)) found.set(href, { url: href, label });
   }
   return [...found.values()];
@@ -137,10 +140,44 @@ export function extractOfficialSubpageLinks(html, pageUrl) {
   return [...found.values()];
 }
 
+export async function extractOfficialZipPdfEntries(archiveBytes, { maxEntries = MAX_ZIP_ENTRIES, maxTotalBytes = MAX_ZIP_UNCOMPRESSED_BYTES } = {}) {
+  if (!Buffer.isBuffer(archiveBytes) || archiveBytes.length < 4 || archiveBytes[0] !== 0x50 || archiveBytes[1] !== 0x4b) throw new Error("Arquivo não possui assinatura ZIP válida.");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-quadrix-zip-"));
+  try {
+    const archivePath = path.join(directory, "source.zip");
+    const handle = await open(archivePath, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
+    try { await handle.writeFile(archiveBytes); await handle.sync(); } finally { await handle.close(); }
+    const listing = execFileSync("unzip", ["-l", archivePath], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const entries = [];
+    for (const line of listing.split(/\r?\n/)) {
+      const match = line.match(/^\s*(\d+)\s+\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
+      if (!match) continue;
+      const size = Number(match[1]); const name = match[2].trim();
+      if (!/\.pdf$/i.test(name)) continue;
+      const segments = name.split("/");
+      if (!name || name.startsWith("/") || name.startsWith("-") || name.includes("\\") || segments.some(x => !x || x === "." || x === "..") || /[*?\[\]]/.test(name)) throw new Error("ZIP contém caminho de PDF inválido; extração bloqueada.");
+      if (!Number.isSafeInteger(size) || size < 8 || size > MAX_PDF_BYTES) throw new Error("PDF dentro do ZIP excede o limite individual permitido.");
+      entries.push({ name, size });
+      if (entries.length > maxEntries) throw new Error("ZIP excede o limite de PDFs por arquivo.");
+    }
+    const totalBytes = entries.reduce((sum, entry) => sum + entry.size, 0);
+    if (!entries.length) throw new Error("ZIP não contém PDFs elegíveis.");
+    if (totalBytes > maxTotalBytes) throw new Error("ZIP excede o limite total de extração.");
+    const seen = new Set(); const extracted = [];
+    for (const entry of entries) {
+      if (seen.has(entry.name)) throw new Error("ZIP contém nomes de PDF duplicados.");
+      seen.add(entry.name);
+      const bytes = execFileSync("unzip", ["-p", archivePath, entry.name], { encoding: "buffer", maxBuffer: MAX_PDF_BYTES + 1, timeout: 20000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      if (bytes.length !== entry.size || bytes.length > MAX_PDF_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("PDF extraído do ZIP não passou pela validação de tamanho e assinatura.");
+      extracted.push({ name: entry.name, bytes });
+    }
+    return extracted;
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
 export function classifyOfficialPdfLink(link, pageText = "", notes = "") {
   const linkSignal = normalizeDocumentLabel([link?.label, link?.url].join(" "));
   const pageSignal = normalizeDocumentLabel(pageText);
-  const isPdf = /\.pdf(?:$|[?#&])/i.test(String(link?.url || ""));
+  const isPdf = Boolean(link?.archiveResource?.isPdf) || /\.pdf(?:$|[?#&])/i.test(String(link?.url || ""));
   // Candidate-level negative evidence must win. Broad contest page text is not
   // allowed to turn demand files, lists or administrative PDFs into exam booklets.
   if (/\b(demanda|atendimento especial|relacao|lista de candidatos|candidatos|portador deficiencia|deficiencia|isencao|inclusao|convocacao|homologacao|resultado|retificacao|cronograma|comunicado|recurso|inscricao|solicitacao|edital)\b/.test(linkSignal)) return "other";
@@ -1112,7 +1149,8 @@ export async function fetchOfficialResource(initialUrl, {
           url: finalUrl,
           contentType: String(response.headers.get("content-type") || "").toLowerCase(),
           bytes,
-          isPdf: bytes.subarray(0, 5).toString("ascii") === "%PDF-"
+          isPdf: bytes.subarray(0, 5).toString("ascii") === "%PDF-",
+          isZip: bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
         };
       }
     } catch (error) {
@@ -1222,10 +1260,10 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
   let sourcePage;
   let sourceText = "";
   try {
-    proof = await fetchOfficialResource(examLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
+    proof = examLink.archiveResource || await fetchOfficialResource(examLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
     if (!proof.isPdf) throw new Error("O link identificado como prova não retornou um PDF válido.");
     stage = diagnostic.stage = "download_answer_key";
-    answerKeyFile = await fetchOfficialResource(keyLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
+    answerKeyFile = keyLink.archiveResource || await fetchOfficialResource(keyLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
     if (!answerKeyFile.isPdf) throw new Error("O link identificado como gabarito não retornou um PDF válido.");
     stage = diagnostic.stage = "validate_source";
     sourcePage = await fetchOfficialResource(record.source_url, { fetchImpl, maxBytes: MAX_HTML_BYTES });
@@ -1838,13 +1876,26 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
           await sleep(250);
         }
         const uniqueLinks = [...new Map(links.map(link => [link.url, link])).values()];
-        diagnostics.pdfLinksAfterExpansion = uniqueLinks.length;
-        diagnostics.pdfLinkCandidates = uniqueLinks.slice(0, 30).map(link => ({
+        const expandedLinks = [];
+        for (const link of uniqueLinks) {
+          if (!/\.zip(?:$|[?#&])/i.test(link.url)) { expandedLinks.push(link); continue; }
+          try {
+            const archive = await fetchOfficialResource(link.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
+            if (!archive.isZip) throw new Error("O arquivo identificado como ZIP não possui assinatura válida.");
+            const entries = await extractOfficialZipPdfEntries(archive.bytes);
+            for (const entry of entries) expandedLinks.push({ url: link.url, label: [link.label, path.basename(entry.name)].filter(Boolean).join(" — "), archiveEntryName: entry.name, archiveResource: { url: link.url, contentType: "application/pdf", isPdf: true, bytes: entry.bytes } });
+            diagnostics.zipArchivesExpanded = (diagnostics.zipArchivesExpanded || 0) + 1;
+            diagnostics.zipPdfEntries = (diagnostics.zipPdfEntries || 0) + entries.length;
+          } catch (error) { report.failures.push({ source: link.url, reason: "Arquivo ZIP oficial: " + String(error?.message || error).slice(0, 500) }); }
+        }
+        const expandedUniqueLinks = [...new Map(expandedLinks.map(link => [link.archiveEntryName ? link.url + "#" + link.archiveEntryName : link.url, link])).values()];
+        diagnostics.pdfLinksAfterExpansion = expandedUniqueLinks.length;
+        diagnostics.pdfLinkCandidates = expandedUniqueLinks.slice(0, 30).map(link => ({
           label: link.label,
           url: link.url,
           kind: classifyOfficialPdfLink(link, pageText, record.notes)
         }));
-        const { exams, keys } = resolveExamAndKeyLinks(record, uniqueLinks, pageText);
+        const { exams, keys } = resolveExamAndKeyLinks(record, expandedUniqueLinks, pageText);
         diagnostics.examCandidates = exams.length;
         diagnostics.definitiveAnswerKeyCandidates = keys.length;
         for (const examLink of exams) {
