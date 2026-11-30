@@ -40,7 +40,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     answerKeyUrl: String(review.gabarito_source_url ?? ""),
     answerKeySha256: String(review.gabarito_document_sha256 ?? "")
   }));
-  const marker = String(review.review_notes || "").match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
+  const marker = String(review.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
   const common = review.status === "pending"
     && review.rights_review_status === "accepted"
     && review.rights_basis === "official_publication"
