@@ -214,6 +214,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    const now=new Date().toISOString();
    const {error}=await authClient.from("study_exam_question_imports").update({
     rights_review_status:"accepted",
+    created_by:userId,
     reviewed_by:userId,
     reviewed_at:now,
     review_notes:reviewNotes,
@@ -221,7 +222,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    }).eq("id",question.id).eq("status","pending");
    if(error)throw error;
    setRows(old=>old.filter(item=>String(item.id)!==String(question.id)));
-   setMessage("Conferência registrada para a questão "+question.source_question_number+". A automação publicará o item no próximo ciclo somente se PDF, hash, conteúdo e gabarito continuarem idênticos.");
+   setMessage("Conferência registrada para a questão "+question.source_question_number+". A automação publicará o item na próxima execução que reprocessar o caderno, somente se PDF, hash, conteúdo e gabarito continuarem idênticos.");
    setKind("success");
   }catch(error){
    setMessage(error?.message||"Não foi possível registrar a conferência integral do PDF.");
