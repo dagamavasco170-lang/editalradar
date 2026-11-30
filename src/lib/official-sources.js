@@ -3,7 +3,9 @@ const APPROVED_PROVIDERS = [
   "cebraspe.org.br", "igeduc.selecao.net.br", "igeduc.org.br", "ibfc.org.br",
   "quadrix.org.br", "fundacaolasalle.org.br", "fgv.br", "concursosfcc.com.br",
   "vunesp.com.br", "institutoaocp.org.br", "cesgranrio.org.br",
-  "inbraedem.selecao.net.br", "anexos-r2.selecao.net.br", "ifg.edu.br"
+  "inbraedem.selecao.net.br", "anexos-r2.selecao.net.br", "ifg.edu.br",
+  "idecan.org.br", "iades.com.br", "fepese.org.br", "fundatec.org.br",
+  "consulplan.net", "institutolegalle.org.br", "legalleconcursos.com.br"
 ];
 
 const PRIVATE_STUDY_SOURCE_DOMAINS = [
