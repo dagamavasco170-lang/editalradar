@@ -90,13 +90,13 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    if(manifest.imports.length>300)throw new Error("O manifesto excede o limite de 300 questões por envio.");
    const imagePathsByPage=new Map();
    for(const image of pageImages){
-    const match=String(image.name||"").match(/^page-(\\d{4})\\.jpg$/i);
+    const match=String(image.name||"").match(/^page-(\d{4})\.jpg$/i);
     if(!match||image.type!=="image/jpeg"||image.size>5*1024*1024)throw new Error("Imagens devem ser JPEGs page-0001.jpg, com até 5 MB cada.");
     const page=Number(match[1]);
     if(page<1||page>300||imagePathsByPage.has(page))throw new Error("Número de página inválido ou duplicado nas imagens.");
    }
    for(const image of pageImages){
-    const page=Number(image.name.match(/^page-(\\d{4})\\.jpg$/i)[1]);
+    const page=Number(image.name.match(/^page-(\d{4})\.jpg$/i)[1]);
     const path=manifest.source_document_sha256+"/"+image.name.toLowerCase();
     const {error}=await authClient.storage.from("official-exam-question-images").upload(path,image,{contentType:"image/jpeg",upsert:true});
     if(error)throw error;
