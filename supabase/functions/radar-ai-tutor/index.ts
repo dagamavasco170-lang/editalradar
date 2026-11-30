@@ -28,6 +28,11 @@ function takeRateLimit(userId: string) {
   const now = Date.now();
   const recent = (requestWindows.get(userId) || []).filter(timestamp => now - timestamp < 60_000);
   if (recent.length >= MAX_REQUESTS_PER_MINUTE) return false;
+  if (requestWindows.size > 5000) {
+    for (const [key, timestamps] of requestWindows) {
+      if (!timestamps.some(timestamp => now - timestamp < 60_000)) requestWindows.delete(key);
+    }
+  }
   recent.push(now);
   requestWindows.set(userId, recent);
   return true;
@@ -134,6 +139,7 @@ Deno.serve(async (req: Request) => {
     if (options.length < 2) return json({ error: "A questão não possui alternativas suficientes para análise." }, 409);
     const answerLabel = String(answer.answer).trim().toUpperCase();
     const correctOption = options.find(option => option.id.toUpperCase() === answerLabel);
+    if (!correctOption) return json({ error: "O gabarito cadastrado não corresponde às alternativas disponíveis." }, 409);
     const sourceId = "question:" + question.id;
     const title = [
       question.board || "Banca não informada",
