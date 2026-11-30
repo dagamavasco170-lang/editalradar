@@ -308,7 +308,7 @@ export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_
     }
     // FEPESE identifica seções por código de cargo (ex.: "G1 Gari de Coleta").
     if (!heading) {
-      const codedRole = line.match(/^([A-Z]{2,4}\\d{0,2}|[A-Z]{1,4}\\d{1,2})\\s+([\\p{L}].{3,})$/u);
+      const codedRole = line.match(/^([A-Z]{2,4}\d{0,2}|[A-Z]{1,4}\d{1,2})\s+([\p{L}].{3,})$/u);
       if (codedRole) heading = [line, codedRole[2], "", "", "1"];
     }
     if (heading) {
