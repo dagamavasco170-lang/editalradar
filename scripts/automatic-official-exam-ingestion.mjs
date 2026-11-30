@@ -23,24 +23,53 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
-// Auto-publication is allowed only after an administrator attests to the exact
-// PDF hash and the exact prompt/options payload currently being processed.
+// Clean, source-verifiable text questions may publish automatically.
+// OCR-only, visual, incomplete, mismatched or weakly sourced items stay in the
+// private queue for manual review; OCR confidence alone is never proof of fidelity.
 export function canAutoPublishOfficialQuestion(review = {}) {
-  const marker = String(review.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+  const evidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
+    ? review.auto_validation_evidence
+    : {};
+  const checks = evidence.checks && typeof evidence.checks === "object" ? evidence.checks : {};
+  const actualContentSha256 = sha256(JSON.stringify({
+    prompt: String(review.prompt ?? ""),
+    options: Array.isArray(review.options) ? review.options.map(option => ({
+      id: String(option?.id ?? ""),
+      text: String(option?.text ?? "")
+    })) : [],
+    answer: String(review.suggested_answer ?? "").toLowerCase(),
+    answerKeyUrl: String(review.gabarito_source_url ?? ""),
+    answerKeySha256: String(review.gabarito_document_sha256 ?? "")
+  }));
+  const requiredChecks = ["completePrompt", "optionsValid", "answerKeyMatches", "parserTextOnly", "textSpacingValid", "noVisualDependency"];
   return Boolean(
     review.status === "pending"
     && review.rights_review_status === "accepted"
     && review.rights_basis === "official_publication"
     && review.official_release_verified === true
-    && review.reviewed_by
-    && review.reviewed_at
-    && review.source_document_sha256
     && review.source_document_sha256 === review.expectedSourceDocumentSha256
-    && review.fingerprint
+    && Boolean(review.source_document_sha256)
     && review.fingerprint === review.expectedFingerprint
-    && marker
-    && marker[1].toLowerCase() === review.expectedContentSha256
-    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 30
+    && Boolean(review.fingerprint)
+    && review.gabarito_source_url === review.expectedAnswerKeyUrl
+    && Boolean(review.gabarito_source_url)
+    && review.gabarito_document_sha256 === review.expectedAnswerKeySha256
+    && Boolean(review.gabarito_document_sha256)
+    && actualContentSha256 === review.expectedContentSha256
+    && evidence.contentSha256 === review.expectedContentSha256
+    && evidence.autoPublishEligible === true
+    && Array.isArray(evidence.manualReviewReasons)
+    && evidence.manualReviewReasons.length === 0
+    && requiredChecks.every(key => checks[key] === true)
+    && evidence.parserOcrUsed === false
+    && evidence.parserOcrFailed === false
+    && evidence.visualAnalysisRequiresHumanReview === false
+    && evidence.answerKeyType === "official_final"
+    && Number(evidence.gabaritoCoverage) === 1
+    && evidence.questionNumberSetComplete === true
+    && evidence.allProofPagesArchived === true
+    && evidence.allAnswerKeyPagesArchived === true
+    && evidence.sourceHostValidated === true
   );
 }
 
@@ -722,10 +751,14 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
   if (!options.some(option => String(option?.id || "").toLowerCase() === String(answer || "").toLowerCase())) {
     reasons.push("gabarito não corresponde a uma alternativa");
   }
-  if (question?.ocr_used && !ocrAllowed) reasons.push("OCR da imagem abaixo da confiança mínima de 92%");
+  if (question?.ocr_used) reasons.push("texto depende de OCR; confiança estatística não comprova transcrição literal");
   if (question?.ocr_failed) reasons.push("OCR incompleto em uma ou mais páginas que contêm a questão");
   if (question?.ocr_used && (!Array.isArray(question?.ocr_pages) || question.ocr_pages.length === 0)) {
     reasons.push("questão sem rastreabilidade das páginas lidas por OCR");
+  }
+  const visualAnalysis = Array.isArray(question?.visual_analysis) ? question.visual_analysis : [];
+  if (visualAnalysis.some(item => item?.requiresHumanReview === true || item?.visual_content_present === true || item?.status === "attention_required")) {
+    reasons.push("análise visual identificou conteúdo que exige conferência humana");
   }
   const notes = normalizeDocumentLabel(question?.review_notes || "");
   if (/imagem|figura|grafico|tabela|mapa|charge|tirinha|texto externo|extracao incompleta|revisao visual/.test(notes)) {
@@ -738,7 +771,7 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
     completePrompt: prompt.length >= 20 && prompt.length <= 5000,
     optionsValid: options.length >= 2 && options.length <= 6 && new Set(ids).size === ids.length,
     answerKeyMatches: options.some(option => String(option?.id || "").toLowerCase() === String(answer || "").toLowerCase()),
-    parserTextOnly: !question?.ocr_used || ocrAllowed,
+    parserTextOnly: !question?.ocr_used,
     textSpacingValid: spacingValid,
     noVisualDependency: !reasons.some(reason => reason.includes("visual") || reason.includes("figura"))
   }};
