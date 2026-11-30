@@ -11,7 +11,7 @@ security definer
 set search_path = ''
 as $$
   select pg_catalog.jsonb_build_object(
-    'correct', pg_catalog.lower(a.answer) = pg_catalog.lower(pg_catalog.btrim(coalesce(p_selected_answer, '')),
+    'correct', pg_catalog.lower(a.answer) = pg_catalog.lower(pg_catalog.btrim(coalesce(p_selected_answer, ''))),
     'explanation', a.explanation
   )
   from public.study_questions q
