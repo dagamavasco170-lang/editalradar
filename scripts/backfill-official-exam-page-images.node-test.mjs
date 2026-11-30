@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { objectPath, sha256, isQuestionPageMatch } from "./backfill-official-exam-page-images.mjs";
+import { objectPath, sha256, isQuestionPageMatch, rollbackLinkedPairs } from "./backfill-official-exam-page-images.mjs";
 import { normalizeSupabaseProjectUrl } from "./automatic-official-exam-ingestion.mjs";
 
 test("gera caminhos estáveis para hash e página", () => {
@@ -35,4 +35,36 @@ test("normaliza e restringe o destino REST a um projeto Supabase HTTPS", () => {
   assert.equal(normalizeSupabaseProjectUrl("http://xrdtqbatynoofkjtjgeq.supabase.co"), "");
   assert.equal(normalizeSupabaseProjectUrl("https://user:pass@xrdtqbatynoofkjtjgeq.supabase.co"), "");
   assert.equal(normalizeSupabaseProjectUrl("https://xrdtqbatynoofkjtjgeq.supabase.co/path"), "");
+});
+
+test("rollback tenta import e questão para todos os pares, em ordem inversa", async () => {
+  const calls = [];
+  const pairs = [
+    { questionId: "q1", importId: "i1", object: "hash/page-0001.jpg" },
+    { questionId: "q2", importId: "i2", object: "hash/page-0002.jpg" },
+  ];
+  const failures = await rollbackLinkedPairs(pairs, async (path, options) => {
+    calls.push({ path, options });
+  });
+  assert.deepEqual(failures, []);
+  assert.equal(calls.length, 4);
+  assert.match(calls[0].path, /i2/);
+  assert.match(calls[1].path, /q2/);
+  assert.match(calls[2].path, /i1/);
+  assert.match(calls[3].path, /q1/);
+  assert.ok(calls.every(call => call.options.method === "PATCH"));
+});
+
+test("rollback reporta falha de compensação e continua os demais vínculos", async () => {
+  const calls = [];
+  const pairs = [{ questionId: "q9", importId: "i9", object: "h/page-0009.jpg" }];
+  const failures = await rollbackLinkedPairs(pairs, async (path) => {
+    calls.push(path);
+    if (path.includes("i9")) throw new Error("mock REST failure");
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].type, "import");
+  assert.equal(failures[0].id, "i9");
+  assert.match(failures[0].reason, /mock REST failure/);
 });
