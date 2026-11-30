@@ -16,6 +16,59 @@ from common import (
 SPLITS = ("train", "validation", "test")
 
 
+def validate_sft_training_data(data_dir):
+    """Fail closed unless SFT files match a valid, exam-isolated manifest."""
+    data_dir = Path(data_dir)
+    manifest_path = data_dir / "sft-manifest.json"
+    if not manifest_path.is_file():
+        raise DatasetError("SFT bloqueado: manifesto sft-manifest.json não encontrado; execute prepare_dataset.py.")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise DatasetError("SFT bloqueado: manifesto ausente ou inválido.") from exc
+    if not isinstance(manifest, dict) or manifest.get("domain") != "public-exams-br" or manifest.get("method") != "sft":
+        raise DatasetError("SFT bloqueado: domínio ou método do manifesto inválido.")
+    if manifest.get("ready_for_training") is not True:
+        raise DatasetError("SFT bloqueado: manifesto não liberou o treinamento.")
+    counts, groups_by_split, files = (manifest.get("counts_by_split"),
+                                      manifest.get("exam_groups_by_split"), manifest.get("files"))
+    if not all(isinstance(value, dict) for value in (counts, groups_by_split, files)):
+        raise DatasetError("SFT bloqueado: manifesto sem contagens, grupos ou arquivos válidos.")
+    observed = {}
+    for split in SPLITS:
+        filename = f"sft-{split}.jsonl"
+        if files.get(split) != filename:
+            raise DatasetError(f"SFT bloqueado: arquivo inesperado para {split}.")
+        path = data_dir / filename
+        if not path.is_file():
+            raise DatasetError(f"SFT bloqueado: arquivo {filename} ausente.")
+        rows = read_jsonl(path)
+        if counts.get(split) != len(rows):
+            raise DatasetError(f"SFT bloqueado: contagem do split {split} diverge do manifesto.")
+        declared = groups_by_split.get(split)
+        if not isinstance(declared, list):
+            raise DatasetError(f"SFT bloqueado: grupos do split {split} inválidos.")
+        actual = set()
+        for row in rows:
+            key = row.get("exam_group_key")
+            if not isinstance(key, str) or not key.strip():
+                raise DatasetError(f"SFT bloqueado: registro sem exam_group_key no split {split}.")
+            actual.add(key)
+        if any(not isinstance(key, str) or not key.strip() for key in declared) or set(declared) != actual:
+            raise DatasetError(f"SFT bloqueado: grupos do split {split} divergem do manifesto.")
+        observed[split] = actual
+    if counts["train"] < 2 or counts["validation"] < 1 or counts["test"] < 1:
+        raise DatasetError("SFT bloqueado: exige 2 exemplos de treino, 1 de validação e 1 de teste.")
+    if any(observed[a] & observed[b] for i, a in enumerate(SPLITS) for b in SPLITS[i + 1:]):
+        raise DatasetError("SFT bloqueado: vazamento de concurso entre train, validation e test.")
+    all_groups = set.union(*observed.values())
+    if len(all_groups) < 3 or any(not observed[split] for split in SPLITS):
+        raise DatasetError("SFT bloqueado: exige ao menos 3 concursos independentes, um por split.")
+    if manifest.get("distinct_exam_groups") != len(all_groups):
+        raise DatasetError("SFT bloqueado: total de concursos diverge do manifesto.")
+    return manifest
+
+
 def prepare(source, output_dir, method):
     rows = read_jsonl(source)
     groups = defaultdict(list)
