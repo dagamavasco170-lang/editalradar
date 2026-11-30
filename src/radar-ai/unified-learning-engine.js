@@ -45,6 +45,7 @@ export function buildUnifiedLearningEngine({
     attempts: validAttempts,
     now,
     topicWeights: topicImportance,
+    learningProfile: profile,
   });
   const questionCountByTopic = new Map();
   const subjectByTopic = new Map();

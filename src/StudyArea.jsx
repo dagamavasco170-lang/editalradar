@@ -3,8 +3,6 @@ import { loadQuestionProgress, mergeQuestionProgress, questionBank, questionProg
 import { buildQuestionBankView } from "./lib/question-bank-view.js";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
 import { buildPerformanceReport } from "./lib/performance-report.js";
-import { buildTopicMastery, buildWeeklyStudyProgress } from "./lib/topic-mastery.js";
-import { buildAdaptiveStudySessions, buildDailyAdaptiveGoals } from "./lib/adaptive-study-plan.js";
 import { buildTutorSignals, buildAdaptiveQuestionPlan, buildAdaptiveTutorFeedback, matchesTopicScope } from "./lib/tutor-intelligence.js";
 import { buildAdaptiveQuestionQueue } from "./lib/adaptive-question-queue.js";
 import { buildConfusionPatterns, buildPersonalizedRecoveryAdvice, buildMisconceptionDiagnosis } from "./lib/tutor-intelligence.js";
@@ -365,14 +363,17 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
  const nextAdaptiveQuestion=()=>{const targetId=selectQuestionWithLearningProfile({currentQuestionId:question?.id,plan:adaptiveQuestionPlan,filteredQuestions:filtered,learningProfile:radarLearningProfile});if(!targetId)return;const position=filtered.findIndex(q=>String(q.id)===String(targetId));if(position>=0){setIndex(position);setAnswer("");setChecked(false);setAnswerFeedback(null);setAdaptiveFeedback(null);setRecoveryReflection("");setRecoveryReflectionConfirmed(false);}};
  const startTopicRecovery=(topic,discipline)=>{const scope={topic,discipline};const candidates=recoveryQueue.filter(item=>matchesTopicScope(allQuestions.find(q=>String(q.id)===String(item)),scope)&&filtered.some(q=>String(q.id)===String(item)));const target=candidates[0];if(!target)return;const position=filtered.findIndex(q=>String(q.id)===String(target));if(position<0)return;setRecoveryTopic(scope);setRecoveryConfirmed(false);setIndex(position);setAnswer("");setChecked(false);setAnswerFeedback(null);setAdaptiveFeedback(null);setRecoveryReflection("");setRecoveryReflectionConfirmed(false);};
  const nextRecoveryQuestion=()=>{const target=recoveryTopicQueue.find(item=>String(item)!==String(question?.id));if(!target)return;const position=filtered.findIndex(q=>String(q.id)===String(target));if(position>=0){setIndex(position);setAnswer("");setChecked(false);setAnswerFeedback(null);setAdaptiveFeedback(null);setRecoveryConfirmed(false);}};
- const topicMastery=useMemo(()=>buildTopicMastery({questions:allQuestions,attempts:questionProgress.attempts}),[allQuestions,questionProgress.attempts]);
- const weeklyStudyProgress=useMemo(()=>buildWeeklyStudyProgress({attempts:questionProgress.attempts}),[questionProgress.attempts]);
+ const radarLearningProfile=useMemo(()=>buildRadarLearningInsights({
+  attempts:questionProgress.attempts,questions:allQuestions,
+  studyPlan:{subjects,hours:plan.hours,days:plan.days}
+ }),[questionProgress.attempts,allQuestions,plan.hours,plan.days]);
+ const topicMastery=radarLearningProfile.topicMastery;
+ const weeklyStudyProgress=radarLearningProfile.weeklyStudyProgress;
  const dueTopics=topicMastery.filter(item=>item.due);
  const tutorSignals=useMemo(()=>buildTutorSignals({topics:topicMastery,weeklyProgress:weeklyStudyProgress,simulations:questionProgress.simulations}),[topicMastery,weeklyStudyProgress,questionProgress.simulations]);
- const radarLearningProfile=useMemo(()=>buildRadarLearningInsights({attempts:questionProgress.attempts,questions:allQuestions}),[questionProgress.attempts,allQuestions]);
  const masteryLabel={starting:"Iniciando",developing:"Em desenvolvimento",strong:"Bom domínio"};
- const sessions=useMemo(()=>buildAdaptiveStudySessions({subjects,questions:allQuestions,attempts:questionProgress.attempts,mastery:topicMastery,hours:plan.hours,days:plan.days,learningProfile:radarLearningProfile}),[plan,allQuestions,questionProgress.attempts,topicMastery,radarLearningProfile]);
- const dailyGoals=useMemo(()=>buildDailyAdaptiveGoals({sessions,days:plan.days}),[sessions,plan.days]);
+ const sessions=radarLearningProfile.studySessions;
+ const dailyGoals=radarLearningProfile.dailyGoals;
  const update=(patch)=>setPlan(current=>({...current,...patch}));
  const updateQuestionProgress=(updater)=>{
   setQuestionProgressState(current=>{
