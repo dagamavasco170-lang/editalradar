@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "scripts/automatic-official-exam-ingestion.mjs"
+      - "scripts/official-exam-sources.json"
+      - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "supabase/functions/question-factory/**"
