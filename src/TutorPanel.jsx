@@ -29,6 +29,10 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       setError("Selecione uma questão publicada do banco licenciado ou de prova importada para iniciar uma explicação fundamentada.");
       return;
     }
+    if (!hasAttempt) {
+      setError("Responda e confira esta questão antes de pedir a explicação ao Professor IA.");
+      return;
+    }
 
     const history = toHistory(messages);
     setMessages(current => [...current, { role: "user", content: message }]);
