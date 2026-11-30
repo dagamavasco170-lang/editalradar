@@ -1135,7 +1135,7 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     reviewed_by: "admin-user",
     reviewed_at: "2026-11-30T00:00:00.000Z",
     review_notes: "Conferi todas as linhas e alternativas com o PDF e o gabarito oficial. [FIDELITY_SHA256:" + contentHash + "]",
-    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"] }
+    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
