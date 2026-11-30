@@ -59,7 +59,7 @@ export async function rollbackLinkedPairs(pairs, restFn = rest) {
   return rollbackFailures;
 }
 function renderPage(pdf, page, output) {
-  execFileSync("pdftoppm", ["-f", String(page), "-l", String(page), "-r", "120", "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdf, output], { timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
+  execFileSync("pdftoppm", ["-f", String(page), "-l", String(page), "-r", "240", "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdf, output], { timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
 }
 async function uploadImage(hash, page, image) {
   if (image.length < 100 || image.length > 5 * 1024 * 1024 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw new Error("JPEG inválido ou acima de 5 MB.");
@@ -71,6 +71,9 @@ async function uploadImage(hash, page, image) {
 export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS } = {}) {
   if (!BASE || !KEY) throw new Error("Credenciais Supabase de leitura não configuradas.");
   if (apply && !SERVICE_ROLE_KEY) throw new Error("Gravação exige SUPABASE_SERVICE_ROLE_KEY; chave de leitura não pode gravar.");
+  if (apply && process.env.EXAM_IMAGE_BACKFILL_APPLY_ENABLED !== "true") {
+    throw new Error("Gravação bloqueada: configure EXAM_IMAGE_BACKFILL_APPLY_ENABLED=true como secret do Environment de produção após configurar aprovação obrigatória.");
+  }
   const limit = Math.max(1, Math.min(MAX_DOCS, Number(documentLimit) || MAX_DOCS));
   const rows = await rest("study_exam_question_imports?select=id,source_document_sha256,exam_pdf_url,source_page,published_question_id,source_page_image_path&status=eq.published&source_page_image_path=is.null&order=id.asc&limit=1000");
   const questions = await rest("study_questions?select=id,source_document_sha256,source_page,source_page_image_path&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null&limit=1000");
