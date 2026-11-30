@@ -28,6 +28,12 @@ describe("Radar AI adaptive tutor core",()=>{
   expect(result.feedback.correctOption).toBe("Certo");
   expect(state.attempts).toHaveLength(1);
  });
+ it("reuses the canonical learner profile supplied by the unified engine",()=>{
+  const profile={topics:[{topicKey:"legalidade",totalAttempts:5,weightedAccuracy:0.2,mastery:"needs-review",confidence:"high",daysSinceLastAttempt:0,errorCounts:{}}]};
+  const state=buildAdaptiveTutorState({questions,attempts,learningProfile:profile});
+  expect(state.learningProfile).toBe(profile);
+  expect(state.topicMap.legalidade).toMatchObject({mastery:"needs-review",accuracy:0.2,attempts:5});
+ });
  it("rejects invalid answer indexes",()=>{
   expect(evaluateAdaptiveAnswer(questions[0],99).valid).toBe(false);
  });
