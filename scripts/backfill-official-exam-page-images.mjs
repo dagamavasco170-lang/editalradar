@@ -112,7 +112,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
     groups.get(key).rows.push(row);
   }
   const selected = [...groups.values()].slice(0, limit);
-  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped, orphanedUploads: [], failures: [] };
+  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped, orphanedUploads: [], failures: [], documents: [] };
   for (const group of selected) {
     const pages = [...new Set(group.rows.map(row => Number(row.source_page)).filter(page => Number.isInteger(page) && page > 0 && page <= MAX_PAGES_PER_DOC))].sort((a,b)=>a-b);
     if (pages.length !== new Set(group.rows.map(row => Number(row.source_page))).size) {
@@ -120,6 +120,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
       continue;
     }
     report.pagesPlanned += pages.length;
+    report.documents.push({ hash: group.hash, source: group.url, pages, questionLinks: group.rows.map(row => ({ importId: row.id, questionId: row.published_question_id, page: Number(row.source_page) })) });
     if (!apply) continue;
     let temp;
     const linkedPairs = [];
