@@ -24,7 +24,23 @@ export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+export function normalizeSupabaseProjectUrl(value) {
+  let url;
+  try { url = new URL(String(value || "")); } catch { return ""; }
+  if (
+    url.protocol !== "https:"
+    || url.username
+    || url.password
+    || (url.port && url.port !== "443")
+    || !/^[a-z0-9-]+\.supabase\.co$/i.test(url.hostname)
+    || (url.pathname !== "/" && url.pathname !== "")
+    || url.search
+    || url.hash
+  ) return "";
+  return url.origin;
+}
+
+const SUPABASE_URL = normalizeSupabaseProjectUrl(process.env.SUPABASE_URL);
 const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const authHeaders = { apikey: SERVICE_KEY, "Content-Type": "application/json" };
 if (SERVICE_KEY && !SERVICE_KEY.startsWith("sb_secret_")) authHeaders.Authorization = "Bearer " + SERVICE_KEY;
@@ -887,6 +903,27 @@ async function supabaseRest(endpoint, init = {}) {
 const OFFICIAL_PAGE_IMAGE_BUCKET = "official-exam-question-images";
 const OFFICIAL_PAGE_IMAGE_DPI = 120;
 
+export function createOfficialPageImageUploadTarget(proofHash, page, supabaseUrl = SUPABASE_URL) {
+  const projectOrigin = normalizeSupabaseProjectUrl(supabaseUrl);
+  if (!projectOrigin) throw new Error("Upload exige a origem HTTPS canônica de um projeto Supabase hospedado.");
+  const hash = String(proofHash || "").toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Hash SHA-256 inválido para o objeto da imagem.");
+  const pageNumber = Number(page);
+  if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > MAX_SOURCE_PAGES) {
+    throw new Error("Número de página inválido para o objeto da imagem.");
+  }
+  const objectPath = hash + "/page-" + String(pageNumber).padStart(4, "0") + ".jpg";
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  const url = new URL(
+    "/storage/v1/object/" + OFFICIAL_PAGE_IMAGE_BUCKET + "/" + encodedPath,
+    projectOrigin
+  );
+  if (url.protocol !== "https:" || url.origin !== projectOrigin) {
+    throw new Error("Destino de upload fora da origem Supabase validada.");
+  }
+  return { objectPath, url: url.href };
+}
+
 async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers) {
   if (!authConfigured()) throw new Error("Armazenamento de imagens exige Supabase configurado.");
   const pages = [...new Set(pageNumbers.map(Number))].filter(page => Number.isInteger(page) && page >= 1 && page <= MAX_SOURCE_PAGES).sort((a,b)=>a-b);
@@ -906,16 +943,18 @@ async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers)
         || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
         throw new Error("Imagem original inválida ou acima de 5 MB na página " + page + ".");
       }
-      const objectPath = proofHash + "/" + filename;
-      const url = SUPABASE_URL + "/storage/v1/object/" + OFFICIAL_PAGE_IMAGE_BUCKET + "/" + objectPath.split("/").map(encodeURIComponent).join("/");
-      const response = await fetch(url, {
+      const uploadTarget = createOfficialPageImageUploadTarget(proofHash, page);
+      // Transferência intencional para o bucket privado do projeto Supabase validado.
+      // O destino não vem da página-fonte e redirecionamentos são bloqueados para impedir egress do arquivo.
+      const response = await fetch(uploadTarget.url, {
         method: "POST",
+        redirect: "error",
         headers: { ...authHeaders, "Content-Type": "image/jpeg", "x-upsert": "true" },
         body: image,
         signal: AbortSignal.timeout(45000)
       });
       if (!response.ok) throw new Error("Falha ao armazenar a imagem da página " + page + " (HTTP " + response.status + "): " + (await response.text()).slice(0, 400));
-      stored.set(page, objectPath);
+      stored.set(page, uploadTarget.objectPath);
     }
     return stored;
   } finally {
