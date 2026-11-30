@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App.jsx";
 import { concursos } from "./data/concursos.js";
 import { getStatusTone, getVerifiedRegistrationDeadline, sortContestsByOfficialDeadline, scoreRecommendation, getRecommendationReasons } from "./App.jsx";
@@ -7,6 +7,12 @@ import { buildCatalogSnapshot, getVisibleNotifications } from "./lib/notificatio
 
 const catalogResultCount = concursos.length;
 const nonPreliminaryResultCount = concursos.filter((item) => !/concurso listado\s*·\s*verificar/i.test(item.status || "")).length;
+
+// Cada render do App pode alterar o hash de navegação; não deixe a rota
+// de um teste contaminar o estado inicial do próximo.
+afterEach(() => {
+  window.history.replaceState({}, "", window.location.pathname + window.location.search);
+});
 
 describe("EditalRadar", () => {
   it("migra a preferência de modo escuro gravada pelas versões anteriores", () => {
