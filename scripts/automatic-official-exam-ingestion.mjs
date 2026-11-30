@@ -1395,16 +1395,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const proofPath = await writeValidatedDownloadedPdf(tempDir, "exam.pdf", proof);
     const keyPath = await writeValidatedDownloadedPdf(tempDir, "answer-key.pdf", answerKeyFile);
     const proofHash = sha256(proof.bytes);
-    let printedVariant = "";
-    try {
-      const coverText = execFileSync("pdftotext", [
-        "-f", "1", "-l", "2", "-layout", "-enc", "UTF-8", proofPath, "-"
-      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000 });
-      printedVariant = extractExamVariantFromText(coverText);
-    } catch {
-      // A leitura da capa é auxiliar. O importador continua protegido pelo
-      // vínculo de origem e não inventa a variante quando não consegue lê-la.
-    }
+    // A variante é obtida dos metadados oficiais do caderno. Não extraímos
+    // texto diretamente do PDF: toda leitura textual ocorre sobre imagens renderizadas.
+    const printedVariant = "";
     const registeredVariant = variantIdentity([examLink.label, examLink.url].join(" "));
     if (printedVariant && registeredVariant && printedVariant !== registeredVariant) {
       throw new Error("O tipo impresso na capa diverge do tipo informado no nome/URL oficial do caderno.");
@@ -1493,8 +1486,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     stage = diagnostic.stage = "extract_answer_key";
     const keyExtraction = await extractPdfPages(keyPath, questionFormat, { splitColumns: false });
     diagnostic.answerKeyPages = Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null;
-    if (keyExtraction.pages.some(page => page.ocrUsed)) {
-      throw new Error("O gabarito definitivo depende de OCR; a resposta não será presumida.");
+    if (keyExtraction.pages.some(page => !page.sourceImageRendered || page.extractionFailed)) {
+      throw new Error("Uma ou mais páginas do gabarito não foram renderizadas e lidas como imagem; a resposta não será presumida.");
+    }
+    if (!keyExtraction.pages.some(page => String(page.text || "").trim().length > 0)) {
+      throw new Error("O OCR das imagens do gabarito não identificou conteúdo textual.");
     }
     const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
@@ -1617,6 +1613,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           proofUrl: proof.url,
           answerKeyUrl: answerKeyFile.url,
           answerKeyType: "official_final",
+          answerKeyPageImagePaths: [...answerKeyImagePathsByPage.entries()].map(([page, objectPath]) => ({ page, objectPath })),
+          questionPageImagePath: imagePathsByPage.get(Number(question.source_page)) || null,
           answerKeySection: parsedKey.selectedSection || null,
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
@@ -1653,9 +1651,17 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       const imagePathsByPage = await renderAndStoreOfficialPageImages(
         proofPath,
         proofHash,
-        output.map(item => Number(item.question.source_page))
+        Array.from({ length: manifest.extractionDiagnostics.length }, (_, index) => index + 1)
+      );
+      const answerKeyPageNumbers = Array.from({ length: keyExtraction.pageCount }, (_, index) => index + 1);
+      const answerKeyImagePathsByPage = await renderAndStoreOfficialPageImages(
+        keyPath,
+        keyHash,
+        answerKeyPageNumbers
       );
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
+      diagnostic.answerKeyPageImagesStored = answerKeyImagePathsByPage.size;
+      diagnostic.ocrSource = "rendered_page_images_only";
       if (mode === "stage") {
         if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");
       for (const item of output) {
