@@ -1798,7 +1798,14 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
             if (subpageResource.isPdf) continue;
             diagnostics.subpagesVisited += 1;
             const subpageHtml = new TextDecoder("utf-8").decode(subpageResource.bytes);
-            links.push(...extractOfficialPdfLinks(subpageHtml, subpageResource.url));
+            const subpageText = stripTags(subpageHtml);
+            const subpageLinks = extractOfficialPdfLinks(subpageHtml, subpageResource.url).map(link => {
+              const isBundledProofPage = /\bprovas?\s+e\s+gabarito\s+(?:oficial\s+)?(?:preliminar|provisorio)\b/i.test(normalizeDocumentLabel(subpageText));
+              return isBundledProofPage && !/\b(gab(?:arito)?|respostas?)\b/i.test(normalizeDocumentLabel(link.label))
+                ? { ...link, label: "Prova — " + link.label }
+                : link;
+            });
+            links.push(...subpageLinks);
           } catch (error) {
             report.failures.push({
               source: subpage.url,
