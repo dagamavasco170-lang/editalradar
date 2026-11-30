@@ -1030,11 +1030,19 @@ export function parseExamVisionAnalysis(value) {
     extractedData: String(parsed.extracted_data || "").slice(0, 4000),
     description: String(parsed.description || "").slice(0, 2000),
     uncertainties: String(parsed.uncertainties || "").slice(0, 2000),
+    correctionCandidates: Array.isArray(parsed.ocr_correction_candidates)
+      ? parsed.ocr_correction_candidates.slice(0, 20).map(item => ({
+        ocrText: String(item?.ocr_text || "").slice(0, 500),
+        suggestedText: String(item?.suggested_text || "").slice(0, 500),
+        reason: String(item?.reason || "").slice(0, 500),
+        confidence: Math.max(0, Math.min(1, Number(item?.confidence) || 0))
+      })).filter(item => item.ocrText && item.suggestedText)
+      : [],
     requiresHumanReview: true
   };
 }
 
-export async function analyzeExamPageImage({ imageBytes, apiKey, fetchImpl = fetch } = {}) {
+export async function analyzeExamPageImage({ imageBytes, ocrText = "", apiKey, fetchImpl = fetch } = {}) {
   if (!apiKey) throw new Error("GEMINI_API_KEY não configurada para análise visual.");
   const bytes = Buffer.from(imageBytes || []);
   if (bytes.length < 100 || bytes.length > 5 * 1024 * 1024
@@ -1047,8 +1055,10 @@ export async function analyzeExamPageImage({ imageBytes, apiKey, fetchImpl = fet
     "Identifique gráficos, tabelas, mapas, diagramas, charges e ilustrações.",
     "Transcreva rótulos, legendas, números e dados visíveis sem completar lacunas por inferência.",
     "Descreva relações visuais de forma objetiva. Se algo estiver ilegível ou ambíguo, registre em uncertainties.",
+    "Compare também a transcrição OCR fornecida com a imagem e liste possíveis erros de reconhecimento, mantendo o trecho original e a sugestão separadamente.",
     "Não resolva a questão, não escolha alternativa e não invente conteúdo.",
-    "Retorne JSON com visual_content_present (boolean), visual_type (chart|table|map|diagram|illustration|photo|none|uncertain), visible_text, extracted_data, description e uncertainties."
+    "Retorne JSON com visual_content_present (boolean), visual_type (chart|table|map|diagram|illustration|photo|none|uncertain), visible_text, extracted_data, description, uncertainties e ocr_correction_candidates (array de objetos com ocr_text, suggested_text, reason e confidence entre 0 e 1).",
+    "Texto OCR atual da página (pode conter erros): " + String(ocrText || "").slice(0, 12000)
   ].join(" ");
   const response = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + EXAM_VISION_MODEL + ":generateContent", {
     method: "POST",
@@ -1070,7 +1080,7 @@ export async function analyzeExamPageImage({ imageBytes, apiKey, fetchImpl = fet
   return parseExamVisionAnalysis(text);
 }
 
-async function analyzeQuestionVisualPages(questions, renderedPages, diagnostic, { allowExternal = false } = {}) {
+async function analyzeQuestionVisualPages(questions, renderedPages, ocrPages, diagnostic, { allowExternal = false } = {}) {
   const candidates = new Set();
   for (const question of questions) {
     if (!questionNeedsVisualReview(question)) continue;
@@ -1096,7 +1106,8 @@ async function analyzeQuestionVisualPages(questions, renderedPages, diagnostic, 
   for (const page of selected) {
     try {
       const image = renderedPages.get(page);
-      const analysis = await analyzeExamPageImage({ imageBytes: await readFile(image.imagePath), apiKey });
+      const ocrText = (ocrPages || []).find(item => Number(item.page) === page)?.text || "";
+      const analysis = await analyzeExamPageImage({ imageBytes: await readFile(image.imagePath), ocrText, apiKey });
       results.set(page, { status: "analyzed", ...analysis });
     } catch (error) {
       results.set(page, { status: "failed", error: String(error?.message || error).slice(0, 400), requiresHumanReview: true });
@@ -1757,7 +1768,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
     );
     stage = diagnostic.stage = "optional_multimodal_visual_review";
-    const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, diagnostic, { allowExternal: mode !== "dry-run" });
+    const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, proofOcrExtraction.pages, diagnostic, { allowExternal: mode !== "dry-run" });
     diagnostic.extractedQuestionNumbers = questions
       .map(question => Number(question.source_question_number))
       .filter(number => Number.isInteger(number) && number > 0)
