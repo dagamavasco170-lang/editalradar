@@ -1863,24 +1863,58 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         question.review_notes = [String(question.review_notes || ""), "Análise visual assistida: " + visualStatus + ". Conferência humana obrigatória; a análise de IA não substitui a imagem original."].filter(Boolean).join(" ");
       }
       const officialAnswer = parsedKey.answers.get(Number(question.source_question_number));
-      if (!officialAnswer || officialAnswer === "ANULADA") {
-        report.annulledOrMissing += 1;
-        continue;
+      const answer = officialAnswer === "ANULADA" ? "ANULADA" : (officialAnswer ? officialAnswer.toLowerCase() : null);
+      const validation = validateQuestionForAutoPublication(question, answer, questionFormat);
+      const visualRequiresReview = questionNeedsVisualReview(question)
+        || questionVisualAnalysis.some(item => item.requiresHumanReview === true
+          || item.visual_content_present === true
+          || item.status === "failed");
+      const questionImagePaths = [...new Set(questionPages)]
+        .map(page => imagePathsByPage.get(Number(page)))
+        .filter(Boolean);
+      const manualReviewReasons = [...validation.reasons];
+      if (!officialAnswer) manualReviewReasons.push("gabarito definitivo sem resposta identificada para esta questão");
+      if (officialAnswer === "ANULADA") manualReviewReasons.push("questão anulada no gabarito definitivo; não publicar como questão válida");
+      if (!numberCoverage.complete) manualReviewReasons.push("numeração do caderno diverge do conjunto do gabarito definitivo");
+      if (coverage < MIN_GABARITO_COVERAGE) manualReviewReasons.push("cobertura do gabarito definitivo incompleta");
+      if (visualRequiresReview) manualReviewReasons.push("conteúdo visual ou externo exige conferência humana");
+      if (!storeImages || proofPageImages.size !== proofPageCount || questionImagePaths.length !== questionPages.length) {
+        manualReviewReasons.push("arquivo visual integral das páginas da prova não foi preservado");
       }
-      const answer = officialAnswer.toLowerCase();
-      const ocrAllowed = Boolean(question.ocr_used && Number(question.ocr_confidence) >= 92);
-      const validation = validateQuestionForAutoPublication(question, answer, questionFormat, { ocrAllowed });
-      validations.push({ approved: validation.approved, questionNumber: question.source_question_number, reasons: validation.reasons });
-      if (!validation.approved) {
+      if (!storeImages || answerKeyPageImages.size !== answerKeyPageCount) {
+        manualReviewReasons.push("arquivo visual integral das páginas do gabarito não foi preservado");
+      }
+      const contentSha256 = sha256(JSON.stringify({
+        prompt: String(question.prompt ?? ""),
+        options: question.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
+        answer: String(answer ?? "").toLowerCase(),
+        answerKeyUrl: answerKeyFile.url,
+        answerKeySha256: keyHash
+      }));
+      const uniqueManualReasons = [...new Set(manualReviewReasons)];
+      const autoPublishEligible = uniqueManualReasons.length === 0;
+      validations.push({
+        approved: autoPublishEligible,
+        questionNumber: question.source_question_number,
+        reasons: uniqueManualReasons
+      });
+      if (!autoPublishEligible) {
         report.quarantined += 1;
-        report.quarantineReasons.push({ booklet: examLink.url, question: question.source_question_number, reasons: validation.reasons });
-        continue;
+        report.quarantineReasons.push({
+          booklet: examLink.url,
+          question: question.source_question_number,
+          reasons: uniqueManualReasons
+        });
       }
       output.push({
         question,
         answer,
         evidence: {
           checks: validation.checks,
+          contentSha256,
+          autoPublishEligible,
+          manualReviewReasons: uniqueManualReasons,
+          questionNumberSetComplete: numberCoverage.complete,
           gabaritoCoverage: Number(coverage.toFixed(4)),
           proofSha256: proofHash,
           answerKeySha256: keyHash,
@@ -1895,10 +1929,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           parserOcrFailed: Boolean(question.ocr_failed),
           parserOcrPages: [...new Set(question.ocr_pages || [Number(question.source_page)])],
           visualAnalysis: question.visual_analysis || [],
-          visualAnalysisRequiresHumanReview: questionNeedsVisualReview(question),
-          proofQuestionPageImagePaths: [...new Set(question.ocr_pages || [Number(question.source_page)])]
-            .map(page => imagePathsByPage.get(Number(page)))
-            .filter(Boolean),
+          visualAnalysisRequiresHumanReview: visualRequiresReview,
+          proofQuestionPageImagePaths: questionImagePaths,
           proofPageCount: proofPageImages.size,
           answerKeyPageCount: answerKeyPageImages.size,
           proofImageObjectPrefix: proofHash + "/page-",
@@ -1922,15 +1954,17 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       mode: bookletGate.mode || (bookletGate.approved ? "all_questions_validated" : "blocked"),
       questionNumberSetComplete: numberCoverage.complete
     };
-    if (!bookletGate.approved) {
-      report.quarantined += output.length;
-      report.quarantineReasons.push({
-        booklet: examLink.url,
-        reason: "Caderno bloqueado: a validação individual não aprovou nenhuma questão, ou o conjunto numérico não está completo.",
-        rejectedQuestions: bookletGate.rejected,
-        totalQuestions: bookletGate.total
-      });
-      output.length = 0;
+    if (!bookletGate.approved || !numberCoverage.complete || coverage < MIN_GABARITO_COVERAGE) {
+      const reason = !numberCoverage.complete
+        ? "conjunto de números de questões não coincide integralmente com o gabarito"
+        : coverage < MIN_GABARITO_COVERAGE
+          ? "cobertura do gabarito definitivo abaixo de 100%"
+          : "validação global do caderno não aprovada";
+      for (const item of output) {
+        item.evidence.autoPublishEligible = false;
+        item.evidence.questionNumberSetComplete = false;
+        item.evidence.manualReviewReasons = [...new Set([...(item.evidence.manualReviewReasons || []), reason])];
+      }
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
@@ -1957,7 +1991,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     report.questionsExtracted += questions.length;
     diagnostic.stage = "completed";
     diagnostic.status = output.length
-      ? (mode === "publish" ? "pending_human_fidelity_review" : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
+      ? (mode === "publish" ? (output.some(item => item.evidence.autoPublishEligible) ? "auto_publishing_verified_subset" : "manual_review_required") : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
       : "quarantined";
     diagnostic.eligibleQuestions = output.length;
     diagnostic.coverage = Number(coverage.toFixed(4));
