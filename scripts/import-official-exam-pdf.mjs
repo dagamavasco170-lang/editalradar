@@ -1042,7 +1042,7 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
       pageCount: preExtractedPages.length,
       extractionSelection: {
         mode: "rendered_page_image_ocr",
-        source: "archived_rendered_page_images_only",
+        source: "rendered_page_images_only",
         nativePdfTextUsed: false,
         renderedDpi: 240,
         ocrPasses: [3, 6, 11]
