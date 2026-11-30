@@ -66,6 +66,7 @@ test("envia imagem JPEG ao modelo Gemini visual com saída JSON, sem fallback de
   let request;
   const result = await analyzeExamPageImage({
     imageBytes: image,
+    ocrText: "O gráfico mostra 1O unidades.",
     apiKey: "test-key",
     fetchImpl: async (url, init) => {
       request = { url, init, body: JSON.parse(init.body) };
@@ -78,7 +79,8 @@ test("envia imagem JPEG ao modelo Gemini visual com saída JSON, sem fallback de
           visible_text: "Coluna A",
           extracted_data: "1 | 2",
           description: "Tabela",
-          uncertainties: ""
+          uncertainties: "",
+          ocr_correction_candidates: [{ ocr_text: "1O", suggested_text: "10", reason: "Confusão entre letra O e zero", confidence: 0.91 }]
         }) }] } }] })
       };
     }
@@ -88,7 +90,10 @@ test("envia imagem JPEG ao modelo Gemini visual com saída JSON, sem fallback de
   assert.equal(request.body.contents[0].parts[1].inline_data.mime_type, "image/jpeg");
   assert.equal(request.body.contents[0].parts[1].inline_data.data, image.toString("base64"));
   assert.equal(request.body.generationConfig.responseMimeType, "application/json");
+  assert.match(request.body.contents[0].parts[0].text, /O gráfico mostra 1O unidades/);
   assert.equal(result.visualType, "table");
+  assert.equal(result.correctionCandidates[0].suggestedText, "10");
+  assert.equal(result.correctionCandidates[0].confidence, 0.91);
   assert.equal(result.requiresHumanReview, true);
   await assert.rejects(() => analyzeExamPageImage({ imageBytes: image }), /GEMINI_API_KEY/);
 });
