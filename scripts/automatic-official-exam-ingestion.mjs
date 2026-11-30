@@ -141,7 +141,7 @@ export function extractOfficialSubpageLinks(html, pageUrl) {
 }
 
 export async function extractOfficialZipPdfEntries(archiveBytes, { maxEntries = MAX_ZIP_ENTRIES, maxTotalBytes = MAX_ZIP_UNCOMPRESSED_BYTES } = {}) {
-  if (!Buffer.isBuffer(archiveBytes) || archiveBytes.length < 4 || archiveBytes[0] !== 0x50 || archiveBytes[1] !== 0x4b) throw new Error("Arquivo não possui assinatura ZIP válida.");
+  if (!Buffer.isBuffer(archiveBytes) || archiveBytes.length < 4 || archiveBytes.length > MAX_PDF_BYTES || archiveBytes[0] !== 0x50 || archiveBytes[1] !== 0x4b) throw new Error("Arquivo não possui assinatura ZIP válida.");
   const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-quadrix-zip-"));
   try {
     const archivePath = path.join(directory, "source.zip");
@@ -167,7 +167,7 @@ export async function extractOfficialZipPdfEntries(archiveBytes, { maxEntries = 
     for (const entry of entries) {
       if (seen.has(entry.name)) throw new Error("ZIP contém nomes de PDF duplicados.");
       seen.add(entry.name);
-      const bytes = execFileSync("unzip", ["-p", archivePath, entry.name], { encoding: "buffer", maxBuffer: MAX_PDF_BYTES + 1, timeout: 20000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      const bytes = execFileSync("unzip", ["-p", archivePath, entry.name], { encoding: null, maxBuffer: MAX_PDF_BYTES + 1, timeout: 20000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
       if (bytes.length !== entry.size || bytes.length > MAX_PDF_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("PDF extraído do ZIP não passou pela validação de tamanho e assinatura.");
       extracted.push({ name: entry.name, bytes });
     }
