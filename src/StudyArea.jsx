@@ -14,6 +14,7 @@ import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 
 const SimulatorPanel = React.lazy(() => import("./SimulatorPanel.jsx"));
 const ExamSourcesPanel = React.lazy(() => import("./ExamSourcesPanel.jsx"));
+const TutorPanel = React.lazy(() => import("./TutorPanel.jsx"));
 
 const subjects=["Língua Portuguesa","Direito Constitucional","Raciocínio lógico","Direito Administrativo","Informática"];
 const days=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];
@@ -21,6 +22,7 @@ const studySections=[
  {id:"visao-geral",label:"Visão geral"},
  {id:"plano",label:"Plano de estudos"},
  {id:"questoes",label:"Questões"},
+ {id:"professor",label:"Professor IA"},
  {id:"simulados",label:"Simulados"},
  {id:"provas",label:"Provas oficiais"},
  {id:"desempenho",label:"Desempenho"},
@@ -630,12 +632,19 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
   </section>
   )}
 
+  {activeStudySection==="professor" && (
+   <React.Suspense fallback={<section className="panel radar-tutor-panel"><p>Carregando Professor IA…</p></section>}>
+    <TutorPanel authClient={authClient} userId={activeUserId} question={question} hasAttempt={Boolean(questionAttempt)}/>
+   </React.Suspense>
+  )}
+
   {activeStudySection==="visao-geral" && (
    <section className="study-overview-view" aria-label="Atalhos para estudar">
     <div className="study-overview-heading"><div><div className="eyebrow">ESCOLHA SEU PRÓXIMO PASSO</div><h2>O que você vai estudar agora?</h2><p>As ferramentas ficam separadas para você entrar direto na tarefa, sem precisar percorrer uma página longa.</p></div><span className="soft-pill">{progress}% da rotina concluída</span></div>
     <div className="study-overview-grid">
      <button type="button" className="study-overview-card" onClick={()=>openStudySection("plano")}><span className="study-overview-icon">▤</span><span><strong>Plano de estudos</strong><small>Organize sua semana e conclua as atividades.</small></span><b>→</b></button>
      <button type="button" className="study-overview-card" onClick={()=>openStudySection("questoes")}><span className="study-overview-icon">☷</span><span><strong>Resolver questões</strong><small>Filtre por disciplina, banca, assunto e dificuldade.</small></span><b>→</b></button>
+     <button type="button" className="study-overview-card" onClick={()=>openStudySection("professor")}><span className="study-overview-icon">✦</span><span><strong>Professor IA</strong><small>Tire dúvidas sobre uma questão com evidências rastreáveis.</small></span><b>→</b></button>
      <button type="button" className="study-overview-card" onClick={()=>openStudySection("simulados")}><span className="study-overview-icon">◫</span><span><strong>Fazer simulados</strong><small>Treine com tempo e veja seu resultado ao final.</small></span><b>→</b></button>
      <button type="button" className="study-overview-card" onClick={()=>openStudySection("provas")}><span className="study-overview-icon">▧</span><span><strong>Provas oficiais</strong><small>Localize provas e gabaritos das bancas.</small></span><b>→</b></button>
      <button type="button" className="study-overview-card" onClick={()=>openStudySection("desempenho")}><span className="study-overview-icon">▥</span><span><strong>Meu desempenho</strong><small>Veja evolução, domínio e assuntos para revisar.</small></span><b>→</b></button>

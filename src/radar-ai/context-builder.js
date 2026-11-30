@@ -13,6 +13,8 @@ export function buildTutorContext(chunks, question, filters = {}) {
   for (const item of results) {
     const record = {
       id: item.chunk.id,
+      chunkId: item.chunk.id,
+      sourceId: item.chunk.sourceId ?? item.chunk.id,
       title: item.chunk.sourceTitle,
       url: item.chunk.sourceUrl,
       license: item.chunk.license,

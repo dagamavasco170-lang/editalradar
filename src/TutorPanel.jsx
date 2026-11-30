@@ -1,0 +1,143 @@
+import React, { useEffect, useState } from "react";
+
+const toHistory = messages => messages.slice(-6).map(message => ({
+  role: message.role,
+  content: message.content,
+}));
+
+export default function TutorPanel({ authClient, userId, question, hasAttempt = false }) {
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setMessages([]);
+    setDraft("");
+    setError("");
+  }, [question?.databaseId]);
+
+  const send = async event => {
+    event.preventDefault();
+    const message = draft.trim();
+    if (!message || pending) return;
+    if (!authClient || !userId) {
+      setError("Entre na sua conta para usar o Professor IA.");
+      return;
+    }
+    if (!question?.databaseId || !Number.isSafeInteger(Number(question.databaseId))) {
+      setError("Selecione uma questão publicada do banco licenciado ou de prova importada para iniciar uma explicação fundamentada.");
+      return;
+    }
+    if (!hasAttempt) {
+      setError("Responda e confira esta questão antes de pedir a explicação ao Professor IA.");
+      return;
+    }
+
+    const history = toHistory(messages);
+    setMessages(current => [...current, { role: "user", content: message }]);
+    setDraft("");
+    setPending(true);
+    setError("");
+
+    try {
+      const { data, error: invokeError } = await authClient.functions.invoke("radar-ai-tutor", {
+        body: { questionId: Number(question.databaseId), message, history },
+      });
+      if (invokeError) throw invokeError;
+      if (data?.status !== "ready-for-review" || !data?.answer) {
+        throw new Error(data?.error || "A resposta não passou pela validação de evidências.");
+      }
+      setMessages(current => [...current, {
+        role: "assistant",
+        content: data.answer.text,
+        answer: data.answer,
+        source: data.source,
+        limitations: data.limitations || [],
+      }]);
+    } catch (cause) {
+      setError(cause?.message || "Não foi possível consultar o Professor IA.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <section className="panel radar-tutor-panel" aria-label="Professor IA">
+      <div className="panel-head">
+        <div>
+          <div className="eyebrow">PROFESSOR IA · RESPOSTAS COM FONTE</div>
+          <h2>Estude esta questão com o Professor IA</h2>
+        </div>
+        <span className="radar-tutor-status">Evidências obrigatórias</span>
+      </div>
+      {question ? (
+        <div className="radar-tutor-question">
+          <strong>{question.discipline} · {question.topic}</strong>
+          <p>{question.prompt}</p>
+          <small>{question.board || "Banca não informada"} · {question.examName || "Prova cadastrada"} {question.examYear || ""}</small>
+        </div>
+      ) : (
+        <p className="radar-tutor-notice">Escolha uma questão na seção Questões para começar.</p>
+      )}
+      {!userId && <p className="radar-tutor-notice" role="status">Entre na sua conta para consultar o tutor.</p>}
+      {question && !question.databaseId && <p className="radar-tutor-notice" role="status">O tutor fundamentado está disponível para questões publicadas no banco licenciado ou importadas com registro de fonte. Questões locais de demonstração não são enviadas ao modelo.</p>}
+      {question?.databaseId && !hasAttempt && <p className="radar-tutor-notice" role="status">Responda e confira esta questão na seção Questões antes de pedir a explicação. Assim, o Professor IA não revela o gabarito antes da sua tentativa.</p>}
+      <div className="radar-tutor-messages" aria-live="polite" aria-label="Conversa com o Professor IA">
+        {messages.length === 0 && <p className="radar-tutor-empty">Pergunte por que uma alternativa está correta, qual conceito está sendo cobrado ou como evitar a pegadinha. O tutor só responde quando consegue vincular as afirmações a trechos do registro da questão.</p>}
+        {messages.map((message, index) => (
+          <article className={"radar-tutor-message " + message.role} key={index}>
+            <strong>{message.role === "user" ? "Você" : "Professor IA"}</strong>
+            <p>{message.content}</p>
+            {message.answer && (
+              <>
+                {message.answer.pedagogy?.steps?.length > 0 && (
+                  <div className="radar-tutor-detail">
+                    <strong>Resolução passo a passo</strong>
+                    <ol>{message.answer.pedagogy.steps.map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}</ol>
+                  </div>
+                )}
+                {message.answer.pedagogy?.alternatives?.length > 0 && (
+                  <div className="radar-tutor-detail">
+                    <strong>Análise das alternativas</strong>
+                    <ul>{message.answer.pedagogy.alternatives.map((item, itemIndex) => <li key={itemIndex}><b>{item.option}.</b> {item.analysis}</li>)}</ul>
+                  </div>
+                )}
+                {message.answer.claims?.length > 0 && (
+                  <details className="radar-tutor-evidence">
+                    <summary>Ver afirmações e trechos de evidência</summary>
+                    {message.answer.claims.map((claim, claimIndex) => (
+                      <div key={claimIndex}>
+                        <p>{claim.text}</p>
+                        {claim.evidence?.map((evidence, evidenceIndex) => <blockquote key={evidenceIndex}>“{evidence.quote}”</blockquote>)}
+                      </div>
+                    ))}
+                  </details>
+                )}
+                {message.answer.pedagogy?.takeaway && <p className="radar-tutor-takeaway"><strong>Para guardar:</strong> {message.answer.pedagogy.takeaway}</p>}
+                {message.answer.pedagogy?.nextStep && <p className="radar-tutor-next"><strong>Próximo passo:</strong> {message.answer.pedagogy.nextStep}</p>}
+                {message.source?.url && <a href={message.source.url} target="_blank" rel="noopener noreferrer">Fonte registrada: {message.source.title} ↗</a>}
+                {message.limitations?.map((limitation, limitationIndex) => <small className="radar-tutor-limitation" key={limitationIndex}>{limitation}</small>)}
+              </>
+            )}
+          </article>
+        ))}
+        {pending && <p className="radar-tutor-pending" role="status">Analisando a questão e verificando as evidências…</p>}
+      </div>
+      {error && <p className="radar-tutor-error" role="alert">{error}</p>}
+      <form className="radar-tutor-form" onSubmit={send}>
+        <label htmlFor="radar-tutor-prompt">Sua dúvida</label>
+        <textarea id="radar-tutor-prompt" rows={3} maxLength={1500} value={draft}
+          onChange={event => setDraft(event.target.value)}
+          placeholder="Ex.: explique por que a alternativa correta se aplica ao caso..."
+          disabled={!userId || !question?.databaseId || !hasAttempt || pending}/>
+        <div className="radar-tutor-form-actions">
+          <small>{draft.length}/1500 · A conversa não é salva pelo tutor.</small>
+          <button className="primary-btn" type="submit" disabled={!draft.trim() || !userId || !question?.databaseId || !hasAttempt || pending}>
+            {pending ? "Aguarde…" : "Perguntar ao professor"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
