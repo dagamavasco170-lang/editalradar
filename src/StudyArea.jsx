@@ -239,7 +239,7 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
     const pageSize=500;
     for(let offset=0;!cancelled;offset+=pageSize){
      const {data,error}=await authClient.from("study_questions")
-      .select("id, discipline, topic, difficulty, board, exam_name, exam_year, prompt, options, source_url, license_status, rights_basis, origin, review_status")
+      .select("id, discipline, topic, difficulty, board, exam_name, exam_year, prompt, options, source_url, source_page_image_path, license_status, rights_basis, origin, review_status")
       .eq("published",true).order("created_at",{ascending:false}).range(offset,offset+pageSize-1);
      if(error)throw error;
      const page=Array.isArray(data)?data:[];
@@ -247,14 +247,21 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
      if(page.length<pageSize)break;
     }
     if(cancelled)return;
-    const rows=records.map(record=>({
-     id:"licensed-"+record.id,databaseId:record.id,origin:record.origin==="ai_generated"?"generated":record.origin==="exam_import"?"exam_import":"licensed",
-     discipline:record.discipline,topic:record.topic,difficulty:record.difficulty,
-     board:record.board,examName:record.exam_name,examYear:record.exam_year,
-     prompt:record.prompt,
-     options:(Array.isArray(record.options)?record.options:[]).map(option=>[option.text,option.id]),
-     sourceUrl:record.source_url,licenseStatus:record.license_status,rightsBasis:record.rights_basis,reviewStatus:record.review_status
-    })).filter(question=>question.options.length>=2);
+    const rows=(await Promise.all(records.map(async record=>{
+     let sourcePageImageUrl=null;
+     if(record.source_page_image_path){
+      const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(record.source_page_image_path,3600);
+      sourcePageImageUrl=imageData?.signedUrl||null;
+     }
+     return {
+      id:"licensed-"+record.id,databaseId:record.id,origin:record.origin==="ai_generated"?"generated":record.origin==="exam_import"?"exam_import":"licensed",
+      discipline:record.discipline,topic:record.topic,difficulty:record.difficulty,
+      board:record.board,examName:record.exam_name,examYear:record.exam_year,
+      prompt:record.prompt,
+      options:(Array.isArray(record.options)?record.options:[]).map(option=>[option.text,option.id]),
+      sourceUrl:record.source_url,sourcePageImageUrl,licenseStatus:record.license_status,rightsBasis:record.rights_basis,reviewStatus:record.review_status
+     };
+    }))).filter(question=>question.options.length>=2);
     setLicensedQuestions(rows);
     setLicensedQuestionStatus("ready");
    }catch{
