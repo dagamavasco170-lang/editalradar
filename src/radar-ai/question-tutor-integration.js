@@ -1,4 +1,6 @@
 import { buildUnifiedLearningEngine } from "./unified-learning-engine.js";
+import { buildTopicMastery, buildWeeklyStudyProgress } from "../lib/topic-mastery.js";
+import { buildAdaptiveStudySessions, buildDailyAdaptiveGoals } from "../lib/adaptive-study-plan.js";
 
 const normalizeTopic = (value) => String(value ?? "Geral").trim();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -41,7 +43,7 @@ export function deriveTopicImportance(questions = []) {
  * persisted question or attempt records. Questions without a usable answer key
  * are excluded from selection, while their attempts remain part of profile validation.
  */
-export function buildRadarLearningInsights({ attempts = [], questions = [], now = new Date() } = {}) {
+export function buildRadarLearningInsights({ attempts = [], questions = [], now = new Date(), studyPlan = {} } = {}) {
   const learningAttempts = toRadarLearningAttempts({ attempts, questions });
   const engineQuestions = questions.flatMap(question => {
     if (!question || !question.id || !Array.isArray(question.options)) return [];
@@ -57,12 +59,28 @@ export function buildRadarLearningInsights({ attempts = [], questions = [], now 
       subject,
     }];
   });
-  return buildUnifiedLearningEngine({
+  const engine = buildUnifiedLearningEngine({
     questions: engineQuestions,
     attempts: learningAttempts,
     now,
     topicImportance: deriveTopicImportance(questions),
   });
+  // Preserve the existing question-level mastery and spaced-review semantics,
+  // while exposing every learner signal through one stable integration contract.
+  const topicMastery = buildTopicMastery({ questions, attempts, now: new Date(now).getTime() });
+  const weeklyStudyProgress = buildWeeklyStudyProgress({ attempts, now: new Date(now).getTime() });
+  const days = Array.isArray(studyPlan.days) ? studyPlan.days : [];
+  const studySessions = buildAdaptiveStudySessions({
+    subjects: Array.isArray(studyPlan.subjects) ? studyPlan.subjects : [],
+    questions,
+    attempts,
+    mastery: topicMastery,
+    hours: studyPlan.hours ?? 10,
+    days,
+    learningProfile: engine,
+  });
+  const dailyGoals = buildDailyAdaptiveGoals({ sessions: studySessions, days });
+  return { ...engine, topicMastery, weeklyStudyProgress, studySessions, dailyGoals };
 }
 
 /** Selects the next existing question using tutor plan scores and learning-profile priorities. */
