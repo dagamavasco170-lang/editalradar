@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
+  canAutoPublishOfficialQuestion,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
@@ -684,7 +686,7 @@ test("auto-publication gate accepts a textual passage included after 'texto a se
   assert.equal(result.approved, true);
 });
 
-test("auto-publication gate accepts OCR only when the caller confirms high confidence and spacing", () => {
+test("auto-publication gate routes even high-confidence OCR to manual review", () => {
   const question = {
     prompt: "O candidato deverá analisar a situação descrita e identificar, com fundamento na legislação aplicável, a providência administrativa adequada para a solução do caso concreto apresentado.",
     options: [
@@ -700,9 +702,9 @@ test("auto-publication gate accepts OCR only when the caller confirms high confi
     review_notes: "Extração estruturada com OCR de alta confiança."
   };
   const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: question.ocr_confidence >= 92 });
-  assert.equal(result.approved, true);
-  assert.equal(result.checks.parserTextOnly, true);
-  assert.equal(result.checks.textSpacingValid, true);
+  assert.equal(result.approved, false);
+  assert.equal(result.checks.parserTextOnly, false);
+  assert.ok(result.reasons.some(reason => reason.includes("OCR")));
 });
 
 test("auto-publication gate rejects questions with one low-confidence OCR page", () => {
@@ -720,7 +722,7 @@ test("auto-publication gate rejects questions with one low-confidence OCR page",
   };
   const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: false });
   assert.equal(result.approved, false);
-  assert.ok(result.reasons.some(reason => reason.includes("confiança mínima")));
+  assert.ok(result.reasons.some(reason => reason.includes("OCR")));
   assert.ok(result.reasons.some(reason => reason.includes("OCR incompleto")));
 });
 
@@ -1035,4 +1037,110 @@ C A E B D C
   );
   assert.equal(selected.role, "Gari de Coleta");
   assert.equal(selected.answers.get(1), "C");
+});
+
+
+test("official-question auto-publication accepts only clean, fully evidenced source extraction", () => {
+  const prompt = "Enunciado extraído literalmente do texto nativo do PDF oficial, sem OCR.";
+  const options = [{ id: "a", text: "Primeira alternativa oficial." }, { id: "b", text: "Segunda alternativa oficial." }];
+  const answer = "a";
+  const answerKeyUrl = "https://banca.example/gabarito-definitivo.pdf";
+  const answerKeySha256 = "c".repeat(64);
+  const contentHash = createHash("sha256").update(JSON.stringify({
+    prompt, options, answer, answerKeyUrl, answerKeySha256
+  })).digest("hex");
+  const valid = {
+    status: "pending",
+    rights_review_status: "accepted",
+    rights_basis: "official_publication",
+    official_release_verified: true,
+    source_document_sha256: "a".repeat(64),
+    expectedSourceDocumentSha256: "a".repeat(64),
+    fingerprint: "b".repeat(64),
+    expectedFingerprint: "b".repeat(64),
+    prompt,
+    options,
+    suggested_answer: answer,
+    gabarito_source_url: answerKeyUrl,
+    expectedAnswerKeyUrl: answerKeyUrl,
+    gabarito_document_sha256: answerKeySha256,
+    expectedAnswerKeySha256: answerKeySha256,
+    expectedContentSha256: contentHash,
+    expectedParserContentSha256: contentHash,
+    auto_validation_evidence: {
+      contentSha256: contentHash,
+      autoPublishEligible: true,
+      manualReviewReasons: [],
+      checks: {
+        completePrompt: true,
+        optionsValid: true,
+        answerKeyMatches: true,
+        parserTextOnly: true,
+        textSpacingValid: true,
+        noVisualDependency: true
+      },
+      parserOcrUsed: false,
+      parserOcrFailed: false,
+      visualAnalysisRequiresHumanReview: false,
+      answerKeyType: "official_final",
+      gabaritoCoverage: 1,
+      questionNumberSetComplete: true,
+      allProofPagesArchived: true,
+      allAnswerKeyPagesArchived: true,
+      sourceHostValidated: true,
+      parser: "editalradar-exam-parser-v1",
+      proofQuestionPageImagePaths: ["proof/page-0001.jpg"]
+    }
+  };
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, parser: undefined } }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, proofQuestionPageImagePaths: [] } }), false);
+  assert.equal(canAutoPublishOfficialQuestion(valid), true);
+  assert.equal(canAutoPublishOfficialQuestion(), false);
+  assert.equal(canAutoPublishOfficialQuestion({
+    ...valid,
+    auto_validation_evidence: { ...valid.auto_validation_evidence, parserOcrUsed: true }
+  }), false);
+  assert.equal(canAutoPublishOfficialQuestion({
+    ...valid,
+    auto_validation_evidence: { ...valid.auto_validation_evidence, manualReviewReasons: ["OCR exige revisão"] }
+  }), false);
+  assert.equal(canAutoPublishOfficialQuestion({
+    ...valid,
+    auto_validation_evidence: { ...valid.auto_validation_evidence, allProofPagesArchived: false }
+  }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, expectedSourceDocumentSha256: "d".repeat(64) }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, expectedFingerprint: "e".repeat(64) }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, expectedContentSha256: "f".repeat(64) }), false);
+});
+
+test("manual fidelity attestation allows a flagged item only when hashes match", () => {
+  const prompt = "Enunciado original conferido visualmente no PDF oficial.";
+  const options = [{ id: "a", text: "Primeira alternativa." }, { id: "b", text: "Segunda alternativa." }];
+  const answerKeyUrl = "https://banca.example/gabarito.pdf";
+  const answerKeySha256 = "9".repeat(64);
+  const contentHash = createHash("sha256").update(JSON.stringify({
+    prompt, options, answer: "a", answerKeyUrl, answerKeySha256
+  })).digest("hex");
+  const review = {
+    status: "pending",
+    rights_review_status: "accepted",
+    rights_basis: "official_publication",
+    official_release_verified: true,
+    source_document_sha256: "1".repeat(64),
+    expectedSourceDocumentSha256: "1".repeat(64),
+    fingerprint: "2".repeat(64),
+    expectedFingerprint: "2".repeat(64),
+    prompt,
+    options,
+    suggested_answer: "a",
+    gabarito_source_url: answerKeyUrl,
+    gabarito_document_sha256: answerKeySha256,
+    expectedContentSha256: contentHash,
+    reviewed_by: "admin-user",
+    reviewed_at: "2026-11-30T00:00:00.000Z",
+    review_notes: "Conferi enunciado, alternativas, pontuação, símbolos, imagens, página da prova e gabarito diretamente no PDF oficial, registrando a correspondência literal. [FIDELITY_SHA256:" + contentHash + "]",
+    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
+  };
+  assert.equal(canAutoPublishOfficialQuestion(review), true);
+  assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
 });

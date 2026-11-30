@@ -38,6 +38,8 @@ const qualityFlagReferences=flag=>{
 export default function OfficialExamImportAdmin({authClient,userId}){
  const [rows,setRows]=useState([]);
  const [answers,setAnswers]=useState({});
+ const [editedPrompts,setEditedPrompts]=useState({});
+ const [editedOptions,setEditedOptions]=useState({});
  const [notes,setNotes]=useState({});
  const [explanations,setExplanations]=useState({});
  const [confirmed,setConfirmed]=useState({});
@@ -53,13 +55,22 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   setLoading(true);
   try{
    const {data,error}=await authClient.from("study_exam_question_imports")
-    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,status,review_notes,created_at")
-    .eq("status","pending").order("created_at",{ascending:false}).limit(100);
+    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,auto_validation_evidence,status,review_notes,created_at")
+    .eq("status","pending").is("reviewed_by",null).order("created_at",{ascending:false}).limit(100);
    if(error)throw error;
    const hydrated=await Promise.all((data||[]).map(async row=>{
-    if(!row.source_page_image_path)return row;
-    const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(row.source_page_image_path,3600);
-    return {...row,source_page_image_url:imageData?.signedUrl||null};
+    const evidencePaths=Array.isArray(row.auto_validation_evidence?.proofQuestionPageImagePaths)
+     ? row.auto_validation_evidence.proofQuestionPageImagePaths.filter(Boolean)
+     : [];
+    const paths=[...new Set(evidencePaths.length?evidencePaths:(row.source_page_image_path?[row.source_page_image_path]:[]))];
+    const pageNumbers=Array.isArray(row.auto_validation_evidence?.parserOcrPages)&&row.auto_validation_evidence.parserOcrPages.length
+     ? row.auto_validation_evidence.parserOcrPages.map(Number)
+     : [Number(row.source_page)];
+    const signed=await Promise.all(paths.map(async(path,index)=>{
+     const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(path,3600);
+     return {url:imageData?.signedUrl||null,page:pageNumbers[index]||row.source_page,path};
+    }));
+    return {...row,source_page_image_urls:signed,source_page_image_url:signed[0]?.url||null,source_page_images_complete:paths.length>0&&paths.length===pageNumbers.length&&signed.every(image=>Boolean(image.url))};
    }));
    setRows(hydrated);setTableReady(true);
   }catch(error){
@@ -125,7 +136,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     }
     const normalizedOptions=item.options.map(option=>({
      id:String(option?.id||"").toLowerCase(),
-     text:String(option?.text||"").trim()
+     text:String(option?.text??"")
     }));
     const optionIds=normalizedOptions.map(option=>option.id).join(",");
     const expectedIds=normalizedOptions.map((_,index)=>String.fromCharCode(97+index)).join(",");
@@ -150,7 +161,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      question_format:questionFormat,
      role_name:String(meta.role_name||""),source_url:meta.source_url,exam_pdf_url:meta.exam_pdf_url,
      source_document_sha256:manifest.source_document_sha256,source_page:Number(item.source_page),
-     source_question_number:Number(item.source_question_number),prompt:item.prompt.trim(),options:normalizedOptions,
+     source_question_number:Number(item.source_question_number),prompt:item.prompt,options:normalizedOptions,
      suggested_answer:null,fingerprint:item.fingerprint,rights_basis:meta.rights_basis,
      official_release_verified:meta.official_release_verified===true,rights_holder:meta.rights_holder||null,
      license_proof_url:isHttps(meta.license_proof_url)?meta.license_proof_url:null,
@@ -175,31 +186,56 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  };
 
  const publish=async question=>{
-  const answer=answers[String(question.id)]||"";
-  const optionIds=(Array.isArray(question.options)?question.options:[]).map(option=>String(option?.id||"").toLowerCase());
+  const questionId=String(question.id);
+  const answer=answers[questionId]||"";
+  const prompt=editedPrompts[questionId]??String(question.prompt??"");
+  const options=editedOptions[questionId]??(Array.isArray(question.options)?question.options:[]);
+  const optionIds=options.map(option=>String(option?.id||"").toLowerCase());
   const licenseStatus=RIGHTS_TO_LICENSE[question.rights_basis];
-  if(!confirmed[String(question.id)]){setMessage("Confirme a revisão visual, a origem oficial e as restrições aplicáveis.");setKind("error");return;}
+  if(prompt.trim().length<20||prompt.length>5000||options.length<2||options.length>6||options.some(option=>typeof option.text!=="string"||option.text.trim().length<2)){setMessage("O texto corrigido precisa conter enunciado e todas as alternativas completas.");setKind("error");return;}
+  if(!confirmed[String(question.id)]){setMessage("Confirme a conferência integral do PDF oficial.");setKind("error");return;}
+  if(String(notes[String(question.id)]||"").trim().length<80){setMessage("Registre ao menos 80 caracteres sobre a comparação literal do enunciado, de cada alternativa, dos elementos visuais e da fonte do gabarito.");setKind("error");return;}
+  if(question.source_page_images_complete!==true||!Array.isArray(question.source_page_image_urls)||question.source_page_image_urls.length===0||question.source_page_image_urls.some(image=>!image.url)){setMessage("Todas as imagens originais das páginas da questão precisam estar disponíveis para conferência.");setKind("error");return;}
+  if(!/^[0-9a-f]{64}$/.test(String(question.source_document_sha256||""))||!isHttps(question.exam_pdf_url)){setMessage("A origem do PDF não possui URL e SHA-256 válidos.");setKind("error");return;}
+  if(!isHttps(question.gabarito_source_url)||!/^[0-9a-f]{64}$/.test(String(question.gabarito_document_sha256||""))){setMessage("O gabarito definitivo e seu hash oficial precisam estar disponíveis.");setKind("error");return;}
   if(!answer||!optionIds.includes(answer)){setMessage("Selecione o gabarito definitivo confirmado na publicação oficial.");setKind("error");return;}
+  if(String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
-  if(question.rights_basis==="official_publication"&&!question.official_release_verified){setMessage("A publicação oficial não foi confirmada.");setKind("error");return;}
-  if(["permission_granted","cc_by","cc_by_sa"].includes(question.rights_basis)&&!isHttps(question.license_proof_url)){setMessage("Esse fundamento exige comprovante HTTPS de licença/autorização.");setKind("error");return;}
+  if(question.rights_basis!=="official_publication"||question.official_release_verified!==true){setMessage("A autopublicação exige prova oficial divulgada e direitos aprovados sob o fundamento de publicação oficial.");setKind("error");return;}
   setBusyId(String(question.id));setMessage("");
   try{
-   const {data,error}=await authClient.rpc("publish_study_exam_question_import",{
-    p_import_id:question.id,
-    p_answer:answer,
-    p_explanation:String(explanations[String(question.id)]||"").slice(0,5000),
-    p_review_notes:String(notes[String(question.id)]||"").slice(0,4000),
-    p_admin_confirmation:true
+   const exactPayload=JSON.stringify({
+    prompt,
+    options:options.map(option=>({
+     id:String(option?.id??""),
+     text:String(option?.text??"")
+    })),
+    answer:String(answer).toLowerCase(),
+    answerKeyUrl:String(question.gabarito_source_url||""),
+    answerKeySha256:String(question.gabarito_document_sha256||"")
    });
+   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(exactPayload));
+   const fidelityHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+   const reviewNotes=String(notes[String(question.id)]||"").trim().slice(0,3800)+"\n[FIDELITY_SHA256:"+fidelityHash+"]";
+   const now=new Date().toISOString();
+   const {data:updatedRows,error}=await authClient.from("study_exam_question_imports").update({
+    rights_review_status:"accepted",
+    prompt,
+    options,
+    suggested_answer:String(answer).toLowerCase(),
+    created_by:userId,
+    reviewed_by:userId,
+    reviewed_at:now,
+    review_notes:reviewNotes,
+    updated_at:now
+   }).eq("id",question.id).eq("status","pending").select("id");
    if(error)throw error;
+   if(!Array.isArray(updatedRows)||updatedRows.length!==1)throw new Error("A revisão não foi persistida. Verifique a permissão administrativa e o estado da importação.");
    setRows(old=>old.filter(item=>String(item.id)!==String(question.id)));
-   setMessage(data
-    ? "Questão "+question.source_question_number+" publicada após revisão administrativa. ID: "+data+"."
-    : "Questão "+question.source_question_number+" identificada como duplicada; não foi criada novamente.");
+   setMessage("Conferência registrada para a questão "+question.source_question_number+". A automação publicará o item na próxima execução que reprocessar o caderno, somente se PDF, hash, conteúdo e gabarito continuarem idênticos.");
    setKind("success");
   }catch(error){
-   setMessage(error?.message||"Não foi possível publicar a questão importada.");
+   setMessage(error?.message||"Não foi possível registrar a conferência integral do PDF.");
    setKind("error");
   }finally{setBusyId("");}
  };
@@ -222,8 +258,8 @@ export default function OfficialExamImportAdmin({authClient,userId}){
 
  return <section className="panel admin-panel official-exam-import-admin" aria-label="Importação de questões de provas oficiais">
   <div className="admin-panel-heading">
-   <div><strong>Importar questões de provas oficiais</strong><small>Extraia o PDF localmente, envie o manifesto para a fila administrativa e publique somente depois da conferência do enunciado e do gabarito definitivo.</small></div>
-   <span className="discovery-status-pill">Revisão humana</span>
+   <div><strong>Importar questões de provas oficiais</strong><small>A ingestão publica automaticamente os itens sem divergências. Somente exceções ficam nesta fila para conferência do PDF, correção do texto ou gabarito e registro da evidência.</small></div>
+   <span className="discovery-status-pill">Fila de exceções</span>
   </div>
   <div className="question-ai-how">
    <strong>Fonte e fundamento</strong>
@@ -234,14 +270,14 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     <input type="file" accept=".json,application/json" onChange={uploadManifest} disabled={uploadBusy||!authClient||!userId}/>
    </label>
    <div className="question-ai-form-footer">
-    <small>Limite: 300 questões e 12 MB por manifesto. Envio apenas para rascunhos; não publica automaticamente.</small>
+    <small>Limite: 300 questões e 12 MB por manifesto. Esta fila recebe somente itens que não passaram pelos critérios de autopublicação.</small>
     <button type="button" className="detail-btn" onClick={()=>refresh()} disabled={loading||uploadBusy}>{loading?"Atualizando…":"Atualizar fila"}</button>
    </div>
    {uploadBusy&&<p className="muted">Validando manifesto e registrando itens pendentes…</p>}
   </div>
   {!tableReady&&<p className="auth-message error" role="alert">Aplique a migration supabase/migrations/20261126120000_official_exam_question_imports.sql antes de carregar a fila.</p>}
   {rows.length>0&&<div className="question-ai-review-queue">
-   <div className="question-ai-subheading"><strong>Questões aguardando revisão</strong><span>{rows.length}</span></div>
+   <div className="question-ai-subheading"><strong>Exceções aguardando conferência</strong><span>{rows.length}</span></div>
    {rows.map(question=>{
     const options=Array.isArray(question.options)?question.options:[];
     return <article className="question-ai-review-item" key={question.id}>
@@ -255,11 +291,16 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <span>{question.quality_review.flags.length} alerta(s) · revisão humana obrigatória</span>
       {question.quality_review.flags.map((flag,index)=><div key={flag.code+"-"+index}><p><strong>{flag.code}:</strong> {flag.message}</p>{qualityFlagReferences(flag)&&<small>{qualityFlagReferences(flag)}</small>}</div>)}
      </div>}
-     {question.source_page_image_url&&<figure className="official-exam-page-preview"><a href={question.source_page_image_url} target="_blank" rel="noopener noreferrer"><img src={question.source_page_image_url} alt={"Página "+question.source_page+" da prova original"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Imagem original da página {question.source_page} · abra para ampliar</figcaption></figure>}
-     <p>{question.prompt}</p>
-     {options.length>0&&<ul>{options.map(option=><li key={option.id}><strong>{String(option.id).toUpperCase()} — </strong>{option.text}</li>)}</ul>}
+     {Array.isArray(question.source_page_image_urls)&&question.source_page_image_urls.map((image,index)=><figure className="official-exam-page-preview" key={image.path||index}><a href={image.url} target="_blank" rel="noopener noreferrer"><img src={image.url} alt={"Página "+image.page+" da prova original"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Imagem original da página {image.page} · abra para ampliar</figcaption></figure>)}
+     <label>Enunciado transcrito do PDF
+      <textarea rows={5} value={editedPrompts[String(question.id)]??question.prompt} onChange={event=>setEditedPrompts(old=>({...old,[String(question.id)]:event.target.value}))} maxLength={5000}/>
+     </label>
+     {options.length>0&&<div className="official-exam-option-edits"><strong>Alternativas (mantenha a ordem original)</strong>{options.map((option,index)=><label key={option.id}>{String(option.id).toUpperCase()} — alternativa {index+1}
+      <textarea rows={2} value={(editedOptions[String(question.id)]??options)[index]?.text??""} onChange={event=>setEditedOptions(old=>{const current=old[String(question.id)]??options;const next=current.map((item,itemIndex)=>itemIndex===index?{...item,text:event.target.value}:item);return {...old,[String(question.id)]:next};})} maxLength={5000}/>
+     </label>)}</div>}
      {question.review_notes&&<small>{question.review_notes}</small>}
-     <p><a href={question.source_url} target="_blank" rel="noopener noreferrer">Página oficial ↗</a> · <a href={question.exam_pdf_url} target="_blank" rel="noopener noreferrer">PDF original ↗</a></p>
+     <p><a href={question.source_url} target="_blank" rel="noopener noreferrer">Página oficial ↗</a> · <a href={question.exam_pdf_url} target="_blank" rel="noopener noreferrer">PDF original ↗</a>{question.gabarito_source_url&&<> · <a href={question.gabarito_source_url} target="_blank" rel="noopener noreferrer">Gabarito oficial ↗</a></>}</p>
+      <small>PDF SHA-256: {question.source_document_sha256||"não registrado"} · Página: {question.source_page||"não identificada"} · Questão: {question.source_question_number||"não identificada"}</small>
      <label>Gabarito definitivo confirmado
       <select value={answers[String(question.id)]||""} onChange={event=>setAnswers(old=>({...old,[String(question.id)]:event.target.value}))}>
        <option value="">Selecione após conferir o gabarito</option>
@@ -274,10 +315,10 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      </label>
      <label className="study-rights-confirm">
       <input type="checkbox" checked={!!confirmed[String(question.id)]} onChange={event=>setConfirmed(old=>({...old,[String(question.id)]:event.target.checked}))}/>
-      <span>Conferi a prova diretamente na fonte oficial, o texto/alternativas visualmente, as restrições aplicáveis e o gabarito definitivo acima.</span>
+      <span>Comparei diretamente com o PDF oficial e conferi integralmente a redação do enunciado, cada alternativa na ordem original, pontuação, acentuação, símbolos, tabelas e imagens da página, além da fonte do gabarito e dos direitos de reutilização. Não usei OCR ou IA como substitutos dessa conferência.</span>
      </label>
      <div className="question-ai-review-actions">
-      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Publicando…":"Aprovar e publicar"}</button>
+      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
      </div>
     </article>;
@@ -285,6 +326,6 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   </div>}
   {!rows.length&&tableReady&&<p className="muted">Nenhuma questão aguardando revisão.</p>}
   {message&&<p className={"auth-message "+kind} role="status">{message}</p>}
-  <p className="study-disclaimer">O gabarito não é inferido pelo OCR. Questões com elementos visuais exigem inspeção do PDF. A publicação é executada em uma única função SQL transacional: questão, gabarito e status da fila são confirmados juntos ou revertidos juntos.</p>
+  <p className="study-disclaimer">O gabarito não é inferido pelo OCR. Questões com elementos visuais exigem inspeção do PDF. A publicação automática é o padrão para itens sem divergências. A fila manual recebe apenas exceções; após correção e conferência humana, o worker publica somente se os hashes da fonte, do conteúdo e do gabarito continuarem válidos.</p>
  </section>;
 }

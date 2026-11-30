@@ -23,6 +23,70 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
+// Publish clean, fully evidenced text questions automatically. Items flagged by
+// any fidelity check require a matching, explicit human attestation instead.
+export function canAutoPublishOfficialQuestion(review = {}) {
+  const evidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
+    ? review.auto_validation_evidence
+    : {};
+  const checks = evidence.checks && typeof evidence.checks === "object" ? evidence.checks : {};
+  const actualContentSha256 = sha256(JSON.stringify({
+    prompt: String(review.prompt ?? ""),
+    options: Array.isArray(review.options) ? review.options.map(option => ({
+      id: String(option?.id ?? ""),
+      text: String(option?.text ?? "")
+    })) : [],
+    answer: String(review.suggested_answer ?? "").toLowerCase(),
+    answerKeyUrl: String(review.gabarito_source_url ?? ""),
+    answerKeySha256: String(review.gabarito_document_sha256 ?? "")
+  }));
+  const marker = String(review.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+  const common = review.status === "pending"
+    && review.rights_review_status === "accepted"
+    && review.rights_basis === "official_publication"
+    && review.official_release_verified === true
+    && Boolean(review.source_document_sha256)
+    && review.source_document_sha256 === review.expectedSourceDocumentSha256
+    && Boolean(review.fingerprint)
+    && review.fingerprint === review.expectedFingerprint
+    && actualContentSha256 === review.expectedContentSha256;
+  const requiredChecks = ["completePrompt", "optionsValid", "answerKeyMatches", "parserTextOnly", "textSpacingValid", "noVisualDependency"];
+  const machineApproved = common
+    && review.gabarito_source_url === review.expectedAnswerKeyUrl
+    && Boolean(review.gabarito_source_url)
+    && review.gabarito_document_sha256 === review.expectedAnswerKeySha256
+    && Boolean(review.gabarito_document_sha256)
+    && evidence.contentSha256 === review.expectedParserContentSha256
+    && review.expectedContentSha256 === review.expectedParserContentSha256
+    && evidence.autoPublishEligible === true
+    && Array.isArray(evidence.manualReviewReasons)
+    && evidence.manualReviewReasons.length === 0
+    && requiredChecks.every(key => checks[key] === true)
+    && evidence.parserOcrUsed === false
+    && evidence.parserOcrFailed === false
+    && evidence.visualAnalysisRequiresHumanReview === false
+    && evidence.answerKeyType === "official_final"
+    && Number(evidence.gabaritoCoverage) === 1
+    && evidence.questionNumberSetComplete === true
+    && evidence.allProofPagesArchived === true
+    && evidence.allAnswerKeyPagesArchived === true
+    && evidence.sourceHostValidated === true
+    && evidence.parser === "editalradar-exam-parser-v1"
+    && Array.isArray(evidence.proofQuestionPageImagePaths)
+    && evidence.proofQuestionPageImagePaths.length > 0;
+  const humanApproved = common
+    && Boolean(review.reviewed_by && review.reviewed_at)
+    && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
+    && evidence.allProofPagesArchived === true
+    && evidence.allAnswerKeyPagesArchived === true
+    && evidence.sourceHostValidated === true
+    && Array.isArray(evidence.proofQuestionPageImagePaths)
+    && evidence.proofQuestionPageImagePaths.length > 0
+    && /^[0-9a-f]{64}$/i.test(String(review.gabarito_document_sha256 || ""))
+    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 80;
+  return Boolean(machineApproved || humanApproved);
+}
+
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 export function normalizeSupabaseProjectUrl(value) {
   let url;
@@ -701,10 +765,14 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
   if (!options.some(option => String(option?.id || "").toLowerCase() === String(answer || "").toLowerCase())) {
     reasons.push("gabarito não corresponde a uma alternativa");
   }
-  if (question?.ocr_used && !ocrAllowed) reasons.push("OCR da imagem abaixo da confiança mínima de 92%");
+  if (question?.ocr_used) reasons.push("texto depende de OCR; confiança estatística não comprova transcrição literal");
   if (question?.ocr_failed) reasons.push("OCR incompleto em uma ou mais páginas que contêm a questão");
   if (question?.ocr_used && (!Array.isArray(question?.ocr_pages) || question.ocr_pages.length === 0)) {
     reasons.push("questão sem rastreabilidade das páginas lidas por OCR");
+  }
+  const visualAnalysis = Array.isArray(question?.visual_analysis) ? question.visual_analysis : [];
+  if (visualAnalysis.some(item => item?.requiresHumanReview === true || item?.visual_content_present === true || item?.status === "attention_required")) {
+    reasons.push("análise visual identificou conteúdo que exige conferência humana");
   }
   const notes = normalizeDocumentLabel(question?.review_notes || "");
   if (/imagem|figura|grafico|tabela|mapa|charge|tirinha|texto externo|extracao incompleta|revisao visual/.test(notes)) {
@@ -717,7 +785,7 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
     completePrompt: prompt.length >= 20 && prompt.length <= 5000,
     optionsValid: options.length >= 2 && options.length <= 6 && new Set(ids).size === ids.length,
     answerKeyMatches: options.some(option => String(option?.id || "").toLowerCase() === String(answer || "").toLowerCase()),
-    parserTextOnly: !question?.ocr_used || ocrAllowed,
+    parserTextOnly: !question?.ocr_used,
     textSpacingValid: spacingValid,
     noVisualDependency: !reasons.some(reason => reason.includes("visual") || reason.includes("figura"))
   }};
@@ -1809,24 +1877,58 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         question.review_notes = [String(question.review_notes || ""), "Análise visual assistida: " + visualStatus + ". Conferência humana obrigatória; a análise de IA não substitui a imagem original."].filter(Boolean).join(" ");
       }
       const officialAnswer = parsedKey.answers.get(Number(question.source_question_number));
-      if (!officialAnswer || officialAnswer === "ANULADA") {
-        report.annulledOrMissing += 1;
-        continue;
+      const answer = officialAnswer === "ANULADA" ? "ANULADA" : (officialAnswer ? officialAnswer.toLowerCase() : null);
+      const validation = validateQuestionForAutoPublication(question, answer, questionFormat);
+      const visualRequiresReview = questionNeedsVisualReview(question)
+        || questionVisualAnalysis.some(item => item.requiresHumanReview === true
+          || item.visual_content_present === true
+          || item.status === "failed");
+      const questionImagePaths = [...new Set(questionPages)]
+        .map(page => imagePathsByPage.get(Number(page)))
+        .filter(Boolean);
+      const manualReviewReasons = [...validation.reasons];
+      if (!officialAnswer) manualReviewReasons.push("gabarito definitivo sem resposta identificada para esta questão");
+      if (officialAnswer === "ANULADA") manualReviewReasons.push("questão anulada no gabarito definitivo; não publicar como questão válida");
+      if (!numberCoverage.complete) manualReviewReasons.push("numeração do caderno diverge do conjunto do gabarito definitivo");
+      if (coverage < MIN_GABARITO_COVERAGE) manualReviewReasons.push("cobertura do gabarito definitivo incompleta");
+      if (visualRequiresReview) manualReviewReasons.push("conteúdo visual ou externo exige conferência humana");
+      if (!storeImages || proofPageImages.size !== proofPageCount || questionImagePaths.length !== questionPages.length) {
+        manualReviewReasons.push("arquivo visual integral das páginas da prova não foi preservado");
       }
-      const answer = officialAnswer.toLowerCase();
-      const ocrAllowed = Boolean(question.ocr_used && Number(question.ocr_confidence) >= 92);
-      const validation = validateQuestionForAutoPublication(question, answer, questionFormat, { ocrAllowed });
-      validations.push({ approved: validation.approved, questionNumber: question.source_question_number, reasons: validation.reasons });
-      if (!validation.approved) {
+      if (!storeImages || answerKeyPageImages.size !== answerKeyPageCount) {
+        manualReviewReasons.push("arquivo visual integral das páginas do gabarito não foi preservado");
+      }
+      const contentSha256 = sha256(JSON.stringify({
+        prompt: String(question.prompt ?? ""),
+        options: question.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
+        answer: String(answer ?? "").toLowerCase(),
+        answerKeyUrl: answerKeyFile.url,
+        answerKeySha256: keyHash
+      }));
+      const uniqueManualReasons = [...new Set(manualReviewReasons)];
+      const autoPublishEligible = uniqueManualReasons.length === 0;
+      validations.push({
+        approved: autoPublishEligible,
+        questionNumber: question.source_question_number,
+        reasons: uniqueManualReasons
+      });
+      if (!autoPublishEligible) {
         report.quarantined += 1;
-        report.quarantineReasons.push({ booklet: examLink.url, question: question.source_question_number, reasons: validation.reasons });
-        continue;
+        report.quarantineReasons.push({
+          booklet: examLink.url,
+          question: question.source_question_number,
+          reasons: uniqueManualReasons
+        });
       }
       output.push({
         question,
         answer,
         evidence: {
           checks: validation.checks,
+          contentSha256,
+          autoPublishEligible,
+          manualReviewReasons: uniqueManualReasons,
+          questionNumberSetComplete: numberCoverage.complete,
           gabaritoCoverage: Number(coverage.toFixed(4)),
           proofSha256: proofHash,
           answerKeySha256: keyHash,
@@ -1841,10 +1943,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           parserOcrFailed: Boolean(question.ocr_failed),
           parserOcrPages: [...new Set(question.ocr_pages || [Number(question.source_page)])],
           visualAnalysis: question.visual_analysis || [],
-          visualAnalysisRequiresHumanReview: questionNeedsVisualReview(question),
-          proofQuestionPageImagePaths: [...new Set(question.ocr_pages || [Number(question.source_page)])]
-            .map(page => imagePathsByPage.get(Number(page)))
-            .filter(Boolean),
+          visualAnalysisRequiresHumanReview: visualRequiresReview,
+          proofQuestionPageImagePaths: questionImagePaths,
           proofPageCount: proofPageImages.size,
           answerKeyPageCount: answerKeyPageImages.size,
           proofImageObjectPrefix: proofHash + "/page-",
@@ -1868,15 +1968,17 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       mode: bookletGate.mode || (bookletGate.approved ? "all_questions_validated" : "blocked"),
       questionNumberSetComplete: numberCoverage.complete
     };
-    if (!bookletGate.approved) {
-      report.quarantined += output.length;
-      report.quarantineReasons.push({
-        booklet: examLink.url,
-        reason: "Caderno bloqueado: a validação individual não aprovou nenhuma questão, ou o conjunto numérico não está completo.",
-        rejectedQuestions: bookletGate.rejected,
-        totalQuestions: bookletGate.total
-      });
-      output.length = 0;
+    if (!bookletGate.approved || !numberCoverage.complete || coverage < MIN_GABARITO_COVERAGE) {
+      const reason = !numberCoverage.complete
+        ? "conjunto de números de questões não coincide integralmente com o gabarito"
+        : coverage < MIN_GABARITO_COVERAGE
+          ? "cobertura do gabarito definitivo abaixo de 100%"
+          : "validação global do caderno não aprovada";
+      for (const item of output) {
+        item.evidence.autoPublishEligible = false;
+        item.evidence.questionNumberSetComplete = false;
+        item.evidence.manualReviewReasons = [...new Set([...(item.evidence.manualReviewReasons || []), reason])];
+      }
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
@@ -1892,6 +1994,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       for (const item of output) {
           const published = await stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage);
           if (published === "published") report.published += 1;
+          else if (published === "staged") report.staged += 1;
           else if (published === "duplicate") report.duplicates += 1;
         }
       }
@@ -1902,7 +2005,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     report.questionsExtracted += questions.length;
     diagnostic.stage = "completed";
     diagnostic.status = output.length
-      ? (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible")
+      ? (mode === "publish" ? (output.some(item => item.evidence.autoPublishEligible) ? "auto_publishing_verified_subset" : "manual_review_required") : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
       : "quarantined";
     diagnostic.eligibleQuestions = output.length;
     diagnostic.coverage = Number(coverage.toFixed(4));
@@ -1921,7 +2024,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
 async function upsertImportAtSourcePosition(row, { replacePublished = false } = {}) {
   const sourceLookup = new URLSearchParams({
-    select: "id,status,rights_review_status,published_question_id",
+    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,board,exam_name,exam_year,discipline,role_name,question_format,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,gabarito_source_url,gabarito_document_sha256,reviewed_by,reviewed_at,review_notes",
     source_document_sha256: "eq." + row.source_document_sha256,
     source_page: "eq." + Number(row.source_page),
     source_question_number: "eq." + Number(row.source_question_number),
@@ -1934,11 +2037,46 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     const existing = existingRows[0];
     if (existing.status === "rejected" || existing.rights_review_status === "restricted") return null;
     if (existing.status !== "pending" && !replacePublished) return null;
+    const existingReviewContentSha256 = sha256(JSON.stringify({
+      prompt: String(existing.prompt ?? ""),
+      options: Array.isArray(existing.options) ? existing.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
+      answer: String(existing.suggested_answer ?? "").toLowerCase(),
+      answerKeyUrl: String(existing.gabarito_source_url ?? ""),
+      answerKeySha256: String(existing.gabarito_document_sha256 ?? "")
+    }));
+    const priorReviewMarker = String(existing.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+    const sameReviewedContent = Boolean(priorReviewMarker)
+      && priorReviewMarker[1].toLowerCase() === existingReviewContentSha256
+      && existing.prompt === row.prompt
+      && JSON.stringify(existing.options || []) === JSON.stringify(row.options || [])
+      && existing.source_document_sha256 === row.source_document_sha256
+      && existing.fingerprint === row.fingerprint
+      && existing.gabarito_source_url === row.gabarito_source_url
+      && existing.gabarito_document_sha256 === row.gabarito_document_sha256
+      && existing.source_url === row.source_url
+      && existing.exam_pdf_url === row.exam_pdf_url
+      && existing.board === row.board
+      && existing.exam_name === row.exam_name
+      && Number(existing.exam_year) === Number(row.exam_year)
+      && existing.discipline === row.discipline
+      && existing.role_name === row.role_name
+      && existing.question_format === row.question_format
+      && existing.rights_basis === row.rights_basis
+      && existing.official_release_verified === row.official_release_verified
+      && existing.license_proof_url === row.license_proof_url
+      && existing.source_terms_url === row.source_terms_url
+      && existing.source_restrictions === row.source_restrictions
+      && existing.rights_holder === row.rights_holder
+      && existing.source_license === row.source_license
+      && Boolean(existing.reviewed_by && existing.reviewed_at);
     const updatedRow = {
       ...row,
       published_question_id: null,
-      reviewed_by: null,
-      reviewed_at: null
+      reviewed_by: sameReviewedContent ? existing.reviewed_by : null,
+      reviewed_at: sameReviewedContent ? existing.reviewed_at : null,
+      review_notes: sameReviewedContent ? existing.review_notes : row.review_notes,
+      suggested_answer: sameReviewedContent ? existing.suggested_answer : row.suggested_answer,
+      rights_review_status: sameReviewedContent ? existing.rights_review_status : row.rights_review_status
     };
     const updated = await supabaseRest(
       "study_exam_question_imports?id=eq." + encodeURIComponent(existing.id),
@@ -1992,51 +2130,6 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
     options: question.options,
     suggested_answer: item.answer,
     fingerprint: question.fingerprint,
-    rights_basis: "official_publication",
-    official_release_verified: true,
-    rights_holder: record.board,
-    license_proof_url: null,
-    source_terms_url: null,
-    source_restrictions: "",
-    source_license: null,
-    source_attribution: record.board + " — prova oficial publicada em " + record.source_url,
-    rights_review_status: "not_reviewed",
-    status: "pending",
-    review_notes: "Extraída e validada tecnicamente em modo de pré-cadastro. A origem oficial e o gabarito foram conferidos; a avaliação de reutilização/publicação permanece pendente. Execução " + runId,
-    created_by: null,
-    gabarito_source_url: answerKeyFile.url,
-    gabarito_document_sha256: evidence.answerKeySha256,
-    auto_validation_score: 100,
-    auto_validation_evidence: evidence,
-    auto_reviewed_at: new Date().toISOString(),
-    automation_run_id: runId
-  };
-  const importId = await upsertImportAtSourcePosition(row);
-  return importId ? "staged" : "duplicate";
-}
-
-async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
-  const question = item.question;
-  const evidence = item.evidence;
-  const row = {
-    board: record.board,
-    exam_name: record.exam_name,
-    exam_year: Number(record.exam_year),
-    discipline: record.discipline,
-    topic: record.topic || "Provas anteriores",
-    difficulty: "Intermediária",
-    question_format: question.question_format || questionFormatFor(record, { label: record.exam_name, url: proof.url }),
-    role_name: record.role_name || "",
-    source_url: record.source_url,
-    exam_pdf_url: proof.url,
-    source_document_sha256: evidence.proofSha256,
-    source_page: Number(question.source_page),
-    source_page_image_path: imagePathsByPage.get(Number(question.source_page)) || null,
-    source_question_number: Number(question.source_question_number),
-    prompt: question.prompt,
-    options: question.options,
-    suggested_answer: item.answer,
-    fingerprint: question.fingerprint,
     rights_basis: record.question_reuse_basis,
     official_release_verified: true,
     rights_holder: record.question_reuse_rights_holder || record.board,
@@ -2047,7 +2140,9 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     source_attribution: record.board + " — prova oficial publicada em " + record.source_url,
     rights_review_status: "accepted",
     status: "pending",
-    review_notes: "Reutilização aprovada em " + record.question_reuse_reviewed_at + ". " + String(record.question_reuse_review_notes || "").slice(0, 1000) + " Autovalidação integral e gabarito definitivo conferidos. Execução " + runId,
+    review_notes: evidence.autoPublishEligible === true
+      ? "Validação automática aprovada: extração textual direta do PDF, sem OCR ou divergências detectadas, com gabarito oficial completo e evidências arquivadas. Execução " + runId
+      : "Revisão manual necessária: " + (Array.isArray(evidence.manualReviewReasons) ? evidence.manualReviewReasons.join("; ") : "evidência automática incompleta") + ". Conferir literalmente o PDF oficial antes de liberar. Execução " + runId,
     created_by: null,
     gabarito_source_url: answerKeyFile.url,
     gabarito_document_sha256: evidence.answerKeySha256,
@@ -2056,15 +2151,74 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     auto_reviewed_at: new Date().toISOString(),
     automation_run_id: runId
   };
-  let importId = await upsertImportAtSourcePosition(row, { replacePublished: true });
+  return await upsertImportAtSourcePosition(row);
+}
 
+async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
+  const importId = await stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage);
   if (!importId) return "duplicate";
+
+  const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
+    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
+  const review = Array.isArray(rows) ? rows[0] : null;
+  if (!review) return "staged";
+  const expectedParserContentSha256 = sha256(JSON.stringify({
+    prompt: item.question.prompt,
+    options: item.question.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
+    answer: String(item.answer ?? "").toLowerCase(),
+    answerKeyUrl: answerKeyFile.url,
+    answerKeySha256: item.evidence.answerKeySha256
+  }));
+  const expectedContentSha256 = sha256(JSON.stringify({
+    prompt: String(review.prompt ?? ""),
+    options: Array.isArray(review.options) ? review.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
+    answer: String(review.suggested_answer ?? "").toLowerCase(),
+    answerKeyUrl: String(review.gabarito_source_url ?? ""),
+    answerKeySha256: String(review.gabarito_document_sha256 ?? "")
+  }));
+  if (!canAutoPublishOfficialQuestion({
+    ...review,
+    expectedSourceDocumentSha256: item.evidence.proofSha256,
+    expectedFingerprint: item.question.fingerprint,
+    expectedContentSha256,
+    expectedParserContentSha256,
+    expectedAnswerKeyUrl: answerKeyFile.url,
+    expectedAnswerKeySha256: item.evidence.answerKeySha256
+  })) return "staged";
+
+  const autoEvidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
+    ? review.auto_validation_evidence
+    : {};
+  const publicationEvidence = {
+    ...autoEvidence,
+    publication: {
+      method: review.reviewed_by ? "human_review" : "automatic_validation",
+      publishedAt: new Date().toISOString(),
+      runId,
+      sourceDocumentSha256: review.source_document_sha256,
+      contentSha256: expectedContentSha256
+    },
+    ...(review.reviewed_by ? {
+      humanFidelityReview: {
+        reviewerId: review.reviewed_by,
+        reviewedAt: review.reviewed_at,
+        sourceDocumentSha256: review.source_document_sha256,
+        fingerprint: review.fingerprint,
+        contentSha256: expectedContentSha256,
+        notes: String(review.review_notes || "").replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").slice(0, 3800)
+      }
+    } : {})
+  };
+  await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId), {
+    method: "PATCH",
+    body: JSON.stringify({ auto_validation_evidence: publicationEvidence })
+  });
 
   const publishedId = await supabaseRest("rpc/publish_study_exam_question_import_automated", {
     method: "POST",
     body: JSON.stringify({
       p_import_id: importId,
-      p_answer: item.answer,
+      p_answer: review.suggested_answer || item.answer,
       p_explanation: "Gabarito definitivo publicado pela banca organizadora. Consulte a publicação oficial: " + answerKeyFile.url,
       p_run_id: runId
     })
