@@ -799,6 +799,74 @@ function contestContexts() {
   return rows;
 }
 
+export function extractOfficialContestLinks(html, pageUrl, board) {
+  const patterns = {
+    Quadrix: /\/informacoes\/\d+\/?(?:[?#].*)?$/i,
+    IDECAN: /\/edital\/ver\/\d+\/?(?:[?#].*)?$/i,
+    FCC: /\/concursos\/[a-z0-9_-]+\/index\.html(?:[?#].*)?$/i,
+    Vunesp: /\/[A-Z]{4}\d{4}\/?(?:[?#].*)?$/i
+  };
+  const pattern = patterns[board];
+  if (!pattern) return [];
+  const found = new Map();
+  for (const match of String(html || "").matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const hrefMatch = match[1].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!hrefMatch) continue;
+    const url = safeOfficialUrl(decodeHtmlEntities(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3]), pageUrl);
+    if (!url || !pattern.test(new URL(url).pathname + new URL(url).search)) continue;
+    const label = extractAnchorLabel(match[1], match[2]);
+    const before = String(html).slice(Math.max(0, match.index - 900), match.index);
+    const after = String(html).slice(match.index + match[0].length, match.index + match[0].length + 450);
+    const context = stripTags(before + " " + match[0] + " " + after).replace(/\s+/g, " ").trim().slice(-900);
+    if (!found.has(url)) found.set(url, { url, label, context });
+  }
+  return [...found.values()];
+}
+
+function inferContestName(html, context, url, board) {
+  const headings = [...String(html || "").matchAll(/<(?:h1|h2|h3|title)\b[^>]*>([\s\S]*?)<\/(?:h1|h2|h3|title)\s*>/gi)]
+    .map(match => stripTags(match[1])).filter(value => value.length >= 5);
+  const generic = /^(?:quadrix|idecan|fundacao carlos chagas|fundacao vunesp|concursos|concursos publicos)$/i;
+  const heading = headings.find(value => !generic.test(normalizeDocumentLabel(value)) && !/^(?:inicio|home|concursos encerrados)$/i.test(value));
+  if (heading) return heading.slice(0, 180);
+  const cleaned = String(context || "").replace(/\b(?:mais detalhes|saiba mais|quantidade de vagas)\b/gi, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length >= 8) return cleaned.slice(0, 180);
+  const slug = new URL(url).pathname.split("/").filter(Boolean).pop() || board;
+  return (board + " — " + slug).slice(0, 180);
+}
+
+export async function discoverOfficialCatalogSources(fetchImpl = null) {
+  const catalog = JSON.parse(await readFile(new URL("./official-exam-discovery-catalog.json", import.meta.url), "utf8"));
+  const discovered = [];
+  for (const entry of (Array.isArray(catalog) ? catalog : []).slice(0, 8)) {
+    const catalogUrl = safeOfficialUrl(entry.url);
+    if (!catalogUrl || !entry.board) continue;
+    try {
+      const listing = await fetchOfficialResource(catalogUrl, { fetchImpl, maxBytes: MAX_HTML_BYTES });
+      if (listing.isPdf || listing.isZip) continue;
+      const html = new TextDecoder("utf-8").decode(listing.bytes);
+      const candidates = extractOfficialContestLinks(html, listing.url, entry.board).slice(0, 12);
+      for (const candidate of candidates) {
+        try {
+          const page = await fetchOfficialResource(candidate.url, { fetchImpl, maxBytes: MAX_HTML_BYTES });
+          if (page.isPdf || page.isZip) continue;
+          const detailHtml = new TextDecoder("utf-8").decode(page.bytes);
+          const detailText = stripTags(detailHtml);
+          const year = inferYear(detailText + " " + candidate.url);
+          if (!year || !/\b(prova|provas|gabarito|caderno|publicacoes)\b/i.test(normalizeDocumentLabel(detailText))) continue;
+          const examName = inferContestName(detailHtml, candidate.context, page.url, entry.board);
+          discovered.push({ board: entry.board, exam_name: examName, exam_year: year, discipline: "Diversas disciplinas", topic: "Provas anteriores", role_name: "", source_url: page.url, exam_url: null, answer_key_url: null, notes: "Página descoberta automaticamente no catálogo oficial da banca. A ingestão exige PDF de prova e gabarito definitivo com correspondência verificável; documentos ficam em staging conforme as regras do fluxo." });
+        } catch (error) {
+          if (!/HTTP_429|SOURCE_RESTRICTED|SSRF_BLOCKED/.test(String(error?.message || error))) console.warn("Catálogo oficial: página ignorada:", candidate.url, String(error?.message || error).slice(0, 180));
+        }
+        await sleep(150);
+      }
+    } catch (error) {
+      if (!/HTTP_429|SOURCE_RESTRICTED|SSRF_BLOCKED/.test(String(error?.message || error))) console.warn("Catálogo oficial indisponível:", catalogUrl, String(error?.message || error).slice(0, 180));
+    }
+  }
+  return discovered;
+}
 function authConfigured() {
   return Boolean(SUPABASE_URL && SERVICE_KEY);
 }
@@ -855,11 +923,13 @@ async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers)
   }
 }
 
-async function loadRegisteredSources(mode = "dry-run") {
+async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
   const configuredSources = JSON.parse(await readFile(new URL("./official-exam-sources.json", import.meta.url), "utf8"));
+  const discoveredCatalogRows = await discoverOfficialCatalogSources(fetchImpl);
   const staticRows = [
     ...(Array.isArray(configuredSources) ? configuredSources : []),
-    ...contestContexts()
+    ...contestContexts(),
+    ...discoveredCatalogRows
   ];
   const query = new URLSearchParams({
     select: "id,board,exam_name,exam_year,discipline,role_name,source_url,exam_url,answer_key_url,notes,published,question_reuse_status,question_reuse_basis,question_reuse_proof_url,question_reuse_terms_url,question_reuse_rights_holder,question_reuse_restrictions,question_reuse_review_notes,question_reuse_reviewed_by,question_reuse_reviewed_at,last_ingested_at",
@@ -1814,7 +1884,7 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
     if (!authConfigured()) throw new Error("Publicação exige SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.");
   }
   const report = createReport(mode);
-  const rows = await loadRegisteredSources(mode);
+  const rows = await loadRegisteredSources(mode, fetchImpl);
   const cache = new Map();
   const maxDocs = Math.max(1, Math.min(MAX_DOCUMENTS_PER_RUN, Number(limit) || MAX_DOCUMENTS_PER_RUN));
   let runCreated = false;
