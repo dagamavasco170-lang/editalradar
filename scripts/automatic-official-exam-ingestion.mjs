@@ -1692,7 +1692,13 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           answerKeySection: parsedKey.selectedSection || null,
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
-          parserOcrConfidence: Number(question.ocr_confidence) || null,
+          parserOcrConfidence: Number(question.ocr_confidence) || 0,
+          parserOcrWordCount: Number(question.ocr_word_count) || 0,
+          parserOcrFailed: Boolean(question.ocr_failed),
+          parserOcrPages: [...new Set(question.ocr_pages || [Number(question.source_page)])],
+          proofQuestionPageImagePaths: [...new Set(question.ocr_pages || [Number(question.source_page)])]
+            .map(page => imagePathsByPage.get(Number(page)))
+            .filter(Boolean),
           proofPageCount: proofPageImages.size,
           answerKeyPageCount: answerKeyPageImages.size,
           proofImageObjectPrefix: proofHash + "/page-",
