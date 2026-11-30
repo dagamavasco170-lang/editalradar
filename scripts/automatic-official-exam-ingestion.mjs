@@ -22,6 +22,9 @@ export const MAX_ZIP_ENTRIES = 40;
 export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
+export const MIN_OFFICIAL_OCR_CONFIDENCE = 92;
+export const HIGH_RES_OCR_FALLBACK_DPI = 360;
+export const MAX_HIGH_RES_OCR_FALLBACK_PAGES = 20;
 
 export function deriveIngestionRunId(
   githubRunId = process.env.GITHUB_RUN_ID,
@@ -1108,25 +1111,88 @@ async function renderAndStoreOfficialPageImages(pdfPath, documentHash, pageNumbe
   return rendered;
 }
 
-async function ocrRenderedOfficialPageImages(renderedPages) {
+export async function ocrRenderedOfficialPageImages(renderedPages, {
+  pdfPath = null,
+  execFileSyncImpl = execFileSync,
+  maxHighResolutionFallbackPages = MAX_HIGH_RES_OCR_FALLBACK_PAGES
+} = {}) {
   const pages = [];
   const warnings = [];
+  const fallbackLimit = Math.max(0, Math.min(MAX_SOURCE_PAGES, Number(maxHighResolutionFallbackPages) || 0));
+  let fallbackPagesAttempted = 0;
+  const runTesseract = (imagePath, psm) => {
+    const tsv = execFileSyncImpl("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], {
+      encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 60000, windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    return { ...parseTesseractTsv(tsv), psm };
+  };
   for (const [pageNumber, image] of [...renderedPages.entries()].sort((a, b) => a[0] - b[0])) {
     const candidates = [];
     for (const psm of [3, 6, 11]) {
       try {
-        const tsv = execFileSync("tesseract", [image.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], {
-          encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 45000, stdio: ["ignore", "pipe", "pipe"]
-        });
-        candidates.push({ ...parseTesseractTsv(tsv), psm });
+        candidates.push(runTesseract(image.imagePath, psm));
         const candidate = candidates[candidates.length - 1];
         if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
       } catch {
-        // Alterna a segmentação da mesma imagem arquivada, sem recorrer ao PDF.
+        // Tenta outra segmentação sem alterar a imagem arquivada.
       }
     }
-    const ocr = selectBestImageOcrPass(candidates);
-    const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
+    let ocr = selectBestImageOcrPass(candidates);
+    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
+    if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
+      fallbackPagesAttempted += 1;
+      try {
+        const extension = String(image.imagePath).lastIndexOf(".");
+        const prefix = (extension > 0 ? String(image.imagePath).slice(0, extension) : String(image.imagePath)) + "-ocr-hires";
+        const highResolutionImagePath = prefix + ".png";
+        const enhancedImagePath = prefix + "-enhanced.png";
+        execFileSyncImpl("pdftoppm", [
+          "-f", String(pageNumber), "-l", String(pageNumber), "-r", String(HIGH_RES_OCR_FALLBACK_DPI),
+          "-gray", "-singlefile", "-png", pdfPath, prefix
+        ], {
+          encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 60000, windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+        execFileSyncImpl("convert", [
+          highResolutionImagePath,
+          "-colorspace", "Gray",
+          "-auto-level",
+          "-contrast-stretch", "1%x1%",
+          "-deskew", "40%",
+          "-unsharp", "0x1",
+          enhancedImagePath
+        ], {
+          encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 60000, windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+        for (const psm of [3, 4, 6, 11]) {
+          try {
+            candidates.push({
+              ...runTesseract(enhancedImagePath, psm),
+              preprocessed: true,
+              dpi: HIGH_RES_OCR_FALLBACK_DPI
+            });
+            const candidate = candidates[candidates.length - 1];
+            if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
+          } catch {
+            // Mantém as tentativas anteriores e segue para a próxima segmentação.
+          }
+        }
+        ocr = selectBestImageOcrPass(candidates);
+      } catch (error) {
+        warnings.push(
+          "Segundo OCR em alta resolução falhou na página " + pageNumber + ": "
+          + String(error?.message || error).slice(0, 160) + ". A página continua sujeita ao limite original."
+        );
+      }
+    } else if (needsFallback && pdfPath && fallbackPagesAttempted >= fallbackLimit) {
+      warnings.push(
+        "Limite de " + fallbackLimit + " páginas de segundo OCR atingido; página "
+        + pageNumber + " permanece sujeita ao limite original."
+      );
+    }
+    const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
     pages.push({
       page: Number(pageNumber),
       text: ocr.text,
@@ -1136,11 +1202,16 @@ async function ocrRenderedOfficialPageImages(renderedPages) {
       ocrWordCount: ocr.words,
       ocrPsm: ocr.psm,
       ocrAttempts: candidates.length,
+      ocrPreprocessed: Boolean(ocr.preprocessed),
+      ocrDpi: Number(ocr.dpi) || OFFICIAL_PAGE_IMAGE_DPI,
       ocrFailed: failed,
       columnsSplit: false
     });
     if (!ocr.text || !ocr.words) warnings.push("OCR não reconheceu texto na imagem arquivada da página " + pageNumber + ".");
-    else if (failed) warnings.push("OCR da imagem arquivada da página " + pageNumber + " ficou abaixo de 92% de confiança.");
+    else if (failed) warnings.push(
+      "OCR da imagem arquivada da página " + pageNumber + " permaneceu abaixo de "
+      + MIN_OFFICIAL_OCR_CONFIDENCE + "% de confiança após as tentativas disponíveis."
+    );
   }
   return { pages, warnings, pageCount: renderedPages.size };
 }
@@ -1732,8 +1803,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.answerKeyImageObjectPrefix = storeImages ? keyHash + "/page-" : null;
 
     stage = diagnostic.stage = "ocr_rendered_source_images";
-    const proofOcrExtraction = await ocrRenderedOfficialPageImages(proofPageImages);
-    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages);
+    const proofOcrExtraction = await ocrRenderedOfficialPageImages(proofPageImages, { pdfPath: proofPath });
+    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages, { pdfPath: keyPath });
     let printedVariant = "";
     try {
       const coverText = proofOcrExtraction.pages.slice(0, 2).map(page => page.text).join("\n");
@@ -1830,12 +1901,19 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const keyExtraction = answerKeyOcrExtraction;
     diagnostic.answerKeyPages = Number(keyExtraction.pageCount) || (Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null);
     const lowConfidenceOcrPages = keyExtraction.pages
-      .filter(page => page.ocrUsed && Number(page.ocrConfidence) < 92)
+      .filter(page => page.ocrUsed && Number(page.ocrConfidence) < MIN_OFFICIAL_OCR_CONFIDENCE)
       .map(page => Number(page.page));
     if (lowConfidenceOcrPages.length) {
       throw new Error("OCR do gabarito abaixo da confiança mínima nas páginas: " + lowConfidenceOcrPages.join(", ") + ".");
     }
-    diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({ page: Number(page.page), confidence: Number(page.ocrConfidence) }));
+    diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({
+      page: Number(page.page),
+      confidence: Number(page.ocrConfidence),
+      preprocessed: Boolean(page.ocrPreprocessed),
+      dpi: Number(page.ocrDpi) || null,
+      attempts: Number(page.ocrAttempts) || 0,
+      psm: page.ocrPsm ?? null
+    }));
     diagnostic.answerKeyOcrWarnings = keyExtraction.warnings || [];
     const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
