@@ -2152,18 +2152,27 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
   const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
     + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
   const review = Array.isArray(rows) ? rows[0] : null;
-  const expectedContentSha256 = sha256(JSON.stringify({
+  if (!review) return "staged";
+  const expectedParserContentSha256 = sha256(JSON.stringify({
     prompt: item.question.prompt,
     options: item.question.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
-    answer: String(item.answer).toLowerCase(),
+    answer: String(item.answer ?? "").toLowerCase(),
     answerKeyUrl: answerKeyFile.url,
     answerKeySha256: item.evidence.answerKeySha256
   }));
-  if (!review || !canAutoPublishOfficialQuestion({
+  const expectedContentSha256 = sha256(JSON.stringify({
+    prompt: String(review.prompt ?? ""),
+    options: Array.isArray(review.options) ? review.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
+    answer: String(review.suggested_answer ?? "").toLowerCase(),
+    answerKeyUrl: String(review.gabarito_source_url ?? ""),
+    answerKeySha256: String(review.gabarito_document_sha256 ?? "")
+  }));
+  if (!canAutoPublishOfficialQuestion({
     ...review,
     expectedSourceDocumentSha256: item.evidence.proofSha256,
     expectedFingerprint: item.question.fingerprint,
     expectedContentSha256,
+    expectedParserContentSha256,
     expectedAnswerKeyUrl: answerKeyFile.url,
     expectedAnswerKeySha256: item.evidence.answerKeySha256
   })) return "staged";
