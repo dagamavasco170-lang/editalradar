@@ -17,7 +17,8 @@ export function buildExamIngestionQualityReview({
   pages = [],
   questions = [],
   diagnostics = [],
-  expectedQuestionCount = null
+  expectedQuestionCount = null,
+  requireImageOcr = false
 } = {}) {
   const flags = [];
   const sparsePages = pages
@@ -64,8 +65,8 @@ export function buildExamIngestionQualityReview({
     });
   }
 
-  const pagesWithoutImageOcr = pages
-    .filter(page => page?.extractionMode !== "rendered_page_image_ocr" || page?.ocrUsed !== true)
+  const pagesWithoutImageOcr = requireImageOcr ? pages
+    .filter(page => page?.extractionMode !== "rendered_page_image_ocr" || page?.ocrUsed !== true) : []
     .map(page => Number(page.page))
     .filter(Number.isInteger);
   if (pagesWithoutImageOcr.length) {
@@ -77,8 +78,8 @@ export function buildExamIngestionQualityReview({
     });
   }
 
-  const failedImageOcrPages = pages
-    .filter(page => page?.ocrFailed || !String(page?.text ?? "").trim())
+  const failedImageOcrPages = requireImageOcr ? pages
+    .filter(page => page?.ocrFailed || !String(page?.text ?? "").trim()) : []
     .map(page => Number(page.page))
     .filter(Number.isInteger);
   if (failedImageOcrPages.length) {
