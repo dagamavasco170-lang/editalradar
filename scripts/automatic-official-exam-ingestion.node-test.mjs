@@ -10,6 +10,7 @@ import {
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
   extractOfficialPdfLinks,
+  extractOfficialContestLinks,
   extractOfficialZipPdfEntries,
   extractOfficialSubpageLinks,
   fetchOfficialResource,
@@ -49,6 +50,19 @@ test("extracts only bounded, valid PDF entries from official ZIP archives", asyn
     await assert.rejects(extractOfficialZipPdfEntries(Buffer.from("not a zip")), /assinatura ZIP válida/);
     await assert.rejects(extractOfficialZipPdfEntries(await (await import("node:fs/promises")).readFile(archivePath), { maxEntries: 1 }), /limite de PDFs/);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+test("discovers only contest-detail URLs from the four configured official board catalogs", () => {
+  const fixtures = [
+    ["Quadrix", "https://quadrix.org.br/", '<a href="/informacoes/3056">Mais Informações</a><a href="https://evil.example/informacoes/1">Mais</a>', "https://quadrix.org.br/informacoes/3056"],
+    ["IDECAN", "https://portal.concursos.idecan.org.br/edital", '<a href="/edital/ver/13">Mais detalhes</a>', "https://portal.concursos.idecan.org.br/edital/ver/13"],
+    ["FCC", "https://www.concursosfcc.com.br/concursoOutraSituacao.html", '<a href="/concursos/agsus125/index.html">AgSUS</a>', "https://www.concursosfcc.com.br/concursos/agsus125/index.html"],
+    ["Vunesp", "https://www.vunesp.com.br/busca/concurso/encerrados", '<a href="/UNPP2402">Saiba Mais</a>', "https://www.vunesp.com.br/UNPP2402"]
+  ];
+  for (const [board, page, html, expected] of fixtures) {
+    const links = extractOfficialContestLinks(html, page, board);
+    assert.equal(links.length, 1, board);
+    assert.equal(links[0].url, expected, board);
+  }
 });
 test("decodes HTML entities once, without recursive ampersand decoding", () => {
   assert.equal(decodeHtmlEntities("&amp;#x2e; &amp;amp; &#x2e; &gt;"), "&#x2e; &amp; . >");
