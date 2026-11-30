@@ -90,7 +90,7 @@ export function extractOfficialPdfLinks(html, pageUrl) {
     if (!href) continue;
     const label = stripTags(match[2]).replace(/\s+/g, " ").trim().slice(0, 240);
     const signal = normalizeDocumentLabel(label + " " + href);
-    const isPdf = /\.pdf(?:$|[?#])/i.test(href);
+    const isPdf = /\.pdf(?:$|[?#&])/i.test(href);
     const hasDocumentSignal = /\b(prova|caderno|gab(?:arito)?|respostas?|questoes|documentos?|arquivos?)\b/.test(signal);
     if (!isPdf && !hasDocumentSignal) continue;
     if (!found.has(href)) found.set(href, { url: href, label });
