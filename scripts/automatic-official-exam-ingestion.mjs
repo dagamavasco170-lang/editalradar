@@ -1001,6 +1001,118 @@ async function ocrRenderedOfficialPageImages(renderedPages) {
   return { pages, warnings, pageCount: renderedPages.size };
 }
 
+const EXAM_VISION_MODEL = "gemini-3.1-flash-lite";
+const MAX_VISION_PAGES_PER_DOCUMENT = 20;
+
+export function questionNeedsVisualReview(question) {
+  const text = [
+    String(question?.prompt || ""),
+    String(question?.review_notes || ""),
+    ...(Array.isArray(question?.options) ? question.options.map(option => String(option?.text || "")) : [])
+  ].join(" ");
+  return /\\b(?:imagem|figura|gr[aá]fico|tabela|mapa|charge|tirinha|diagrama|ilustra[cç][aã]o|observe a|analise a)\\b/i.test(text);
+}
+
+export function parseExamVisionAnalysis(value) {
+  let parsed = value;
+  if (typeof value === "string") {
+    const cleaned = value.trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+    try { parsed = JSON.parse(cleaned); } catch { throw new Error("A análise visual não retornou JSON válido."); }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Formato de análise visual inválido.");
+  const types = new Set(["chart", "table", "map", "diagram", "illustration", "photo", "none", "uncertain"]);
+  const visualType = String(parsed.visual_type || "uncertain").toLowerCase();
+  if (!types.has(visualType)) throw new Error("Tipo visual não reconhecido.");
+  return {
+    visualContentPresent: parsed.visual_content_present === true,
+    visualType,
+    visibleText: String(parsed.visible_text || "").slice(0, 4000),
+    extractedData: String(parsed.extracted_data || "").slice(0, 4000),
+    description: String(parsed.description || "").slice(0, 2000),
+    uncertainties: String(parsed.uncertainties || "").slice(0, 2000),
+    requiresHumanReview: true
+  };
+}
+
+export async function analyzeExamPageImage({ imageBytes, apiKey, fetchImpl = fetch } = {}) {
+  if (!apiKey) throw new Error("GEMINI_API_KEY não configurada para análise visual.");
+  const bytes = Buffer.from(imageBytes || []);
+  if (bytes.length < 100 || bytes.length > 5 * 1024 * 1024
+    || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new Error("Imagem JPEG inválida para análise visual.");
+  }
+  const prompt = [
+    "Você é um assistente de transcrição visual de provas de concursos públicos brasileiros.",
+    "Analise somente o que está visivelmente presente nesta página JPEG.",
+    "Identifique gráficos, tabelas, mapas, diagramas, charges e ilustrações.",
+    "Transcreva rótulos, legendas, números e dados visíveis sem completar lacunas por inferência.",
+    "Descreva relações visuais de forma objetiva. Se algo estiver ilegível ou ambíguo, registre em uncertainties.",
+    "Não resolva a questão, não escolha alternativa e não invente conteúdo.",
+    "Retorne JSON com visual_content_present (boolean), visual_type (chart|table|map|diagram|illustration|photo|none|uncertain), visible_text, extracted_data, description e uncertainties."
+  ].join(" ");
+  const response = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + EXAM_VISION_MODEL + ":generateContent", {
+    method: "POST",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [
+        { text: prompt },
+        { inline_data: { mime_type: "image/jpeg", data: bytes.toString("base64") } }
+      ] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 2048 }
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Gemini Vision HTTP " + response.status + ": " + String(payload?.error?.message || "falha no provedor").slice(0, 300));
+  const text = (payload?.candidates?.[0]?.content?.parts || []).map(part => part?.text || "").join("\\n").trim();
+  if (!text) throw new Error("Gemini Vision não retornou análise.");
+  return parseExamVisionAnalysis(text);
+}
+
+async function analyzeQuestionVisualPages(questions, renderedPages, diagnostic) {
+  const candidates = new Set();
+  for (const question of questions) {
+    if (!questionNeedsVisualReview(question)) continue;
+    for (const page of (Array.isArray(question.ocr_pages) && question.ocr_pages.length
+      ? question.ocr_pages : [Number(question.source_page)])) {
+      const pageNumber = Number(page);
+      if (Number.isInteger(pageNumber) && renderedPages.has(pageNumber)) candidates.add(pageNumber);
+    }
+  }
+  const enabled = process.env.EXAM_VISION_ENABLED === "true";
+  const apiKey = String(process.env.GEMINI_API_KEY || "");
+  const results = new Map();
+  if (!enabled || !apiKey) {
+    diagnostic.visualAnalysis = {
+      status: enabled ? "skipped_missing_api_key" : "disabled",
+      pagesRequested: candidates.size,
+      pagesAnalyzed: 0,
+      maxPagesPerDocument: MAX_VISION_PAGES_PER_DOCUMENT
+    };
+    return results;
+  }
+  const selected = [...candidates].sort((a, b) => a - b).slice(0, MAX_VISION_PAGES_PER_DOCUMENT);
+  for (const page of selected) {
+    try {
+      const image = renderedPages.get(page);
+      const analysis = await analyzeExamPageImage({ imageBytes: await readFile(image.imagePath), apiKey });
+      results.set(page, { status: "analyzed", ...analysis });
+    } catch (error) {
+      results.set(page, { status: "failed", error: String(error?.message || error).slice(0, 400), requiresHumanReview: true });
+    }
+  }
+  diagnostic.visualAnalysis = {
+    status: "completed",
+    pagesRequested: candidates.size,
+    pagesAnalyzed: [...results.values()].filter(item => item.status === "analyzed").length,
+    pagesFailed: [...results.values()].filter(item => item.status === "failed").length,
+    pagesDeferredByLimit: Math.max(0, candidates.size - selected.length),
+    maxPagesPerDocument: MAX_VISION_PAGES_PER_DOCUMENT,
+    model: EXAM_VISION_MODEL
+  };
+  return results;
+}
+
 async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
   const configuredSources = JSON.parse(await readFile(new URL("./official-exam-sources.json", import.meta.url), "utf8"));
   const discoveredCatalogRows = await discoverOfficialCatalogSources(fetchImpl);
@@ -1643,6 +1755,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const imagePathsByPage = new Map(
       [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
     );
+    stage = diagnostic.stage = "optional_multimodal_visual_review";
+    const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, diagnostic);
     diagnostic.extractedQuestionNumbers = questions
       .map(question => Number(question.source_question_number))
       .filter(number => Number.isInteger(number) && number > 0)
@@ -1667,6 +1781,20 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const output = [];
     const validations = [];
     for (const question of questions) {
+      const questionPages = [...new Set(
+        (Array.isArray(question.ocr_pages) && question.ocr_pages.length ? question.ocr_pages : [Number(question.source_page)])
+          .map(Number).filter(Number.isInteger)
+      )];
+      const questionVisualAnalysis = questionPages
+        .filter(page => visualAnalysisByPage.has(page))
+        .map(page => ({ page, ...visualAnalysisByPage.get(page) }));
+      if (questionVisualAnalysis.length) question.visual_analysis = questionVisualAnalysis;
+      if (questionNeedsVisualReview(question)) {
+        const visualStatus = questionVisualAnalysis.length
+          ? questionVisualAnalysis.map(item => item.status).join(",")
+          : "not_run";
+        question.review_notes = [String(question.review_notes || ""), "Análise visual assistida: " + visualStatus + ". Conferência humana obrigatória; a análise de IA não substitui a imagem original."].filter(Boolean).join(" ");
+      }
       const officialAnswer = parsedKey.answers.get(Number(question.source_question_number));
       if (!officialAnswer || officialAnswer === "ANULADA") {
         report.annulledOrMissing += 1;
@@ -1699,6 +1827,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           parserOcrWordCount: Number(question.ocr_word_count) || 0,
           parserOcrFailed: Boolean(question.ocr_failed),
           parserOcrPages: [...new Set(question.ocr_pages || [Number(question.source_page)])],
+          visualAnalysis: question.visual_analysis || [],
+          visualAnalysisRequiresHumanReview: questionNeedsVisualReview(question),
           proofQuestionPageImagePaths: [...new Set(question.ocr_pages || [Number(question.source_page)])]
             .map(page => imagePathsByPage.get(Number(page)))
             .filter(Boolean),
