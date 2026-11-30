@@ -1622,6 +1622,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     exam_pdf_url: proof.url,
     source_document_sha256: evidence.proofSha256,
     source_page: Number(question.source_page),
+    source_page_image_path: imagePathsByPage.get(Number(question.source_page)) || null,
     source_question_number: Number(question.source_question_number),
     prompt: question.prompt,
     options: question.options,
