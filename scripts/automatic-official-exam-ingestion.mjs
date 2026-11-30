@@ -69,13 +69,13 @@ export function decodeHtmlEntities(value) {
 function extractAnchorLabel(attributes, innerHtml) {
   const metadata = [];
   for (const name of ["aria-label", "title", "data-label"]) {
-    const match = String(attributes || "").match(new RegExp("\\b" + name + "\\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+    const match = String(attributes || "").match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
     const value = match?.[1] ?? match?.[2];
     if (value) metadata.push(value);
   }
   for (const match of String(innerHtml || "").matchAll(/<(?:img|input)\b([^>]*)>/gi)) {
     for (const name of ["alt", "title", "aria-label", "value"]) {
-      const attribute = match[1].match(new RegExp("\\b" + name + "\\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+      const attribute = match[1].match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
       const value = attribute?.[1] ?? attribute?.[2];
       if (value) metadata.push(value);
     }
