@@ -676,7 +676,7 @@ export function canPromoteStagedImport(existing) {
   );
 }
 
-function inferBoard(value) {
+export function inferBoard(value) {
   let host = "";
   try { host = new URL(value).hostname.toLowerCase(); } catch { return ""; }
   if (host.includes("cebraspe.org.br")) return "Cebraspe";
