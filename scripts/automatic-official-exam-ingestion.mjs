@@ -30,6 +30,8 @@ export function canAutoPublishOfficialQuestion(review = {}) {
   return Boolean(
     review.status === "pending"
     && review.rights_review_status === "accepted"
+    && review.rights_basis === "official_publication"
+    && review.official_release_verified === true
     && review.reviewed_by
     && review.reviewed_at
     && review.source_document_sha256
@@ -1941,7 +1943,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
 async function upsertImportAtSourcePosition(row, { replacePublished = false } = {}) {
   const sourceLookup = new URLSearchParams({
-    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,reviewed_by,reviewed_at,review_notes",
+    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,board,exam_name,exam_year,discipline,role_name,question_format,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,reviewed_by,reviewed_at,review_notes",
     source_document_sha256: "eq." + row.source_document_sha256,
     source_page: "eq." + Number(row.source_page),
     source_question_number: "eq." + Number(row.source_question_number),
@@ -1958,6 +1960,12 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
       && existing.fingerprint === row.fingerprint
       && existing.source_url === row.source_url
       && existing.exam_pdf_url === row.exam_pdf_url
+      && existing.board === row.board
+      && existing.exam_name === row.exam_name
+      && Number(existing.exam_year) === Number(row.exam_year)
+      && existing.discipline === row.discipline
+      && existing.role_name === row.role_name
+      && existing.question_format === row.question_format
       && existing.rights_basis === row.rights_basis
       && existing.official_release_verified === row.official_release_verified
       && existing.license_proof_url === row.license_proof_url
@@ -2053,7 +2061,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
   if (!importId) return "duplicate";
 
   const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
-    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,auto_validation_evidence");
+    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence");
   const review = Array.isArray(rows) ? rows[0] : null;
   const expectedContentSha256 = sha256(JSON.stringify({
     prompt: item.question.prompt,
