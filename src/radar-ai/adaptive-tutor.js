@@ -7,12 +7,12 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const keyOf = (value) => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const validQuestion = (q) => q && typeof q === "object" && q.id && q.topicKey && Array.isArray(q.options) && Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < q.options.length;
 
-export function buildAdaptiveTutorState({ questions = [], attempts = [], now = new Date(), topicWeights = {} } = {}) {
+export function buildAdaptiveTutorState({ questions = [], attempts = [], now = new Date(), topicWeights = {}, learningProfile: suppliedLearningProfile = null } = {}) {
   const validQuestions = questions.filter(validQuestion);
   const normalizedAttempts = attempts.filter((a) => a && typeof a.topicKey === "string" && typeof a.correct === "boolean" && a.timestamp && Number.isFinite(new Date(a.timestamp).getTime()));
   // One canonical learner model supplies mastery, confidence and error patterns.
   // The adaptive selector keeps its legacy field names for backwards compatibility.
-  const learningProfile = buildLearningProfile(
+  const learningProfile = suppliedLearningProfile ?? buildLearningProfile(
     normalizedAttempts.map((attempt) => ({ ...attempt, subject: String(attempt.subject ?? attempt.discipline ?? "").trim() || "Não classificada" })),
     { now: new Date(now), topicImportance: topicWeights },
   );
