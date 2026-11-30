@@ -1368,7 +1368,7 @@ async function readExamVariantFromRenderedCoverImages(pdfPath) {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "editalradar-cover-image-ocr-"));
   try {
     const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8", maxBuffer: 1024 * 1024, timeout: 15000 });
-    const pageCount = Number(info.match(/^Pages:\\s+(\\d+)/m)?.[1] || 0);
+    const pageCount = Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
     if (!pageCount) throw new Error("Não foi possível identificar as páginas da capa.");
     const renderedText = [];
     for (let page = 1; page <= Math.min(2, pageCount); page += 1) {
@@ -1383,7 +1383,7 @@ async function readExamVariantFromRenderedCoverImages(pdfPath) {
       const ocr = parseTesseractTsv(tsv);
       if (ocr.meanConfidence >= 92 && ocr.text) renderedText.push(ocr.text);
     }
-    return renderedText.join("\\n");
+    return renderedText.join("\n");
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
