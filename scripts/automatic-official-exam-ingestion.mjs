@@ -150,7 +150,7 @@ export async function extractOfficialZipPdfEntries(archiveBytes, { maxEntries = 
     const listing = execFileSync("unzip", ["-l", archivePath], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     const entries = [];
     for (const line of listing.split(/\r?\n/)) {
-      const match = line.match(/^\s*(\d+)\s+\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
+      const match = line.match(/^\s*(\d+)\s+\d{2,4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
       if (!match) continue;
       const size = Number(match[1]); const name = match[2].trim();
       if (!/\.pdf$/i.test(name)) continue;
