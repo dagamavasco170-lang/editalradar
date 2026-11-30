@@ -1640,6 +1640,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.parsedAnswers = parsedKey.parsedCount;
     const questions = manifest.imports;
     if (!questions.length) throw new Error("O parser não identificou questões objetivas válidas.");
+    const imagePathsByPage = new Map(
+      [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
+    );
     diagnostic.extractedQuestionNumbers = questions
       .map(question => Number(question.source_question_number))
       .filter(number => Number.isInteger(number) && number > 0)
@@ -1733,9 +1736,6 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       output.length = 0;
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
-      const imagePathsByPage = new Map(
-        [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
-      );
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
       if (mode === "stage") {
         if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");
