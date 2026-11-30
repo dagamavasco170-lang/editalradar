@@ -1415,6 +1415,32 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.examVariant = printedVariant || registeredVariant || null;
     const keyHash = sha256(answerKeyFile.bytes);
     const questionFormat = questionFormatFor(record, examLink);
+    let proofPageImages = new Map();
+    let answerKeyPageImages = new Map();
+    if (mode === "stage" || mode === "publish") {
+      stage = diagnostic.stage = "render_and_store_all_source_pages_before_ocr";
+      const readPageCount = pdfPath => {
+        const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8", maxBuffer: 1024 * 1024, timeout: 15000 });
+        return Number(info.match(/^Pages:\\s+(\\d+)/m)?.[1] || 0);
+      };
+      const proofPageCount = readPageCount(proofPath);
+      const answerKeyPageCount = readPageCount(keyPath);
+      if (!proofPageCount || proofPageCount > MAX_SOURCE_PAGES) {
+        throw new Error("A prova excede o limite de " + MAX_SOURCE_PAGES + " páginas para geração integral dos prints.");
+      }
+      if (!answerKeyPageCount || answerKeyPageCount > MAX_SOURCE_PAGES) {
+        throw new Error("O gabarito excede o limite de " + MAX_SOURCE_PAGES + " páginas para geração integral dos prints.");
+      }
+      const proofPages = Array.from({ length: proofPageCount }, (_, index) => index + 1);
+      const answerKeyPages = Array.from({ length: answerKeyPageCount }, (_, index) => index + 1);
+      proofPageImages = await renderAndStoreOfficialPageImages(proofPath, proofHash, proofPages);
+      answerKeyPageImages = await renderAndStoreOfficialPageImages(keyPath, keyHash, answerKeyPages);
+      diagnostic.proofPageCount = proofPageCount;
+      diagnostic.answerKeyPageCount = answerKeyPageCount;
+      diagnostic.proofPageImagesStored = proofPageImages.size;
+      diagnostic.answerKeyPageImagesStored = answerKeyPageImages.size;
+      diagnostic.answerKeyImageObjectPrefix = keyHash + "/page-";
+    }
     diagnostic.questionFormat = questionFormat;
     const metadata = {
       board: record.board,
@@ -1505,22 +1531,6 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     }
     diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({ page: Number(page.page), confidence: Number(page.ocrConfidence) }));
     diagnostic.answerKeyOcrWarnings = keyExtraction.warnings || [];
-    if (mode === "stage" || mode === "publish") {
-      stage = diagnostic.stage = "render_and_store_all_source_pages";
-      const proofPageNumbers = (manifest.extractionDiagnostics || []).map(page => Number(page.page));
-      if (!proofPageNumbers.length || proofPageNumbers.length > MAX_SOURCE_PAGES) {
-        throw new Error("A prova excede o limite de páginas arquiváveis ou não possui paginação completa.");
-      }
-      const answerKeyPageNumbers = Array.from({ length: Number(keyExtraction.pageCount) || 0 }, (_, index) => index + 1);
-      if (!answerKeyPageNumbers.length || answerKeyPageNumbers.length > MAX_SOURCE_PAGES) {
-        throw new Error("O gabarito excede o limite de páginas arquiváveis ou não possui paginação completa.");
-      }
-      diagnostic.proofPageCount = proofPageNumbers.length;
-      diagnostic.answerKeyPageCount = answerKeyPageNumbers.length;
-      diagnostic.proofPageImagesStored = (await renderAndStoreOfficialPageImages(proofPath, proofHash, proofPageNumbers)).size;
-      diagnostic.answerKeyPageImagesStored = (await renderAndStoreOfficialPageImages(keyPath, keyHash, answerKeyPageNumbers)).size;
-      diagnostic.answerKeyImageObjectPrefix = keyHash + "/page-";
-    }
     const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
       throw new Error("O conteúdo do PDF não confirmou o caráter definitivo do gabarito.");
@@ -1675,9 +1685,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
       const imagePathsByPage = new Map(
-        (manifest.extractionDiagnostics || []).map(page => [
-          Number(page.page),
-          proofHash + "/page-" + String(Number(page.page)).padStart(4, "0") + ".jpg"
+        [...proofPageImages.keys()].map(page => [
+          Number(page),
+          proofHash + "/page-" + String(Number(page)).padStart(4, "0") + ".jpg"
         ])
       );
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
