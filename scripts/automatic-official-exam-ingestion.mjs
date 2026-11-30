@@ -2177,6 +2177,9 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     expectedAnswerKeySha256: item.evidence.answerKeySha256
   })) return "staged";
 
+  const autoEvidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
+    ? review.auto_validation_evidence
+    : {};
   const publicationEvidence = {
     ...autoEvidence,
     publication: {
