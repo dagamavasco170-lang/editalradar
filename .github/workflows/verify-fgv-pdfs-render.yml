@@ -1,0 +1,56 @@
+name: Verify official FGV PDFs and render source pages
+on:
+  push:
+    branches:
+      - ops/verify-fgv-pdfs-render-images
+    paths:
+      - .github/workflows/verify-fgv-pdfs-render.yml
+permissions:
+  contents: read
+concurrency:
+  group: fgv-source-render-validation
+  cancel-in-progress: false
+jobs:
+  verify-and-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Download official PDFs and verify SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work/pdfs work/images
+          curl --fail --location --retry 3 --retry-all-errors --max-time 90 'https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf' -o work/pdfs/tipo-1.pdf
+          curl --fail --location --retry 3 --retry-all-errors --max-time 90 'https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-2.pdf' -o work/pdfs/tipo-2.pdf
+          echo 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041  work/pdfs/tipo-1.pdf' | sha256sum --check
+          echo '4dbcded01ca10e1987a378eacdc68be9c583439ff8056fa8c84555e7b19f432d  work/pdfs/tipo-2.pdf' | sha256sum --check
+          pdfinfo work/pdfs/tipo-1.pdf | grep -E '^Pages: *32$'
+          pdfinfo work/pdfs/tipo-2.pdf | grep -E '^Pages: *32$'
+      - name: Render selected original pages as JPEG
+        shell: bash
+        run: |
+          set -euo pipefail
+          render_pages() {
+            local pdf="$1" prefix="$2"
+            shift 2
+            for page in "$@"; do
+              pdftoppm -f "$page" -l "$page" -r 240 -singlefile -jpeg -jpegopt quality=84,optimize=y "$pdf" "work/images/${prefix}-page-$(printf '%04d' "$page")"
+            done
+          }
+          render_pages work/pdfs/tipo-1.pdf tipo1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 21 22 23 24 25 26 27 28 29 30
+          render_pages work/pdfs/tipo-2.pdf tipo2 3 4 5 6 7 9 10 11 12 13 14 17 18 19 20 21 22 23 24 25 26 27 28 29
+          echo "JPEGs generated: $(find work/images -type f -name '*.jpg' | wc -l)"
+          test "$(find work/images -type f -name '*.jpg' | wc -l)" -eq 51
+      - name: Upload verified PDFs and rendered pages as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fgv-pcpr-2026-original-pdfs-and-page-images
+          path: work/
+          if-no-files-found: error
+          retention-days: 7
