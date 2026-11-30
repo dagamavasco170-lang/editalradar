@@ -925,7 +925,7 @@ export function ocrPreservesQuestionStructure(
 export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
   // O PDF serve somente para renderização; a transcrição vem exclusivamente das imagens.
   const info = command("pdfinfo", [pdfPath]);
-  const pageCount = Number(info.match(/^Pages:\\s+(\\d+)/m)?.[1] || 0);
+  const pageCount = Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
   if (!pageCount || pageCount > MAX_PDF_PAGES) throw new Error("PDF sem paginação identificável ou acima do limite de " + MAX_PDF_PAGES + " páginas.");
 
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "editalradar-image-ocr-"));
