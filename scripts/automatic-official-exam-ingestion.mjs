@@ -73,7 +73,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
   const humanApproved = common
     && Boolean(review.reviewed_by && review.reviewed_at)
     && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
-    && String(review.review_notes || "").replace(/\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim().length >= 30;
+    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 30;
   return Boolean(machineApproved || humanApproved);
 }
 
