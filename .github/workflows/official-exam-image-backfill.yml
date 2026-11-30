@@ -34,7 +34,7 @@ jobs:
       - name: Instalar Poppler
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Testar backfill
-        run: npx vitest run scripts/backfill-official-exam-page-images.node-test.mjs
+        run: node --test scripts/backfill-official-exam-page-images.node-test.mjs
       - name: Validar e simular/recuperar imagens
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
