@@ -47,4 +47,18 @@ describe("Radar AI question/tutor integration", () => {
     const plan = [{ id: "q2", score: 50 }, { id: "q4", score: 40 }, { id: "q3", score: 60 }];
     expect(selectQuestionWithLearningProfile({ currentQuestionId: "q1", plan, filteredQuestions: questions, learningProfile: profile })).toBe("q4");
   });
+  it("exposes mastery, weekly progress and adaptive sessions from the unified learning contract", () => {
+    const engine = buildRadarLearningInsights({
+      attempts,
+      questions,
+      now: new Date("2026-11-05T12:00:00Z"),
+      studyPlan: { subjects: ["Português", "Direito"], hours: 2, days: ["Seg", "Ter"] },
+    });
+    expect(engine.topicMastery.find(topic => topic.topic === "Crase")).toMatchObject({ attempts: 2, correct: 1, wrong: 1 });
+    expect(engine.weeklyStudyProgress.reduce((sum, day) => sum + day.attempts, 0)).toBe(3);
+    expect(engine.studySessions.reduce((sum, session) => sum + session.minutes, 0)).toBe(120);
+    expect(engine.dailyGoals).toHaveLength(2);
+    expect(engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0)).toBe(120);
+  });
+
 });
