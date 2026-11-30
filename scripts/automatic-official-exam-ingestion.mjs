@@ -23,6 +23,23 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
+export function deriveIngestionRunId(githubRunId = process.env.GITHUB_RUN_ID) {
+  const value = String(githubRunId ?? "").trim();
+  if (!/^\\d{1,24}$/.test(value)) return randomUUID();
+  const hex = createHash("sha256")
+    .update("editalradar:official-exam-ingestion:" + value)
+    .digest("hex")
+    .slice(0, 32);
+  const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    "4" + hex.slice(13, 16),
+    variant + hex.slice(17, 20),
+    hex.slice(20, 32)
+  ].join("-");
+}
+
 // Publish clean, fully evidenced text questions automatically. Items flagged by
 // any fidelity check require a matching, explicit human attestation instead.
 export function canAutoPublishOfficialQuestion(review = {}) {
@@ -2285,7 +2302,7 @@ async function finishRun(runId, report, status) {
 
 function createReport(mode) {
   return {
-    runId: randomUUID(),
+    runId: deriveIngestionRunId(),
     mode,
     startedAt: new Date().toISOString(),
     sourcesChecked: 0,
