@@ -901,7 +901,7 @@ async function supabaseRest(endpoint, init = {}) {
 }
 
 const OFFICIAL_PAGE_IMAGE_BUCKET = "official-exam-question-images";
-const OFFICIAL_PAGE_IMAGE_DPI = 120;
+const OFFICIAL_PAGE_IMAGE_DPI = 240;
 
 export function createOfficialPageImageUploadTarget(proofHash, page, supabaseUrl = SUPABASE_URL) {
   const projectOrigin = normalizeSupabaseProjectUrl(supabaseUrl);
@@ -1458,7 +1458,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       source_restrictions: ""
     };
     stage = diagnostic.stage = "extract_exam_pdf";
-    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata, ocrAllPages: true });
+    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
     const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
