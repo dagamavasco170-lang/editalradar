@@ -9,6 +9,7 @@ import {
   hasMissingSpacesAfterPunctuation,
   scoreTextSpacingQuality,
   parseTesseractTsv,
+  selectBestImageOcrPass,
   parseExamPages,
   ocrPreservesQuestionStructure,
   splitPdfColumns,
@@ -44,6 +45,17 @@ const metadata = {
   official_release_verified: true,
   question_format: "multiple_choice"
 };
+
+test("seleciona o melhor resultado de OCR entre diferentes segmentações da mesma imagem", () => {
+  const selected = selectBestImageOcrPass([
+    { psm: 3, text: "texto inicial", meanConfidence: 84, words: 30 },
+    { psm: 6, text: "texto mais legível", meanConfidence: 96, words: 28 },
+    { psm: 11, text: "texto parcial", meanConfidence: 90, words: 40 }
+  ]);
+  assert.equal(selected.psm, 6);
+  assert.equal(selected.meanConfidence, 96);
+  assert.equal(selectBestImageOcrPass([]).text, "");
+});
 
 test("propaga menor confiança e páginas de OCR quando a questão atravessa páginas", () => {
   const pages = [
