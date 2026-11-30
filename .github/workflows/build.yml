@@ -284,7 +284,9 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: https://editalradar-gamma.vercel.app/
           EXPECTED_APP_COMMIT: ${{ github.sha }}
-        run: npm run test:e2e
+        # A versão já foi validada no passo anterior. O alias da Vercel pode avançar
+        # enquanto a suíte funcional roda; repetir a asserção do SHA causaria falso negativo.
+        run: npm run test:e2e -- --grep-invert "confirma que o ambiente publicado serve o commit esperado"
       - name: Salvar evidências dos testes na Vercel
         if: always()
         uses: actions/upload-artifact@v7
