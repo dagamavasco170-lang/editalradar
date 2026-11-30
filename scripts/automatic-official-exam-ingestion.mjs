@@ -23,6 +23,25 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
+// Auto-publication is allowed only after an administrator attests to the exact
+// PDF hash and the exact prompt/options payload currently being processed.
+export function canAutoPublishOfficialQuestion(review = {}) {
+  const marker = String(review.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+  return Boolean(
+    review.status === "pending"
+    && review.rights_review_status === "accepted"
+    && review.reviewed_by
+    && review.reviewed_at
+    && review.source_document_sha256
+    && review.source_document_sha256 === review.expectedSourceDocumentSha256
+    && review.fingerprint
+    && review.fingerprint === review.expectedFingerprint
+    && marker
+    && marker[1].toLowerCase() === review.expectedContentSha256
+    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 30
+  );
+}
+
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 export function normalizeSupabaseProjectUrl(value) {
   let url;
@@ -1892,6 +1911,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       for (const item of output) {
           const published = await stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage);
           if (published === "published") report.published += 1;
+          else if (published === "staged") report.staged += 1;
           else if (published === "duplicate") report.duplicates += 1;
         }
       }
@@ -1902,7 +1922,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     report.questionsExtracted += questions.length;
     diagnostic.stage = "completed";
     diagnostic.status = output.length
-      ? (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible")
+      ? (mode === "publish" ? "pending_human_fidelity_review" : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
       : "quarantined";
     diagnostic.eligibleQuestions = output.length;
     diagnostic.coverage = Number(coverage.toFixed(4));
@@ -1921,7 +1941,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
 async function upsertImportAtSourcePosition(row, { replacePublished = false } = {}) {
   const sourceLookup = new URLSearchParams({
-    select: "id,status,rights_review_status,published_question_id",
+    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,reviewed_by,reviewed_at,review_notes",
     source_document_sha256: "eq." + row.source_document_sha256,
     source_page: "eq." + Number(row.source_page),
     source_question_number: "eq." + Number(row.source_question_number),
@@ -1934,11 +1954,25 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     const existing = existingRows[0];
     if (existing.status === "rejected" || existing.rights_review_status === "restricted") return null;
     if (existing.status !== "pending" && !replacePublished) return null;
+    const sameReviewedContent = existing.source_document_sha256 === row.source_document_sha256
+      && existing.fingerprint === row.fingerprint
+      && existing.source_url === row.source_url
+      && existing.exam_pdf_url === row.exam_pdf_url
+      && existing.rights_basis === row.rights_basis
+      && existing.official_release_verified === row.official_release_verified
+      && existing.license_proof_url === row.license_proof_url
+      && existing.source_terms_url === row.source_terms_url
+      && existing.source_restrictions === row.source_restrictions
+      && existing.rights_holder === row.rights_holder
+      && existing.source_license === row.source_license
+      && Boolean(existing.reviewed_by && existing.reviewed_at);
     const updatedRow = {
       ...row,
       published_question_id: null,
-      reviewed_by: null,
-      reviewed_at: null
+      reviewed_by: sameReviewedContent ? existing.reviewed_by : null,
+      reviewed_at: sameReviewedContent ? existing.reviewed_at : null,
+      review_notes: sameReviewedContent ? existing.review_notes : row.review_notes,
+      rights_review_status: sameReviewedContent ? existing.rights_review_status : row.rights_review_status
     };
     const updated = await supabaseRest(
       "study_exam_question_imports?id=eq." + encodeURIComponent(existing.id),
@@ -1992,51 +2026,6 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
     options: question.options,
     suggested_answer: item.answer,
     fingerprint: question.fingerprint,
-    rights_basis: "official_publication",
-    official_release_verified: true,
-    rights_holder: record.board,
-    license_proof_url: null,
-    source_terms_url: null,
-    source_restrictions: "",
-    source_license: null,
-    source_attribution: record.board + " — prova oficial publicada em " + record.source_url,
-    rights_review_status: "not_reviewed",
-    status: "pending",
-    review_notes: "Extraída e validada tecnicamente em modo de pré-cadastro. A origem oficial e o gabarito foram conferidos; a avaliação de reutilização/publicação permanece pendente. Execução " + runId,
-    created_by: null,
-    gabarito_source_url: answerKeyFile.url,
-    gabarito_document_sha256: evidence.answerKeySha256,
-    auto_validation_score: 100,
-    auto_validation_evidence: evidence,
-    auto_reviewed_at: new Date().toISOString(),
-    automation_run_id: runId
-  };
-  const importId = await upsertImportAtSourcePosition(row);
-  return importId ? "staged" : "duplicate";
-}
-
-async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
-  const question = item.question;
-  const evidence = item.evidence;
-  const row = {
-    board: record.board,
-    exam_name: record.exam_name,
-    exam_year: Number(record.exam_year),
-    discipline: record.discipline,
-    topic: record.topic || "Provas anteriores",
-    difficulty: "Intermediária",
-    question_format: question.question_format || questionFormatFor(record, { label: record.exam_name, url: proof.url }),
-    role_name: record.role_name || "",
-    source_url: record.source_url,
-    exam_pdf_url: proof.url,
-    source_document_sha256: evidence.proofSha256,
-    source_page: Number(question.source_page),
-    source_page_image_path: imagePathsByPage.get(Number(question.source_page)) || null,
-    source_question_number: Number(question.source_question_number),
-    prompt: question.prompt,
-    options: question.options,
-    suggested_answer: item.answer,
-    fingerprint: question.fingerprint,
     rights_basis: record.question_reuse_basis,
     official_release_verified: true,
     rights_holder: record.question_reuse_rights_holder || record.board,
@@ -2047,7 +2036,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     source_attribution: record.board + " — prova oficial publicada em " + record.source_url,
     rights_review_status: "accepted",
     status: "pending",
-    review_notes: "Reutilização aprovada em " + record.question_reuse_reviewed_at + ". " + String(record.question_reuse_review_notes || "").slice(0, 1000) + " Autovalidação integral e gabarito definitivo conferidos. Execução " + runId,
+    review_notes: "Pré-cadastro técnico. A transcrição literal de enunciado, todas as alternativas e elementos visuais ainda exige conferência humana diretamente no PDF oficial; OCR/IA/validação estrutural não substituem essa etapa. Não publicar até revisão humana integral e aprovação de direitos. Execução " + runId,
     created_by: null,
     gabarito_source_url: answerKeyFile.url,
     gabarito_document_sha256: evidence.answerKeySha256,
@@ -2056,9 +2045,49 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     auto_reviewed_at: new Date().toISOString(),
     automation_run_id: runId
   };
-  let importId = await upsertImportAtSourcePosition(row, { replacePublished: true });
+  return await upsertImportAtSourcePosition(row);
+}
 
+async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
+  const importId = await stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage);
   if (!importId) return "duplicate";
+
+  const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
+    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,auto_validation_evidence");
+  const review = Array.isArray(rows) ? rows[0] : null;
+  const expectedContentSha256 = sha256(JSON.stringify({
+    prompt: item.question.prompt,
+    options: item.question.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
+    answer: String(item.answer).toLowerCase(),
+    answerKeyUrl: answerKeyFile.url,
+    answerKeySha256: item.evidence.answerKeySha256
+  }));
+  if (!review || !canAutoPublishOfficialQuestion({
+    ...review,
+    expectedSourceDocumentSha256: item.evidence.proofSha256,
+    expectedFingerprint: item.question.fingerprint,
+    expectedContentSha256
+  })) return "staged";
+
+  // Preserve the reviewer attestation in immutable execution evidence because
+  // the publication RPC replaces the queue's operational review fields.
+  const autoEvidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
+    ? review.auto_validation_evidence
+    : {};
+  const attestation = {
+    reviewerId: review.reviewed_by,
+    reviewedAt: review.reviewed_at,
+    sourceDocumentSha256: review.source_document_sha256,
+    fingerprint: review.fingerprint,
+    contentSha256: expectedContentSha256,
+    notes: String(review.review_notes || "").replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").slice(0, 3800)
+  };
+  await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId), {
+    method: "PATCH",
+    body: JSON.stringify({
+      auto_validation_evidence: { ...autoEvidence, humanFidelityReview: attestation }
+    })
+  });
 
   const publishedId = await supabaseRest("rpc/publish_study_exam_question_import_automated", {
     method: "POST",
