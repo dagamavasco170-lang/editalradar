@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { objectPath, sha256, isQuestionPageMatch, rollbackLinkedPairs, countLinkedPairs } from "./backfill-official-exam-page-images.mjs";
+import { objectPath, sha256, isQuestionPageMatch, rollbackLinkedPairs, countLinkedPairs, validateApplyGuard } from "./backfill-official-exam-page-images.mjs";
 import { normalizeSupabaseProjectUrl } from "./automatic-official-exam-ingestion.mjs";
 
 test("gera caminhos estáveis para hash e página", () => {
@@ -79,4 +79,11 @@ test("contabiliza somente pares cuja importação foi efetivamente vinculada", (
     {},
   ]), 1);
   assert.equal(countLinkedPairs([]), 0);
+});
+
+test("production apply requires both service-role credentials and explicit environment enablement", () => {
+  assert.equal(validateApplyGuard({ apply: false }), true);
+  assert.throws(() => validateApplyGuard({ apply: true, serviceRoleKey: "", enabled: "true" }), /SERVICE_ROLE_KEY/);
+  assert.throws(() => validateApplyGuard({ apply: true, serviceRoleKey: "secret", enabled: "" }), /EXAM_IMAGE_BACKFILL_APPLY_ENABLED/);
+  assert.equal(validateApplyGuard({ apply: true, serviceRoleKey: "secret", enabled: "true" }), true);
 });
