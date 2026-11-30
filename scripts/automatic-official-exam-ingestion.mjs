@@ -748,6 +748,18 @@ export function collectSuspiciousSpacingQuestionPositions(diagnostics = []) {
   return [...positions.values()].sort((left, right) => left.page - right.page || left.questionNumber - right.questionNumber);
 }
 
+export function buildSpacingReviewDisposition(diagnostics = []) {
+  const candidates = collectSuspiciousSpacingQuestionPositions(diagnostics);
+  return {
+    candidates,
+    // OCR/parser heuristics may reject a re-extraction, but cannot invalidate
+    // an already published record without a human review of the official PDF.
+    existingQuestionsAction: candidates.length ? "preserve_published" : "no_action",
+    incomingQuestionsAction: candidates.length ? "stage_for_human_review" : "normal_validation",
+    automaticUnpublishAllowed: false
+  };
+}
+
 export function validateQuestionForAutoPublication(question, answer, questionFormat, { ocrAllowed = false } = {}) {
   const reasons = [];
   const prompt = String(question?.prompt || "").trim();
@@ -1713,43 +1725,19 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       }
     }
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : diagnostic.extractedQuestions;
-    const spacingQuarantineCandidates = collectSuspiciousSpacingQuestionPositions(parsingDiagnostics);
+    const spacingReviewDisposition = buildSpacingReviewDisposition(parsingDiagnostics);
+    const spacingQuarantineCandidates = spacingReviewDisposition.candidates;
     diagnostic.spacingQuarantineCandidates = spacingQuarantineCandidates;
     diagnostic.spacingQuarantined = [];
+    diagnostic.spacingReviewDisposition = {
+      existingQuestionsAction: spacingReviewDisposition.existingQuestionsAction,
+      incomingQuestionsAction: spacingReviewDisposition.incomingQuestionsAction,
+      automaticUnpublishAllowed: spacingReviewDisposition.automaticUnpublishAllowed
+    };
     // Candidate text is never copied into CI logs or persisted in the run report.
+    // Existing published rows remain intact; the new extraction is independently
+    // blocked by the question-level validation and kept out of auto-publication.
     diagnostic.questionParsingDiagnostics = parsingDiagnostics.map(({ repairCandidate, ...entry }) => entry);
-    if (mode === "publish" && spacingQuarantineCandidates.length) {
-      stage = diagnostic.stage = "quarantine_suspicious_spacing";
-      for (const candidate of spacingQuarantineCandidates) {
-        const questionId = await supabaseRest("rpc/quarantine_study_exam_question_import_automated", {
-          method: "POST",
-          body: JSON.stringify({
-            p_source_document_sha256: proofHash,
-            p_source_page: candidate.page,
-            p_source_question_number: candidate.questionNumber,
-            p_reason: "Texto com espaçamento entre palavras suspeito na extração do PDF. Item retirado do catálogo até reextração confiável ou revisão visual.",
-            p_run_id: runId
-          })
-        });
-        const quarantined = Number.isSafeInteger(Number(questionId)) && Number(questionId) > 0;
-        diagnostic.spacingQuarantined.push({
-          page: candidate.page,
-          questionNumber: candidate.questionNumber,
-          quarantined,
-          questionId: quarantined ? Number(questionId) : null
-        });
-        if (quarantined) {
-          report.quarantined += 1;
-          report.quarantineReasons.push({
-            booklet: examLink.url,
-            page: candidate.page,
-            question: candidate.questionNumber,
-            reasons: ["suspicious_word_spacing"],
-            action: "existing_published_question_unpublished_for_review"
-          });
-        }
-      }
-    }
     stage = diagnostic.stage = "extract_answer_key";
     const keyExtraction = answerKeyOcrExtraction;
     diagnostic.answerKeyPages = Number(keyExtraction.pageCount) || (Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null);
