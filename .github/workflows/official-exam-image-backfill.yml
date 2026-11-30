@@ -1,0 +1,70 @@
+name: Recuperar imagens originais de provas
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Simulação ou gravação
+        required: true
+        type: choice
+        default: dry-run
+        options: [dry-run, apply]
+      document_limit:
+        description: Limite de documentos por execução (máximo 10)
+        required: false
+        type: number
+        default: 2
+permissions:
+  contents: read
+concurrency:
+  group: official-exam-image-backfill
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: inputs.mode == 'dry-run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Testar backfill
+        run: node --test scripts/backfill-official-exam-page-images.node-test.mjs
+      - name: Executar simulação (somente leitura)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node scripts/backfill-official-exam-page-images.mjs --limit "${{ inputs.document_limit }}"
+
+  apply:
+    if: inputs.mode == 'apply'
+    # Configure this GitHub Environment with required reviewers before enabling real writes.
+    environment: official-exam-image-backfill-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Testar backfill
+        run: node --test scripts/backfill-official-exam-page-images.node-test.mjs
+      - name: Recuperar imagens (gravação)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EXAM_IMAGE_BACKFILL_APPLY_ENABLED: ${{ secrets.EXAM_IMAGE_BACKFILL_APPLY_ENABLED }}
+        run: node scripts/backfill-official-exam-page-images.mjs --apply --limit "${{ inputs.document_limit }}"
