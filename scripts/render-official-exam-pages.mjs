@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { constants as fsConstants, existsSync } from "node:fs";
-import { mkdir, open, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -42,7 +42,7 @@ export async function renderOfficialExamPages({ pdfPath, outputDirectory, pages 
     sourceHandle = null;
     if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("O arquivo informado não possui assinatura PDF válida.");
 
-    tempDirectory = await import("node:fs/promises").then(fs => fs.mkdtemp(path.join(os.tmpdir(), "editalradar-render-")));
+    tempDirectory = await mkdtemp(path.join(os.tmpdir(), "editalradar-render-"));
     const safePdf = path.join(tempDirectory, "source.pdf");
     const safeHandle = await open(safePdf, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
     try { await safeHandle.writeFile(bytes); await safeHandle.sync(); } finally { await safeHandle.close(); }
