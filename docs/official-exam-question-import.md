@@ -36,7 +36,7 @@ O OCR de texto não interpreta semanticamente imagens, gráficos, mapas ou charg
 
 O manifesto inclui `qualityReview`, com alertas determinísticos para páginas com pouco texto, questões rejeitadas por estrutura incompleta, dependência de conteúdo visual, OCR abaixo do limiar e lacunas de numeração quando `expected_question_count` é informado nos metadados. Os alertas indicam páginas e números de questão para facilitar a conferência.
 
-`autoPublishAllowed` permanece sempre `false`; mesmo quando não há alertas, a revisão humana, a conferência do gabarito definitivo e a análise dos direitos de reutilização continuam obrigatórias. A workflow exige habilitação explícita (`EXAM_IMPORT_AUTOPUBLISH_ENABLED=true`) para aceitar um disparo manual em modo `publish`; o padrão é `false`. A camada preserva imagens de todas as páginas e executa OCR integral, mas ainda não interpreta semanticamente figuras, tabelas complexas ou fórmulas em imagem, nem comprova correção factual.
+`autoPublishAllowed` no resumo de qualidade permanece conservadoramente `false`. A etapa separada de publicação pode aceitar apenas questões textuais que passem por todos os gates individuais, com correspondência integral ao gabarito definitivo e decisão de direitos previamente registrada. Questões com OCR fraco/incompleto ou dependência visual permanecem em quarentena para revisão humana. O modo `publish` exige disparo manual e habilitação explícita (`EXAM_IMPORT_AUTOPUBLISH_ENABLED=true`); o padrão é `false`. A camada preserva imagens de todas as páginas e executa OCR integral, mas ainda não interpreta semanticamente figuras, tabelas complexas ou fórmulas em imagem, nem comprova correção factual.
 
 ## Critérios de qualidade
 
