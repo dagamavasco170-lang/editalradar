@@ -740,6 +740,45 @@ async function supabaseRest(endpoint, init = {}) {
   return body ? JSON.parse(body) : null;
 }
 
+const OFFICIAL_PAGE_IMAGE_BUCKET = "official-exam-question-images";
+const OFFICIAL_PAGE_IMAGE_DPI = 120;
+
+async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers) {
+  if (!authConfigured()) throw new Error("Armazenamento de imagens exige Supabase configurado.");
+  const pages = [...new Set(pageNumbers.map(Number))].filter(page => Number.isInteger(page) && page >= 1 && page <= MAX_SOURCE_PAGES).sort((a,b)=>a-b);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-source-pages-"));
+  const stored = new Map();
+  try {
+    for (const page of pages) {
+      const filename = "page-" + String(page).padStart(4, "0") + ".jpg";
+      const prefix = path.join(directory, "source-page");
+      execFileSync("pdftoppm", [
+        "-f", String(page), "-l", String(page), "-r", String(OFFICIAL_PAGE_IMAGE_DPI),
+        "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdfPath, prefix
+      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
+      const imagePath = prefix + ".jpg";
+      const image = await readFile(imagePath);
+      if (image.length < 100 || image.length > 5 * 1024 * 1024
+        || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
+        throw new Error("Imagem original inválida ou acima de 5 MB na página " + page + ".");
+      }
+      const objectPath = proofHash + "/" + filename;
+      const url = SUPABASE_URL + "/storage/v1/object/" + OFFICIAL_PAGE_IMAGE_BUCKET + "/" + objectPath.split("/").map(encodeURIComponent).join("/");
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { ...authHeaders, "Content-Type": "image/jpeg", "x-upsert": "true" },
+        body: image,
+        signal: AbortSignal.timeout(45000)
+      });
+      if (!response.ok) throw new Error("Falha ao armazenar a imagem da página " + page + " (HTTP " + response.status + "): " + (await response.text()).slice(0, 400));
+      stored.set(page, objectPath);
+    }
+    return stored;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 async function loadRegisteredSources(mode = "dry-run") {
   const configuredSources = JSON.parse(await readFile(new URL("./official-exam-sources.json", import.meta.url), "utf8"));
   const staticRows = [
@@ -1424,19 +1463,28 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       });
       output.length = 0;
     }
-    if (mode === "stage" && output.length) {
-      if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");
+    if ((mode === "stage" || mode === "publish") && output.length) {
+      stage = diagnostic.stage = "render_and_store_original_pages";
+      const imagePathsByPage = await renderAndStoreOfficialPageImages(
+        proofPath,
+        proofHash,
+        output.map(item => Number(item.question.source_page))
+      );
+      diagnostic.originalPageImagesStored = imagePathsByPage.size;
+      if (mode === "stage") {
+        if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");
       for (const item of output) {
-        const result = await stageExamQuestion(record, item, proof, answerKeyFile, runId);
+        const result = await stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage);
         if (result === "staged") report.staged += 1;
         else if (result === "duplicate") report.duplicates += 1;
-      }
-    } else if (mode === "publish" && output.length) {
-      if (!runId) throw new Error("Execução de publicação sem identificador de auditoria.");
+        }
+      } else {
+        if (!runId) throw new Error("Execução de publicação sem identificador de auditoria.");
       for (const item of output) {
-        const published = await stageAndPublish(record, item, proof, answerKeyFile, runId);
-        if (published === "published") report.published += 1;
-        else if (published === "duplicate") report.duplicates += 1;
+          const published = await stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage);
+          if (published === "published") report.published += 1;
+          else if (published === "duplicate") report.duplicates += 1;
+        }
       }
     } else {
       report.readyToPublish += output.length;
@@ -1513,7 +1561,7 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     : null;
 }
 
-async function stageExamQuestion(record, item, proof, answerKeyFile, runId) {
+async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
   const question = item.question;
   const evidence = item.evidence;
   const row = {
@@ -1529,6 +1577,7 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId) {
     exam_pdf_url: proof.url,
     source_document_sha256: evidence.proofSha256,
     source_page: Number(question.source_page),
+    source_page_image_path: imagePathsByPage.get(Number(question.source_page)) || null,
     source_question_number: Number(question.source_question_number),
     prompt: question.prompt,
     options: question.options,
@@ -1557,7 +1606,7 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId) {
   return importId ? "staged" : "duplicate";
 }
 
-async function stageAndPublish(record, item, proof, answerKeyFile, runId) {
+async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
   const question = item.question;
   const evidence = item.evidence;
   const row = {
