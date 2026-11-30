@@ -640,7 +640,7 @@ test("sincroniza as páginas principais com a URL e o histórico do navegador", 
   await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
   await expect(page).toHaveURL(/#estudos$/);
 
-  await page.getByRole("button", { name: "Concursos" }).click();
+  await page.getByRole("button", { name: "Concursos", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Encontre concursos/ })).toBeVisible();
   await expect(page).toHaveURL(/#concursos$/);
 
