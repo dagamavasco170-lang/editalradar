@@ -22,6 +22,7 @@ import {
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
+  inferBoard,
   variantIdentity,
   extractExamVariantFromText
 } from "./automatic-official-exam-ingestion.mjs";
@@ -807,4 +808,17 @@ test("only promotes unreviewed pending official-publication imports", () => {
   assert.equal(canPromoteStagedImport({ ...staged, official_release_verified: false }), false);
   assert.equal(canPromoteStagedImport({ ...staged, published_question_id: 999 }), false);
   assert.equal(canPromoteStagedImport(null), false);
+});
+
+test("recognizes additional official exam boards without accepting lookalike hosts", () => {
+  const cases = [
+    ["https://portal.concursos.idecan.org.br/", "IDECAN"],
+    ["https://www.iades.com.br/", "IADES"],
+    ["https://2026pseducasj.fepese.org.br/", "FEPESE"],
+    ["https://www.fundatec.org.br/", "Fundatec"],
+    ["https://cdnsite.consulplan.net/concursos/1776/prova.pdf", "Instituto Consulplan"],
+    ["https://portal.editais.legalleconcursos.com.br/", "Legalle"]
+  ];
+  for (const [url, expected] of cases) assert.equal(inferBoard(url), expected);
+  assert.equal(inferBoard("https://idecan.org.br.attacker.example/"), "");
 });
