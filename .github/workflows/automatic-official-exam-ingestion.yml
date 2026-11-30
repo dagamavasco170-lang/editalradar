@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 35
     env:
       # Agenda e push deixam novas descobertas em staging; publicação exige disparo manual explícito.
-      EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'true' }}
+      EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'false' }}
       EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
       INGESTION_REPORT_PATH: .cache/official-exam-ingestion-report.json
     steps:
@@ -104,6 +104,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
+          EXAM_VISION_ENABLED: ${{ vars.EXAM_VISION_ENABLED || 'false' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 15 }}"
