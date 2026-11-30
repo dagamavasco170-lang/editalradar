@@ -1069,7 +1069,7 @@ export async function analyzeExamPageImage({ imageBytes, apiKey, fetchImpl = fet
   return parseExamVisionAnalysis(text);
 }
 
-async function analyzeQuestionVisualPages(questions, renderedPages, diagnostic) {
+async function analyzeQuestionVisualPages(questions, renderedPages, diagnostic, { allowExternal = false } = {}) {
   const candidates = new Set();
   for (const question of questions) {
     if (!questionNeedsVisualReview(question)) continue;
@@ -1079,7 +1079,7 @@ async function analyzeQuestionVisualPages(questions, renderedPages, diagnostic) 
       if (Number.isInteger(pageNumber) && renderedPages.has(pageNumber)) candidates.add(pageNumber);
     }
   }
-  const enabled = process.env.EXAM_VISION_ENABLED === "true";
+  const enabled = allowExternal && process.env.EXAM_VISION_ENABLED === "true";
   const apiKey = String(process.env.GEMINI_API_KEY || "");
   const results = new Map();
   if (!enabled || !apiKey) {
@@ -1756,7 +1756,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
     );
     stage = diagnostic.stage = "optional_multimodal_visual_review";
-    const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, diagnostic);
+    const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, diagnostic, { allowExternal: mode !== "dry-run" });
     diagnostic.extractedQuestionNumbers = questions
       .map(question => Number(question.source_question_number))
       .filter(number => Number.isInteger(number) && number > 0)
