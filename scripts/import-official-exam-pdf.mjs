@@ -1121,7 +1121,8 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
     pages,
     questions,
     diagnostics: questionParsingDiagnostics,
-    expectedQuestionCount: metadata.expected_question_count
+    expectedQuestionCount: metadata.expected_question_count,
+    requireImageOcr: true
   });
   if (manifest.qualityReview.flags.length) {
     warnings.push("Revisão de qualidade necessária: " + manifest.qualityReview.flags.map(flag => flag.code).join(", ") + ".");
