@@ -11,7 +11,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { concursos } from "../src/data/concursos.js";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
-import { extractPdfPages, hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, scoreTextSpacingQuality, sha256 } from "./import-official-exam-pdf.mjs";
+import { extractPdfPages, hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, parseTesseractTsv, scoreTextSpacingQuality, sha256 } from "./import-official-exam-pdf.mjs";
 
 export const MAX_SOURCE_PAGES = 120;
 export const MAX_DOCUMENTS_PER_RUN = 15;
@@ -1360,6 +1360,31 @@ function validateContext(record) {
   );
 }
 
+async function readExamVariantFromRenderedCoverImages(pdfPath) {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "editalradar-cover-image-ocr-"));
+  try {
+    const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8", maxBuffer: 1024 * 1024, timeout: 15000 });
+    const pageCount = Number(info.match(/^Pages:\\s+(\\d+)/m)?.[1] || 0);
+    if (!pageCount) throw new Error("Não foi possível identificar as páginas da capa.");
+    const renderedText = [];
+    for (let page = 1; page <= Math.min(2, pageCount); page += 1) {
+      const prefix = path.join(tempDir, "cover-" + page);
+      execFileSync("pdftoppm", ["-f", String(page), "-l", String(page), "-r", "240", "-singlefile", "-png", pdfPath, prefix], {
+        encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30000, stdio: ["ignore", "pipe", "pipe"]
+      });
+      const imagePath = prefix + ".png";
+      const tsv = execFileSync("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", "3", "tsv"], {
+        encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 30000, stdio: ["ignore", "pipe", "pipe"]
+      });
+      const ocr = parseTesseractTsv(tsv);
+      if (ocr.meanConfidence >= 92 && ocr.text) renderedText.push(ocr.text);
+    }
+    return renderedText.join("\\n");
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
 async function processDocument(record, examLink, keyLink, mode, runId, report, fetchImpl = null) {
   const diagnostic = { examUrl: examLink.url, answerKeyUrl: keyLink.url, stage: "download_exam", extractedQuestions: 0, answerKeyPages: null, answerKeySections: [], parsedAnswers: 0 };
   let stage = diagnostic.stage;
@@ -1397,13 +1422,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const proofHash = sha256(proof.bytes);
     let printedVariant = "";
     try {
-      const coverText = execFileSync("pdftotext", [
-        "-f", "1", "-l", "2", "-layout", "-enc", "UTF-8", proofPath, "-"
-      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000 });
+      const coverText = await readExamVariantFromRenderedCoverImages(proofPath);
       printedVariant = extractExamVariantFromText(coverText);
     } catch {
-      // A leitura da capa é auxiliar. O importador continua protegido pelo
-      // vínculo de origem e não inventa a variante quando não consegue lê-la.
+      // A capa é lida exclusivamente das imagens renderizadas. Se o OCR falhar,
+      // a variante impressa fica desconhecida e não é inferida do texto do PDF.
     }
     const registeredVariant = variantIdentity([examLink.label, examLink.url].join(" "));
     if (printedVariant && registeredVariant && printedVariant !== registeredVariant) {
