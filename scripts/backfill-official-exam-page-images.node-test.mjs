@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { objectPath, sha256, isQuestionPageMatch } from "./backfill-official-exam-page-images.mjs";
+import { normalizeSupabaseProjectUrl } from "./automatic-official-exam-ingestion.mjs";
 
 test("gera caminhos estáveis para hash e página", () => {
   assert.equal(objectPath("a".repeat(64), 2), "a".repeat(64) + "/page-0002.jpg");
@@ -26,4 +27,12 @@ test("só associa imagem quando hash do documento e página coincidem", () => {
   assert.equal(isQuestionPageMatch(row, null), false);
   assert.equal(isQuestionPageMatch({ ...row, source_document_sha256: "invalid" }, question), false);
   assert.equal(isQuestionPageMatch({ ...row, source_page: 121 }, { ...question, source_page: 121 }), false);
+});
+
+test("normaliza e restringe o destino REST a um projeto Supabase HTTPS", () => {
+  assert.equal(normalizeSupabaseProjectUrl("https://xrdtqbatynoofkjtjgeq.supabase.co/"), "https://xrdtqbatynoofkjtjgeq.supabase.co");
+  assert.equal(normalizeSupabaseProjectUrl("https://evil.example"), "");
+  assert.equal(normalizeSupabaseProjectUrl("http://xrdtqbatynoofkjtjgeq.supabase.co"), "");
+  assert.equal(normalizeSupabaseProjectUrl("https://user:pass@xrdtqbatynoofkjtjgeq.supabase.co"), "");
+  assert.equal(normalizeSupabaseProjectUrl("https://xrdtqbatynoofkjtjgeq.supabase.co/path"), "");
 });
