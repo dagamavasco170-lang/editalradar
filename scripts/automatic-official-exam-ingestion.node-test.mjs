@@ -633,12 +633,49 @@ test("auto-publication gate accepts OCR only when the caller confirms high confi
     ],
     ocr_used: true,
     ocr_confidence: 96,
+    ocr_pages: [1],
+    ocr_failed: false,
     review_notes: "Extração estruturada com OCR de alta confiança."
   };
   const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: question.ocr_confidence >= 92 });
   assert.equal(result.approved, true);
   assert.equal(result.checks.parserTextOnly, true);
   assert.equal(result.checks.textSpacingValid, true);
+});
+
+test("auto-publication gate rejects questions with one low-confidence OCR page", () => {
+  const question = {
+    prompt: "O candidato deverá analisar a situação descrita e identificar, com fundamento na legislação aplicável, a providência administrativa adequada para a solução do caso concreto apresentado.",
+    options: [
+      { id: "a", text: "Adotar a providência prevista na norma aplicável ao caso concreto." },
+      { id: "b", text: "Ignorar a legislação e decidir com base apenas na preferência pessoal." }
+    ],
+    ocr_used: true,
+    ocr_confidence: 87,
+    ocr_pages: [4, 5],
+    ocr_failed: true,
+    review_notes: "OCR aplicado em duas páginas."
+  };
+  const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: false });
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.some(reason => reason.includes("confiança mínima")));
+  assert.ok(result.reasons.some(reason => reason.includes("OCR incompleto")));
+});
+
+test("auto-publication gate requires page traceability for image OCR", () => {
+  const question = {
+    prompt: "O candidato deverá analisar a situação descrita e identificar, com fundamento na legislação aplicável, a providência administrativa adequada para a solução do caso concreto apresentado.",
+    options: [
+      { id: "a", text: "Adotar a providência prevista na norma aplicável ao caso concreto." },
+      { id: "b", text: "Ignorar a legislação e decidir com base apenas na preferência pessoal." }
+    ],
+    ocr_used: true,
+    ocr_confidence: 99,
+    review_notes: "OCR aplicado."
+  };
+  const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: true });
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.some(reason => reason.includes("rastreabilidade")));
 });
 
 test("auto-publication gate preserves valid Portuguese morphology instead of treating it as concatenation", () => {
