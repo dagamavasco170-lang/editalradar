@@ -633,3 +633,52 @@ test("orientação inicial conduz ao cadastro e à área de estudos e respeita a
   await page.reload();
   await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
 });
+
+
+test("sincroniza as páginas principais com a URL e o histórico do navegador", async ({ page }) => {
+  await page.goto("./#estudos");
+  await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
+  await expect(page).toHaveURL(/#estudos$/);
+
+  await page.getByRole("button", { name: "Concursos" }).click();
+  await expect(page.getByRole("heading", { name: /Encontre concursos/ })).toBeVisible();
+  await expect(page).toHaveURL(/#concursos$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#estudos$/);
+  await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/#concursos$/);
+  await expect(page.getByRole("heading", { name: /Encontre concursos/ })).toBeVisible();
+});
+
+test("permite compartilhar e reabrir diretamente a ficha de um concurso", async ({ page }) => {
+  await page.goto("./");
+  await page.getByPlaceholder("Buscar cargo ou órgão...").fill("Polícia Civil");
+  const contestCard = page.locator(".contest-card").filter({ hasText: "Agente e Escrivão de Polícia Civil" });
+  await expect(contestCard).toHaveCount(1);
+  await contestCard.getByRole("button", { name: /Ver detalhes/ }).click();
+
+  await expect(page.getByRole("heading", { name: "Agente e Escrivão de Polícia Civil" })).toBeVisible();
+  await expect(page).toHaveURL(/#concurso\/.+\?origem=concursos$/);
+  const shareableUrl = page.url();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Agente e Escrivão de Polícia Civil" })).toBeVisible();
+  await expect(page).toHaveURL(shareableUrl);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#concursos$/);
+  await expect(page.getByRole("heading", { name: /Encontre concursos/ })).toBeVisible();
+});
+
+test("mostra a orientação inicial já no primeiro acesso ao catálogo", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toBeVisible();
+  await page.getByRole("button", { name: "Dispensar orientação inicial" }).click();
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
+});
