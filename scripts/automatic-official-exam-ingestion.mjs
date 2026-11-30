@@ -705,24 +705,28 @@ export function canPromoteStagedImport(existing) {
   );
 }
 
+function matchesBoardDomain(host, domain) {
+  return host === domain || host.endsWith("." + domain);
+}
+
 export function inferBoard(value) {
   let host = "";
-  try { host = new URL(value).hostname.toLowerCase(); } catch { return ""; }
-  if (host.includes("cebraspe.org.br")) return "Cebraspe";
+  try { host = new URL(value).hostname.toLowerCase().replace(/\.$/, ""); } catch { return ""; }
+  if (matchesBoardDomain(host, "cebraspe.org.br")) return "Cebraspe";
   if (host === "conhecimento.fgv.br" || host.endsWith(".fgv.br")) return "FGV";
-  if (host.includes("concursosfcc.com.br")) return "FCC";
-  if (host.includes("vunesp.com.br")) return "Vunesp";
-  if (host.includes("institutoaocp.org.br")) return "Instituto AOCP";
-  if (host.includes("ibfc.org.br")) return "IBFC";
-  if (host.includes("quadrix.org.br")) return "Quadrix";
-  if (host.includes("igeduc.org.br") || host.includes("igeduc.selecao.net.br")) return "IGEDUC";
-  if (host.includes("fundacaolasalle.org.br")) return "Fundação La Salle";
-  if (host === "idecan.org.br" || host.endsWith(".idecan.org.br")) return "IDECAN";
-  if (host.includes("iades.com.br")) return "IADES";
-  if (host.includes("fepese.org.br")) return "FEPESE";
-  if (host.includes("fundatec.org.br")) return "Fundatec";
-  if (host.includes("consulplan.net")) return "Instituto Consulplan";
-  if (host.includes("institutolegalle.org.br") || host.includes("legalleconcursos.com.br")) return "Legalle";
+  if (matchesBoardDomain(host, "concursosfcc.com.br") || matchesBoardDomain(host, "fcc.org.br")) return "FCC";
+  if (matchesBoardDomain(host, "vunesp.com.br")) return "Vunesp";
+  if (matchesBoardDomain(host, "institutoaocp.org.br")) return "Instituto AOCP";
+  if (matchesBoardDomain(host, "ibfc.org.br")) return "IBFC";
+  if (matchesBoardDomain(host, "quadrix.org.br")) return "Quadrix";
+  if (matchesBoardDomain(host, "igeduc.org.br") || matchesBoardDomain(host, "igeduc.selecao.net.br")) return "IGEDUC";
+  if (matchesBoardDomain(host, "fundacaolasalle.org.br")) return "Fundação La Salle";
+  if (matchesBoardDomain(host, "idecan.org.br")) return "IDECAN";
+  if (matchesBoardDomain(host, "iades.com.br")) return "IADES";
+  if (matchesBoardDomain(host, "fepese.org.br")) return "FEPESE";
+  if (matchesBoardDomain(host, "fundatec.org.br")) return "Fundatec";
+  if (matchesBoardDomain(host, "consulplan.net")) return "Instituto Consulplan";
+  if (matchesBoardDomain(host, "institutolegalle.org.br") || matchesBoardDomain(host, "legalleconcursos.com.br")) return "Legalle";
   return "";
 }
 
