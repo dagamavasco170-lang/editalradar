@@ -26,6 +26,10 @@ O catálogo combina concursos federais e oportunidades estaduais e municipais, c
 
 O catálogo também pode exibir registros preliminares de Alagoas identificados em listagens secundárias. Eles são marcados como “Concurso listado · verificar edital e cronograma”, não representam confirmação individual por edital oficial e não devem ser usados como prova de vagas, requisitos, inscrições ou datas. Esses registros ficam fora da soma de vagas exibida no aplicativo. A publicação oficial do órgão ou da banca deve ser consultada antes de qualquer decisão.
 
+## Política obrigatória para questões oficiais
+
+Toda ingestão, extração, OCR, revisão, edição e publicação de questões oficiais deve seguir a [Política de Transcrição Fiel do PDF Oficial](./docs/QUESTION_TRANSCRIPTION_POLICY.md). A regra vale para automações, GitHub Actions, scripts, serviços, agentes e operações administrativas: conferir cada enunciado e alternativa diretamente com o PDF oficial, preservar o texto e os elementos originais e manter em revisão manual qualquer item não confirmado. As instruções para agentes estão em [AGENTS.md](./AGENTS.md) e em `.github/instructions/`.
+
 ## Funcionalidades
 
 - Busca por cargo, órgão, ato e escolaridade.
