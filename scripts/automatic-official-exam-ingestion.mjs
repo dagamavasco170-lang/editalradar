@@ -701,7 +701,11 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
   if (!options.some(option => String(option?.id || "").toLowerCase() === String(answer || "").toLowerCase())) {
     reasons.push("gabarito não corresponde a uma alternativa");
   }
-  if (question?.ocr_used && !ocrAllowed) reasons.push("questão depende de OCR sem confiança visual mensurável");
+  if (question?.ocr_used && !ocrAllowed) reasons.push("OCR da imagem abaixo da confiança mínima de 92%");
+  if (question?.ocr_failed) reasons.push("OCR incompleto em uma ou mais páginas que contêm a questão");
+  if (question?.ocr_used && (!Array.isArray(question?.ocr_pages) || question.ocr_pages.length === 0)) {
+    reasons.push("questão sem rastreabilidade das páginas lidas por OCR");
+  }
   const notes = normalizeDocumentLabel(question?.review_notes || "");
   if (/imagem|figura|grafico|tabela|mapa|charge|tirinha|texto externo|extracao incompleta|revisao visual/.test(notes)) {
     reasons.push("possível dependência de conteúdo visual ou externo");
