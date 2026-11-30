@@ -832,3 +832,13 @@ test("recognizes FEPESE bundled exam PDFs without treating preliminary keys as f
   assert.equal(classifyOfficialPdfLink(links[0]), "exam_pdf");
   assert.equal(classifyOfficialPdfLink(links[1]), "definitive_answer_key");
 });
+
+test("detects FEPESE exam PDFs whose filename is inside a query parameter", () => {
+  const links = extractOfficialPdfLinks(
+    '<a href="?arquivo=AE1.pdf&go=download&inline=1">Auxiliar de Ensino - Intérprete Educacional</a><a href="?arquivo=gabarito.pdf&go=download">Gabarito Provisório</a>',
+    "https://2026pseducasj.fepese.org.br/?go=provas_20261018"
+  );
+  assert.equal(links.length, 2);
+  assert.equal(classifyOfficialPdfLink(links[0], "PROVAS E GABARITO PROVISÓRIO"), "exam_pdf");
+  assert.equal(classifyOfficialPdfLink(links[1], "PROVAS E GABARITO PROVISÓRIO"), "preliminary_answer_key");
+});
