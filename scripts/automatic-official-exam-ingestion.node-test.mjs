@@ -30,9 +30,34 @@ import {
   filterSourcesByConfiguredUrls,
   inferBoard,
   variantIdentity,
-  extractExamVariantFromText
+  extractExamVariantFromText,
+  normalizeSupabaseProjectUrl,
+  createOfficialPageImageUploadTarget
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+test("constrains official page image uploads to a canonical HTTPS Supabase project", () => {
+  const hash = "a".repeat(64);
+  assert.equal(normalizeSupabaseProjectUrl("https://example.supabase.co/"), "https://example.supabase.co");
+  for (const invalid of [
+    "http://example.supabase.co",
+    "https://example.supabase.co.attacker.example",
+    "https://user:pass@example.supabase.co",
+    "https://example.supabase.co:8443",
+    "https://example.supabase.co/storage",
+    "https://example.supabase.co/?target=elsewhere",
+    "https://example.supabase.co/#fragment"
+  ]) assert.equal(normalizeSupabaseProjectUrl(invalid), "", invalid);
+
+  const target = createOfficialPageImageUploadTarget(hash, 12, "https://example.supabase.co/");
+  assert.deepEqual(target, {
+    objectPath: hash + "/page-0012.jpg",
+    url: "https://example.supabase.co/storage/v1/object/official-exam-question-images/" + hash + "/page-0012.jpg"
+  });
+  assert.throws(() => createOfficialPageImageUploadTarget("not-a-hash", 12, "https://example.supabase.co"), /Hash SHA-256/);
+  assert.throws(() => createOfficialPageImageUploadTarget(hash, 0, "https://example.supabase.co"), /Número de página/);
+  assert.throws(() => createOfficialPageImageUploadTarget(hash, 12, "https://attacker.example"), /origem HTTPS canônica/);
+});
 
 test("extracts only bounded, valid PDF entries from official ZIP archives", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-zip-test-"));
