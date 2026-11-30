@@ -53,3 +53,13 @@ export function validateTutorCandidate(candidate, source) {
     },
   };
 }
+
+/** A tutor answer is available only after this user has submitted the question. */
+export function hasQuestionAttempt(progress, questionId) {
+  const attempts = Array.isArray(progress?.attempts) ? progress.attempts : [];
+  const acceptedIds = new Set([String(questionId), "licensed-" + String(questionId)]);
+  return attempts.some(attempt =>
+    acceptedIds.has(String(attempt?.questionId ?? ""))
+    && typeof attempt?.correct === "boolean"
+  );
+}
