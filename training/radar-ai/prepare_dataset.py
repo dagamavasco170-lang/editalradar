@@ -21,7 +21,7 @@ def validate_sft_training_data(data_dir):
     data_dir = Path(data_dir)
     manifest_path = data_dir / "sft-manifest.json"
     if not manifest_path.is_file():
-        raise DatasetError("SFT bloqueado: sft-manifest.json não encontrado; execute prepare_dataset.py.")
+        raise DatasetError("SFT bloqueado: manifesto sft-manifest.json não encontrado; execute prepare_dataset.py.")
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
