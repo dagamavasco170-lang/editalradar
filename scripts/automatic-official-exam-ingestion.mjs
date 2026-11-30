@@ -101,8 +101,8 @@ export function mergeImportWithHumanFidelityReview(existing, row) {
     answerKeySha256: String(existing?.gabarito_document_sha256 ?? "")
   }));
   const notes = String(existing?.review_notes || "");
-  const marker = notes.match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
-  const descriptiveNotes = notes.replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim();
+  const marker = notes.match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+  const descriptiveNotes = notes.replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim();
   const preserveReview = Boolean(
     existing && row
     && marker && marker[1].toLowerCase() === contentSha256
