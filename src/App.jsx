@@ -543,6 +543,10 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   }, [catalog]);
 
   useEffect(() => {
+    if (authReady && page === "admin" && !isAdmin) setPage("concursos");
+  }, [authReady, isAdmin, page]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const nextHash = buildAppRoute({ page, contestId: selected?.id, detailOrigin });
     const nextUrl = window.location.pathname + window.location.search + nextHash;
