@@ -69,13 +69,13 @@ export function decodeHtmlEntities(value) {
 function extractAnchorLabel(attributes, innerHtml) {
   const metadata = [];
   for (const name of ["aria-label", "title", "data-label"]) {
-    const match = String(attributes || "").match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+    const match = String(attributes || "").match(new RegExp("\\b" + name + "\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
     const value = match?.[1] ?? match?.[2];
     if (value) metadata.push(value);
   }
   for (const match of String(innerHtml || "").matchAll(/<(?:img|input)\b([^>]*)>/gi)) {
     for (const name of ["alt", "title", "aria-label", "value"]) {
-      const attribute = match[1].match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+      const attribute = match[1].match(new RegExp("\\b" + name + "\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
       const value = attribute?.[1] ?? attribute?.[2];
       if (value) metadata.push(value);
     }
@@ -1016,7 +1016,7 @@ export function questionNeedsVisualReview(question) {
 export function parseExamVisionAnalysis(value) {
   let parsed = value;
   if (typeof value === "string") {
-    const cleaned = value.trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+    const cleaned = value.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
     try { parsed = JSON.parse(cleaned); } catch { throw new Error("A análise visual não retornou JSON válido."); }
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Formato de análise visual inválido.");
@@ -1064,7 +1064,7 @@ export async function analyzeExamPageImage({ imageBytes, apiKey, fetchImpl = fet
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Gemini Vision HTTP " + response.status + ": " + String(payload?.error?.message || "falha no provedor").slice(0, 300));
-  const text = (payload?.candidates?.[0]?.content?.parts || []).map(part => part?.text || "").join("\\n").trim();
+  const text = (payload?.candidates?.[0]?.content?.parts || []).map(part => part?.text || "").join("\n").trim();
   if (!text) throw new Error("Gemini Vision não retornou análise.");
   return parseExamVisionAnalysis(text);
 }
