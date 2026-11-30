@@ -125,7 +125,7 @@ export function classifyOfficialPdfLink(link, pageText = "", notes = "") {
   // Candidate-level negative evidence must win. Broad contest page text is not
   // allowed to turn demand files, lists or administrative PDFs into exam booklets.
   if (/\b(demanda|atendimento especial|relacao|lista de candidatos|candidatos|portador deficiencia|deficiencia|isencao|inclusao|convocacao|homologacao|resultado|retificacao|cronograma|comunicado|recurso|inscricao|solicitacao|edital)\b/.test(linkSignal)) return "other";
-  if (/\b(gab(?:arito)?|respostas?)\b/.test(linkSignal)) {
+  // Alguns portais publicam o caderno junto com o gabarito preliminar no mesmo PDF.\n  // O caderno continua elegível como prova; a resposta usada vem do arquivo definitivo separado.\n  if (/\bprovas?\s+e\s+gabarito\s+(?:oficial\s+)?(?:preliminar|provisorio)\b/.test(linkSignal)) return "exam_pdf";\n  if (/\b(gab(?:arito)?|respostas?)\b/.test(linkSignal)) {
     if (/\b(preliminar|provisorio|rascunho)\b/.test(linkSignal)) return "preliminary_answer_key";
     return isDefinitiveAnswerKey(linkSignal, pageText, notes) ? "definitive_answer_key" : "unconfirmed_answer_key";
   }
