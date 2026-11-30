@@ -24,11 +24,19 @@ A Lei 9.610/1998 exclui textos de atos oficiais de proteção autoral (art. 8º,
 
 O modo `stage` preserva o trabalho de extração e permite que os itens sejam revisados; não os torna automaticamente públicos. O modo `publish` exige uma decisão de fonte documentada. A autorização não precisa ser repetida para cada item quando o mesmo fundamento cobre a prova/caderno.
 
+## Captura integral das páginas e OCR
+
+Nos modos `stage` e `publish`, antes da extração textual, o worker converte **todas** as páginas do PDF da prova e do gabarito definitivo em JPEG (120 DPI) e armazena os arquivos no bucket privado `official-exam-question-images`. Os caminhos são determinísticos por SHA-256 do documento e número da página (`<sha256>/page-0001.jpg`), evitando anexos duplicados e permitindo conferir a transcrição com a página exata. O vínculo do texto da questão continua apontando para a página da prova; o prefixo/hash do gabarito e a contagem de páginas ficam registrados nas evidências da importação.
+
+Depois da captura, o importador executa OCR em **todas as páginas** dos dois documentos (português e inglês, 180 DPI), compara o resultado com a camada de texto nativa e só substitui o texto nativo quando a leitura da imagem tem conteúdo suficiente, confiança mínima de 92% e melhora verificável de qualidade; na prova, também precisa preservar a estrutura de questões e alternativas. Se o documento ultrapassar 120 páginas, a ingestão é interrompida em vez de produzir uma transcrição parcial silenciosa. O gabarito também passa por OCR integral e sua associação continua sujeita à cobertura completa, ausência de conflitos e correspondência inequívoca do caderno.
+
+O OCR de texto não interpreta semanticamente imagens, gráficos, mapas ou charges. Esses elementos continuam sinalizados para revisão e não são reconstruídos por suposição. A imagem original de cada página permanece disponível para comparação. Esta etapa implementa captura integral e OCR de página; reconhecimento visual multimodal de figuras e fórmulas complexas requer uma etapa específica adicional antes de liberar esses casos automaticamente.
+
 ## Quality gates e revisão humana
 
 O manifesto inclui `qualityReview`, com alertas determinísticos para páginas com pouco texto, questões rejeitadas por estrutura incompleta, dependência de conteúdo visual, OCR abaixo do limiar e lacunas de numeração quando `expected_question_count` é informado nos metadados. Os alertas indicam páginas e números de questão para facilitar a conferência.
 
-`autoPublishAllowed` permanece sempre `false`; mesmo quando não há alertas, a revisão humana, a conferência do gabarito definitivo e a análise dos direitos de reutilização continuam obrigatórias. A camada não interpreta imagens ou tabelas e não comprova correção factual.
+`autoPublishAllowed` permanece sempre `false`; mesmo quando não há alertas, a revisão humana, a conferência do gabarito definitivo e a análise dos direitos de reutilização continuam obrigatórias. A camada preserva imagens de todas as páginas e executa OCR integral, mas ainda não interpreta semanticamente figuras, tabelas complexas ou fórmulas em imagem, nem comprova correção factual.
 
 ## Critérios de qualidade
 
