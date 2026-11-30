@@ -822,3 +822,13 @@ test("recognizes additional official exam boards without accepting lookalike hos
   for (const [url, expected] of cases) assert.equal(inferBoard(url), expected);
   assert.equal(inferBoard("https://idecan.org.br.attacker.example/"), "");
 });
+
+test("recognizes FEPESE bundled exam PDFs without treating preliminary keys as final", () => {
+  const links = extractOfficialPdfLinks(`
+    <a href="?arquivo=provas_2026.pdf&go=download">Provas e Gabarito Provisório</a>
+    <a href="?arquivo=gabarito_definitivo.pdf&go=download">Gabarito Definitivo</a>
+  `, "https://2026pseducasj.fepese.org.br/");
+  assert.equal(links.length, 2);
+  assert.equal(classifyOfficialPdfLink(links[0]), "exam_pdf");
+  assert.equal(classifyOfficialPdfLink(links[1]), "definitive_answer_key");
+});
