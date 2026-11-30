@@ -1,7 +1,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 from common import DatasetError, normalize_dpo, normalize_sft
-from prepare_dataset import prepare
+from prepare_dataset import prepare, validate_sft_training_data
 from promotion_gate import decide
 
 def sample(**changes):
@@ -127,6 +127,33 @@ class DatasetTests(unittest.TestCase):
             self.assertFalse(manifest["ready_for_training"])
             self.assertFalse(manifest["ready_for_promotion_evaluation"])
             self.assertEqual(manifest["counts_by_split"],{"train":2,"validation":0,"test":0})
+
+
+    def test_sft_training_requires_prepared_manifest_and_three_isolated_exam_groups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir=Path(directory)
+            with self.assertRaisesRegex(DatasetError, "manifesto"):
+                validate_sft_training_data(data_dir)
+            rows_by_split = {
+                "train":[{"id":"a","exam_group_key":"fgv|a|2025"},{"id":"b","exam_group_key":"fgv|a|2025"}],
+                "validation":[{"id":"c","exam_group_key":"cebraspe|b|2025"}],
+                "test":[{"id":"d","exam_group_key":"vunesp|c|2025"}],
+            }
+            groups={split:sorted({row["exam_group_key"] for row in rows})
+                    for split,rows in rows_by_split.items()}
+            for split,rows in rows_by_split.items():
+                (data_dir/f"sft-{split}.jsonl").write_text(
+                    "".join(json.dumps(row)+"\\n" for row in rows),encoding="utf-8")
+            manifest={"domain":"public-exams-br","method":"sft","ready_for_training":True,
+                      "counts_by_split":{split:len(rows) for split,rows in rows_by_split.items()},
+                      "exam_groups_by_split":groups,"distinct_exam_groups":3,
+                      "files":{split:f"sft-{split}.jsonl" for split in rows_by_split}}
+            (data_dir/"sft-manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+            self.assertEqual(validate_sft_training_data(data_dir)["distinct_exam_groups"],3)
+            manifest["exam_groups_by_split"]["test"]=groups["validation"]
+            (data_dir/"sft-manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+            with self.assertRaisesRegex(DatasetError,"divergem"):
+                validate_sft_training_data(data_dir)
 
 class PromotionTests(unittest.TestCase):
     def metrics(self,**scores):
