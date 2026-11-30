@@ -5,7 +5,7 @@ const toHistory = messages => messages.slice(-6).map(message => ({
   content: message.content,
 }));
 
-export default function TutorPanel({ authClient, userId, question }) {
+export default function TutorPanel({ authClient, userId, question, hasAttempt = false }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -78,6 +78,7 @@ export default function TutorPanel({ authClient, userId, question }) {
       )}
       {!userId && <p className="radar-tutor-notice" role="status">Entre na sua conta para consultar o tutor.</p>}
       {question && !question.databaseId && <p className="radar-tutor-notice" role="status">O tutor fundamentado está disponível para questões publicadas no banco licenciado ou importadas com registro de fonte. Questões locais de demonstração não são enviadas ao modelo.</p>}
+      {question?.databaseId && !hasAttempt && <p className="radar-tutor-notice" role="status">Responda e confira esta questão na seção Questões antes de pedir a explicação. Assim, o Professor IA não revela o gabarito antes da sua tentativa.</p>}
       <div className="radar-tutor-messages" aria-live="polite" aria-label="Conversa com o Professor IA">
         {messages.length === 0 && <p className="radar-tutor-empty">Pergunte por que uma alternativa está correta, qual conceito está sendo cobrado ou como evitar a pegadinha. O tutor só responde quando consegue vincular as afirmações a trechos do registro da questão.</p>}
         {messages.map((message, index) => (
@@ -125,10 +126,10 @@ export default function TutorPanel({ authClient, userId, question }) {
         <textarea id="radar-tutor-prompt" rows={3} maxLength={1500} value={draft}
           onChange={event => setDraft(event.target.value)}
           placeholder="Ex.: explique por que a alternativa correta se aplica ao caso..."
-          disabled={!userId || !question?.databaseId || pending}/>
+          disabled={!userId || !question?.databaseId || !hasAttempt || pending}/>
         <div className="radar-tutor-form-actions">
           <small>{draft.length}/1500 · A conversa não é salva pelo tutor.</small>
-          <button className="primary-btn" type="submit" disabled={!draft.trim() || !userId || !question?.databaseId || pending}>
+          <button className="primary-btn" type="submit" disabled={!draft.trim() || !userId || !question?.databaseId || !hasAttempt || pending}>
             {pending ? "Aguarde…" : "Perguntar ao professor"}
           </button>
         </div>
