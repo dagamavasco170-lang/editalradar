@@ -121,5 +121,29 @@
     "exam_url": null,
     "answer_key_url": null,
     "notes": "Fonte oficial FEPESE. O portal lista 'Provas e Gabarito Provisório' e 'Gabarito Definitivo' em 28/09/2026. O PDF combinado deve ser tratado apenas como caderno; a resposta deve ser obtida do gabarito definitivo. Ingestão inicial em staging privado para conferência de cargos e cobertura integral."
+  },
+  {
+    "board": "Quadrix",
+    "exam_name": "Acervo oficial de provas anteriores Quadrix 2026",
+    "exam_year": 2026,
+    "discipline": "Diversas disciplinas",
+    "topic": "Provas anteriores",
+    "role_name": "",
+    "source_url": "https://ajuda.quadrix.org.br/pt-BR/articles/14626899-provas-anteriores-realizadas-em-2026-em-progresso",
+    "exam_url": null,
+    "answer_key_url": null,
+    "notes": "Catálogo oficial Quadrix de provas anteriores 2026. O artigo lista arquivos ZIP por concurso; expandir apenas PDFs validados e manter staging privado até correspondência inequívoca entre caderno e gabarito definitivo."
+  },
+  {
+    "board": "Quadrix",
+    "exam_name": "Acervo oficial de provas anteriores Quadrix 2025",
+    "exam_year": 2025,
+    "discipline": "Diversas disciplinas",
+    "topic": "Provas anteriores",
+    "role_name": "",
+    "source_url": "https://ajuda.quadrix.org.br/pt-BR/articles/11198235-provas-anteriores-realizadas-em-2025",
+    "exam_url": null,
+    "answer_key_url": null,
+    "notes": "Catálogo oficial Quadrix de provas anteriores 2025. O artigo lista arquivos ZIP por concurso; expandir apenas PDFs validados e manter staging privado até correspondência inequívoca entre caderno e gabarito definitivo."
   }
 ]
