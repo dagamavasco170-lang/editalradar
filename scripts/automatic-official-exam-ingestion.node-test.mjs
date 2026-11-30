@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
   canAutoPublishOfficialQuestion,
+  mergeImportWithHumanFidelityReview,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
@@ -1143,4 +1144,84 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
+});
+
+
+test("preserva correções humanas quando a atestação corresponde ao texto revisado e a origem permanece idêntica", () => {
+  const reviewedPrompt = "Enunciado corrigido manualmente após conferência literal da página oficial da prova.";
+  const reviewedOptions = [
+    { id: "a", text: "Alternativa revisada manualmente A." },
+    { id: "b", text: "Alternativa revisada manualmente B." }
+  ];
+  const answerKeyUrl = "https://conhecimento.fgv.br/gabarito-definitivo.pdf";
+  const answerKeySha256 = "c".repeat(64);
+  const reviewedAnswer = "b";
+  const contentSha256 = createHash("sha256").update(JSON.stringify({
+    prompt: reviewedPrompt,
+    options: reviewedOptions,
+    answer: reviewedAnswer,
+    answerKeyUrl,
+    answerKeySha256
+  })).digest("hex");
+  const existing = {
+    prompt: reviewedPrompt, options: reviewedOptions, suggested_answer: reviewedAnswer,
+    gabarito_source_url: answerKeyUrl, gabarito_document_sha256: answerKeySha256,
+    reviewed_by: "admin-user", reviewed_at: "2026-11-30T00:00:00.000Z",
+    review_notes: "Conferi integralmente enunciado, alternativas, pontuação, ordem e gabarito diretamente nas páginas oficiais arquivadas, sem depender de OCR ou inferência. [FIDELITY_SHA256:" + contentSha256 + "]",
+    rights_review_status: "accepted", source_document_sha256: "a".repeat(64), fingerprint: "b".repeat(64),
+    source_url: "https://conhecimento.fgv.br/concursos/exemplo", exam_pdf_url: "https://conhecimento.fgv.br/prova.pdf",
+    board: "FGV", exam_name: "Concurso de teste", exam_year: 2026, discipline: "Direito", role_name: "Analista",
+    question_format: "multiple_choice", rights_basis: "official_publication", official_release_verified: true,
+    license_proof_url: null, source_terms_url: null, source_restrictions: "", rights_holder: "FGV",
+    source_license: "official_publication"
+  };
+  const parserRow = {
+    ...existing,
+    prompt: "Enunciado bruto retornado pelo parser, antes da correção humana.",
+    options: [
+      { id: "a", text: "Alternativa extraída automaticamente A." },
+      { id: "b", text: "Alternativa extraída automaticamente B." }
+    ],
+    suggested_answer: "a", reviewed_by: null, reviewed_at: null,
+    review_notes: "Extração automática pendente de revisão.", rights_review_status: "not_reviewed"
+  };
+
+  const merged = mergeImportWithHumanFidelityReview(existing, parserRow);
+  assert.equal(merged.prompt, reviewedPrompt);
+  assert.deepEqual(merged.options, reviewedOptions);
+  assert.equal(merged.suggested_answer, reviewedAnswer);
+  assert.equal(merged.reviewed_by, "admin-user");
+  assert.equal(merged.reviewed_at, existing.reviewed_at);
+  assert.equal(merged.review_notes, existing.review_notes);
+  assert.equal(merged.rights_review_status, "accepted");
+});
+
+test("invalida a revisão humana quando o hash do conteúdo ou a identidade da fonte muda", () => {
+  const prompt = "Enunciado revisado manualmente e conferido diretamente na publicação oficial.";
+  const options = [{ id: "a", text: "Primeira alternativa revisada." }, { id: "b", text: "Segunda alternativa revisada." }];
+  const answerKeyUrl = "https://conhecimento.fgv.br/gabarito.pdf";
+  const answerKeySha256 = "d".repeat(64);
+  const contentSha256 = createHash("sha256").update(JSON.stringify({
+    prompt, options, answer: "a", answerKeyUrl, answerKeySha256
+  })).digest("hex");
+  const existing = {
+    prompt, options, suggested_answer: "a", gabarito_source_url: answerKeyUrl, gabarito_document_sha256: answerKeySha256,
+    reviewed_by: "admin-user", reviewed_at: "2026-11-30T00:00:00.000Z",
+    review_notes: "Conferi cada caractere do enunciado, todas as alternativas, a pontuação, a numeração, os elementos gráficos e o gabarito na fonte oficial arquivada. [FIDELITY_SHA256:" + contentSha256 + "]",
+    rights_review_status: "accepted", source_document_sha256: "a".repeat(64), fingerprint: "b".repeat(64),
+    source_url: "https://conhecimento.fgv.br/concursos/exemplo", exam_pdf_url: "https://conhecimento.fgv.br/prova.pdf",
+    board: "FGV", exam_name: "Concurso de teste", exam_year: 2026, discipline: "Direito", role_name: "Analista",
+    question_format: "multiple_choice", rights_basis: "official_publication", official_release_verified: true,
+    license_proof_url: null, source_terms_url: null, source_restrictions: "", rights_holder: "FGV",
+    source_license: "official_publication"
+  };
+  const parserRow = { ...existing, prompt: "Texto recém-extraído pelo parser.", options: [{ id: "a", text: "A" }, { id: "b", text: "B" }], review_notes: "Nova extração." };
+
+  const staleAttestation = mergeImportWithHumanFidelityReview({ ...existing, prompt: existing.prompt + " alterado" }, parserRow);
+  assert.equal(staleAttestation.prompt, parserRow.prompt);
+  assert.equal(staleAttestation.reviewed_by, null);
+
+  const changedSource = mergeImportWithHumanFidelityReview(existing, { ...parserRow, source_document_sha256: "f".repeat(64) });
+  assert.equal(changedSource.prompt, parserRow.prompt);
+  assert.equal(changedSource.reviewed_by, null);
 });
