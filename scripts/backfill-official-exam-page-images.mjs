@@ -14,6 +14,7 @@ const KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
 
 export function sha256(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
+export function countLinkedPairs(pairs) { return pairs.filter(pair => pair.linked === true).length; }
 export function objectPath(hash, page) {
   if (!/^[a-f0-9]{64}$/.test(String(hash))) throw new Error("Hash SHA-256 inválido.");
   const n = Number(page);
@@ -69,13 +70,15 @@ async function uploadImage(hash, page, image) {
 export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS } = {}) {
   if (!BASE || !KEY) throw new Error("Credenciais Supabase de servidor não configuradas.");
   const limit = Math.max(1, Math.min(MAX_DOCS, Number(documentLimit) || MAX_DOCS));
-  const rows = await rest("study_exam_question_imports?select=id,source_document_sha256,exam_pdf_url,source_page,published_question_id,source_page_image_path&status=eq.published&source_page_image_path=is.null&order=source_document_sha256.asc&limit=1000");
+  const rows = await rest("study_exam_question_imports?select=id,source_document_sha256,exam_pdf_url,source_page,published_question_id,source_page_image_path&status=eq.published&source_page_image_path=is.null&order=id.asc&limit=1000");
   const questions = await rest("study_questions?select=id,source_document_sha256,source_page,source_page_image_path&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null&limit=1000");
   const qById = new Map((questions || []).map(q => [String(q.id), q]));
   let skipped = 0;
+  const seenQuestionIds = new Set();
   const candidates = (rows || []).filter(row => {
-    const question = qById.get(String(row.published_question_id));
-    if (!row.published_question_id || !question || !row.exam_pdf_url) {
+    const questionId = String(row.published_question_id || "");
+    const question = qById.get(questionId);
+    if (!questionId || !question || !row.exam_pdf_url) {
       skipped++;
       return false;
     }
@@ -83,6 +86,14 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
       skipped++;
       return false;
     }
+    // A published question must have exactly one source import linked by this run.
+    // Keep the first stable import ID and skip duplicate import rows to avoid a
+    // second PATCH failing after the question was already linked.
+    if (seenQuestionIds.has(questionId)) {
+      skipped++;
+      return false;
+    }
+    seenQuestionIds.add(questionId);
     return true;
   });
   const groups = new Map();
@@ -132,10 +143,11 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
           if (!Array.isArray(qUpdated) || qUpdated.length !== 1) throw new Error("Questão não atualizada (identidade ou condição mudou).");
           // Track the question link before attempting the import link so outer rollback
           // can compensate even if the second PATCH fails.
-          const pair = { questionId: question.id, importId: row.id, object };
+          const pair = { questionId: question.id, importId: row.id, object, linked: false };
           linkedPairs.push(pair);
           const iUpdated = await rest(importPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
           if (!Array.isArray(iUpdated) || iUpdated.length !== 1) throw new Error("Importação não atualizada (identidade ou condição mudou).");
+          pair.linked = true;
           report.rowsLinked++;
         }
       }
@@ -144,7 +156,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
       // Keep uploaded Storage objects: they might be shared or concurrently referenced.
       const rollbackFailures = await rollbackLinkedPairs(linkedPairs, rest);
       if (rollbackFailures.length) report.rollbackFailures = (report.rollbackFailures || []).concat(rollbackFailures);
-      report.rowsLinked -= linkedPairs.length;
+      report.rowsLinked -= countLinkedPairs(linkedPairs);
       report.orphanedUploads.push(...uploadedObjects);
       report.failures.push({ hash: group.hash, source: group.url, reason: String(error?.message || error).slice(0, 400) });
     } finally {
