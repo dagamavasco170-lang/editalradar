@@ -10,7 +10,7 @@ Manter no banco próprio do EditalRadar questões extraídas de cadernos oficiai
 - `stage`: executa as mesmas validações e grava questões elegíveis em `study_exam_question_imports`, com o gabarito e proveniência. Os registros ficam privados, com `status=pending`, `rights_review_status=not_reviewed` e `rights_basis=official_publication`; isso identifica a origem do caderno, mas não o publica por si só. Não aparecem no banco público nem no app.
 - `publish`: só processa fontes com uma decisão de reutilização documentada em nível de fonte. A base pode ser publicação oficial, domínio público, licença aberta ou autorização; não exige anexar uma autorização individual para cada questão. A publicação passa pela RPC transacional e mantém a auditoria.
 
-O modo `stage` não é uma declaração de que todo o conteúdo está livre para reutilização; é a fila interna para conferência de proveniência, gabarito e enquadramento da fonte. O modo `publish` não presume que a mera disponibilidade de um PDF autoriza qualquer uso.
+As imagens são geradas pelo próprio worker agendado; o painel administrativo não exige que alguém selecione, converta ou envie JPEGs. O fluxo diário processa as fontes registradas e associa as páginas às questões pelo hash do PDF e pela página original.\n\nO modo `stage` não é uma declaração de que todo o conteúdo está livre para reutilização; é a fila interna para conferência de proveniência, gabarito e enquadramento da fonte. O modo `publish` não presume que a mera disponibilidade de um PDF autoriza qualquer uso.
 
 ## Pipeline
 
@@ -20,7 +20,7 @@ O modo `stage` não é uma declaração de que todo o conteúdo está livre para
 4. **Extração**: usa Poppler e Tesseract em português, respeitando até 300 páginas por PDF e até 60 páginas selecionadas para OCR. Preserva página e numeração original.
 5. **Gabarito**: exige gabarito definitivo identificável e associação inequívoca por cargo/caderno/versão. A resposta não é inferida pelo enunciado. Questões anuladas ou sem resposta válida não são elegíveis.
 6. **Validação**: exige correspondência de 100% do conjunto numérico do gabarito com o caderno. Questões incompletas, duplicadas, dependentes de imagens, tabelas, mapas, charges ou texto externo permanecem em quarentena. Questões já publicadas que sejam identificadas novamente com palavras concatenadas também são retiradas do catálogo por RPC transacional, preservando o ID, o gabarito e o histórico; uma reextração corrigida atualiza o mesmo registro.
-7. **Persistência**: `stage` guarda o item e a resposta sugerida na fila privada; `publish` grava questão e resposta em tabelas separadas por transação. Duplicatas não criam novas questões.
+7. **Persistência**: `stage` guarda o item, a resposta sugerida e o caminho da imagem na fila privada; `publish` grava questão e resposta em tabelas separadas por transação. A imagem é propagada à questão publicada e exibida no app. Duplicatas não criam novas questões.
 8. **Rodízio de fontes**: ao terminar de examinar uma fonte, atualiza `last_ingested_at` e `last_ingested_run`. O próximo ciclo começa pelas fontes que ainda não foram verificadas ou estão há mais tempo sem ingestão.
 9. **Relatório**: audita fontes, documentos, questões extraídas, pré-cadastros, publicação, duplicatas, anulações, quarentena e falhas.
 
