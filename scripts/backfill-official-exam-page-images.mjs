@@ -10,7 +10,8 @@ import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
 const MAX_DOCS = 10;
 const MAX_PAGES_PER_DOC = 120;
 const BASE = normalizeSupabaseProjectUrl(process.env.SUPABASE_URL);
-const KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+const SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+const KEY = SERVICE_ROLE_KEY || String(process.env.SUPABASE_ANON_KEY || "");
 const headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
 
 export function sha256(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
@@ -68,7 +69,8 @@ async function uploadImage(hash, page, image) {
   return target.objectPath;
 }
 export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS } = {}) {
-  if (!BASE || !KEY) throw new Error("Credenciais Supabase de servidor não configuradas.");
+  if (!BASE || !KEY) throw new Error("Credenciais Supabase de leitura não configuradas.");
+  if (apply && !SERVICE_ROLE_KEY) throw new Error("Gravação exige SUPABASE_SERVICE_ROLE_KEY; chave de leitura não pode gravar.");
   const limit = Math.max(1, Math.min(MAX_DOCS, Number(documentLimit) || MAX_DOCS));
   const rows = await rest("study_exam_question_imports?select=id,source_document_sha256,exam_pdf_url,source_page,published_question_id,source_page_image_path&status=eq.published&source_page_image_path=is.null&order=id.asc&limit=1000");
   const questions = await rest("study_questions?select=id,source_document_sha256,source_page,source_page_image_path&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null&limit=1000");
