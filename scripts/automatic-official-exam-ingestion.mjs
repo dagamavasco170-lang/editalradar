@@ -1122,6 +1122,7 @@ async function analyzeQuestionVisualPages(questions, renderedPages, ocrPages, di
     maxPagesPerDocument: MAX_VISION_PAGES_PER_DOCUMENT,
     model: EXAM_VISION_MODEL
   };
+  diagnostic.visualAnalysisDetails = [...results.entries()].map(([page, analysis]) => ({ page, ...analysis }));
   return results;
 }
 
