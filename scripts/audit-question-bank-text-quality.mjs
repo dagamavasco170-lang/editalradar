@@ -553,7 +553,6 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
     );
     if (hasSourceMetadata) questionsWithUnverifiedPdfSource += 1;
     else questionsWithoutOfficialPdf += 1;
-    const linkedToImport = importedIds.has(id);
     const lexical = lexicalIssues(question);
     if (!lexical.length && !linkedToSource && !hasSourceMetadata) continue;
     allFindings.push({
@@ -586,6 +585,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
     summary: {
       totalQuestions: questions.length,
       importedQuestions: importedIds.size,
+      sourceMetadataFallbackQuestions: fallbackRows.length,
       sourceDocuments: documents.length,
       verifiedDocuments: documentReports.filter(item => item.verifiedForCoverage).length,
       failedDocuments: documentReports.filter(item => !item.verifiedForCoverage).length,
@@ -629,6 +629,7 @@ function markdownReport(report) {
     "",
     "- Questões no banco: " + report.summary.totalQuestions,
     "- Questões importadas com vínculo de PDF: " + report.summary.importedQuestions,
+    "- Questões auditadas usando metadados de origem alternativos: " + report.summary.sourceMetadataFallbackQuestions,
     "- Documentos oficiais verificados: " + report.summary.verifiedDocuments + "/" + report.summary.sourceDocuments,
     "- Questões correspondidas ao PDF original: " + report.summary.sourceMatchedQuestions,
     "- Campos com diferença exclusivamente de espaços, confirmada pelo PDF: " + report.summary.confirmedWhitespaceFields,
