@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { objectPath, sha256, isQuestionPageMatch, rollbackLinkedPairs } from "./backfill-official-exam-page-images.mjs";
+import { objectPath, sha256, isQuestionPageMatch, rollbackLinkedPairs, countLinkedPairs } from "./backfill-official-exam-page-images.mjs";
 import { normalizeSupabaseProjectUrl } from "./automatic-official-exam-ingestion.mjs";
 
 test("gera caminhos estáveis para hash e página", () => {
@@ -69,4 +69,14 @@ test("rollback reporta falha de compensação e continua os demais vínculos", a
   assert.equal(failures[0].type, "import");
   assert.equal(failures[0].id, "i9");
   assert.match(failures[0].reason, /mock REST failure/);
+});
+
+
+test("contabiliza somente pares cuja importação foi efetivamente vinculada", () => {
+  assert.equal(countLinkedPairs([
+    { linked: true },
+    { linked: false },
+    {},
+  ]), 1);
+  assert.equal(countLinkedPairs([]), 0);
 });
