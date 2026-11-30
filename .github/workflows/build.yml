@@ -118,8 +118,6 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.4.0
-      - name: Conferir histórico remoto (somente leitura)
-        run: supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD"
       - name: Validar versões atuais do histórico remoto (somente leitura)
         run: |
           migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD")"
@@ -131,7 +129,7 @@ jobs:
             20261129112932 20261129113715 20261130003033 20261130003034 \
             20261130003036 20261130003038 20261130003041 20261130003042 \
             20261130003345 20261130003347; do
-            grep -q "$version" <<< "$migration_list" || {
+            awk -F'|' -v version="$version" 'index($1, version) && index($2, version) { found=1 } END { exit !found }' <<< "$migration_list" || {
               echo "::error::Versão remota esperada ausente: $version"
               exit 1
             }
