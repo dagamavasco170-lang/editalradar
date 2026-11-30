@@ -239,7 +239,7 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
     const pageSize=500;
     for(let offset=0;!cancelled;offset+=pageSize){
      const {data,error}=await authClient.from("study_questions")
-      .select("id, discipline, topic, difficulty, board, exam_name, exam_year, prompt, options, source_url, source_page_image_path, license_status, rights_basis, origin, review_status")
+      .select("id, discipline, topic, difficulty, board, exam_name, exam_year, prompt, options, source_url, license_status, rights_basis, origin, review_status")
       .eq("published",true).order("created_at",{ascending:false}).range(offset,offset+pageSize-1);
      if(error)throw error;
      const page=Array.isArray(data)?data:[];
@@ -247,21 +247,14 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
      if(page.length<pageSize)break;
     }
     if(cancelled)return;
-    const rows=(await Promise.all(records.map(async record=>{
-     let sourcePageImageUrl=null;
-     if(record.source_page_image_path){
-      const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(record.source_page_image_path,3600);
-      sourcePageImageUrl=imageData?.signedUrl||null;
-     }
-     return {
-      id:"licensed-"+record.id,databaseId:record.id,origin:record.origin==="ai_generated"?"generated":record.origin==="exam_import"?"exam_import":"licensed",
-      discipline:record.discipline,topic:record.topic,difficulty:record.difficulty,
-      board:record.board,examName:record.exam_name,examYear:record.exam_year,
-      prompt:record.prompt,
-      options:(Array.isArray(record.options)?record.options:[]).map(option=>[option.text,option.id]),
-      sourceUrl:record.source_url,sourcePageImageUrl,licenseStatus:record.license_status,rightsBasis:record.rights_basis,reviewStatus:record.review_status
-     };
-    }))).filter(question=>question.options.length>=2);
+    const rows=records.map(record=>({
+     id:"licensed-"+record.id,databaseId:record.id,origin:record.origin==="ai_generated"?"generated":record.origin==="exam_import"?"exam_import":"licensed",
+     discipline:record.discipline,topic:record.topic,difficulty:record.difficulty,
+     board:record.board,examName:record.exam_name,examYear:record.exam_year,
+     prompt:record.prompt,
+     options:(Array.isArray(record.options)?record.options:[]).map(option=>[option.text,option.id]),
+     sourceUrl:record.source_url,licenseStatus:record.license_status,rightsBasis:record.rights_basis,reviewStatus:record.review_status
+    })).filter(question=>question.options.length>=2);
     setLicensedQuestions(rows);
     setLicensedQuestionStatus("ready");
    }catch{
@@ -615,7 +608,7 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
      <button type="button" className={"question-bookmark"+(savedQuestions.has(question.id)?" saved":"")} aria-label={savedQuestions.has(question.id)?"Remover questão salva":"Salvar questão"} aria-pressed={savedQuestions.has(question.id)} onClick={toggleSavedQuestion}>{savedQuestions.has(question.id)?"★":"☆"}</button>
     </div>
     <div className="question-progress-summary"><div className="question-index">Questão {index+1} de {filtered.length}{questionAttempt?" · "+(questionAttempt.correct?"Última resposta correta":"Última resposta incorreta"):" · Ainda não respondida"}</div><span>{filtered.length?Math.round((filteredAnsweredCount/filtered.length)*100):0}% respondidas</span></div><div className="question-progress-track" role="progressbar" aria-label="Questões respondidas neste conjunto" aria-valuemin={0} aria-valuemax={filtered.length} aria-valuenow={filteredAnsweredCount}><span style={{width:(filtered.length?(filteredAnsweredCount/filtered.length)*100:0)+"%"}} /></div>
-    <div className="adaptive-question-coach" aria-label="Tutor adaptativo ativo"><div><strong>🎯 Tutor adaptativo</strong><p>{adaptiveCurrent?.due?"Revisão indicada: vamos reforçar este assunto.":"Ajustando sua prática com base no histórico deste assunto."}</p></div><div className="adaptive-coach-stats"><span><small>Nível sugerido</small><b>{adaptiveCurrent?.level||question.difficulty}</b></span><span><small>Desempenho no tema</small><b>{adaptiveCurrent?.accuracy||0}%</b></span><span><small>Acertos seguidos</small><b>{consecutiveCorrect}</b></span></div><button type="button" className="detail-btn" onClick={nextAdaptiveQuestion} disabled={!filtered.some(q=>adaptiveQuestionPlan.find(p=>p.id===q.id&&q.id!==question.id))}>Seguir trilha adaptativa →</button></div>{checked&&adaptiveFeedback&&<div className="adaptive-progression-message" role="status"><strong>{adaptiveFeedback.correct?(adaptiveFeedback.progression==="progress"?"Nível recomendado aumentado!":"Bom trabalho — consolide este nível."):"Vamos recuperar este assunto antes de avançar."}</strong><span>{adaptiveFeedback.correct?"Próximo nível sugerido: "+adaptiveFeedback.nextLevel:"Nível recomendado para recuperação: "+adaptiveFeedback.nextLevel}</span></div>}{questionQuality?.status==="needs-review"&&<p className="question-quality-warning" role="status">Metadados da fonte precisam de revisão ({questionQuality.warnings.join(", ")}). A questão permanece disponível, mas não deve ser tratada como fonte documental validada.</p>}{questionQuality?.status==="blocked"&&<p className="question-quality-warning" role="alert">Correção automática suspensa por inconsistência estrutural: {questionQuality.errors.join(", ")}.</p>}{question.sourcePageImageUrl&&<figure className="official-exam-source-image"><a href={question.sourcePageImageUrl} target="_blank" rel="noopener noreferrer"><img src={question.sourcePageImageUrl} alt={"Página original da prova, "+question.examName+" "+question.examYear} loading="lazy" style={{display:"block",width:"100%",maxWidth:"760px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Enunciado na página original da prova · toque na imagem para ampliar</figcaption></figure>}<h3>{question.prompt}</h3>
+    <div className="adaptive-question-coach" aria-label="Tutor adaptativo ativo"><div><strong>🎯 Tutor adaptativo</strong><p>{adaptiveCurrent?.due?"Revisão indicada: vamos reforçar este assunto.":"Ajustando sua prática com base no histórico deste assunto."}</p></div><div className="adaptive-coach-stats"><span><small>Nível sugerido</small><b>{adaptiveCurrent?.level||question.difficulty}</b></span><span><small>Desempenho no tema</small><b>{adaptiveCurrent?.accuracy||0}%</b></span><span><small>Acertos seguidos</small><b>{consecutiveCorrect}</b></span></div><button type="button" className="detail-btn" onClick={nextAdaptiveQuestion} disabled={!filtered.some(q=>adaptiveQuestionPlan.find(p=>p.id===q.id&&q.id!==question.id))}>Seguir trilha adaptativa →</button></div>{checked&&adaptiveFeedback&&<div className="adaptive-progression-message" role="status"><strong>{adaptiveFeedback.correct?(adaptiveFeedback.progression==="progress"?"Nível recomendado aumentado!":"Bom trabalho — consolide este nível."):"Vamos recuperar este assunto antes de avançar."}</strong><span>{adaptiveFeedback.correct?"Próximo nível sugerido: "+adaptiveFeedback.nextLevel:"Nível recomendado para recuperação: "+adaptiveFeedback.nextLevel}</span></div>}{questionQuality?.status==="needs-review"&&<p className="question-quality-warning" role="status">Metadados da fonte precisam de revisão ({questionQuality.warnings.join(", ")}). A questão permanece disponível, mas não deve ser tratada como fonte documental validada.</p>}{questionQuality?.status==="blocked"&&<p className="question-quality-warning" role="alert">Correção automática suspensa por inconsistência estrutural: {questionQuality.errors.join(", ")}.</p>}<h3>{question.prompt}</h3>
     <div className="question-options" onKeyDown={event=>{if(event.target.closest("input,textarea,select"))return;if(event.altKey||event.ctrlKey||event.metaKey)return;if(/^[1-5]$/.test(event.key)){const option=question.options[Number(event.key)-1];if(option&&!checked&&!checking){event.preventDefault();setAnswer(option[1]);}}else if(event.key==="Enter"&&answer&&!checked&&!checking){event.preventDefault();check();}}}>{question.options.map(([label,value],optionIndex)=><button type="button" key={value} disabled={checked||checking} className={"option "+(answer===value&&!checked?"chosen ":"")+(checked&&answerFeedback?.correct&&answer===value?"correct":checked&&!answerFeedback?.correct&&!question.databaseId&&question.answer===value?"correct":checked&&answer===value&&!answerFeedback?.correct?"wrong":"")} aria-pressed={answer===value} onClick={()=>setAnswer(value)}><span className="option-shortcut" aria-hidden="true">{optionIndex+1}</span>{label}</button>)}</div>
     <div className="question-keyboard-hints" aria-label="Atalhos de teclado"><span>Atalhos</span><kbd>1–5</kbd> escolher alternativa <kbd>Enter</kbd> conferir resposta</div>
     <div className="question-actions">
