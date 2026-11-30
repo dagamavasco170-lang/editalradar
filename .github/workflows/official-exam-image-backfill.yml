@@ -18,8 +18,10 @@ permissions:
 concurrency:
   group: official-exam-image-backfill
   cancel-in-progress: false
+
 jobs:
-  backfill:
+  dry-run:
+    if: inputs.mode == 'dry-run'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,15 +37,33 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Testar backfill
         run: node --test scripts/backfill-official-exam-page-images.node-test.mjs
-      - name: Validar e simular/recuperar imagens
+      - name: Executar simulação (somente leitura)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          MODE="${{ inputs.mode }}"
-          LIMIT="${{ inputs.document_limit }}"
-          if [ "$MODE" = "apply" ]; then
-            node scripts/backfill-official-exam-page-images.mjs --apply --limit "$LIMIT"
-          else
-            node scripts/backfill-official-exam-page-images.mjs --limit "$LIMIT"
-          fi
+        run: node scripts/backfill-official-exam-page-images.mjs --limit "${{ inputs.document_limit }}"
+
+  apply:
+    if: inputs.mode == 'apply'
+    # Configure this GitHub Environment with required reviewers before enabling real writes.
+    environment: official-exam-image-backfill-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Testar backfill
+        run: node --test scripts/backfill-official-exam-page-images.node-test.mjs
+      - name: Recuperar imagens (gravação)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/backfill-official-exam-page-images.mjs --apply --limit "${{ inputs.document_limit }}"
