@@ -40,7 +40,7 @@ jobs:
       - name: Executar simulação (somente leitura)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: node scripts/backfill-official-exam-page-images.mjs --limit "${{ inputs.document_limit }}"
 
   apply:
@@ -66,4 +66,5 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EXAM_IMAGE_BACKFILL_APPLY_ENABLED: ${{ secrets.EXAM_IMAGE_BACKFILL_APPLY_ENABLED }}
         run: node scripts/backfill-official-exam-page-images.mjs --apply --limit "${{ inputs.document_limit }}"
