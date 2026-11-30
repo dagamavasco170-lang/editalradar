@@ -308,7 +308,7 @@ export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_
     }
     // FEPESE identifica seções por código de cargo (ex.: "G1 Gari de Coleta").
     if (!heading) {
-      const codedRole = line.match(/^([A-Z]{1,4}\d{0,2})\s+([\p{L}].{3,})$/u);
+      const codedRole = line.match(/^([A-Z]{2,4}\\d{0,2}|[A-Z]{1,4}\\d{1,2})\\s+([\\p{L}].{3,})$/u);
       if (codedRole) heading = [line, codedRole[2], "", "", "1"];
     }
     if (heading) {
@@ -698,7 +698,7 @@ export function inferBoard(value) {
   if (host.includes("quadrix.org.br")) return "Quadrix";
   if (host.includes("igeduc.org.br") || host.includes("igeduc.selecao.net.br")) return "IGEDUC";
   if (host.includes("fundacaolasalle.org.br")) return "Fundação La Salle";
-  if (host.includes("idecan.org.br")) return "IDECAN";
+  if (host === "idecan.org.br" || host.endsWith(".idecan.org.br")) return "IDECAN";
   if (host.includes("iades.com.br")) return "IADES";
   if (host.includes("fepese.org.br")) return "FEPESE";
   if (host.includes("fundatec.org.br")) return "Fundatec";
