@@ -31,6 +31,8 @@ Toda automação, workflow, script, função, serviço, agente de IA, importador
 
 - Automatizações não podem publicar questões oficiais apenas porque passaram em verificações de formato, confiança do modelo ou pontuação.
 - IA pode auxiliar na extração e apontar divergências, mas não pode inventar ou completar conteúdo. A aprovação de fidelidade exige comparação com a fonte oficial e revisão humana.
+- A autopublicação é permitida somente depois dessa revisão humana individual. O worker deve conferir novamente o SHA-256 do PDF, o fingerprint e um hash do conteúdo exato (enunciado, alternativas e gabarito) registrado na aprovação. Qualquer divergência invalida a aprovação e mantém o item privado.
+- A publicação automática não substitui nem simula a revisão: apenas executa a publicação depois que a conferência humana e os requisitos de direitos foram registrados. A evidência da aprovação deve permanecer auditável após a publicação.
 - Transformações técnicas devem preservar o texto-fonte; qualquer mudança editorial deve ser explicitamente separada da transcrição original e nunca sobrescrevê-la.
 - Se uma rotina não consegue acessar e conferir o PDF oficial, deve falhar de forma segura: colocar em revisão manual, sem publicar.
 - Mudanças em código de questões devem incluir testes que protejam espaços, pontuação, acentos, ordem das alternativas, numeração, proveniência e estado de publicação.
