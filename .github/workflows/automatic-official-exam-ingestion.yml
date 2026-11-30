@@ -19,6 +19,7 @@ on:
     paths:
       - "scripts/automatic-official-exam-ingestion.mjs"
       - "scripts/official-exam-sources.json"
+      - "scripts/official-exam-discovery-catalog.json"
       - "scripts/import-official-exam-pdf.mjs"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
