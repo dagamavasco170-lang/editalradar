@@ -87,6 +87,61 @@ export function canAutoPublishOfficialQuestion(review = {}) {
   return Boolean(machineApproved || humanApproved);
 }
 
+// Preserve a manually corrected transcription only while its attestation still
+// hashes the exact reviewed text and every source/rights identity field is stable.
+export function mergeImportWithHumanFidelityReview(existing, row) {
+  const contentSha256 = sha256(JSON.stringify({
+    prompt: String(existing?.prompt ?? ""),
+    options: Array.isArray(existing?.options) ? existing.options.map(option => ({
+      id: String(option?.id ?? ""),
+      text: String(option?.text ?? "")
+    })) : [],
+    answer: String(existing?.suggested_answer ?? "").toLowerCase(),
+    answerKeyUrl: String(existing?.gabarito_source_url ?? ""),
+    answerKeySha256: String(existing?.gabarito_document_sha256 ?? "")
+  }));
+  const notes = String(existing?.review_notes || "");
+  const marker = notes.match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
+  const descriptiveNotes = notes.replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim();
+  const preserveReview = Boolean(
+    existing && row
+    && marker && marker[1].toLowerCase() === contentSha256
+    && descriptiveNotes.length >= 80
+    && existing.reviewed_by && existing.reviewed_at
+    && existing.source_document_sha256 === row.source_document_sha256
+    && existing.fingerprint === row.fingerprint
+    && existing.gabarito_source_url === row.gabarito_source_url
+    && existing.gabarito_document_sha256 === row.gabarito_document_sha256
+    && existing.source_url === row.source_url
+    && existing.exam_pdf_url === row.exam_pdf_url
+    && existing.board === row.board
+    && existing.exam_name === row.exam_name
+    && Number(existing.exam_year) === Number(row.exam_year)
+    && existing.discipline === row.discipline
+    && existing.role_name === row.role_name
+    && existing.question_format === row.question_format
+    && existing.rights_basis === row.rights_basis
+    && existing.official_release_verified === row.official_release_verified
+    && existing.license_proof_url === row.license_proof_url
+    && existing.source_terms_url === row.source_terms_url
+    && existing.source_restrictions === row.source_restrictions
+    && existing.rights_holder === row.rights_holder
+    && existing.source_license === row.source_license
+  );
+
+  return {
+    ...row,
+    published_question_id: null,
+    prompt: preserveReview ? existing.prompt : row.prompt,
+    options: preserveReview ? existing.options : row.options,
+    reviewed_by: preserveReview ? existing.reviewed_by : null,
+    reviewed_at: preserveReview ? existing.reviewed_at : null,
+    review_notes: preserveReview ? existing.review_notes : row.review_notes,
+    suggested_answer: preserveReview ? existing.suggested_answer : row.suggested_answer,
+    rights_review_status: preserveReview ? existing.rights_review_status : row.rights_review_status
+  };
+}
+
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 export function normalizeSupabaseProjectUrl(value) {
   let url;
@@ -2037,47 +2092,7 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     const existing = existingRows[0];
     if (existing.status === "rejected" || existing.rights_review_status === "restricted") return null;
     if (existing.status !== "pending" && !replacePublished) return null;
-    const existingReviewContentSha256 = sha256(JSON.stringify({
-      prompt: String(existing.prompt ?? ""),
-      options: Array.isArray(existing.options) ? existing.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
-      answer: String(existing.suggested_answer ?? "").toLowerCase(),
-      answerKeyUrl: String(existing.gabarito_source_url ?? ""),
-      answerKeySha256: String(existing.gabarito_document_sha256 ?? "")
-    }));
-    const priorReviewMarker = String(existing.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
-    const sameReviewedContent = Boolean(priorReviewMarker)
-      && priorReviewMarker[1].toLowerCase() === existingReviewContentSha256
-      && existing.prompt === row.prompt
-      && JSON.stringify(existing.options || []) === JSON.stringify(row.options || [])
-      && existing.source_document_sha256 === row.source_document_sha256
-      && existing.fingerprint === row.fingerprint
-      && existing.gabarito_source_url === row.gabarito_source_url
-      && existing.gabarito_document_sha256 === row.gabarito_document_sha256
-      && existing.source_url === row.source_url
-      && existing.exam_pdf_url === row.exam_pdf_url
-      && existing.board === row.board
-      && existing.exam_name === row.exam_name
-      && Number(existing.exam_year) === Number(row.exam_year)
-      && existing.discipline === row.discipline
-      && existing.role_name === row.role_name
-      && existing.question_format === row.question_format
-      && existing.rights_basis === row.rights_basis
-      && existing.official_release_verified === row.official_release_verified
-      && existing.license_proof_url === row.license_proof_url
-      && existing.source_terms_url === row.source_terms_url
-      && existing.source_restrictions === row.source_restrictions
-      && existing.rights_holder === row.rights_holder
-      && existing.source_license === row.source_license
-      && Boolean(existing.reviewed_by && existing.reviewed_at);
-    const updatedRow = {
-      ...row,
-      published_question_id: null,
-      reviewed_by: sameReviewedContent ? existing.reviewed_by : null,
-      reviewed_at: sameReviewedContent ? existing.reviewed_at : null,
-      review_notes: sameReviewedContent ? existing.review_notes : row.review_notes,
-      suggested_answer: sameReviewedContent ? existing.suggested_answer : row.suggested_answer,
-      rights_review_status: sameReviewedContent ? existing.rights_review_status : row.rights_review_status
-    };
+    const updatedRow = mergeImportWithHumanFidelityReview(existing, row);
     const updated = await supabaseRest(
       "study_exam_question_imports?id=eq." + encodeURIComponent(existing.id),
       {
