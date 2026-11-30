@@ -80,7 +80,7 @@ jobs:
       - name: Instalar Poppler e OCR em português
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng zip unzip
 
       - name: Validar sintaxe e testes do importador autônomo
         run: |
