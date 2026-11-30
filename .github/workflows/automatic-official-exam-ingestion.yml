@@ -8,6 +8,7 @@ on:
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
+      - "src/OfficialExamImportAdmin.jsx"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
       - "src/data/concursos.js"
@@ -103,7 +104,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
+          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') || 'publish') }}
           EXAM_VISION_ENABLED: ${{ vars.EXAM_VISION_ENABLED || 'false' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
