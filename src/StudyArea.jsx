@@ -14,6 +14,7 @@ import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 
 const SimulatorPanel = React.lazy(() => import("./SimulatorPanel.jsx"));
 const ExamSourcesPanel = React.lazy(() => import("./ExamSourcesPanel.jsx"));
+const TutorPanel = React.lazy(() => import("./TutorPanel.jsx"));
 
 const subjects=["Língua Portuguesa","Direito Constitucional","Raciocínio lógico","Direito Administrativo","Informática"];
 const days=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];
@@ -21,6 +22,7 @@ const studySections=[
  {id:"visao-geral",label:"Visão geral"},
  {id:"plano",label:"Plano de estudos"},
  {id:"questoes",label:"Questões"},
+ {id:"professor",label:"Professor IA"},
  {id:"simulados",label:"Simulados"},
  {id:"provas",label:"Provas oficiais"},
  {id:"desempenho",label:"Desempenho"},
@@ -628,6 +630,12 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
     <small className="study-disclaimer">{question.origin==="exam_import"?"Questão extraída de prova oficialmente divulgada. Fundamento registrado: "+rightsBasisLabel(question.rightsBasis)+". Fonte: "+question.sourceUrl:question.origin==="licensed"?"Questão real reproduzida sob licença/autorização registrada. Fonte: "+question.sourceUrl:"Questão autoral criada pelo EditalRadar em formato de treino. Não é questão oficial nem reprodução de prova."} Confira sempre o edital e a legislação atualizada.</small>
    </div>:<div className="question-empty"><strong>Nenhuma questão nesta seleção.</strong><p>Altere os filtros ou escolha outra coleção para continuar praticando.</p><button type="button" className="detail-btn" onClick={()=>{setDiscipline("Todas");setBoard("Todas");setTopic("Todos os assuntos");setExamYear("Todos");setDifficulty("Todas");setQuestionSearch("");setOriginFilter("Todas");setSortBy("original");selectCollection("all");}}>Limpar filtros</button></div>}
   </section>
+  )}
+
+  {activeStudySection==="professor" && (
+   <React.Suspense fallback={<section className="panel radar-tutor-panel"><p>Carregando Professor IA…</p></section>}>
+    <TutorPanel authClient={authClient} userId={activeUserId} question={question}/>
+   </React.Suspense>
   )}
 
   {activeStudySection==="visao-geral" && (
