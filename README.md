@@ -28,7 +28,7 @@ O catálogo também pode exibir registros preliminares de Alagoas identificados 
 
 ## Política obrigatória para questões oficiais
 
-Toda ingestão, extração, OCR, revisão, edição e publicação de questões oficiais deve seguir a [Política de Transcrição Fiel do PDF Oficial](./docs/QUESTION_TRANSCRIPTION_POLICY.md). A regra vale para automações, GitHub Actions, scripts, serviços, agentes e operações administrativas: conferir cada enunciado e alternativa diretamente com o PDF oficial, preservar o texto e os elementos originais e manter em revisão manual qualquer item não confirmado. As instruções para agentes estão em [AGENTS.md](./AGENTS.md) e em `.github/instructions/`.
+Toda ingestão, extração, OCR, revisão, edição e publicação de questões oficiais deve seguir a [Política de Transcrição Fiel do PDF Oficial](./docs/QUESTION_TRANSCRIPTION_POLICY.md). A regra vale para automações, GitHub Actions, scripts, serviços, agentes e operações administrativas: conferir cada enunciado e alternativa diretamente com o PDF oficial, preservar o texto e os elementos originais e manter em revisão manual qualquer item não confirmado. A autopublicação permanece ativa após revisão humana individual e só ocorre se os hashes do PDF, do conteúdo e do gabarito continuarem idênticos. As instruções para agentes estão em [AGENTS.md](./AGENTS.md) e em `.github/instructions/`.
 
 ## Funcionalidades
 
