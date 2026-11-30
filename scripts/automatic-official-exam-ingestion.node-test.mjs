@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
+  canAutoPublishOfficialQuestion,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
@@ -1035,4 +1037,35 @@ C A E B D C
   );
   assert.equal(selected.role, "Gari de Coleta");
   assert.equal(selected.answers.get(1), "C");
+});
+
+
+test("official-question auto-publication requires a matching human PDF attestation", () => {
+  const prompt = "Enunciado literal conferido diretamente no PDF oficial.";
+  const options = [{ id: "a", text: "Primeira alternativa." }, { id: "b", text: "Segunda alternativa." }];
+  const answer = "a";
+  const answerKeyUrl = "https://banca.example/gabarito.pdf";
+  const answerKeySha256 = "c".repeat(64);
+  const contentHash = createHash("sha256").update(JSON.stringify({ prompt, options, answer, answerKeyUrl, answerKeySha256 })).digest("hex");
+  const valid = {
+    status: "pending",
+    rights_review_status: "accepted",
+    reviewed_by: "admin-user",
+    reviewed_at: "2026-11-30T00:00:00.000Z",
+    source_document_sha256: "a".repeat(64),
+    expectedSourceDocumentSha256: "a".repeat(64),
+    fingerprint: "b".repeat(64),
+    expectedFingerprint: "b".repeat(64),
+    review_notes: "Conferi enunciado, alternativas, imagem original e gabarito oficial. [FIDELITY_SHA256:" + contentHash + "]",
+    expectedContentSha256: contentHash
+  };
+  assert.equal(canAutoPublishOfficialQuestion(valid), true);
+  assert.equal(canAutoPublishOfficialQuestion(), false);
+  for (const key of ["reviewed_by", "reviewed_at", "rights_review_status", "source_document_sha256", "fingerprint"]) {
+    const invalid = { ...valid, [key]: null };
+    assert.equal(canAutoPublishOfficialQuestion(invalid), false, key);
+  }
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, expectedSourceDocumentSha256: "c".repeat(64) }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, expectedFingerprint: "d".repeat(64) }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, expectedContentSha256: "e".repeat(64) }), false);
 });
