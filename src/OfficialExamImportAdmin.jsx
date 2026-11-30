@@ -196,8 +196,6 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(question.suggested_answer&&String(question.suggested_answer).toLowerCase()!==String(answer).toLowerCase()){setMessage("O gabarito conferido diverge do gabarito extraído pela automação. O item ficará bloqueado para reconciliação.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
   if(question.rights_basis!=="official_publication"||question.official_release_verified!==true){setMessage("A autopublicação exige prova oficial divulgada e direitos aprovados sob o fundamento de publicação oficial.");setKind("error");return;}
-  if(question.rights_basis==="official_publication"&&!question.official_release_verified){setMessage("A publicação oficial não foi confirmada.");setKind("error");return;}
-  if(["permission_granted","cc_by","cc_by_sa"].includes(question.rights_basis)&&!isHttps(question.license_proof_url)){setMessage("Esse fundamento exige comprovante HTTPS de licença/autorização.");setKind("error");return;}
   setBusyId(String(question.id));setMessage("");
   try{
    const exactPayload=JSON.stringify({
