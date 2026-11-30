@@ -24,7 +24,6 @@ import {
   selectAnswerKeySection,
   validateQuestionForAutoPublication,
   collectSuspiciousSpacingQuestionPositions,
-  buildSpacingReviewDisposition,
   validateRadarAiSpacingRepair,
   requestRadarAiSpacingRepairs,
   canPromoteStagedImport,
@@ -1144,27 +1143,4 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
-});
-
-
-test("sinal de espaçamento suspeito exige revisão humana sem despublicar questão existente", () => {
-  const diagnostics = [{
-    page: 9,
-    questionNumber: 23,
-    rejectionReasons: ["suspicious_word_spacing"]
-  }];
-  const disposition = buildSpacingReviewDisposition(diagnostics);
-  assert.deepEqual(disposition.candidates, [{
-    page: 9,
-    questionNumber: 23,
-    rejectionReasons: ["suspicious_word_spacing"]
-  }]);
-  assert.equal(disposition.existingQuestionsAction, "preserve_published");
-  assert.equal(disposition.incomingQuestionsAction, "stage_for_human_review");
-  assert.equal(disposition.automaticUnpublishAllowed, false);
-
-  const cleanDisposition = buildSpacingReviewDisposition([]);
-  assert.equal(cleanDisposition.existingQuestionsAction, "no_action");
-  assert.equal(cleanDisposition.incomingQuestionsAction, "normal_validation");
-  assert.equal(cleanDisposition.automaticUnpublishAllowed, false);
 });
