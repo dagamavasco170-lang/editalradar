@@ -97,5 +97,29 @@
     "question_reuse_terms_url": null,
     "question_reuse_reviewed_by": null,
     "question_reuse_reviewed_at": null
+  },
+  {
+    "board": "FEPESE",
+    "exam_name": "Município de São José/SC — Processo Seletivo Público da Educação 2026",
+    "exam_year": 2026,
+    "discipline": "Educação",
+    "topic": "Prova objetiva",
+    "role_name": "Professores, Auxiliares de Ensino e Auxiliares de Sala",
+    "source_url": "https://2026pseducasj.fepese.org.br/",
+    "exam_url": null,
+    "answer_key_url": null,
+    "notes": "Fonte oficial FEPESE. O portal lista 'Provas e Gabarito Provisório' e publicação separada 'Gabarito Definitivo' em 28/10/2026. O PDF combinado deve ser tratado apenas como caderno; a resposta deve ser obtida do gabarito definitivo. Ingestão inicial em staging privado para conferência de cargo e cobertura integral."
+  },
+  {
+    "board": "FEPESE",
+    "exam_name": "COMCAP/Florianópolis — Processo Seletivo 2026",
+    "exam_year": 2026,
+    "discipline": "Conhecimentos gerais e específicos",
+    "topic": "Prova objetiva",
+    "role_name": "Cargos do Processo Seletivo COMCAP",
+    "source_url": "https://2026seletivocomcap.fepese.org.br/",
+    "exam_url": null,
+    "answer_key_url": null,
+    "notes": "Fonte oficial FEPESE. O portal lista 'Provas e Gabarito Provisório' e 'Gabarito Definitivo' em 28/09/2026. O PDF combinado deve ser tratado apenas como caderno; a resposta deve ser obtida do gabarito definitivo. Ingestão inicial em staging privado para conferência de cargos e cobertura integral."
   }
 ]
