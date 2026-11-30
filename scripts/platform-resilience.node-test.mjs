@@ -27,7 +27,7 @@ const [androidProjectGradle, androidApkWorkflow, androidReadme, androidSmokeScri
   readProjectFile("../.github/workflows/automation-health.yml"),
   readProjectFile("../src/lib/telemetry.js"),
   readProjectFile("../supabase/functions/diagnostics-ingest/index.ts"),
-  readProjectFile("../supabase/migrations/20261123170000_app_diagnostics_log_sink.sql"),
+  readProjectFile("../supabase/migrations/20261123221350_app_diagnostics_log_sink.sql"),
   readProjectFile("../.github/workflows/ci-failure-report.yml"),
   readProjectFile("../.github/workflows/client-diagnostics-summary.yml"),
   readProjectFile("../.github/scripts/question-automation.mjs"),
