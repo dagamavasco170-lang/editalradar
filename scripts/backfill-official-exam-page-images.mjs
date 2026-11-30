@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fetchOfficialResource, createOfficialPageImageUploadTarget } from "./automatic-official-exam-ingestion.mjs";
+
+const BUCKET = "official-exam-question-images";
+const MAX_DOCS = 10;
+const MAX_PAGES_PER_DOC = 120;
+const BASE = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+const KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+const headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
+
+export function sha256(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
+export function objectPath(hash, page) {
+  if (!/^[a-f0-9]{64}$/.test(String(hash))) throw new Error("Hash SHA-256 inválido.");
+  const n = Number(page);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_PAGES_PER_DOC) throw new Error("Página fora do limite.");
+  return hash + "/page-" + String(n).padStart(4, "0") + ".jpg";
+}
+async function rest(pathname, init = {}) {
+  const response = await fetch(BASE + "/rest/v1/" + pathname, { ...init, headers: { ...headers, ...(init.headers || {}) }, signal: AbortSignal.timeout(30000) });
+  const text = await response.text();
+  if (!response.ok) throw new Error("Supabase REST " + response.status + ": " + text.slice(0, 400));
+  return text ? JSON.parse(text) : null;
+}
+function renderPage(pdf, page, output) {
+  execFileSync("pdftoppm", ["-f", String(page), "-l", String(page), "-r", "120", "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdf, output], { timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
+}
+async function uploadImage(hash, page, image) {
+  if (image.length < 100 || image.length > 5 * 1024 * 1024 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw new Error("JPEG inválido ou acima de 5 MB.");
+  const target = createOfficialPageImageUploadTarget(hash, page, BASE);
+  const response = await fetch(target.url, { method: "POST", redirect: "error", headers: { ...headers, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: image, signal: AbortSignal.timeout(45000) });
+  if (!response.ok) throw new Error("Storage upload HTTP " + response.status + ": " + (await response.text()).slice(0, 300));
+  return target.objectPath;
+}
+export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS } = {}) {
+  if (!BASE || !KEY) throw new Error("Credenciais Supabase de servidor não configuradas.");
+  const limit = Math.max(1, Math.min(MAX_DOCS, Number(documentLimit) || MAX_DOCS));
+  const rows = await rest("study_exam_question_imports?select=id,source_document_sha256,exam_pdf_url,source_page,published_question_id,source_page_image_path&status=eq.published&source_page_image_path=is.null&order=source_document_sha256.asc&limit=1000");
+  const questions = await rest("study_questions?select=id,source_document_sha256,source_page,source_page_image_path&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null&limit=1000");
+  const qById = new Map((questions || []).map(q => [String(q.id), q]));
+  const candidates = (rows || []).filter(row => row.published_question_id && qById.has(String(row.published_question_id)) && row.source_document_sha256 && row.exam_pdf_url);
+  const groups = new Map();
+  for (const row of candidates) {
+    const key = row.source_document_sha256 + "|" + row.exam_pdf_url;
+    if (!groups.has(key)) groups.set(key, { hash: row.source_document_sha256, url: row.exam_pdf_url, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  const selected = [...groups.values()].slice(0, limit);
+  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped: 0, failures: [] };
+  for (const group of selected) {
+    const pages = [...new Set(group.rows.map(row => Number(row.source_page)).filter(page => Number.isInteger(page) && page > 0 && page <= MAX_PAGES_PER_DOC))].sort((a,b)=>a-b);
+    report.pagesPlanned += pages.length;
+    if (!apply) continue;
+    let temp;
+    try {
+      const pdf = await fetchOfficialResource(group.url, { maxBytes: 25 * 1024 * 1024 });
+      if (!pdf.isPdf) throw new Error("URL não retornou PDF.");
+      const actualHash = sha256(pdf.bytes);
+      if (actualHash !== group.hash) throw new Error("SHA-256 do PDF não corresponde ao documento registrado; vínculo bloqueado.");
+      temp = await mkdtemp(path.join(os.tmpdir(), "editalradar-image-backfill-"));
+      const pdfPath = path.join(temp, "source.pdf");
+      await writeFile(pdfPath, pdf.bytes, { flag: "wx", mode: 0o600 });
+      for (const page of pages) {
+        const prefix = path.join(temp, "page");
+        renderPage(pdfPath, page, prefix);
+        const image = await readFile(prefix + ".jpg");
+        const object = await uploadImage(group.hash, page, image);
+        report.imagesUploaded++;
+        for (const row of group.rows.filter(r => Number(r.source_page) === page)) {
+          const question = qById.get(String(row.published_question_id));
+          // Restrict updates to the exact published import/question identity.
+          await rest("study_exam_question_imports?id=eq." + encodeURIComponent(row.id) + "&status=eq.published&source_page_image_path=is.null", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: object }) });
+          await rest("study_questions?id=eq." + encodeURIComponent(question.id) + "&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: object }) });
+          report.rowsLinked++;
+        }
+      }
+    } catch (error) {
+      report.failures.push({ hash: group.hash, source: group.url, reason: String(error?.message || error).slice(0, 400) });
+    } finally {
+      if (temp) await rm(temp, { recursive: true, force: true }).catch(()=>{});
+    }
+  }
+  return report;
+}
+async function main() {
+  const apply = process.argv.includes("--apply");
+  const limitArg = process.argv.find((arg, i) => process.argv[i - 1] === "--limit");
+  const report = await runImageBackfill({ apply, documentLimit: limitArg ? Number(limitArg) : MAX_DOCS });
+  console.log(JSON.stringify(report, null, 2));
+  if (apply && report.failures.length) process.exitCode = 1;
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) main().catch(error => { console.error(error.message || error); process.exitCode = 1; });
