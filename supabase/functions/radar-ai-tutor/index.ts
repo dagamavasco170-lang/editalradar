@@ -99,7 +99,8 @@ Deno.serve(async (req: Request) => {
   try {
     actor = await authenticate(req);
   } catch (error) {
-    return json({ error: String(error?.message || error) }, 401);
+    console.error("Authentication failed in radar-ai-tutor:", error);
+    return json({ error: "Não foi possível autenticar a solicitação." }, 401);
   }
   if (!takeRateLimit(actor.userId)) {
     return json({ error: "Limite temporário atingido. Aguarde um minuto antes de enviar outra pergunta." }, 429, { "Retry-After": "60" });
