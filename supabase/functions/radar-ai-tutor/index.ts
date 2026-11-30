@@ -107,6 +107,24 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const { data: progressRow, error: progressError } = await actor.service
+      .from("user_data")
+      .select("question_progress")
+      .eq("user_id", actor.userId)
+      .maybeSingle();
+    if (progressError) throw progressError;
+    const attempts = Array.isArray(progressRow?.question_progress?.attempts)
+      ? progressRow.question_progress.attempts
+      : [];
+    const acceptedQuestionIds = new Set([String(questionId), "licensed-" + questionId]);
+    const hasAttempt = attempts.some((attempt: any) =>
+      acceptedQuestionIds.has(String(attempt?.questionId ?? ""))
+      && typeof attempt?.correct === "boolean"
+    );
+    if (!hasAttempt) {
+      return json({ error: "Responda e confira esta questão antes de pedir uma explicação ao Professor IA." }, 403);
+    }
+
     const { data: question, error: questionError } = await actor.service
       .from("study_questions")
       .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published")
