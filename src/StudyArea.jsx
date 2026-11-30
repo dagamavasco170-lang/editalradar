@@ -634,7 +634,7 @@ export default function StudyArea({selected,tasks,progress,onToggleTask,onBackDe
 
   {activeStudySection==="professor" && (
    <React.Suspense fallback={<section className="panel radar-tutor-panel"><p>Carregando Professor IA…</p></section>}>
-    <TutorPanel authClient={authClient} userId={activeUserId} question={question}/>
+    <TutorPanel authClient={authClient} userId={activeUserId} question={question} hasAttempt={Boolean(questionAttempt)}/>
    </React.Suspense>
   )}
 
