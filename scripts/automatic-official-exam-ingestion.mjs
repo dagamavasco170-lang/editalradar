@@ -1656,6 +1656,12 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
           parserOcrConfidence: Number(question.ocr_confidence) || null,
+          proofPageCount: proofPageImages.size,
+          answerKeyPageCount: answerKeyPageImages.size,
+          proofImageObjectPrefix: proofHash + "/page-",
+          answerKeyImageObjectPrefix: keyHash + "/page-",
+          allProofPagesArchived: proofPageImages.size > 0,
+          allAnswerKeyPagesArchived: answerKeyPageImages.size > 0,
           sourceHostValidated: true
         }
       });
