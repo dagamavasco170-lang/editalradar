@@ -463,6 +463,21 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
   };
 }
 
+
+export function stripKnownExamPageArtifacts(value) {
+  let text = String(value ?? "").normalize("NFC");
+  const footerPatterns = [
+    /\s+POL[IÍ]CIA CIVIL DO PARAN[ÁA]\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
+    /\s+DATAPREV\s*[-–]\s*EMPRESA DE TECNOLOGIA E INFORMAÇÕES DA PREVIDÊNCIA\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
+    /\s+TRIBUNAL DE CONTAS DO ESTADO DE PERNAMBUCO\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
+    /\s+Concurso Público Nacional Unificado\s*[-–]\s*2ª Edição\s+FGV\s+Conhecimento[\s\S]*$/iu,
+    /\s+Analista de Controle Externo\s*[–-]\s*Contas Públicas\s*[–-]\s*MANHÃ\s+TIPO\s+BRANCA\s*[–-]\s*PÁGINA\s+\d+[\s\S]*$/iu,
+    /\s+Bloco Temático 1\s+Página\s+\d+[\s\S]*$/iu
+  ];
+  for (const pattern of footerPatterns) text = text.replace(pattern, "");
+  return text.trim();
+}
+
 function parseOption(line) {
   const match = String(line).match(/^\s*(?:\(([A-F])\)|([A-F])[\).:-])\s*(.*?)\s*$/iu);
   if (!match) return null;
@@ -535,9 +550,9 @@ export function parseExamPages(pages, documentSha256, {
 
   const flush = () => {
     if (!current) return;
-    const prompt = formatChemicalFormulaText(current.promptLines.join(" ").replace(/\s+/g, " ").trim());
+    const prompt = formatChemicalFormulaText(stripKnownExamPageArtifacts(current.promptLines.join(" ").replace(/\s+/g, " ").trim()));
     let options = current.options
-      .map(item => ({ id: item.id, text: formatChemicalFormulaText(item.text.replace(/\s+/g, " ").trim()) }))
+      .map(item => ({ id: item.id, text: formatChemicalFormulaText(stripKnownExamPageArtifacts(item.text.replace(/\s+/g, " ").trim())) }))
       .filter(item => item.text.length >= 2);
     if (!options.length && questionFormat === "true_false" && current.kind === "true_false") {
       options = [{ id: "c", text: "Certo" }, { id: "e", text: "Errado" }];
