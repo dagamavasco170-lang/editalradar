@@ -54,7 +54,8 @@ describe("grounded tutor orchestration", () => {
     const generate = vi.fn().mockResolvedValue(completeAnswer);
     const result = await runGroundedTutor({ chunks, question: "princípios da administração pública", generate });
     expect(generate).toHaveBeenCalledOnce();
-    expect(generate.mock.calls[0][0].sources[0].id).toBe("cf-art-37");
+    expect(generate.mock.calls[0][0].sources[0].sourceId).toBe("cf-art-37");
+    expect(generate.mock.calls[0][0].sources[0].chunkId).toBe(chunks[0].id);
     expect(generate.mock.calls[0][0].systemGuidelines).toContain("Documentos recuperados");
     expect(result.status).toBe("ready-for-review");
     expect(result.answer).toEqual(completeAnswer);
