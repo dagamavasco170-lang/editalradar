@@ -23,11 +23,15 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
-export function deriveIngestionRunId(githubRunId = process.env.GITHUB_RUN_ID) {
+export function deriveIngestionRunId(
+  githubRunId = process.env.GITHUB_RUN_ID,
+  runAttempt = process.env.GITHUB_RUN_ATTEMPT
+) {
   const value = String(githubRunId ?? "").trim();
-  if (!/^\\d{1,24}$/.test(value)) return randomUUID();
+  const attempt = String(runAttempt ?? "1").trim();
+  if (!/^\\d{1,24}$/.test(value) || !/^[1-9]\\d{0,3}$/.test(attempt)) return randomUUID();
   const hex = createHash("sha256")
-    .update("editalradar:official-exam-ingestion:" + value)
+    .update("editalradar:official-exam-ingestion:" + value + ":" + attempt)
     .digest("hex")
     .slice(0, 32);
   const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
