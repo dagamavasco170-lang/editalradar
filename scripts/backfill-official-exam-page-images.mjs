@@ -47,7 +47,8 @@ export async function rollbackLinkedPairs(pairs, restFn = rest) {
     const questionPath = "study_questions?id=eq." + encodeURIComponent(pair.questionId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object);
     for (const [tablePath, label] of [[importPath, "import"], [questionPath, "question"]]) {
       try {
-        await restFn(tablePath, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) });
+        const result = await restFn(tablePath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: null }) });
+        if (!Array.isArray(result) || result.length !== 1) throw new Error("Rollback não confirmou exatamente um registro atualizado.");
       } catch (error) {
         rollbackFailures.push({ id: label === "import" ? pair.importId : pair.questionId, type: label, reason: String(error?.message || error).slice(0, 200) });
       }
