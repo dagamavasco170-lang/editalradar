@@ -223,7 +223,7 @@ test("renderiza a questão oficial de custódia com todos os espaços preservado
     id: 990002,
     discipline: "Direito Penal",
     topic: "Custódia e garantias fundamentais",
-    prompt: "De acordo com o enunciado, o suspeito, após a detenção, permaneceu durante dois dias sob a guarda dos policiais em uma casa em local ermo. O homem apresenta-se muito nervoso, com olheiras acentuadas e roupas com forte odor de urina."
+    prompt: "O registro de ocorrência relativo à custódia descreve que o suspeito, após a detenção, permaneceu durante dois dias sob a guarda dos policiais em uma casa em local ermo. O homem apresenta-se muito nervoso, com olheiras acentuadas e roupas com forte odor de urina."
   });
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
