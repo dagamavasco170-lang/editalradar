@@ -52,7 +52,7 @@ test("propaga menor confiança e páginas de OCR quando a questão atravessa pá
       text: [
         "1. O candidato deverá analisar a situação descrita e identificar a providência administrativa adequada.",
         "(A) Adotar a providência prevista na norma aplicável ao caso concreto."
-      ].join("\\n"),
+      ].join("\n"),
       extractionMode: "rendered_page_image_ocr",
       ocrUsed: true,
       ocrConfidence: 98,
@@ -64,7 +64,7 @@ test("propaga menor confiança e páginas de OCR quando a questão atravessa pá
         "(B) Ignorar a legislação e decidir com base apenas na preferência pessoal.",
         "(C) Delegar a decisão sem verificar a competência administrativa.",
         "(D) Suspender automaticamente todos os atos do procedimento."
-      ].join("\\n"),
+      ].join("\n"),
       extractionMode: "rendered_page_image_ocr",
       ocrUsed: true,
       ocrConfidence: 81,
