@@ -8,6 +8,7 @@ import {
   findPortugueseDictionarySegmentation,
   hasMissingSpacesAfterPunctuation,
   scoreTextSpacingQuality,
+  stripKnownExamPageArtifacts,
   parseTesseractTsv,
   selectBestImageOcrPass,
   parseExamPages,
@@ -120,6 +121,36 @@ test("prioriza a extração PDF com mais números de questão distintos", () => 
     { source_question_number: 3 }
   ];
   assert.ok(scoreQuestionExtraction(rawQuestions) > scoreQuestionExtraction(layoutQuestions));
+});
+
+test("remove rodapés de cadernos FGV colados às alternativas", () => {
+  const cases = [
+    ["Alternativa correta. POLÍCIA CIVIL DO PARANÁ FGV CONHECIMENTO CNS201 - AGENTE DE POLÍCIA JUDICIÁRIA – TARDE TIPO 2 – PÁGINA 11 Raciocínio Lógico-matemático", "Alternativa correta."],
+    ["Alternativa correta. DATAPREV - EMPRESA DE TECNOLOGIA E INFORMAÇÕES DA PREVIDÊNCIA FGV CONHECIMENTO Raciocínio lógico-matemático", "Alternativa correta."],
+    ["Alternativa correta. TRIBUNAL DE CONTAS DO ESTADO DE PERNAMBUCO FGV CONHECIMENTO Estatística", "Alternativa correta."],
+    ["Alternativa correta. Concurso Público Nacional Unificado - 2ª Edição FGV Conhecimento Eixo Temático 2 - Saúde", "Alternativa correta."],
+    ["Alternativa correta. Analista de Controle Externo – Contas Públicas – MANHÃ TIPO BRANCA – PÁGINA 3", "Alternativa correta."],
+    ["Alternativa correta. Bloco Temático 1 Página 3 CONHECIMENTOS ESPECÍFICOS", "Alternativa correta."]
+  ];
+  for (const [input, expected] of cases) {
+    assert.equal(stripKnownExamPageArtifacts(input), expected);
+  }
+
+  const pages = [{
+    page: 11,
+    text: [
+      "QUESTÃO 01",
+      "Enunciado completo de teste para validar a remoção de rodapé da última alternativa.",
+      "(A) Primeira alternativa suficientemente longa para a validação estrutural.",
+      "(B) Segunda alternativa suficientemente longa para a validação estrutural.",
+      "(C) Terceira alternativa suficientemente longa para a validação estrutural.",
+      "(D) Quarta alternativa suficientemente longa para a validação estrutural.",
+      "(E) Alternativa correta. POLÍCIA CIVIL DO PARANÁ FGV CONHECIMENTO CNS201 – TIPO 2 – PÁGINA 11 Raciocínio Lógico-matemático"
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].options.at(-1).text, "Alternativa correta.");
 });
 
 test("detecta palavras coladas e mantém compostos legítimos", () => {
