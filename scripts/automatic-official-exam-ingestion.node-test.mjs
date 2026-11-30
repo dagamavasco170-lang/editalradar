@@ -842,3 +842,24 @@ test("detects FEPESE exam PDFs whose filename is inside a query parameter", () =
   assert.equal(classifyOfficialPdfLink(links[0], "PROVAS E GABARITO PROVISÓRIO"), "exam_pdf");
   assert.equal(classifyOfficialPdfLink(links[1], "PROVAS E GABARITO PROVISÓRIO"), "preliminary_answer_key");
 });
+
+test("parses FEPESE definitive answer keys grouped by coded job title", () => {
+  const sections = parseOfficialAnswerKeyVariants(`
+G1 Gari de Coleta
+1 2 3 4 5 6
+C A E B D C
+G2 Gari de Limpeza Pública
+1 2 3 4 5 6
+C A E B D C
+`);
+  assert.equal(sections.length, 2);
+  assert.equal(sections[0].role, "Gari de Coleta");
+  assert.equal(sections[0].parsedCount, 6);
+  const selected = selectAnswerKeySection(
+    { label: "Gari de Coleta", url: "https://2026seletivocomcap.fepese.org.br/?arquivo=G1.pdf" },
+    { role_name: "Cargos do Processo Seletivo COMCAP" },
+    sections
+  );
+  assert.equal(selected.role, "Gari de Coleta");
+  assert.equal(selected.answers.get(1), "C");
+});
