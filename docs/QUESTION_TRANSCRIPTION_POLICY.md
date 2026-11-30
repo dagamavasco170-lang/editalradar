@@ -30,11 +30,11 @@ Preservar exatamente:
 Toda automação, workflow, script, função, serviço, agente de IA, importador, OCR, rotina de backfill, migração, painel administrativo ou operação manual que leia, transforme, gere, corrija, classifique, deduplique, importe, exporte ou publique questões deve seguir esta política.
 
 - Automatizações não podem publicar questões oficiais apenas porque passaram em verificações de formato, confiança do modelo ou pontuação.
-- IA pode auxiliar na extração e apontar divergências, mas não pode inventar ou completar conteúdo. A aprovação de fidelidade exige comparação com a fonte oficial e revisão humana.
-- A autopublicação é permitida somente depois dessa revisão humana individual. O worker deve conferir novamente o SHA-256 do PDF, o fingerprint e um hash do conteúdo exato (enunciado, alternativas e gabarito) registrado na aprovação. Qualquer divergência invalida a aprovação e mantém o item privado.
-- A publicação automática não substitui nem simula a revisão: apenas executa a publicação depois que a conferência humana e os requisitos de direitos foram registrados. A evidência da aprovação deve permanecer auditável após a publicação.
+- IA pode auxiliar na extração e apontar divergências, mas não pode inventar ou completar conteúdo. A autopublicação pode ocorrer sem intervenção humana somente quando a extração textual nativa do PDF, a numeração integral, todas as alternativas, o gabarito definitivo, a origem e os arquivos de evidência passarem por todos os controles determinísticos. OCR isolado, confiança estatística, parser ou IA não comprovam fidelidade literal.
+- A autopublicação é o fluxo padrão para itens sem divergências detectadas: o worker confere SHA-256 do PDF e do gabarito, fingerprint, hash exato do enunciado/alternativas/resposta, cobertura integral do caderno e do gabarito, preservação das páginas e controles de direitos. OCR, imagens/gráficos/tabelas/diagramas, texto suspeito, questão ausente/anulada, gabarito incompleto ou conflitante, hash divergente e qualquer incerteza encaminham somente o item afetado para revisão manual; se a divergência afetar a identificação ou cobertura do caderno, todo o caderno fica bloqueado.
+- A publicação automática não significa que a IA confirmou o que não conseguiu ler: ela só executa a publicação após todos os critérios automáticos serem satisfeitos. A revisão manual fica reservada às exceções e exige conferência direta do PDF. Registre a evidência e o método de publicação (automático ou revisão humana) de forma auditável.
 - Transformações técnicas devem preservar o texto-fonte; qualquer mudança editorial deve ser explicitamente separada da transcrição original e nunca sobrescrevê-la.
-- Se uma rotina não consegue acessar e conferir o PDF oficial, deve falhar de forma segura: colocar em revisão manual, sem publicar.
+- Se uma rotina não consegue acessar ou validar o PDF oficial, deve falhar de forma segura: colocar em revisão manual, sem publicar.
 - Mudanças em código de questões devem incluir testes que protejam espaços, pontuação, acentos, ordem das alternativas, numeração, proveniência e estado de publicação.
 
 ## Escopo e distinção de conteúdo
