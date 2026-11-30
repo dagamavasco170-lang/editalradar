@@ -56,7 +56,8 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && Boolean(review.gabarito_source_url)
     && review.gabarito_document_sha256 === review.expectedAnswerKeySha256
     && Boolean(review.gabarito_document_sha256)
-    && evidence.contentSha256 === review.expectedContentSha256
+    && evidence.contentSha256 === review.expectedParserContentSha256
+    && review.expectedContentSha256 === review.expectedParserContentSha256
     && evidence.autoPublishEligible === true
     && Array.isArray(evidence.manualReviewReasons)
     && evidence.manualReviewReasons.length === 0
@@ -2027,16 +2028,18 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     const existing = existingRows[0];
     if (existing.status === "rejected" || existing.rights_review_status === "restricted") return null;
     if (existing.status !== "pending" && !replacePublished) return null;
-    const expectedReviewContentSha256 = sha256(JSON.stringify({
-      prompt: row.prompt,
-      options: row.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
-      answer: String(row.suggested_answer).toLowerCase(),
-      answerKeyUrl: row.gabarito_source_url,
-      answerKeySha256: row.gabarito_document_sha256
+    const existingReviewContentSha256 = sha256(JSON.stringify({
+      prompt: String(existing.prompt ?? ""),
+      options: Array.isArray(existing.options) ? existing.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
+      answer: String(existing.suggested_answer ?? "").toLowerCase(),
+      answerKeyUrl: String(existing.gabarito_source_url ?? ""),
+      answerKeySha256: String(existing.gabarito_document_sha256 ?? "")
     }));
     const priorReviewMarker = String(existing.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
     const sameReviewedContent = Boolean(priorReviewMarker)
-      && priorReviewMarker[1].toLowerCase() === expectedReviewContentSha256
+      && priorReviewMarker[1].toLowerCase() === existingReviewContentSha256
+      && existing.prompt === row.prompt
+      && JSON.stringify(existing.options || []) === JSON.stringify(row.options || [])
       && existing.source_document_sha256 === row.source_document_sha256
       && existing.fingerprint === row.fingerprint
       && existing.gabarito_source_url === row.gabarito_source_url
@@ -2063,6 +2066,7 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
       reviewed_by: sameReviewedContent ? existing.reviewed_by : null,
       reviewed_at: sameReviewedContent ? existing.reviewed_at : null,
       review_notes: sameReviewedContent ? existing.review_notes : row.review_notes,
+      suggested_answer: sameReviewedContent ? existing.suggested_answer : row.suggested_answer,
       rights_review_status: sameReviewedContent ? existing.rights_review_status : row.rights_review_status
     };
     const updated = await supabaseRest(
