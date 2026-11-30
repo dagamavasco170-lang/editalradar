@@ -29,9 +29,43 @@ describe("unified learning engine", () => {
       attempts: [{ topicKey: "crase", subject: "Português", correct: true, timestamp: "bad-date" }],
       now: new Date("2026-01-10T00:00:00Z"),
     });
-    expect(result.topics).toHaveLength(0);
+    expect(result.topics).toHaveLength(2);
     expect(result.rejectedAttempts).toHaveLength(1);
+    expect(result.topics.find((topic) => topic.topicKey === "crase")).toMatchObject({
+      totalAttempts: 0,
+      weightedAccuracy: null,
+      mastery: "insufficient-data",
+      confidence: "low",
+    });
+    expect(result.recommendations.find((item) => item.topicKey === "crase")).toMatchObject({
+      action: "diagnostic-practice",
+      coldStart: true,
+      actionable: true,
+    });
     expect(result.nextQuestion).toBeTruthy();
+  });
+
+  it("ranks unattempted catalog topics as diagnostic practice without inventing accuracy", () => {
+    const result = buildUnifiedLearningEngine({
+      questions: [{ id: "new-topic", subject: "Português", topicKey: "crase", options: ["A", "B"], answerIndex: 0 }],
+      attempts: [],
+      now: new Date("2026-01-10T00:00:00Z"),
+    });
+    expect(result.topics).toHaveLength(1);
+    expect(result.topics[0]).toMatchObject({
+      topicKey: "crase",
+      totalAttempts: 0,
+      weightedAccuracy: null,
+      mastery: "insufficient-data",
+    });
+    expect(result.recommendations[0]).toMatchObject({
+      topicKey: "crase",
+      action: "diagnostic-practice",
+      coldStart: true,
+      actionable: true,
+      availableQuestions: 1,
+    });
+    expect(result.nextStep?.action).toBe("diagnostic-practice");
   });
 
   it("does not claim actionable practice when a topic has no available questions", () => {
