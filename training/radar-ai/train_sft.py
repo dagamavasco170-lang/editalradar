@@ -7,6 +7,7 @@ from peft import LoraConfig
 from transformers import AutoTokenizer
 from trl import SFTConfig, SFTTrainer
 from common import MODEL_ID
+from prepare_dataset import validate_sft_training_data
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -16,9 +17,8 @@ def main():
     parser.add_argument("--epochs", type=float, default=1.0)
     parser.add_argument("--max-length", type=int, default=2048)
     args = parser.parse_args()
+    training_manifest = validate_sft_training_data(args.data_dir)
     train_file, validation_file = args.data_dir / "sft-train.jsonl", args.data_dir / "sft-validation.jsonl"
-    if not train_file.exists() or not validation_file.exists() or not train_file.stat().st_size or not validation_file.stat().st_size:
-        raise SystemExit("SFT exige arquivos train e validation não vazios.")
     data = load_dataset("json", data_files={"train": str(train_file), "validation": str(validation_file)})
     if len(data["train"]) < 2 or len(data["validation"]) < 1:
         raise SystemExit("SFT exige no mínimo 2 exemplos de treino e 1 de validação.")
@@ -47,7 +47,8 @@ def main():
     trainer.save_model(str(args.output_dir))
     tokenizer.save_pretrained(str(args.output_dir))
     manifest = {"domain":"public-exams-br","method":"sft-lora","base_model":args.model_id,
-                "train_examples":len(data["train"]),"validation_examples":len(data["validation"]),
+                "train_examples":len(data["train"]),"validation_examples":len(data["validation"]),"exam_groups":training_manifest["distinct_exam_groups"],
+                "dataset_manifest_sha256":__import__("hashlib").sha256((args.data_dir / "sft-manifest.json").read_bytes()).hexdigest(),
                 "adapter_only":True,"max_length":args.max_length,"epochs":args.epochs}
     (args.output_dir / "radar-ai-adapter-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
