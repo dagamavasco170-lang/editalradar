@@ -1,0 +1,49 @@
+name: Validar backfill de imagens (somente leitura)
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Número da PR a validar
+        required: true
+        type: number
+        default: 352
+      document_limit:
+        description: Máximo de documentos para simulação (1 a 2)
+        required: true
+        type: number
+        default: 2
+permissions:
+  contents: read
+concurrency:
+  group: official-exam-image-backfill-dry-run
+  cancel-in-progress: false
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validar parâmetros
+        env:
+          PR_NUMBER: ${{ inputs.pr_number }}
+          DOC_LIMIT: ${{ inputs.document_limit }}
+        run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] && (( PR_NUMBER > 0 ))
+          [[ "$DOC_LIMIT" =~ ^[0-9]+$ ]] && (( DOC_LIMIT >= 1 && DOC_LIMIT <= 2 ))
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ inputs.pr_number }}/head
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Poppler
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Testes unitários
+        run: node --test scripts/backfill-official-exam-page-images.node-test.mjs
+      - name: Simulação sem privilégios de gravação
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node scripts/backfill-official-exam-page-images.mjs --limit "${{ inputs.document_limit }}"
