@@ -1041,7 +1041,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
   return { pages, warnings, pageCount, extractionSelection };
 }
 
-export async function importPdfToManifest({ pdfPath, metadata }) {
+export async function importPdfToManifest({ pdfPath, metadata, ocrAllPages = false }) {
   let inputHandle = null;
   let tempDir = null;
   try {
@@ -1082,7 +1082,7 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
   const { pages, warnings, extractionSelection } = await extractPdfPages(
     safePdfPath,
     metadata.question_format || "multiple_choice",
-    { allowNumberedMultipleChoice, allowBareOptions }
+    { allowNumberedMultipleChoice, allowBareOptions, ocrAllPages }
   );
   const questionParsingDiagnostics = [];
   const questions = parseExamPages(pages, documentSha256, {
