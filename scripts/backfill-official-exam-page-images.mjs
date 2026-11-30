@@ -4,11 +4,11 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fetchOfficialResource, createOfficialPageImageUploadTarget } from "./automatic-official-exam-ingestion.mjs";
+import { normalizeSupabaseProjectUrl, fetchOfficialResource, createOfficialPageImageUploadTarget } from "./automatic-official-exam-ingestion.mjs";
 
 const MAX_DOCS = 10;
 const MAX_PAGES_PER_DOC = 120;
-const BASE = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+const BASE = normalizeSupabaseProjectUrl(process.env.SUPABASE_URL);
 const KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
 
