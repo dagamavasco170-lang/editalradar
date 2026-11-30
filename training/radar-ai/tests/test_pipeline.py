@@ -143,7 +143,7 @@ class DatasetTests(unittest.TestCase):
                     for split,rows in rows_by_split.items()}
             for split,rows in rows_by_split.items():
                 (data_dir/f"sft-{split}.jsonl").write_text(
-                    "".join(json.dumps(row)+"\\n" for row in rows),encoding="utf-8")
+                    "".join(json.dumps(row)+"\n" for row in rows),encoding="utf-8")
             manifest={"domain":"public-exams-br","method":"sft","ready_for_training":True,
                       "counts_by_split":{split:len(rows) for split,rows in rows_by_split.items()},
                       "exam_groups_by_split":groups,"distinct_exam_groups":3,
