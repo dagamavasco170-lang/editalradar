@@ -1802,7 +1802,7 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
             const subpageLinks = extractOfficialPdfLinks(subpageHtml, subpageResource.url).map(link => {
               const isBundledProofPage = /\bprovas?\s+e\s+gabarito\s+(?:oficial\s+)?(?:preliminar|provisorio)\b/i.test(normalizeDocumentLabel(subpageText));
               return isBundledProofPage && !/\b(gab(?:arito)?|respostas?)\b/i.test(normalizeDocumentLabel(link.label))
-                ? { ...link, label: "Prova — " + link.label }
+                ? { ...link, label: link.label + " — arquivo de prova" }
                 : link;
             });
             links.push(...subpageLinks);
