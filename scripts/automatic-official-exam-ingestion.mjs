@@ -48,6 +48,25 @@ export function decodeHtmlEntities(value) {
   });
 }
 
+function extractAnchorLabel(attributes, innerHtml) {
+  const metadata = [];
+  for (const name of ["aria-label", "title", "data-label"]) {
+    const match = String(attributes || "").match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+    const value = match?.[1] ?? match?.[2];
+    if (value) metadata.push(value);
+  }
+  for (const match of String(innerHtml || "").matchAll(/<(?:img|input)\b([^>]*)>/gi)) {
+    for (const name of ["alt", "title", "aria-label", "value"]) {
+      const attribute = match[1].match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+      const value = attribute?.[1] ?? attribute?.[2];
+      if (value) metadata.push(value);
+    }
+  }
+  return [...new Set([stripTags(innerHtml), ...metadata].map(value => String(value || "").replace(/\s+/g, " ").trim()).filter(Boolean))]
+    .join(" — ").slice(0, 240);
+}
+
+
 function stripTags(value) {
   return decodeHtmlEntities(String(value || "")
     .replace(/<(script|style|noscript|svg|iframe|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
@@ -88,7 +107,7 @@ export function extractOfficialPdfLinks(html, pageUrl) {
     if (!hrefMatch) continue;
     const href = safeOfficialUrl(decodeHtmlEntities(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3]), pageUrl);
     if (!href) continue;
-    const label = stripTags(match[2]).replace(/\s+/g, " ").trim().slice(0, 240);
+    const label = extractAnchorLabel(match[1], match[2]);
     const signal = normalizeDocumentLabel(label + " " + href);
     const isPdf = /\.pdf(?:$|[?#&])/i.test(href);
     const hasDocumentSignal = /\b(prova|caderno|gab(?:arito)?|respostas?|questoes|documentos?|arquivos?)\b/.test(signal);
@@ -106,7 +125,7 @@ export function extractOfficialSubpageLinks(html, pageUrl) {
     const rawHref = decodeHtmlEntities(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3]);
     const url = safeOfficialUrl(rawHref, pageUrl);
     if (!url || /\.pdf(?:$|[?#])/i.test(url) || url === pageUrl) continue;
-    const label = stripTags(match[2]).replace(/\s+/g, " ").trim().slice(0, 240);
+    const label = extractAnchorLabel(match[1], match[2]);
     const normalizedLabel = normalizeDocumentLabel(label);
     const normalizedUrl = normalizeDocumentLabel(url);
     // Não seguir formulários de inscrição/recursos ou outras áreas operacionais,
