@@ -39,7 +39,8 @@ import {
   createOfficialPageImageUploadTarget,
   questionNeedsVisualReview,
   parseExamVisionAnalysis,
-  analyzeExamPageImage
+  analyzeExamPageImage,
+  ocrRenderedOfficialPageImages
 } from "./automatic-official-exam-ingestion.mjs";
 
 
@@ -1237,4 +1238,50 @@ test("deriva um UUID estável e válido do ID da execução do GitHub", () => {
   assert.equal(first, second);
   assert.notEqual(first, otherRun);
   assert.notEqual(first, retriedAttempt);
+});
+
+
+function buildTesseractTsv(confidence, wordCount = 24) {
+  const header = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+  const rows = Array.from({ length: wordCount }, (_, index) =>
+    ["5", "1", "1", "1", "1", String(index + 1), "0", "0", "10", "10", String(confidence), "palavra" + (index + 1)].join("\t")
+  );
+  return [header, ...rows].join("\n");
+}
+
+test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento", async () => {
+  const commands = [];
+  const run = (command, args) => {
+    commands.push({ command, args });
+    if (command === "tesseract") {
+      return args[0].endsWith("-enhanced.png")
+        ? buildTesseractTsv(95)
+        : buildTesseractTsv(84);
+    }
+    return "";
+  };
+  const result = await ocrRenderedOfficialPageImages(
+    new Map([[2, { imagePath: "/tmp/gabarito-page-0002.jpg" }]]),
+    { pdfPath: "/tmp/gabarito.pdf", execFileSyncImpl: run }
+  );
+
+  assert.equal(result.pages.length, 1);
+  assert.equal(result.pages[0].ocrConfidence, 95);
+  assert.equal(result.pages[0].ocrFailed, false);
+  assert.equal(result.pages[0].ocrPreprocessed, true);
+  assert.equal(result.pages[0].ocrDpi, 360);
+  assert.ok(commands.some(call => call.command === "pdftoppm" && call.args.includes("360")));
+  assert.ok(commands.some(call => call.command === "convert" && call.args.includes("-deskew")));
+  assert.ok(commands.filter(call => call.command === "tesseract").length > 3);
+});
+
+test("segundo OCR não reduz o limite de confiança de 92 por cento", async () => {
+  const run = command => command === "tesseract" ? buildTesseractTsv(91) : "";
+  const result = await ocrRenderedOfficialPageImages(
+    new Map([[1, { imagePath: "/tmp/gabarito-page-0001.jpg" }]]),
+    { pdfPath: "/tmp/gabarito.pdf", execFileSyncImpl: run }
+  );
+
+  assert.equal(result.pages[0].ocrConfidence, 91);
+  assert.equal(result.pages[0].ocrFailed, true);
 });
