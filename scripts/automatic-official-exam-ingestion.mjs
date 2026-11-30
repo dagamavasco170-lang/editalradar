@@ -1002,7 +1002,7 @@ async function ocrRenderedOfficialPageImages(renderedPages) {
 }
 
 const EXAM_VISION_MODEL = "gemini-3.1-flash-lite";
-const MAX_VISION_PAGES_PER_DOCUMENT = 20;
+const MAX_VISION_PAGES_PER_DOCUMENT = 5;
 
 export function questionNeedsVisualReview(question) {
   const text = [
@@ -1010,7 +1010,7 @@ export function questionNeedsVisualReview(question) {
     String(question?.review_notes || ""),
     ...(Array.isArray(question?.options) ? question.options.map(option => String(option?.text || "")) : [])
   ].join(" ");
-  return /\b(?:imagem|figura|gr[aá]fico|tabela|mapa|charge|tirinha|diagrama|ilustra[cç][aã]o|observe a|analise a)\b/i.test(text);
+  return /\b(?:imagem|figura|gr[aá]fico|tabela|mapa|charge|tirinha|diagrama|ilustra[cç][aã]o|visual|observe a|analise a)\b/i.test(text);
 }
 
 export function parseExamVisionAnalysis(value) {
