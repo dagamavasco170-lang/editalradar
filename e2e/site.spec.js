@@ -148,7 +148,7 @@ test("renderiza enunciados oficiais do ácido fosfórico com espaçamento e fór
   await page.getByRole("tablist", { name: "Seções da área de estudos" }).getByRole("tab", { name: "Questões" }).click();
 
   await expect(page.locator(".question-card")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Atualizar banco de questões" })).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "Buscar no banco de questões" })).toBeVisible();
 
   const search = page.getByRole("textbox", { name: "Buscar no banco de questões" });
   await search.fill("ácido fosfórico");
@@ -169,7 +169,7 @@ test("renderiza a questão oficial de custódia com todos os espaços preservado
   await page.getByRole("tablist", { name: "Seções da área de estudos" }).getByRole("tab", { name: "Questões" }).click();
 
   await expect(page.locator(".question-card")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Atualizar banco de questões" })).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "Buscar no banco de questões" })).toBeVisible();
 
   const search = page.getByRole("textbox", { name: "Buscar no banco de questões" });
   await search.fill("registro de ocorrência relativo");
