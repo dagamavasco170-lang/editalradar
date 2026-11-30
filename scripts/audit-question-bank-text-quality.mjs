@@ -502,13 +502,24 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   let sourceMatchedQuestions = 0;
   let confirmedWhitespaceFields = 0;
   let manualReviewQuestions = 0;
+  const manualReviewReportedQuestionIds = new Set();
   const whitespaceQuestionIds = new Set();
   for (const document of documents) {
     const audited = await auditDocument(document, questionById);
     documentReports.push(audited.report);
     sourceMatchedQuestions += Number(audited.report.sourceMatchedQuestions) || 0;
     manualReviewQuestions += Number(audited.report.manualReviews) || 0;
+    if (!audited.report.verifiedForCoverage && Number(audited.report.manualReviews) > 0) {
+      for (const row of document.rows) {
+        const id = String(row.published_question_id ?? "");
+        if (id && questionById.has(id)) manualReviewReportedQuestionIds.add(id);
+      }
+    }
     for (const finding of audited.findings || []) {
+      if (finding.questionId !== null && finding.questionId !== undefined
+        && finding.status !== "source_confirmed_whitespace_only") {
+        manualReviewReportedQuestionIds.add(String(finding.questionId));
+      }
       confirmedWhitespaceFields += Number(finding.confirmedWhitespaceFieldCount) || 0;
       const id = String(finding.questionId ?? "");
       if (id && (finding.status === "source_confirmed_whitespace_only"
@@ -565,7 +576,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       fieldFindings: [],
       lexicalSignals: lexical
     });
-    manualReviewQuestions += 1;
+    if (!manualReviewReportedQuestionIds.has(id)) manualReviewQuestions += 1;
   }
 
   return {
