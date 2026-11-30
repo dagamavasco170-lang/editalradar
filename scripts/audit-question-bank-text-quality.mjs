@@ -557,7 +557,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       sourceDocumentSha256: question.source_document_sha256 || null,
       sourcePage: question.source_page ?? null,
       sourceQuestionNumber: question.source_question_number ?? null,
-      status: linkedToSource
+      status: (linkedToSource || hasSourceMetadata)
         ? "source_link_not_auditable_manual_review"
         : "no_official_pdf_source_manual_review",
       confirmedWhitespaceFieldCount: 0,
