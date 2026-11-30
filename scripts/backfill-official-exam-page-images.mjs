@@ -84,7 +84,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
             const iUpdated = await rest(importPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
             if (!Array.isArray(iUpdated) || iUpdated.length !== 1) throw new Error("Importação não atualizada (identidade ou condição mudou).");
           } catch (error) {
-            await rest(questionPath, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
+            await rest("study_questions?id=eq." + encodeURIComponent(question.id) + "&source_page_image_path=eq." + encodeURIComponent(object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
             throw error;
           }
           report.rowsLinked++;
