@@ -1229,10 +1229,12 @@ test("invalida a revisão humana quando o hash do conteúdo ou a identidade da f
 
 
 test("deriva um UUID estável e válido do ID da execução do GitHub", () => {
-  const first = deriveIngestionRunId("46529985769");
-  const second = deriveIngestionRunId("46529985769");
-  const other = deriveIngestionRunId("46529985770");
+  const first = deriveIngestionRunId("46529985769", "1");
+  const second = deriveIngestionRunId("46529985769", "1");
+  const otherRun = deriveIngestionRunId("46529985770", "1");
+  const retriedAttempt = deriveIngestionRunId("46529985769", "2");
   assert.match(first, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(first, second);
-  assert.notEqual(first, other);
+  assert.notEqual(first, otherRun);
+  assert.notEqual(first, retriedAttempt);
 });
