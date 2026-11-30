@@ -212,15 +212,16 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    const fidelityHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
    const reviewNotes=String(notes[String(question.id)]||"").trim().slice(0,3800)+"\n[FIDELITY_SHA256:"+fidelityHash+"]";
    const now=new Date().toISOString();
-   const {error}=await authClient.from("study_exam_question_imports").update({
+   const {data:updatedRows,error}=await authClient.from("study_exam_question_imports").update({
     rights_review_status:"accepted",
     created_by:userId,
     reviewed_by:userId,
     reviewed_at:now,
     review_notes:reviewNotes,
     updated_at:now
-   }).eq("id",question.id).eq("status","pending");
+   }).eq("id",question.id).eq("status","pending").select("id");
    if(error)throw error;
+   if(!Array.isArray(updatedRows)||updatedRows.length!==1)throw new Error("A revisão não foi persistida. Verifique a permissão administrativa e o estado da importação.");
    setRows(old=>old.filter(item=>String(item.id)!==String(question.id)));
    setMessage("Conferência registrada para a questão "+question.source_question_number+". A automação publicará o item na próxima execução que reprocessar o caderno, somente se PDF, hash, conteúdo e gabarito continuarem idênticos.");
    setKind("success");
