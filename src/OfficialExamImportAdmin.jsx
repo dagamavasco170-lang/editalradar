@@ -245,6 +245,10 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    <p>Use PDFs obtidos diretamente no site oficial da banca ou do órgão. A publicação oficial é registrada como fundamento possível, não como autorização universal para anexos de terceiros. Revise edital/termos, imagens incorporadas, retificações e gabarito antes de aprovar. Não copie conteúdo, comentários ou organização de agregadores.</p>
   </div>
   <div className="question-ai-form">
+   <label>Imagens originais das páginas (JPEG page-0001.jpg etc.)
+    <input type="file" accept="image/jpeg,.jpg,.jpeg" multiple onChange={event=>setPageImages(Array.from(event.target.files||[]))} disabled={uploadBusy||!authClient||!userId}/>
+   </label>
+   <small>{pageImages.length} imagem(ns) selecionada(s). Selecione os JPEGs gerados pelo renderizador antes de enviar o manifesto.</small>
    <label>Manifesto JSON gerado pelo importador local
     <input type="file" accept=".json,application/json" onChange={uploadManifest} disabled={uploadBusy||!authClient||!userId}/>
    </label>
