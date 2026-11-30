@@ -7,6 +7,7 @@ import { buildLearningProfile } from "./learning-profile.js";
 import {
   buildAdaptiveTutorState,
   selectAdaptiveQuestion,
+  buildTutorNextStep,
 } from "./adaptive-tutor.js";
 
 const isValidQuestion = (question) =>
