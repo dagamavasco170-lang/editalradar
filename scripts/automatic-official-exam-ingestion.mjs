@@ -29,7 +29,7 @@ export function deriveIngestionRunId(
 ) {
   const value = String(githubRunId ?? "").trim();
   const attempt = String(runAttempt ?? "1").trim();
-  if (!/^\\d{1,24}$/.test(value) || !/^[1-9]\\d{0,3}$/.test(attempt)) return randomUUID();
+  if (!/^\d{1,24}$/.test(value) || !/^[1-9]\d{0,3}$/.test(attempt)) return randomUUID();
   const hex = createHash("sha256")
     .update("editalradar:official-exam-ingestion:" + value + ":" + attempt)
     .digest("hex")
