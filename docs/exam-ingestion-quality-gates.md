@@ -19,3 +19,10 @@ A ausência de alertas não comprova que uma questão esteja factualmente corret
 ## Metadado opcional
 
 `expected_question_count` aceita inteiro de 1 a 300. Quando informado, a revisão compara os números extraídos com a sequência esperada e sinaliza lacunas. Sem esse metadado, não presume que a numeração deva ser contínua.
+
+
+## Segundo OCR para páginas com baixa confiança
+
+Quando uma página de prova ou gabarito fica abaixo de 92% de confiança, o fluxo tenta uma segunda leitura somente nessa página: renderização do PDF em escala de cinza a 360 DPI, normalização de níveis, expansão moderada de contraste, correção de inclinação e nitidez, seguida de novas segmentações do Tesseract. O fallback é limitado a 20 páginas por documento para controlar custo e tempo.
+
+O limiar de aceitação continua em 92%. A segunda leitura não deduz respostas pelo enunciado, não substitui o gabarito definitivo e não libera publicação por si só. Se a confiança permanecer abaixo do limite, a página/documento continua bloqueada para revisão, e a imagem original arquivada permanece a referência da conferência humana.
