@@ -94,7 +94,7 @@ jobs:
           path: ./dist
 
   supabase-migrations-dry-run:
-    name: Validar migrations no Supabase (somente leitura)
+    name: Validar histórico remoto de migrations (somente leitura)
     if: github.event_name == 'pull_request'
     needs: test
     permissions:
