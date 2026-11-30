@@ -82,6 +82,7 @@ const createAuthClient = () => {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState({}, "", window.location.pathname + window.location.search);
   window.localStorage.clear();
   delete window.EditalRadarNative;
 });
