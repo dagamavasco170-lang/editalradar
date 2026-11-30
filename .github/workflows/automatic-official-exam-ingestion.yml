@@ -103,7 +103,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
+          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
           EXAM_VISION_ENABLED: ${{ vars.EXAM_VISION_ENABLED || 'false' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
