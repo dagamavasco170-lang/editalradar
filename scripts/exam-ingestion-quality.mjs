@@ -64,6 +64,32 @@ export function buildExamIngestionQualityReview({
     });
   }
 
+  const pagesWithoutImageOcr = pages
+    .filter(page => page?.extractionMode !== "rendered_page_image_ocr" || page?.ocrUsed !== true)
+    .map(page => Number(page.page))
+    .filter(Number.isInteger);
+  if (pagesWithoutImageOcr.length) {
+    flags.push({
+      code: "image_ocr_coverage_incomplete",
+      count: pagesWithoutImageOcr.length,
+      pages: pagesWithoutImageOcr,
+      message: "Páginas sem transcrição comprovadamente originada de OCR das imagens renderizadas."
+    });
+  }
+
+  const failedImageOcrPages = pages
+    .filter(page => page?.ocrFailed || !String(page?.text ?? "").trim())
+    .map(page => Number(page.page))
+    .filter(Number.isInteger);
+  if (failedImageOcrPages.length) {
+    flags.push({
+      code: "image_ocr_failed",
+      count: failedImageOcrPages.length,
+      pages: failedImageOcrPages,
+      message: "Falha ou ausência de texto reconhecido em páginas renderizadas; revisão visual obrigatória."
+    });
+  }
+
   const lowConfidenceOcrPages = pages
     .filter(page => page?.ocrUsed && Number(page.ocrConfidence) < 92)
     .map(page => Number(page.page))
