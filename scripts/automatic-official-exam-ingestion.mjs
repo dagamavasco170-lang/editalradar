@@ -1421,7 +1421,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       stage = diagnostic.stage = "render_and_store_all_source_pages_before_ocr";
       const readPageCount = pdfPath => {
         const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8", maxBuffer: 1024 * 1024, timeout: 15000 });
-        return Number(info.match(/^Pages:\\s+(\\d+)/m)?.[1] || 0);
+        return Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
       };
       const proofPageCount = readPageCount(proofPath);
       const answerKeyPageCount = readPageCount(keyPath);
