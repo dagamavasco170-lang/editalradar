@@ -1066,6 +1066,7 @@ test("official-question auto-publication accepts only clean, fully evidenced sou
     gabarito_document_sha256: answerKeySha256,
     expectedAnswerKeySha256: answerKeySha256,
     expectedContentSha256: contentHash,
+    expectedParserContentSha256: contentHash,
     auto_validation_evidence: {
       contentSha256: contentHash,
       autoPublishEligible: true,
