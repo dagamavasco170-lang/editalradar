@@ -1087,9 +1087,13 @@ test("official-question auto-publication accepts only clean, fully evidenced sou
       questionNumberSetComplete: true,
       allProofPagesArchived: true,
       allAnswerKeyPagesArchived: true,
-      sourceHostValidated: true
+      sourceHostValidated: true,
+      parser: "editalradar-exam-parser-v1",
+      proofQuestionPageImagePaths: ["proof/page-0001.jpg"]
     }
   };
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, parser: undefined } }), false);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, proofQuestionPageImagePaths: [] } }), false);
   assert.equal(canAutoPublishOfficialQuestion(valid), true);
   assert.equal(canAutoPublishOfficialQuestion(), false);
   assert.equal(canAutoPublishOfficialQuestion({
@@ -1134,7 +1138,7 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     expectedContentSha256: contentHash,
     reviewed_by: "admin-user",
     reviewed_at: "2026-11-30T00:00:00.000Z",
-    review_notes: "Conferi todas as linhas e alternativas com o PDF e o gabarito oficial. [FIDELITY_SHA256:" + contentHash + "]",
+    review_notes: "Conferi enunciado, alternativas, pontuação, símbolos, imagens, página da prova e gabarito diretamente no PDF oficial, registrando a correspondência literal. [FIDELITY_SHA256:" + contentHash + "]",
     auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
