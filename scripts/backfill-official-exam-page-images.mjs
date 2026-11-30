@@ -19,6 +19,20 @@ export function objectPath(hash, page) {
   if (!Number.isInteger(n) || n < 1 || n > MAX_PAGES_PER_DOC) throw new Error("Página fora do limite.");
   return hash + "/page-" + String(n).padStart(4, "0") + ".jpg";
 }
+export function isQuestionPageMatch(row, question) {
+  const rowHash = String(row?.source_document_sha256 || "").toLowerCase();
+  const questionHash = String(question?.source_document_sha256 || "").toLowerCase();
+  const rowPage = Number(row?.source_page);
+  const questionPage = Number(question?.source_page);
+  return /^[a-f0-9]{64}$/.test(rowHash)
+    && rowHash === questionHash
+    && Number.isInteger(rowPage)
+    && rowPage >= 1
+    && rowPage <= MAX_PAGES_PER_DOC
+    && Number.isInteger(questionPage)
+    && questionPage === rowPage;
+}
+
 async function rest(pathname, init = {}) {
   const response = await fetch(BASE + "/rest/v1/" + pathname, { ...init, headers: { ...headers, ...(init.headers || {}) }, signal: AbortSignal.timeout(30000) });
   const text = await response.text();
@@ -41,15 +55,28 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
   const rows = await rest("study_exam_question_imports?select=id,source_document_sha256,exam_pdf_url,source_page,published_question_id,source_page_image_path&status=eq.published&source_page_image_path=is.null&order=source_document_sha256.asc&limit=1000");
   const questions = await rest("study_questions?select=id,source_document_sha256,source_page,source_page_image_path&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null&limit=1000");
   const qById = new Map((questions || []).map(q => [String(q.id), q]));
-  const candidates = (rows || []).filter(row => row.published_question_id && qById.has(String(row.published_question_id)) && row.source_document_sha256 && row.exam_pdf_url);
+  let skipped = 0;
+  const candidates = (rows || []).filter(row => {
+    const question = qById.get(String(row.published_question_id));
+    if (!row.published_question_id || !question || !row.exam_pdf_url) {
+      skipped++;
+      return false;
+    }
+    if (!isQuestionPageMatch(row, question)) {
+      skipped++;
+      return false;
+    }
+    return true;
+  });
   const groups = new Map();
   for (const row of candidates) {
-    const key = row.source_document_sha256 + "|" + row.exam_pdf_url;
-    if (!groups.has(key)) groups.set(key, { hash: row.source_document_sha256, url: row.exam_pdf_url, rows: [] });
+    const hash = String(row.source_document_sha256).toLowerCase();
+    const key = hash + "|" + row.exam_pdf_url;
+    if (!groups.has(key)) groups.set(key, { hash, url: row.exam_pdf_url, rows: [] });
     groups.get(key).rows.push(row);
   }
   const selected = [...groups.values()].slice(0, limit);
-  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped: 0, failures: [] };
+  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped, failures: [] };
   for (const group of selected) {
     const pages = [...new Set(group.rows.map(row => Number(row.source_page)).filter(page => Number.isInteger(page) && page > 0 && page <= MAX_PAGES_PER_DOC))].sort((a,b)=>a-b);
     if (pages.length !== new Set(group.rows.map(row => Number(row.source_page))).size) {
