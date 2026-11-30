@@ -88,6 +88,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     throw new Error("Arquivo inválido: selecione um manifesto gerado pelo importador do EditalRadar.");
    }
    if(manifest.imports.length>300)throw new Error("O manifesto excede o limite de 300 questões por envio.");
+   if(pageImages.length>300||pageImages.reduce((total,image)=>total+Number(image.size||0),0)>100*1024*1024)throw new Error("Selecione no máximo 300 imagens e 100 MB por importação.");
    const imagePathsByPage=new Map();
    for(const image of pageImages){
     const match=String(image.name||"").match(/^page-(\d{4})\.jpg$/i);
