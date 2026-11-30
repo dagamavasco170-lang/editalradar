@@ -4791,3 +4791,35 @@ html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-col
 .question-issue-reports-admin{display:grid;gap:14px}
 .question-issue-reports-admin blockquote{margin:10px 0;padding:12px 14px;border-left:3px solid var(--accent,#64748b);background:var(--surface-soft,#f7f8fa);white-space:pre-wrap}
 @media(max-width:640px){.question-issue-report-footer{align-items:stretch;flex-direction:column}.question-issue-report-footer button{width:100%}}
+
+/* Professor IA: conversa fundamentada e não persistida. */
+.radar-tutor-panel{display:grid;gap:16px;margin-top:16px;padding:18px}
+.radar-tutor-panel .panel-head{align-items:center}
+.radar-tutor-status{display:inline-flex;align-items:center;border:1px solid var(--er-border,#dbe3eb);border-radius:999px;padding:6px 10px;color:var(--er-muted,#64748b);font-size:11px;font-weight:700;white-space:nowrap}
+.radar-tutor-question{padding:13px;border:1px solid var(--er-border,#e1e8ef);border-radius:10px;background:var(--er-surface-soft,#f7f9fc)}
+.radar-tutor-question p{margin:8px 0;color:var(--er-text,#334155);font-size:13px;line-height:1.6}
+.radar-tutor-question small,.radar-tutor-form small,.radar-tutor-limitation{color:var(--er-muted,#64748b);font-size:11px;line-height:1.5}
+.radar-tutor-messages{display:grid;gap:12px;max-height:620px;overflow:auto;overscroll-behavior:contain}
+.radar-tutor-empty,.radar-tutor-notice,.radar-tutor-pending{margin:0;padding:12px;border-radius:9px;background:var(--er-surface-soft,#f7f9fc);color:var(--er-muted,#64748b);font-size:12px;line-height:1.6}
+.radar-tutor-message{display:grid;gap:9px;padding:14px;border:1px solid var(--er-border,#e1e8ef);border-radius:11px;background:var(--er-surface,#fff)}
+.radar-tutor-message.user{margin-left:8%;background:var(--er-surface-soft,#f7f9fc)}
+.radar-tutor-message>strong{font-size:12px;color:var(--er-text,#334155)}
+.radar-tutor-message>p{margin:0;color:var(--er-text,#334155);font-size:13px;line-height:1.7;white-space:pre-wrap}
+.radar-tutor-detail{display:grid;gap:7px;padding-top:8px;border-top:1px solid var(--er-border,#e1e8ef);font-size:12px;line-height:1.6}
+.radar-tutor-detail ol,.radar-tutor-detail ul{margin:0;padding-left:22px}
+.radar-tutor-detail li+li{margin-top:5px}
+.radar-tutor-evidence{font-size:12px}
+.radar-tutor-evidence summary{cursor:pointer;font-weight:700;color:var(--er-primary,#245bc0)}
+.radar-tutor-evidence>div{margin-top:10px;padding:10px;border-radius:8px;background:var(--er-surface-soft,#f7f9fc)}
+.radar-tutor-evidence p{margin:0 0 6px;line-height:1.5}
+.radar-tutor-evidence blockquote{margin:5px 0;padding:8px 10px;border-left:3px solid var(--er-primary,#2d65c8);background:var(--er-surface,#fff);font-size:11px;line-height:1.5}
+.radar-tutor-takeaway,.radar-tutor-next{margin:0;padding:10px;border-radius:8px;background:var(--er-surface-soft,#f7f9fc);font-size:12px;line-height:1.6}
+.radar-tutor-message>a{width:fit-content;color:var(--er-primary,#245bc0);font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.radar-tutor-limitation{display:block}
+.radar-tutor-form{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--er-border,#e1e8ef)}
+.radar-tutor-form label{font-size:12px;font-weight:800}
+.radar-tutor-form textarea{width:100%;min-height:82px;resize:vertical;padding:11px;border:1px solid var(--er-border,#d5dee8);border-radius:9px;background:var(--er-surface,#fff);color:var(--er-text,#334155);font:inherit;font-size:13px;line-height:1.5}
+.radar-tutor-form textarea:focus-visible{outline:3px solid var(--er-primary-soft,#dbeafe);border-color:var(--er-primary,#2d65c8)}
+.radar-tutor-form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.radar-tutor-error{margin:0;padding:10px 12px;border-radius:8px;background:#fff1f0;color:#9f312b;font-size:12px;line-height:1.5}
+@media(max-width:600px){.radar-tutor-panel{padding:13px}.radar-tutor-panel .panel-head{align-items:flex-start;flex-direction:column}.radar-tutor-message.user{margin-left:3%}.radar-tutor-form-actions{align-items:stretch;flex-direction:column}.radar-tutor-form-actions button{width:100%}}
