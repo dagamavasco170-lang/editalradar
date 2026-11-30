@@ -15,8 +15,14 @@ const question = {
 
 describe("Professor IA panel", () => {
   it("requires authentication before allowing a question", () => {
-    render(<TutorPanel question={question} authClient={null} userId={null} />);
+    render(<TutorPanel question={question} authClient={null} userId={null} hasAttempt />);
     expect(screen.getByText(/Entre na sua conta/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Perguntar ao professor/ })).toBeDisabled();
+  });
+
+  it("requires a completed question attempt before enabling the tutor", () => {
+    render(<TutorPanel question={question} authClient={{ functions: { invoke: vi.fn() } }} userId="user-1" />);
+    expect(screen.getByText(/Responda e confira esta questão/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Perguntar ao professor/ })).toBeDisabled();
   });
 
@@ -30,7 +36,7 @@ describe("Professor IA panel", () => {
       error: null,
     });
     const authClient = { functions: { invoke } };
-    render(<TutorPanel question={question} authClient={authClient} userId="user-1" />);
+    render(<TutorPanel question={question} authClient={authClient} userId="user-1" hasAttempt />);
     fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique o fundamento." } });
     fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
 
@@ -46,7 +52,7 @@ describe("Professor IA panel", () => {
       data: { status: "blocked", error: "A resposta foi descartada." },
       error: null,
     });
-    render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" />);
+    render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt />);
     fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique." } });
     fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A resposta foi descartada.");
