@@ -20,7 +20,7 @@ const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const MAX_ROWS = 5000;
 const MAX_SOURCE_DOCUMENTS = 100;
 const TABLE_SELECTS = Object.freeze({
-  study_questions: "id,prompt,options,explanation,published,origin,review_status,board,exam_name,exam_year",
+  study_questions: "id,prompt,options,explanation,published,origin,review_status,board,exam_name,exam_year,source_url,source_document_sha256,source_page,source_question_number",
   study_exam_question_imports: "published_question_id,board,exam_name,exam_year,exam_pdf_url,source_document_sha256,source_page,source_question_number,status"
 });
 const AUDIT_OUTPUT_JSON = ".cache/question-bank-text-quality-report.json";
@@ -280,6 +280,38 @@ function groupDocuments(importRows) {
   return [...documents.values()];
 }
 
+export function buildFallbackSourceRows(questions, importRows) {
+  const importedQuestionIds = new Set((Array.isArray(importRows) ? importRows : [])
+    .map(row => String(row?.published_question_id ?? ""))
+    .filter(Boolean));
+  const rows = [];
+  for (const question of Array.isArray(questions) ? questions : []) {
+    const id = String(question?.id ?? "");
+    const sourceUrl = String(question?.source_url ?? "").trim();
+    const sourceHash = String(question?.source_document_sha256 ?? "").toLowerCase();
+    const page = Number(question?.source_page);
+    const questionNumber = Number(question?.source_question_number);
+    if (!id || importedQuestionIds.has(id)
+      || !sourceUrl
+      || !/^[0-9a-f]{64}$/u.test(sourceHash)
+      || !Number.isInteger(page) || page < 1
+      || !Number.isInteger(questionNumber) || questionNumber < 1) continue;
+    rows.push({
+      published_question_id: question.id,
+      board: question.board || "",
+      exam_name: question.exam_name || "",
+      exam_year: question.exam_year || null,
+      source_url: sourceUrl,
+      exam_pdf_url: sourceUrl,
+      source_document_sha256: sourceHash,
+      source_page: page,
+      source_question_number: questionNumber,
+      status: "source_metadata_fallback"
+    });
+  }
+  return rows;
+}
+
 function makeQuestionKey(page, number) {
   return String(Number(page)) + ":" + String(Number(number));
 }
@@ -458,7 +490,9 @@ async function fetchOfficialQuestionData() {
 
 export async function auditQuestionRecords(questions, importRows, { auditDocument = auditOfficialDocument } = {}) {
   const questionById = new Map(questions.map(question => [String(question.id), question]));
-  const documents = groupDocuments(importRows);
+  const fallbackRows = buildFallbackSourceRows(questions, importRows);
+  const sourceRows = [...importRows, ...fallbackRows];
+  const documents = groupDocuments(sourceRows);
   if (documents.length > MAX_SOURCE_DOCUMENTS) {
     throw new Error("Quantidade de PDFs (" + documents.length + ") acima do limite de " + MAX_SOURCE_DOCUMENTS + ".");
   }
@@ -468,13 +502,24 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   let sourceMatchedQuestions = 0;
   let confirmedWhitespaceFields = 0;
   let manualReviewQuestions = 0;
+  const manualReviewReportedQuestionIds = new Set();
   const whitespaceQuestionIds = new Set();
   for (const document of documents) {
     const audited = await auditDocument(document, questionById);
     documentReports.push(audited.report);
     sourceMatchedQuestions += Number(audited.report.sourceMatchedQuestions) || 0;
     manualReviewQuestions += Number(audited.report.manualReviews) || 0;
+    if (!audited.report.verifiedForCoverage && Number(audited.report.manualReviews) > 0) {
+      for (const row of document.rows) {
+        const id = String(row.published_question_id ?? "");
+        if (id && questionById.has(id)) manualReviewReportedQuestionIds.add(id);
+      }
+    }
     for (const finding of audited.findings || []) {
+      if (finding.questionId !== null && finding.questionId !== undefined
+        && finding.status !== "source_confirmed_whitespace_only") {
+        manualReviewReportedQuestionIds.add(String(finding.questionId));
+      }
       confirmedWhitespaceFields += Number(finding.confirmedWhitespaceFieldCount) || 0;
       const id = String(finding.questionId ?? "");
       if (id && (finding.status === "source_confirmed_whitespace_only"
@@ -486,18 +531,30 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   const importedIds = new Set(importRows
     .map(row => String(row.published_question_id ?? ""))
     .filter(id => id && questionById.has(id)));
+  const linkedSourceIds = new Set(sourceRows
+    .map(row => String(row.published_question_id ?? ""))
+    .filter(id => id && questionById.has(id)));
   const verifiedHashes = new Set(documentReports.filter(item => item.verifiedForCoverage).map(item => item.sha256));
-  const auditableImportIds = new Set(documents.filter(document => verifiedHashes.has(document.hash)).flatMap(document =>
+  const auditableSourceIds = new Set(documents.filter(document => verifiedHashes.has(document.hash)).flatMap(document =>
     document.rows.map(row => String(row.published_question_id ?? ""))
       .filter(id => id && questionById.has(id))
   ));
   let questionsWithoutOfficialPdf = 0;
+  let questionsWithUnverifiedPdfSource = 0;
   for (const question of questions) {
-    if (auditableImportIds.has(String(question.id))) continue;
-    questionsWithoutOfficialPdf += 1;
-    const linkedToImport = importedIds.has(String(question.id));
+    if (auditableSourceIds.has(String(question.id))) continue;
+    const id = String(question.id);
+    const linkedToSource = linkedSourceIds.has(id);
+    const hasSourceMetadata = Boolean(
+      String(question.source_url || "").trim()
+      || String(question.source_document_sha256 || "").trim()
+      || question.source_page !== null && question.source_page !== undefined
+      || question.source_question_number !== null && question.source_question_number !== undefined
+    );
+    if (hasSourceMetadata) questionsWithUnverifiedPdfSource += 1;
+    else questionsWithoutOfficialPdf += 1;
     const lexical = lexicalIssues(question);
-    if (!lexical.length && !linkedToImport) continue;
+    if (!lexical.length && !linkedToSource && !hasSourceMetadata) continue;
     allFindings.push({
       questionId: question.id,
       published: Boolean(question.published),
@@ -506,11 +563,11 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       board: question.board || "",
       examName: question.exam_name || "",
       examYear: Number(question.exam_year) || null,
-      sourcePdfUrl: null,
+      sourcePdfUrl: question.source_url || null,
       sourceDocumentSha256: question.source_document_sha256 || null,
       sourcePage: question.source_page ?? null,
       sourceQuestionNumber: question.source_question_number ?? null,
-      status: linkedToImport
+      status: (linkedToSource || hasSourceMetadata)
         ? "source_link_not_auditable_manual_review"
         : "no_official_pdf_source_manual_review",
       confirmedWhitespaceFieldCount: 0,
@@ -518,7 +575,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       fieldFindings: [],
       lexicalSignals: lexical
     });
-    manualReviewQuestions += 1;
+    if (!manualReviewReportedQuestionIds.has(id)) manualReviewQuestions += 1;
   }
 
   return {
@@ -528,6 +585,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
     summary: {
       totalQuestions: questions.length,
       importedQuestions: importedIds.size,
+      sourceMetadataFallbackQuestions: fallbackRows.length,
       sourceDocuments: documents.length,
       verifiedDocuments: documentReports.filter(item => item.verifiedForCoverage).length,
       failedDocuments: documentReports.filter(item => !item.verifiedForCoverage).length,
@@ -537,7 +595,8 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       confirmedWhitespaceFields,
       questionsWithConfirmedWhitespace: whitespaceQuestionIds.size,
       manualReviewQuestions,
-      questionsWithoutOfficialPdf
+      questionsWithoutOfficialPdf,
+      questionsWithUnverifiedPdfSource
     },
     documents: documentReports,
     findings: allFindings
@@ -570,12 +629,14 @@ function markdownReport(report) {
     "",
     "- Questões no banco: " + report.summary.totalQuestions,
     "- Questões importadas com vínculo de PDF: " + report.summary.importedQuestions,
+    "- Questões auditadas usando metadados de origem alternativos: " + report.summary.sourceMetadataFallbackQuestions,
     "- Documentos oficiais verificados: " + report.summary.verifiedDocuments + "/" + report.summary.sourceDocuments,
     "- Questões correspondidas ao PDF original: " + report.summary.sourceMatchedQuestions,
     "- Campos com diferença exclusivamente de espaços, confirmada pelo PDF: " + report.summary.confirmedWhitespaceFields,
     "- Questões com propostas de correção baseadas no PDF: " + report.summary.questionsWithConfirmedWhitespace,
     "- Questões para revisão humana: " + report.summary.manualReviewQuestions,
     "- Questões sem PDF oficial associado: " + report.summary.questionsWithoutOfficialPdf,
+    "- Questões com fonte declarada, mas sem verificação completa: " + report.summary.questionsWithUnverifiedPdfSource,
     "",
     "As sugestões são propostas para revisão. O script não grava alterações no banco de dados."
   );

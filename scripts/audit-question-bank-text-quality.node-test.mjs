@@ -4,7 +4,8 @@ import { parseExamPages } from "./import-official-exam-pdf.mjs";
 import {
   compareFieldWithOfficialSource,
   findLexicalSignals,
-  auditQuestionRecords
+  auditQuestionRecords,
+  buildFallbackSourceRows
 } from "./audit-question-bank-text-quality.mjs";
 
 test("confirma correção quando apenas os espaços diferem da prova oficial", () => {
@@ -167,4 +168,131 @@ test("documento com baixa cobertura não conta como questão auditada com fonte"
   assert.equal(report.summary.verifiedDocuments, 0);
   assert.equal(report.summary.documentsWithLowCoverage, 1);
   assert.equal(report.summary.questionsWithoutOfficialPdf, 1);
+});
+
+test("usa metadados de origem da questão quando falta a linha de importação", () => {
+  const officialUrl = "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf";
+  const questions = [{
+    id: 940,
+    origin: "exam_import",
+    board: "FGV",
+    exam_name: "Polícia Civil do Estado do Paraná",
+    exam_year: 2026,
+    source_url: officialUrl,
+    source_document_sha256: "a".repeat(64),
+    source_page: 11,
+    source_question_number: 25
+  }];
+  const rows = buildFallbackSourceRows(questions, []);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].published_question_id, 940);
+  assert.equal(rows[0].exam_pdf_url, officialUrl);
+  assert.equal(rows[0].source_document_sha256, "a".repeat(64));
+  assert.equal(rows[0].source_page, 11);
+  assert.equal(rows[0].source_question_number, 25);
+});
+
+test("não duplica fallback quando já existe vínculo de importação", () => {
+  const questions = [{
+    id: 940,
+    origin: "exam_import",
+    source_url: "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf",
+    source_document_sha256: "a".repeat(64),
+    source_page: 11,
+    source_question_number: 25
+  }];
+  const imports = [{ published_question_id: 940, source_document_sha256: "a".repeat(64), source_page: 11, source_question_number: 25 }];
+  assert.deepEqual(buildFallbackSourceRows(questions, imports), []);
+});
+
+test("recusa fallback com SHA, página ou número inválido", () => {
+  const base = {
+    id: 940,
+    origin: "exam_import",
+    source_url: "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf",
+    source_document_sha256: "a".repeat(64),
+    source_page: 11,
+    source_question_number: 25
+  };
+  assert.deepEqual(buildFallbackSourceRows([{ ...base, source_document_sha256: "invalid" }], []), []);
+  assert.deepEqual(buildFallbackSourceRows([{ ...base, source_page: 0 }], []), []);
+  assert.deepEqual(buildFallbackSourceRows([{ ...base, source_question_number: 0 }], []), []);
+});
+
+test("audita questão com fonte declarada mesmo sem vínculo em study_exam_question_imports", async () => {
+  const officialUrl = "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf";
+  const question = {
+    id: 940,
+    origin: "exam_import",
+    review_status: "manual_review",
+    board: "FGV",
+    exam_name: "Polícia Civil do Estado do Paraná",
+    exam_year: 2026,
+    prompt: "Texto oficial da questão com extensão suficiente para auditoria.",
+    options: [{ id: "a", text: "Alternativa A" }, { id: "b", text: "Alternativa B" }],
+    source_url: officialUrl,
+    source_document_sha256: "a".repeat(64),
+    source_page: 11,
+    source_question_number: 25
+  };
+  let receivedRows = [];
+  const report = await auditQuestionRecords([question], [], {
+    auditDocument: async document => {
+      receivedRows = document.rows;
+      return {
+        report: {
+          sha256: document.hash,
+          importedRows: document.rows.length,
+          status: "completed",
+          parsedQuestions: 1,
+          sourceMatchedQuestions: 1,
+          questionsLocatedInSource: 1,
+          verifiedForCoverage: true,
+          suggestions: 0,
+          manualReviews: 0
+        },
+        findings: []
+      };
+    }
+  });
+  assert.equal(receivedRows.length, 1);
+  assert.equal(receivedRows[0].published_question_id, 940);
+  assert.equal(report.summary.questionsWithoutOfficialPdf, 0);
+  assert.equal(report.summary.questionsWithUnverifiedPdfSource, 0);
+  assert.equal(report.summary.sourceMatchedQuestions, 1);
+  assert.equal(report.summary.manualReviewQuestions, 0);
+  assert.equal(report.summary.sourceMetadataFallbackQuestions, 1);
+});
+
+test("distingue uma fonte declarada mas não verificável de uma questão sem fonte", async () => {
+  const question = {
+    id: 941,
+    origin: "exam_import",
+    prompt: "Texto oficial da questão com extensão suficiente para auditoria.",
+    options: [{ id: "a", text: "Alternativa A" }, { id: "b", text: "Alternativa B" }],
+    source_url: "https://example.invalid/prova.pdf",
+    source_document_sha256: "b".repeat(64),
+    source_page: 2,
+    source_question_number: 7
+  };
+  const report = await auditQuestionRecords([question], [], {
+    auditDocument: async document => ({
+      report: {
+        sha256: document.hash,
+        importedRows: document.rows.length,
+        status: "source_url_not_in_audit_allowlist",
+        parsedQuestions: 0,
+        sourceMatchedQuestions: 0,
+        questionsLocatedInSource: 0,
+        verifiedForCoverage: false,
+        suggestions: 0,
+        manualReviews: document.rows.length
+      },
+      findings: []
+    })
+  });
+  assert.equal(report.summary.questionsWithoutOfficialPdf, 0);
+  assert.equal(report.summary.questionsWithUnverifiedPdfSource, 1);
+  assert.equal(report.summary.manualReviewQuestions, 1);
+  assert.equal(report.findings[0].status, "source_link_not_auditable_manual_review");
 });
