@@ -39,12 +39,6 @@ create policy "Read published licensed questions or admin review"
           and (license_status = 'public_domain' or license_proof_url is not null)
         )
         or (
-          license_status = 'official_publication'
-          and origin = 'exam_import'
-          and rights_basis = 'official_publication'
-          and review_status in ('admin_approved','auto_approved')
-        )
-        or (
           license_status = 'original_content'
           and origin = 'ai_generated'
           and review_status in ('auto_approved','admin_approved')
@@ -169,12 +163,6 @@ as $$
         q.license_status = 'original_content'
         and q.origin = 'ai_generated'
         and q.review_status in ('auto_approved','admin_approved')
-      )
-      or (
-        q.license_status = 'official_publication'
-        and q.origin = 'exam_import'
-        and q.rights_basis = 'official_publication'
-        and q.review_status in ('admin_approved','auto_approved')
       )
     )
     and auth.uid() is not null
