@@ -7,6 +7,8 @@ The unified engine composes the existing learner profile and adaptive question s
 - Recommendations from the same profile, annotated with available question counts and an `actionable` flag.
 - Adaptive next-step and next-question selection from the existing tutor core.
 - Invalid attempt records surfaced for inspection.
+- Existing question-level mastery, seven-day activity, spaced-review intervals, adaptive sessions and daily goals are exposed by the same integration contract.
+- The study experience passes its current subject, workload and selected days into that contract; legacy mastery and session-allocation rules remain unchanged.
 
 ## Study experience integration
 - `buildRadarLearningInsights` adapts existing question-bank attempts and question records without changing persisted data formats.
