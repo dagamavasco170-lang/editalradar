@@ -228,8 +228,7 @@ begin
 
   return v_question_id;
 end;
-$function$
-
+$function$;
 
 -- Link only images that actually exist in the private bucket.
 UPDATE public.study_exam_question_imports AS i
