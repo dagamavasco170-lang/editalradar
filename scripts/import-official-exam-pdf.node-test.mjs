@@ -9,12 +9,14 @@ import {
   hasMissingSpacesAfterPunctuation,
   scoreTextSpacingQuality,
   parseTesseractTsv,
+  selectBestImageOcrPass,
   parseExamPages,
   ocrPreservesQuestionStructure,
   splitPdfColumns,
   sha256,
   scoreQuestionExtraction
 } from "./import-official-exam-pdf.mjs";
+import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
 const documentHash = sha256("sample-pdf-document");
 const samplePages = [{
@@ -43,6 +45,68 @@ const metadata = {
   official_release_verified: true,
   question_format: "multiple_choice"
 };
+
+test("seleciona o melhor resultado de OCR entre diferentes segmentações da mesma imagem", () => {
+  const selected = selectBestImageOcrPass([
+    { psm: 3, text: "texto inicial", meanConfidence: 84, words: 30 },
+    { psm: 6, text: "texto mais legível", meanConfidence: 96, words: 28 },
+    { psm: 11, text: "texto parcial", meanConfidence: 90, words: 40 }
+  ]);
+  assert.equal(selected.psm, 6);
+  assert.equal(selected.meanConfidence, 96);
+  assert.equal(selectBestImageOcrPass([]).text, "");
+});
+
+test("propaga menor confiança e páginas de OCR quando a questão atravessa páginas", () => {
+  const pages = [
+    {
+      page: 1,
+      text: [
+        "1. O candidato deverá analisar a situação descrita e identificar a providência administrativa adequada.",
+        "(A) Adotar a providência prevista na norma aplicável ao caso concreto."
+      ].join("\n"),
+      extractionMode: "rendered_page_image_ocr",
+      ocrUsed: true,
+      ocrConfidence: 98,
+      ocrWordCount: 24
+    },
+    {
+      page: 2,
+      text: [
+        "(B) Ignorar a legislação e decidir com base apenas na preferência pessoal.",
+        "(C) Delegar a decisão sem verificar a competência administrativa.",
+        "(D) Suspender automaticamente todos os atos do procedimento."
+      ].join("\n"),
+      extractionMode: "rendered_page_image_ocr",
+      ocrUsed: true,
+      ocrConfidence: 81,
+      ocrWordCount: 30
+    }
+  ];
+  const questions = parseExamPages(pages, documentHash);
+  assert.equal(questions.length, 1);
+  assert.deepEqual(questions[0].ocr_pages, [1, 2]);
+  assert.equal(questions[0].ocr_confidence, 81);
+  assert.equal(questions[0].ocr_failed, true);
+});
+
+test("qualidade sinaliza páginas sem OCR de imagem, OCR falho e baixa confiança", () => {
+  const review = buildExamIngestionQualityReview({
+    pages: [
+      { page: 1, text: "Texto legível reconhecido na imagem desta página.", extractionMode: "rendered_page_image_ocr", ocrUsed: true, ocrConfidence: 98 },
+      { page: 2, text: "", extractionMode: "rendered_page_image_ocr", ocrUsed: true, ocrConfidence: 0, ocrFailed: true },
+      { page: 3, text: "Texto lido por caminho não autorizado.", extractionMode: "native_pdf_text", ocrUsed: false, ocrConfidence: 0 }
+    ],
+    questions: [],
+    diagnostics: [],
+    requireImageOcr: true
+  });
+  const codes = review.flags.map(flag => flag.code);
+  assert.ok(codes.includes("image_ocr_coverage_incomplete"));
+  assert.ok(codes.includes("image_ocr_failed"));
+  assert.ok(codes.includes("low_confidence_ocr"));
+  assert.equal(review.autoPublishAllowed, false);
+});
 
 test("prioriza a extração PDF com mais números de questão distintos", () => {
   const layoutQuestions = [

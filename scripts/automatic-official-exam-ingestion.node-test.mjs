@@ -32,9 +32,71 @@ import {
   variantIdentity,
   extractExamVariantFromText,
   normalizeSupabaseProjectUrl,
-  createOfficialPageImageUploadTarget
+  createOfficialPageImageUploadTarget,
+  questionNeedsVisualReview,
+  parseExamVisionAnalysis,
+  analyzeExamPageImage
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+
+test("detecta dependência visual sem confundir texto comum", () => {
+  assert.equal(questionNeedsVisualReview({ prompt: "Observe o gráfico e assinale a alternativa correta." }), true);
+  assert.equal(questionNeedsVisualReview({ prompt: "A administração pública deve observar os princípios constitucionais." }), false);
+});
+
+test("normaliza análise visual multimodal e exige revisão humana", () => {
+  const parsed = parseExamVisionAnalysis(JSON.stringify({
+    visual_content_present: true,
+    visual_type: "chart",
+    visible_text: "Eixo X: anos",
+    extracted_data: "2020: 10; 2021: 12",
+    description: "Gráfico de barras",
+    uncertainties: "Legenda parcialmente ilegível"
+  }));
+  assert.equal(parsed.visualType, "chart");
+  assert.equal(parsed.requiresHumanReview, true);
+  assert.match(parsed.uncertainties, /ilegível/);
+  assert.throws(() => parseExamVisionAnalysis("{invalid"), /JSON válido/);
+  assert.throws(() => parseExamVisionAnalysis({ visual_type: "unknown" }), /Tipo visual/);
+});
+
+test("envia imagem JPEG ao modelo Gemini visual com saída JSON, sem fallback de provedor", async () => {
+  const image = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(128, 7)]);
+  let request;
+  const result = await analyzeExamPageImage({
+    imageBytes: image,
+    ocrText: "O gráfico mostra 1O unidades.",
+    apiKey: "test-key",
+    fetchImpl: async (url, init) => {
+      request = { url, init, body: JSON.parse(init.body) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+          visual_content_present: true,
+          visual_type: "table",
+          visible_text: "Coluna A",
+          extracted_data: "1 | 2",
+          description: "Tabela",
+          uncertainties: "",
+          ocr_correction_candidates: [{ ocr_text: "1O", suggested_text: "10", reason: "Confusão entre letra O e zero", confidence: 0.91 }]
+        }) }] } }] })
+      };
+    }
+  });
+  assert.match(request.url, /gemini-3\.1-flash-lite:generateContent$/);
+  assert.equal(request.init.headers["x-goog-api-key"], "test-key");
+  assert.equal(request.body.contents[0].parts[1].inline_data.mime_type, "image/jpeg");
+  assert.equal(request.body.contents[0].parts[1].inline_data.data, image.toString("base64"));
+  assert.equal(request.body.generationConfig.responseMimeType, "application/json");
+  assert.match(request.body.contents[0].parts[0].text, /O gráfico mostra 1O unidades/);
+  assert.equal(result.visualType, "table");
+  assert.equal(result.correctionCandidates[0].suggestedText, "10");
+  assert.equal(result.correctionCandidates[0].confidence, 0.91);
+  assert.equal(result.requiresHumanReview, true);
+  await assert.rejects(() => analyzeExamPageImage({ imageBytes: image }), /GEMINI_API_KEY/);
+});
 
 test("constrains official page image uploads to a canonical HTTPS Supabase project", () => {
   const hash = "a".repeat(64);
@@ -633,12 +695,49 @@ test("auto-publication gate accepts OCR only when the caller confirms high confi
     ],
     ocr_used: true,
     ocr_confidence: 96,
+    ocr_pages: [1],
+    ocr_failed: false,
     review_notes: "Extração estruturada com OCR de alta confiança."
   };
   const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: question.ocr_confidence >= 92 });
   assert.equal(result.approved, true);
   assert.equal(result.checks.parserTextOnly, true);
   assert.equal(result.checks.textSpacingValid, true);
+});
+
+test("auto-publication gate rejects questions with one low-confidence OCR page", () => {
+  const question = {
+    prompt: "O candidato deverá analisar a situação descrita e identificar, com fundamento na legislação aplicável, a providência administrativa adequada para a solução do caso concreto apresentado.",
+    options: [
+      { id: "a", text: "Adotar a providência prevista na norma aplicável ao caso concreto." },
+      { id: "b", text: "Ignorar a legislação e decidir com base apenas na preferência pessoal." }
+    ],
+    ocr_used: true,
+    ocr_confidence: 87,
+    ocr_pages: [4, 5],
+    ocr_failed: true,
+    review_notes: "OCR aplicado em duas páginas."
+  };
+  const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: false });
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.some(reason => reason.includes("confiança mínima")));
+  assert.ok(result.reasons.some(reason => reason.includes("OCR incompleto")));
+});
+
+test("auto-publication gate requires page traceability for image OCR", () => {
+  const question = {
+    prompt: "O candidato deverá analisar a situação descrita e identificar, com fundamento na legislação aplicável, a providência administrativa adequada para a solução do caso concreto apresentado.",
+    options: [
+      { id: "a", text: "Adotar a providência prevista na norma aplicável ao caso concreto." },
+      { id: "b", text: "Ignorar a legislação e decidir com base apenas na preferência pessoal." }
+    ],
+    ocr_used: true,
+    ocr_confidence: 99,
+    review_notes: "OCR aplicado."
+  };
+  const result = validateQuestionForAutoPublication(question, "a", "multiple_choice", { ocrAllowed: true });
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.some(reason => reason.includes("rastreabilidade")));
 });
 
 test("auto-publication gate preserves valid Portuguese morphology instead of treating it as concatenation", () => {

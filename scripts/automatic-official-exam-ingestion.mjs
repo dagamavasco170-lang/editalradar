@@ -11,7 +11,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { concursos } from "../src/data/concursos.js";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
-import { extractPdfPages, hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, scoreTextSpacingQuality, sha256 } from "./import-official-exam-pdf.mjs";
+import { hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, parseTesseractTsv, scoreTextSpacingQuality, selectBestImageOcrPass, sha256 } from "./import-official-exam-pdf.mjs";
 
 export const MAX_SOURCE_PAGES = 120;
 export const MAX_DOCUMENTS_PER_RUN = 15;
@@ -701,7 +701,11 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
   if (!options.some(option => String(option?.id || "").toLowerCase() === String(answer || "").toLowerCase())) {
     reasons.push("gabarito não corresponde a uma alternativa");
   }
-  if (question?.ocr_used && !ocrAllowed) reasons.push("questão depende de OCR sem confiança visual mensurável");
+  if (question?.ocr_used && !ocrAllowed) reasons.push("OCR da imagem abaixo da confiança mínima de 92%");
+  if (question?.ocr_failed) reasons.push("OCR incompleto em uma ou mais páginas que contêm a questão");
+  if (question?.ocr_used && (!Array.isArray(question?.ocr_pages) || question.ocr_pages.length === 0)) {
+    reasons.push("questão sem rastreabilidade das páginas lidas por OCR");
+  }
   const notes = normalizeDocumentLabel(question?.review_notes || "");
   if (/imagem|figura|grafico|tabela|mapa|charge|tirinha|texto externo|extracao incompleta|revisao visual/.test(notes)) {
     reasons.push("possível dependência de conteúdo visual ou externo");
@@ -901,7 +905,7 @@ async function supabaseRest(endpoint, init = {}) {
 }
 
 const OFFICIAL_PAGE_IMAGE_BUCKET = "official-exam-question-images";
-const OFFICIAL_PAGE_IMAGE_DPI = 120;
+const OFFICIAL_PAGE_IMAGE_DPI = 240;
 
 export function createOfficialPageImageUploadTarget(proofHash, page, supabaseUrl = SUPABASE_URL) {
   const projectOrigin = normalizeSupabaseProjectUrl(supabaseUrl);
@@ -924,27 +928,27 @@ export function createOfficialPageImageUploadTarget(proofHash, page, supabaseUrl
   return { objectPath, url: url.href };
 }
 
-async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers) {
-  if (!authConfigured()) throw new Error("Armazenamento de imagens exige Supabase configurado.");
-  const pages = [...new Set(pageNumbers.map(Number))].filter(page => Number.isInteger(page) && page >= 1 && page <= MAX_SOURCE_PAGES).sort((a,b)=>a-b);
-  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-source-pages-"));
-  const stored = new Map();
-  try {
-    for (const page of pages) {
-      const prefix = path.join(directory, "source-page");
-      execFileSync("pdftoppm", [
-        "-f", String(page), "-l", String(page), "-r", String(OFFICIAL_PAGE_IMAGE_DPI),
-        "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdfPath, prefix
-      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
-      const imagePath = prefix + ".jpg";
-      const image = await readFile(imagePath);
-      if (image.length < 100 || image.length > 5 * 1024 * 1024
-        || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
-        throw new Error("Imagem original inválida ou acima de 5 MB na página " + page + ".");
-      }
-      const uploadTarget = createOfficialPageImageUploadTarget(proofHash, page);
-      // Transferência intencional para o bucket privado do projeto Supabase validado.
-      // O destino não vem da página-fonte e redirecionamentos são bloqueados para impedir egress do arquivo.
+async function renderAndStoreOfficialPageImages(pdfPath, documentHash, pageNumbers, outputDirectory, documentPrefix, { storeImages = false } = {}) {
+  if (storeImages && !authConfigured()) throw new Error("Armazenamento de imagens exige Supabase configurado.");
+  const pages = [...new Set(pageNumbers.map(Number))]
+    .filter(page => Number.isInteger(page) && page >= 1 && page <= MAX_SOURCE_PAGES)
+    .sort((a, b) => a - b);
+  const rendered = new Map();
+  for (const page of pages) {
+    const prefix = path.join(outputDirectory, documentPrefix + "-page-" + String(page).padStart(4, "0"));
+    execFileSync("pdftoppm", [
+      "-f", String(page), "-l", String(page), "-r", String(OFFICIAL_PAGE_IMAGE_DPI),
+      "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdfPath, prefix
+    ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
+    const imagePath = prefix + ".jpg";
+    const image = await readFile(imagePath);
+    if (image.length < 100 || image.length > 5 * 1024 * 1024
+      || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
+      throw new Error("Imagem original inválida ou acima de 5 MB na página " + page + ".");
+    }
+    let objectPath = null;
+    if (storeImages) {
+      const uploadTarget = createOfficialPageImageUploadTarget(documentHash, page);
       const response = await fetch(uploadTarget.url, {
         method: "POST",
         redirect: "error",
@@ -953,12 +957,173 @@ async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers)
         signal: AbortSignal.timeout(45000)
       });
       if (!response.ok) throw new Error("Falha ao armazenar a imagem da página " + page + " (HTTP " + response.status + "): " + (await response.text()).slice(0, 400));
-      stored.set(page, uploadTarget.objectPath);
+      objectPath = uploadTarget.objectPath;
     }
-    return stored;
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+    rendered.set(page, { imagePath, objectPath });
   }
+  return rendered;
+}
+
+async function ocrRenderedOfficialPageImages(renderedPages) {
+  const pages = [];
+  const warnings = [];
+  for (const [pageNumber, image] of [...renderedPages.entries()].sort((a, b) => a[0] - b[0])) {
+    const candidates = [];
+    for (const psm of [3, 6, 11]) {
+      try {
+        const tsv = execFileSync("tesseract", [image.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], {
+          encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 45000, stdio: ["ignore", "pipe", "pipe"]
+        });
+        candidates.push({ ...parseTesseractTsv(tsv), psm });
+        const candidate = candidates[candidates.length - 1];
+        if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
+      } catch {
+        // Alterna a segmentação da mesma imagem arquivada, sem recorrer ao PDF.
+      }
+    }
+    const ocr = selectBestImageOcrPass(candidates);
+    const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
+    pages.push({
+      page: Number(pageNumber),
+      text: ocr.text,
+      extractionMode: "rendered_page_image_ocr",
+      ocrUsed: true,
+      ocrConfidence: ocr.meanConfidence,
+      ocrWordCount: ocr.words,
+      ocrPsm: ocr.psm,
+      ocrAttempts: candidates.length,
+      ocrFailed: failed,
+      columnsSplit: false
+    });
+    if (!ocr.text || !ocr.words) warnings.push("OCR não reconheceu texto na imagem arquivada da página " + pageNumber + ".");
+    else if (failed) warnings.push("OCR da imagem arquivada da página " + pageNumber + " ficou abaixo de 92% de confiança.");
+  }
+  return { pages, warnings, pageCount: renderedPages.size };
+}
+
+const EXAM_VISION_MODEL = "gemini-3.1-flash-lite";
+const MAX_VISION_PAGES_PER_DOCUMENT = 5;
+
+export function questionNeedsVisualReview(question) {
+  const text = [
+    String(question?.prompt || ""),
+    String(question?.review_notes || ""),
+    ...(Array.isArray(question?.options) ? question.options.map(option => String(option?.text || "")) : [])
+  ].join(" ");
+  return /\b(?:imagem|figura|gr[aá]fico|tabela|mapa|charge|tirinha|diagrama|ilustra[cç][aã]o|visual|observe a|analise a)\b/i.test(text);
+}
+
+export function parseExamVisionAnalysis(value) {
+  let parsed = value;
+  if (typeof value === "string") {
+    const cleaned = value.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
+    try { parsed = JSON.parse(cleaned); } catch { throw new Error("A análise visual não retornou JSON válido."); }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Formato de análise visual inválido.");
+  const types = new Set(["chart", "table", "map", "diagram", "illustration", "photo", "none", "uncertain"]);
+  const visualType = String(parsed.visual_type || "uncertain").toLowerCase();
+  if (!types.has(visualType)) throw new Error("Tipo visual não reconhecido.");
+  return {
+    visualContentPresent: parsed.visual_content_present === true,
+    visualType,
+    visibleText: String(parsed.visible_text || "").slice(0, 4000),
+    extractedData: String(parsed.extracted_data || "").slice(0, 4000),
+    description: String(parsed.description || "").slice(0, 2000),
+    uncertainties: String(parsed.uncertainties || "").slice(0, 2000),
+    correctionCandidates: Array.isArray(parsed.ocr_correction_candidates)
+      ? parsed.ocr_correction_candidates.slice(0, 20).map(item => ({
+        ocrText: String(item?.ocr_text || "").slice(0, 500),
+        suggestedText: String(item?.suggested_text || "").slice(0, 500),
+        reason: String(item?.reason || "").slice(0, 500),
+        confidence: Math.max(0, Math.min(1, Number(item?.confidence) || 0))
+      })).filter(item => item.ocrText && item.suggestedText)
+      : [],
+    requiresHumanReview: true
+  };
+}
+
+export async function analyzeExamPageImage({ imageBytes, ocrText = "", apiKey, fetchImpl = fetch } = {}) {
+  if (!apiKey) throw new Error("GEMINI_API_KEY não configurada para análise visual.");
+  const bytes = Buffer.from(imageBytes || []);
+  if (bytes.length < 100 || bytes.length > 5 * 1024 * 1024
+    || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new Error("Imagem JPEG inválida para análise visual.");
+  }
+  const prompt = [
+    "Você é um assistente de transcrição visual de provas de concursos públicos brasileiros.",
+    "Analise somente o que está visivelmente presente nesta página JPEG.",
+    "Identifique gráficos, tabelas, mapas, diagramas, charges e ilustrações.",
+    "Transcreva rótulos, legendas, números e dados visíveis sem completar lacunas por inferência.",
+    "Descreva relações visuais de forma objetiva. Se algo estiver ilegível ou ambíguo, registre em uncertainties.",
+    "Compare também a transcrição OCR fornecida com a imagem e liste possíveis erros de reconhecimento, mantendo o trecho original e a sugestão separadamente.",
+    "Não resolva a questão, não escolha alternativa e não invente conteúdo.",
+    "Retorne JSON com visual_content_present (boolean), visual_type (chart|table|map|diagram|illustration|photo|none|uncertain), visible_text, extracted_data, description, uncertainties e ocr_correction_candidates (array de objetos com ocr_text, suggested_text, reason e confidence entre 0 e 1).",
+    "Texto OCR atual da página (pode conter erros): " + String(ocrText || "").slice(0, 12000)
+  ].join(" ");
+  const response = await fetchImpl("https://generativelanguage.googleapis.com/v1beta/models/" + EXAM_VISION_MODEL + ":generateContent", {
+    method: "POST",
+    redirect: "error",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [
+        { text: prompt },
+        { inline_data: { mime_type: "image/jpeg", data: bytes.toString("base64") } }
+      ] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 2048 }
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Gemini Vision HTTP " + response.status + ": " + String(payload?.error?.message || "falha no provedor").slice(0, 300));
+  const text = (payload?.candidates?.[0]?.content?.parts || []).map(part => part?.text || "").join("\n").trim();
+  if (!text) throw new Error("Gemini Vision não retornou análise.");
+  return parseExamVisionAnalysis(text);
+}
+
+async function analyzeQuestionVisualPages(questions, renderedPages, ocrPages, diagnostic, { allowExternal = false } = {}) {
+  const candidates = new Set();
+  for (const question of questions) {
+    if (!questionNeedsVisualReview(question)) continue;
+    for (const page of (Array.isArray(question.ocr_pages) && question.ocr_pages.length
+      ? question.ocr_pages : [Number(question.source_page)])) {
+      const pageNumber = Number(page);
+      if (Number.isInteger(pageNumber) && renderedPages.has(pageNumber)) candidates.add(pageNumber);
+    }
+  }
+  const enabled = allowExternal && process.env.EXAM_VISION_ENABLED === "true";
+  const apiKey = String(process.env.GEMINI_API_KEY || "");
+  const results = new Map();
+  if (!enabled || !apiKey) {
+    diagnostic.visualAnalysis = {
+      status: enabled ? "skipped_missing_api_key" : "disabled",
+      pagesRequested: candidates.size,
+      pagesAnalyzed: 0,
+      maxPagesPerDocument: MAX_VISION_PAGES_PER_DOCUMENT
+    };
+    return results;
+  }
+  const selected = [...candidates].sort((a, b) => a - b).slice(0, MAX_VISION_PAGES_PER_DOCUMENT);
+  for (const page of selected) {
+    try {
+      const image = renderedPages.get(page);
+      const ocrText = (ocrPages || []).find(item => Number(item.page) === page)?.text || "";
+      const analysis = await analyzeExamPageImage({ imageBytes: await readFile(image.imagePath), ocrText, apiKey });
+      results.set(page, { status: "analyzed", ...analysis });
+    } catch (error) {
+      results.set(page, { status: "failed", error: String(error?.message || error).slice(0, 400), requiresHumanReview: true });
+    }
+  }
+  diagnostic.visualAnalysis = {
+    status: "completed",
+    pagesRequested: candidates.size,
+    pagesAnalyzed: [...results.values()].filter(item => item.status === "analyzed").length,
+    pagesFailed: [...results.values()].filter(item => item.status === "failed").length,
+    pagesDeferredByLimit: Math.max(0, candidates.size - selected.length),
+    maxPagesPerDocument: MAX_VISION_PAGES_PER_DOCUMENT,
+    model: EXAM_VISION_MODEL
+  };
+  diagnostic.visualAnalysisDetails = [...results.entries()].map(([page, analysis]) => ({ page, ...analysis }));
+  return results;
 }
 
 async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
@@ -1360,6 +1525,7 @@ function validateContext(record) {
   );
 }
 
+
 async function processDocument(record, examLink, keyLink, mode, runId, report, fetchImpl = null) {
   const diagnostic = { examUrl: examLink.url, answerKeyUrl: keyLink.url, stage: "download_exam", extractedQuestions: 0, answerKeyPages: null, answerKeySections: [], parsedAnswers: 0 };
   let stage = diagnostic.stage;
@@ -1395,15 +1561,41 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const proofPath = await writeValidatedDownloadedPdf(tempDir, "exam.pdf", proof);
     const keyPath = await writeValidatedDownloadedPdf(tempDir, "answer-key.pdf", answerKeyFile);
     const proofHash = sha256(proof.bytes);
+    const keyHash = sha256(answerKeyFile.bytes);
+    const questionFormat = questionFormatFor(record, examLink);
+    stage = diagnostic.stage = "render_all_exam_and_answer_key_pages_before_ocr";
+    const readPageCount = pdfPath => {
+      const info = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8", maxBuffer: 1024 * 1024, timeout: 15000 });
+      return Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
+    };
+    const proofPageCount = readPageCount(proofPath);
+    const answerKeyPageCount = readPageCount(keyPath);
+    if (!proofPageCount || proofPageCount > MAX_SOURCE_PAGES) {
+      throw new Error("A prova excede o limite de " + MAX_SOURCE_PAGES + " páginas para geração integral dos prints.");
+    }
+    if (!answerKeyPageCount || answerKeyPageCount > MAX_SOURCE_PAGES) {
+      throw new Error("O gabarito excede o limite de " + MAX_SOURCE_PAGES + " páginas para geração integral dos prints.");
+    }
+    const proofPages = Array.from({ length: proofPageCount }, (_, index) => index + 1);
+    const answerKeyPages = Array.from({ length: answerKeyPageCount }, (_, index) => index + 1);
+    const storeImages = mode === "stage" || mode === "publish";
+    const proofPageImages = await renderAndStoreOfficialPageImages(proofPath, proofHash, proofPages, tempDir, "proof", { storeImages });
+    const answerKeyPageImages = await renderAndStoreOfficialPageImages(keyPath, keyHash, answerKeyPages, tempDir, "answer-key", { storeImages });
+    diagnostic.proofPageCount = proofPageCount;
+    diagnostic.answerKeyPageCount = answerKeyPageCount;
+    diagnostic.proofPageImagesStored = storeImages ? proofPageImages.size : 0;
+    diagnostic.answerKeyPageImagesStored = storeImages ? answerKeyPageImages.size : 0;
+    diagnostic.answerKeyImageObjectPrefix = storeImages ? keyHash + "/page-" : null;
+
+    stage = diagnostic.stage = "ocr_rendered_source_images";
+    const proofOcrExtraction = await ocrRenderedOfficialPageImages(proofPageImages);
+    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages);
     let printedVariant = "";
     try {
-      const coverText = execFileSync("pdftotext", [
-        "-f", "1", "-l", "2", "-layout", "-enc", "UTF-8", proofPath, "-"
-      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000 });
+      const coverText = proofOcrExtraction.pages.slice(0, 2).map(page => page.text).join("\n");
       printedVariant = extractExamVariantFromText(coverText);
     } catch {
-      // A leitura da capa é auxiliar. O importador continua protegido pelo
-      // vínculo de origem e não inventa a variante quando não consegue lê-la.
+      // A variante só é inferida do OCR das imagens da capa; nunca do texto nativo.
     }
     const registeredVariant = variantIdentity([examLink.label, examLink.url].join(" "));
     if (printedVariant && registeredVariant && printedVariant !== registeredVariant) {
@@ -1413,8 +1605,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       ? { ...examLink, label: [examLink.label, "Tipo " + printedVariant].filter(Boolean).join(" — ") }
       : examLink;
     diagnostic.examVariant = printedVariant || registeredVariant || null;
-    const keyHash = sha256(answerKeyFile.bytes);
-    const questionFormat = questionFormatFor(record, examLink);
+    diagnostic.proofOcrPages = proofOcrExtraction.pages.length;
+    diagnostic.answerKeyOcrPages = answerKeyOcrExtraction.pages.length;
     diagnostic.questionFormat = questionFormat;
     const metadata = {
       board: record.board,
@@ -1432,7 +1624,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       source_restrictions: ""
     };
     stage = diagnostic.stage = "extract_exam_pdf";
-    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
+    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata, preExtractedPages: proofOcrExtraction.pages, preExtractionWarnings: proofOcrExtraction.warnings });
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
     const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
@@ -1491,11 +1683,16 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       }
     }
     stage = diagnostic.stage = "extract_answer_key";
-    const keyExtraction = await extractPdfPages(keyPath, questionFormat, { splitColumns: false });
-    diagnostic.answerKeyPages = Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null;
-    if (keyExtraction.pages.some(page => page.ocrUsed)) {
-      throw new Error("O gabarito definitivo depende de OCR; a resposta não será presumida.");
+    const keyExtraction = answerKeyOcrExtraction;
+    diagnostic.answerKeyPages = Number(keyExtraction.pageCount) || (Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null);
+    const lowConfidenceOcrPages = keyExtraction.pages
+      .filter(page => page.ocrUsed && Number(page.ocrConfidence) < 92)
+      .map(page => Number(page.page));
+    if (lowConfidenceOcrPages.length) {
+      throw new Error("OCR do gabarito abaixo da confiança mínima nas páginas: " + lowConfidenceOcrPages.join(", ") + ".");
     }
+    diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({ page: Number(page.page), confidence: Number(page.ocrConfidence) }));
+    diagnostic.answerKeyOcrWarnings = keyExtraction.warnings || [];
     const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
       throw new Error("O conteúdo do PDF não confirmou o caráter definitivo do gabarito.");
@@ -1568,6 +1765,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.parsedAnswers = parsedKey.parsedCount;
     const questions = manifest.imports;
     if (!questions.length) throw new Error("O parser não identificou questões objetivas válidas.");
+    const imagePathsByPage = new Map(
+      [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
+    );
+    stage = diagnostic.stage = "optional_multimodal_visual_review";
+    const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, proofOcrExtraction.pages, diagnostic, { allowExternal: mode !== "dry-run" });
     diagnostic.extractedQuestionNumbers = questions
       .map(question => Number(question.source_question_number))
       .filter(number => Number.isInteger(number) && number > 0)
@@ -1592,6 +1794,20 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const output = [];
     const validations = [];
     for (const question of questions) {
+      const questionPages = [...new Set(
+        (Array.isArray(question.ocr_pages) && question.ocr_pages.length ? question.ocr_pages : [Number(question.source_page)])
+          .map(Number).filter(Number.isInteger)
+      )];
+      const questionVisualAnalysis = questionPages
+        .filter(page => visualAnalysisByPage.has(page))
+        .map(page => ({ page, ...visualAnalysisByPage.get(page) }));
+      if (questionVisualAnalysis.length) question.visual_analysis = questionVisualAnalysis;
+      if (questionNeedsVisualReview(question)) {
+        const visualStatus = questionVisualAnalysis.length
+          ? questionVisualAnalysis.map(item => item.status).join(",")
+          : "not_run";
+        question.review_notes = [String(question.review_notes || ""), "Análise visual assistida: " + visualStatus + ". Conferência humana obrigatória; a análise de IA não substitui a imagem original."].filter(Boolean).join(" ");
+      }
       const officialAnswer = parsedKey.answers.get(Number(question.source_question_number));
       if (!officialAnswer || officialAnswer === "ANULADA") {
         report.annulledOrMissing += 1;
@@ -1620,7 +1836,21 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           answerKeySection: parsedKey.selectedSection || null,
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
-          parserOcrConfidence: Number(question.ocr_confidence) || null,
+          parserOcrConfidence: Number(question.ocr_confidence) || 0,
+          parserOcrWordCount: Number(question.ocr_word_count) || 0,
+          parserOcrFailed: Boolean(question.ocr_failed),
+          parserOcrPages: [...new Set(question.ocr_pages || [Number(question.source_page)])],
+          visualAnalysis: question.visual_analysis || [],
+          visualAnalysisRequiresHumanReview: questionNeedsVisualReview(question),
+          proofQuestionPageImagePaths: [...new Set(question.ocr_pages || [Number(question.source_page)])]
+            .map(page => imagePathsByPage.get(Number(page)))
+            .filter(Boolean),
+          proofPageCount: proofPageImages.size,
+          answerKeyPageCount: answerKeyPageImages.size,
+          proofImageObjectPrefix: proofHash + "/page-",
+          answerKeyImageObjectPrefix: keyHash + "/page-",
+          allProofPagesArchived: storeImages && proofPageImages.size === proofPageCount,
+          allAnswerKeyPagesArchived: storeImages && answerKeyPageImages.size === answerKeyPageCount,
           sourceHostValidated: true
         }
       });
@@ -1649,12 +1879,6 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       output.length = 0;
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
-      stage = diagnostic.stage = "render_and_store_original_pages";
-      const imagePathsByPage = await renderAndStoreOfficialPageImages(
-        proofPath,
-        proofHash,
-        output.map(item => Number(item.question.source_page))
-      );
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
       if (mode === "stage") {
         if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");

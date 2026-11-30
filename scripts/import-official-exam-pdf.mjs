@@ -11,7 +11,7 @@ import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
 export const MAX_PDF_PAGES = 300;
-export const MAX_OCR_PAGES = 60;
+export const MAX_OCR_PAGES = 120;
 export const MAX_BARE_QUESTION_LOOKAHEAD_LINES = 180;
 const RIGHTS_BASES = new Set([
   "official_publication", "public_domain", "permission_granted", "cc_by", "cc_by_sa", "other_reviewed"
@@ -205,6 +205,16 @@ export function measureTextSpacing(value) {
     letterCount, wordCount: words.length, spaceCount, spaceRatio, averageWordLength,
     longWordCount, veryLongWordCount, joinedWordMarkers, joinedWordExamples
   };
+}
+
+export function selectBestImageOcrPass(candidates = []) {
+  const valid = (Array.isArray(candidates) ? candidates : [])
+    .filter(candidate => candidate && typeof candidate.text === "string")
+    .sort((left, right) =>
+      Number(right.meanConfidence || 0) - Number(left.meanConfidence || 0)
+      || Number(right.words || 0) - Number(left.words || 0)
+    );
+  return valid[0] || { text: "", meanConfidence: 0, words: 0, psm: null };
 }
 
 export function parseTesseractTsv(tsv) {
@@ -639,7 +649,10 @@ export function parseExamPages(pages, documentSha256, {
           suggested_answer: null,
           fingerprint,
           ocr_used: Boolean(current.ocrUsed),
-          ocr_confidence: Number(current.ocrConfidence) || null,
+          ocr_confidence: Number(current.ocrConfidence) || 0,
+          ocr_word_count: Number(current.ocrWordCount) || 0,
+          ocr_pages: [...new Set(current.ocrPages || [Number(current.page)])],
+          ocr_failed: Boolean(current.ocrFailed),
           review_notes: issues.join(" ") || "Extração automática estruturada; gabarito deve corresponder à publicação definitiva."
         });
         seenFingerprints.add(fingerprint);
@@ -655,7 +668,13 @@ export function parseExamPages(pages, documentSha256, {
     const pageNumber = Number(page.page);
     if (current && page.ocrUsed) {
       current.ocrUsed = true;
-      current.ocrConfidence = Number(page.ocrConfidence) || current.ocrConfidence || null;
+      const pageConfidence = Number(page.ocrConfidence) || 0;
+      current.ocrConfidence = current.ocrConfidence === null || current.ocrConfidence === undefined
+        ? pageConfidence
+        : Math.min(Number(current.ocrConfidence), pageConfidence);
+      current.ocrWordCount = (Number(current.ocrWordCount) || 0) + (Number(page.ocrWordCount) || 0);
+      current.ocrFailed = Boolean(current.ocrFailed || page.ocrFailed || pageConfidence < 92);
+      current.ocrPages = [...new Set([...(current.ocrPages || []), pageNumber])];
     }
     const lines = String(page.text || "").replace(/\r/g, "").split("\n");
     let discursiveSectionStarted = false;
@@ -712,7 +731,10 @@ export function parseExamPages(pages, documentSha256, {
           startStyle: start.style || "multiple_choice",
           page: pageNumber,
           ocrUsed: Boolean(page.ocrUsed),
-          ocrConfidence: Number(page.ocrConfidence) || null,
+          ocrConfidence: Number(page.ocrConfidence) || 0,
+          ocrWordCount: Number(page.ocrWordCount) || 0,
+          ocrFailed: Boolean(page.ocrFailed || Number(page.ocrConfidence) < 92),
+          ocrPages: [pageNumber],
           englishContext: isLikelyEnglishSpacingText(page.text),
           promptLines: questionFormat === "true_false" && start.style === "numbered_item"
             ? [...activeCommandLines]
@@ -900,144 +922,82 @@ export function ocrPreservesQuestionStructure(
   );
 }
 
-export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { splitColumns = true, allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
+export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
+  // O PDF é usado apenas como origem para renderização. Todas as imagens são
+  // criadas antes de qualquer OCR; a transcrição vem exclusivamente dessas imagens.
   const info = command("pdfinfo", [pdfPath]);
   const pageCount = Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
-  if (!pageCount || pageCount > MAX_PDF_PAGES) {
-    throw new Error("PDF sem paginação identificável ou acima do limite de " + MAX_PDF_PAGES + " páginas.");
-  }
-  const allText = command("pdftotext", ["-layout", "-enc", "UTF-8", pdfPath, "-"]);
-  const pageTexts = allText.split("\f");
-  while (pageTexts.length < pageCount) pageTexts.push("");
-  const columnWarnings = [];
-  const layoutPages = pageTexts.slice(0, pageCount).map((text, index) => {
-    const layout = splitColumns
-      ? splitPdfColumns(text, questionFormat, { allowBareOptions })
-      : { text, split: false };
-    if (layout.split) columnWarnings.push(index + 1);
-    return {
-      page: index + 1, text: layout.text, extractionMode: "layout",
-      columnsSplit: layout.split, columnBoundary: layout.columnBoundary ?? null,
-      columnGapVotes: layout.columnGapVotes ?? 0, columnSplitRows: layout.columnSplitRows ?? 0,
-      columnSplitReason: layout.columnSplitReason ?? null,
-      leftHasItems: layout.leftHasItems ?? null, rightHasItems: layout.rightHasItems ?? null
-    };
-  });
+  if (!pageCount || pageCount > MAX_PDF_PAGES) throw new Error("PDF sem paginação identificável ou acima do limite de " + MAX_PDF_PAGES + " páginas.");
 
-  // Compare both question coverage and textual integrity. A PDF extraction that
-  // finds more question numbers but glues words together must not win.
-  const layoutQuestions = parseExamPages(layoutPages, "0".repeat(64), { questionFormat, allowNumberedMultipleChoice, allowBareOptions });
-  const averageQuestionSpacing = questions => {
-    const scores = questions.map(question => scoreTextSpacingQuality(
-      [question.prompt, ...(question.options || []).map(option => option.text)].join(" ")
-    )).filter(score => score > 0);
-    return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length * 10) / 10 : 0;
-  };
-  let pages = layoutPages;
-  const extractionSelection = {
-    mode: "layout",
-    layoutScore: scoreQuestionExtraction(layoutQuestions),
-    layoutTextQuality: averageQuestionSpacing(layoutQuestions),
-    rawScore: null,
-    rawTextQuality: null
-  };
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "editalradar-image-ocr-"));
+  const pages = [];
+  const warnings = [];
+  const renderedImages = [];
+  const extractionSelection = { mode: "rendered_page_image_ocr", source: "rendered_page_images_only", nativePdfTextUsed: false, renderedDpi: 240, ocrPasses: [3, 6, 11], layoutScore: null, layoutTextQuality: null, rawScore: null, rawTextQuality: null };
   try {
-    const rawText = command("pdftotext", ["-raw", "-enc", "UTF-8", pdfPath, "-"]);
-    const rawPageTexts = rawText.split("\f");
-    while (rawPageTexts.length < pageCount) rawPageTexts.push("");
-    const rawPages = rawPageTexts.slice(0, pageCount).map((text, index) => ({
-      page: index + 1, text, extractionMode: "raw", columnsSplit: false
-    }));
-    const rawQuestions = parseExamPages(rawPages, "0".repeat(64), { questionFormat, allowNumberedMultipleChoice, allowBareOptions });
-    const rawScore = scoreQuestionExtraction(rawQuestions);
-    const rawTextQuality = averageQuestionSpacing(rawQuestions);
-    extractionSelection.rawScore = rawScore;
-    extractionSelection.rawTextQuality = rawTextQuality;
-    if (rawScore > extractionSelection.layoutScore
-      || (rawScore === extractionSelection.layoutScore && rawTextQuality > extractionSelection.layoutTextQuality + 1)) {
-      pages = rawPages;
-      extractionSelection.mode = "raw";
-      columnWarnings.length = 0;
+    // Fase 1: renderizar e validar a imagem de cada página do documento inteiro.
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const prefix = path.join(tempDir, "page-" + String(pageNumber).padStart(4, "0"));
+      const imagePath = prefix + ".png";
+      try {
+        command("pdftoppm", ["-f", String(pageNumber), "-l", String(pageNumber), "-r", "240", "-singlefile", "-png", pdfPath, prefix], { timeout: 45000 });
+        if (!existsSync(imagePath)) throw new Error("Imagem renderizada não encontrada.");
+        const { size } = await (await import("node:fs/promises")).stat(imagePath);
+        if (size < 100 || size > 20 * 1024 * 1024) throw new Error("Imagem renderizada inválida ou acima de 20 MB.");
+        renderedImages.push({ page: pageNumber, imagePath });
+      } catch (error) {
+        renderedImages.push({ page: pageNumber, imagePath: null, renderError: String(error?.message || error).slice(0, 180) });
+      }
     }
-  } catch {
-    // -raw is optional; preserve -layout when unavailable.
-  }
-  for (const page of pages) {
-    page.layoutScore = extractionSelection.layoutScore;
-    page.rawScore = extractionSelection.rawScore;
-  }
-  const sparsePages = pages.filter(page => page.text.replace(/\s/g, "").length < 40);
-  const spacingDiagnostics = [];
-  parseExamPages(pages, "0".repeat(64), {
-    questionFormat, allowNumberedMultipleChoice, allowBareOptions, diagnostics: spacingDiagnostics
-  });
-  const spacingSuspectNumbers = new Set(spacingDiagnostics
-    .filter(item => item.rejectionReasons?.includes("suspicious_word_spacing"))
-    .map(item => Number(item.page)));
-  const sparsePageNumbers = new Set(sparsePages.map(page => Number(page.page)));
-  const ocrCandidates = pages.filter(page => sparsePageNumbers.has(Number(page.page)) || spacingSuspectNumbers.has(Number(page.page)));
-  const selectedOcrPages = ocrCandidates.length <= MAX_OCR_PAGES
-    ? ocrCandidates
-    : Array.from({ length: MAX_OCR_PAGES }, (_, index) => ocrCandidates[
-      Math.round(index * (ocrCandidates.length - 1) / (MAX_OCR_PAGES - 1))
-    ]);
-  const warnings = columnWarnings.length
-    ? ["Layout de duas colunas detectado e separado nas páginas: " + columnWarnings.join(", ") + ". Revise visualmente a ordem e o conteúdo."]
-    : [];
 
-  if (selectedOcrPages.length) {
-    const tempDir = await mkdtemp(path.join(os.tmpdir(), "editalradar-pdf-"));
-    try {
-      let ocrCount = 0;
-      for (const page of selectedOcrPages) {
-        const prefix = path.join(tempDir, "page-" + page.page);
-        try {
-          command("pdftoppm", ["-f", String(page.page), "-l", String(page.page), "-r", "180", "-singlefile", "-png", pdfPath, prefix], { timeout: 16000 });
-          const imagePath = prefix + ".png";
-          if (!existsSync(imagePath)) continue;
-          const tsv = command("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", "6", "tsv"], { timeout: 12000 });
-          const ocr = parseTesseractTsv(tsv);
-          const ocrText = ocr.text;
-          const originalLength = page.text.trim().length;
-          const ocrLength = ocrText.length;
-          const isSparse = sparsePageNumbers.has(Number(page.page));
-          const originalQuality = scoreTextSpacingQuality(page.text);
-          const ocrQuality = scoreTextSpacingQuality(ocrText);
-          const ocrHasEnoughContent = ocrLength >= (isSparse ? Math.max(40, originalLength + 1) : Math.max(100, originalLength * 0.65));
-          const improvesSpacing = ocrQuality >= originalQuality + 2;
-          const preservesQuestionStructure = ocrPreservesQuestionStructure(
-            page,
-            ocrText,
-            questionFormat,
-            { allowNumberedMultipleChoice, allowBareOptions }
-          );
-          if (ocrHasEnoughContent && ocr.meanConfidence >= 92
-            && (isSparse || improvesSpacing) && preservesQuestionStructure) {
-            page.text = ocrText;
-            page.ocrUsed = true;
-            page.ocrConfidence = ocr.meanConfidence;
-            ocrCount += 1;
-          } else if (ocrHasEnoughContent && ocr.meanConfidence >= 92
-            && (isSparse || improvesSpacing) && !preservesQuestionStructure) {
-            warnings.push("OCR da página " + page.page + " descartado porque eliminaria questões ou alternativas já identificadas no texto do PDF.");
+    // Fase 2: somente depois de todas as páginas renderizadas, executar OCR nas imagens.
+    for (const rendered of renderedImages) {
+      if (!rendered.imagePath) {
+        pages.push({ page: rendered.page, text: "", extractionMode: "rendered_page_image_ocr", ocrUsed: true, ocrConfidence: 0, ocrWordCount: 0, ocrFailed: true, columnsSplit: false });
+        warnings.push("Falha ao renderizar a imagem da página " + rendered.page + ": " + rendered.renderError + ". Página bloqueada para revisão.");
+        continue;
+      }
+      try {
+        const ocrCandidates = [];
+        for (const psm of [3, 6, 11]) {
+          try {
+            const tsv = command("tesseract", [rendered.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+            ocrCandidates.push({ ...parseTesseractTsv(tsv), psm });
+            const candidate = ocrCandidates[ocrCandidates.length - 1];
+            if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
+          } catch {
+            // Tenta outro modo de segmentação sobre a mesma imagem.
           }
-        } catch {
-          warnings.push("OCR indisponível ou falhou na página " + page.page + "; revisão visual necessária.");
         }
+        const ocr = selectBestImageOcrPass(ocrCandidates);
+        const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
+        pages.push({
+          page: rendered.page,
+          text: ocr.text,
+          extractionMode: "rendered_page_image_ocr",
+          ocrUsed: true,
+          ocrConfidence: ocr.meanConfidence,
+          ocrWordCount: ocr.words,
+          ocrPsm: ocr.psm,
+          ocrAttempts: ocrCandidates.length,
+          ocrFailed: failed,
+          columnsSplit: false
+        });
+        if (!ocr.text || !ocr.words) warnings.push("OCR não reconheceu texto na imagem da página " + rendered.page + "; revisão visual obrigatória.");
+        else if (failed) warnings.push("OCR da imagem da página " + rendered.page + " com confiança " + ocr.meanConfidence + " abaixo de 92; revisão visual obrigatória.");
+      } catch (error) {
+        pages.push({ page: rendered.page, text: "", extractionMode: "rendered_page_image_ocr", ocrUsed: true, ocrConfidence: 0, ocrWordCount: 0, ocrFailed: true, columnsSplit: false });
+        warnings.push("Falha ao ler a imagem da página " + rendered.page + ": " + String(error?.message || error).slice(0, 180) + ". Página bloqueada para revisão.");
       }
-      if (ocrCandidates.length > MAX_OCR_PAGES) {
-        warnings.push("Limite de OCR aplicado: " + MAX_OCR_PAGES + " de " + ocrCandidates.length + " páginas sem texto suficiente ou com espaçamento suspeito foram processadas, com amostragem distribuída. Questões ainda suspeitas serão rejeitadas.");
-      }
-      if (ocrCount) warnings.push(String(ocrCount) + " página(s) receberam OCR em português/inglês a 180 DPI para recuperar texto ou espaços entre palavras.");
-    } finally {
-      await rm(tempDir, { recursive: true, force: true });
     }
-  }
-
+  } finally { await rm(tempDir, { recursive: true, force: true }); }
+  if (pages.length !== pageCount) throw new Error("Cobertura incompleta de OCR por imagem: " + pages.length + "/" + pageCount + " páginas.");
+  if (pages.some(page => page.ocrFailed || !page.text.trim())) warnings.push("Há páginas sem leitura OCR válida; não será usado texto alternativo extraído do documento.");
+  if (pages.some(page => page.ocrConfidence < 92)) warnings.push("Uma ou mais páginas ficaram abaixo da confiança mínima de 92%; revisão humana obrigatória.");
   return { pages, warnings, pageCount, extractionSelection };
 }
 
-export async function importPdfToManifest({ pdfPath, metadata }) {
+export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages = null, preExtractionWarnings = [] }) {
   let inputHandle = null;
   let tempDir = null;
   try {
@@ -1075,11 +1035,28 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
   // option labels disabled to avoid treating prose as answer choices.
   const allowNumberedMultipleChoice = true;
   const allowBareOptions = !isFgvBoard;
-  const { pages, warnings, extractionSelection } = await extractPdfPages(
-    safePdfPath,
-    metadata.question_format || "multiple_choice",
-    { allowNumberedMultipleChoice, allowBareOptions }
-  );
+  const extracted = Array.isArray(preExtractedPages)
+    ? {
+      pages: preExtractedPages,
+      warnings: Array.isArray(preExtractionWarnings) ? preExtractionWarnings : [],
+      pageCount: preExtractedPages.length,
+      extractionSelection: {
+        mode: "rendered_page_image_ocr",
+        source: "rendered_page_images_only",
+        nativePdfTextUsed: false,
+        renderedDpi: 240,
+        ocrPasses: [3, 6, 11]
+      }
+    }
+    : await extractPdfPages(
+      safePdfPath,
+      metadata.question_format || "multiple_choice",
+      { allowNumberedMultipleChoice, allowBareOptions }
+    );
+  const { pages, warnings, extractionSelection } = extracted;
+  if (!pages.length || pages.some((page, index) => Number(page.page) !== index + 1)) {
+    throw new Error("As imagens OCR pré-extraídas não cobrem as páginas em ordem sequencial.");
+  }
   const questionParsingDiagnostics = [];
   const questions = parseExamPages(pages, documentSha256, {
     questionFormat: metadata.question_format || "multiple_choice",
@@ -1118,7 +1095,12 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
       page: Number(page.page),
       characters: String(page.text || "").length,
       ocrUsed: Boolean(page.ocrUsed),
-      extractionMode: page.extractionMode || extractionSelection?.mode || "layout",
+      ocrConfidence: Number(page.ocrConfidence) || 0,
+      ocrWordCount: Number(page.ocrWordCount) || 0,
+      ocrPsm: Number(page.ocrPsm) || null,
+      ocrAttempts: Number(page.ocrAttempts) || 0,
+      ocrFailed: Boolean(page.ocrFailed),
+      extractionMode: page.extractionMode || extractionSelection?.mode || "rendered_page_image_ocr",
       columnsSplit: Boolean(page.columnsSplit),
       columnBoundary: page.columnBoundary ?? null,
       columnGapVotes: page.columnGapVotes ?? 0,
@@ -1139,7 +1121,8 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
     pages,
     questions,
     diagnostics: questionParsingDiagnostics,
-    expectedQuestionCount: metadata.expected_question_count
+    expectedQuestionCount: metadata.expected_question_count,
+    requireImageOcr: true
   });
   if (manifest.qualityReview.flags.length) {
     warnings.push("Revisão de qualidade necessária: " + manifest.qualityReview.flags.map(flag => flag.code).join(", ") + ".");

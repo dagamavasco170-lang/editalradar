@@ -32,7 +32,7 @@ on:
         description: "Modo de execução"
         type: choice
         required: true
-        default: stage
+        default: publish
         options:
           - dry-run
           - stage
@@ -57,9 +57,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      # Agenda e push deixam novas descobertas em staging; publicação exige disparo manual explícito.
+      # Publicação automática habilitada por padrão; fontes sem aprovação de reutilização e questões fora dos gates permanecem bloqueadas.
       EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'true' }}
-      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
+      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') || 'publish') }}
       INGESTION_REPORT_PATH: .cache/official-exam-ingestion-report.json
     steps:
       - name: Baixar repositório
@@ -103,7 +103,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
+          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
+          EXAM_VISION_ENABLED: ${{ vars.EXAM_VISION_ENABLED || 'false' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 15 }}"

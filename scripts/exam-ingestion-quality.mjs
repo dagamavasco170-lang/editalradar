@@ -17,7 +17,8 @@ export function buildExamIngestionQualityReview({
   pages = [],
   questions = [],
   diagnostics = [],
-  expectedQuestionCount = null
+  expectedQuestionCount = null,
+  requireImageOcr = false
 } = {}) {
   const flags = [];
   const sparsePages = pages
@@ -61,6 +62,32 @@ export function buildExamIngestionQualityReview({
         questionNumber: Number(item.questionNumber) || null
       })),
       message: "Questões mencionam figura, imagem, gráfico, tabela, mapa ou material visual; verificar o PDF original."
+    });
+  }
+
+  const pagesWithoutImageOcr = requireImageOcr ? pages
+    .filter(page => page?.extractionMode !== "rendered_page_image_ocr" || page?.ocrUsed !== true) : []
+    .map(page => Number(page.page))
+    .filter(Number.isInteger);
+  if (pagesWithoutImageOcr.length) {
+    flags.push({
+      code: "image_ocr_coverage_incomplete",
+      count: pagesWithoutImageOcr.length,
+      pages: pagesWithoutImageOcr,
+      message: "Páginas sem transcrição comprovadamente originada de OCR das imagens renderizadas."
+    });
+  }
+
+  const failedImageOcrPages = requireImageOcr ? pages
+    .filter(page => page?.ocrFailed || !String(page?.text ?? "").trim()) : []
+    .map(page => Number(page.page))
+    .filter(Number.isInteger);
+  if (failedImageOcrPages.length) {
+    flags.push({
+      code: "image_ocr_failed",
+      count: failedImageOcrPages.length,
+      pages: failedImageOcrPages,
+      message: "Falha ou ausência de texto reconhecido em páginas renderizadas; revisão visual obrigatória."
     });
   }
 
