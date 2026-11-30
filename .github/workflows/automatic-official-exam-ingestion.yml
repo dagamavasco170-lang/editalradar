@@ -42,7 +42,7 @@ on:
         description: "Máximo de cadernos processados nesta execução (1 a 15)"
         type: number
         required: false
-        default: 15
+        default: 3
 
 permissions:
   contents: read
@@ -56,7 +56,7 @@ jobs:
   ingest:
     name: Descobrir, extrair e validar provas oficiais
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 180
     env:
       # Publicação automática habilitada por padrão; fontes sem aprovação de reutilização e questões fora dos gates permanecem bloqueadas.
       EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'true' }}
@@ -97,7 +97,7 @@ jobs:
           EXAM_IMPORT_SOURCE_FILTER: "https://conhecimento.fgv.br/concursos/dataprev26;https://conhecimento.fgv.br/concursos/tcepe;https://conhecimento.fgv.br/cpnu2"
         run: |
           mkdir -p .cache
-          node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 3
+          node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
 
       - name: Executar ingestão agendada ou manual
         if: github.event_name != 'pull_request'
@@ -109,7 +109,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p .cache
-          node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 15 }}"
+          node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 3 }}"
 
       - name: Salvar relatório da execução
         if: always()
