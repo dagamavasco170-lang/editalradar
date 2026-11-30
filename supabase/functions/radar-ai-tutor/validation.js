@@ -1,0 +1,55 @@
+const normalize = value => String(value ?? "")
+  .normalize("NFC")
+  .replace(/\s+/gu, " ")
+  .trim()
+  .toLocaleLowerCase("pt-BR");
+
+export function validateTutorCandidate(candidate, source) {
+  const issues = [];
+  const sourceId = String(source?.id ?? "");
+  const sourceUrl = String(source?.url ?? "");
+  const sourceText = normalize(source?.text);
+  const claims = Array.isArray(candidate?.claims) ? candidate.claims : [];
+  const references = Array.isArray(candidate?.references) ? candidate.references : [];
+  const pedagogy = candidate?.pedagogy && typeof candidate.pedagogy === "object" ? candidate.pedagogy : {};
+  const steps = Array.isArray(pedagogy.steps) ? pedagogy.steps.filter(item => typeof item === "string" && item.trim()) : [];
+  const alternatives = Array.isArray(pedagogy.alternatives) ? pedagogy.alternatives.filter(item => item && String(item.analysis ?? "").trim()) : [];
+
+  if (typeof candidate?.text !== "string" || !candidate.text.trim()) issues.push("empty-answer");
+  if (!claims.length) issues.push("missing-auditable-claims");
+
+  let supportedClaims = 0;
+  for (const claim of claims) {
+    const evidence = Array.isArray(claim?.evidence) ? claim.evidence : [];
+    const supported = typeof claim?.text === "string" && claim.text.trim() && evidence.some(item =>
+      String(item?.sourceId ?? "") === sourceId
+      && normalize(item?.quote).length >= 8
+      && sourceText.includes(normalize(item.quote))
+    );
+    if (supported) supportedClaims += 1;
+    else issues.push("unsupported-or-untraceable-claims");
+  }
+
+  const matchingReferences = references.filter(reference =>
+    String(reference?.sourceId ?? "") === sourceId
+    && String(reference?.url ?? "") === sourceUrl
+  );
+  if (!matchingReferences.length) issues.push("missing-matched-references");
+  if (steps.length < 2 || alternatives.length < 2
+    || String(pedagogy.takeaway ?? "").trim().length < 12
+    || String(pedagogy.nextStep ?? "").trim().length < 8) {
+    issues.push("incomplete-pedagogical-explanation");
+  }
+
+  return {
+    passed: issues.length === 0,
+    issues: [...new Set(issues)],
+    metrics: {
+      claimCount: claims.length,
+      supportedClaimCount: supportedClaims,
+      matchedReferenceCount: matchingReferences.length,
+      stepCount: steps.length,
+      alternativeAnalysisCount: alternatives.length,
+    },
+  };
+}
