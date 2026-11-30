@@ -1943,7 +1943,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
 async function upsertImportAtSourcePosition(row, { replacePublished = false } = {}) {
   const sourceLookup = new URLSearchParams({
-    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,board,exam_name,exam_year,discipline,role_name,question_format,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,reviewed_by,reviewed_at,review_notes",
+    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,board,exam_name,exam_year,discipline,role_name,question_format,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,gabarito_source_url,gabarito_document_sha256,reviewed_by,reviewed_at,review_notes",
     source_document_sha256: "eq." + row.source_document_sha256,
     source_page: "eq." + Number(row.source_page),
     source_question_number: "eq." + Number(row.source_question_number),
@@ -1956,8 +1956,20 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     const existing = existingRows[0];
     if (existing.status === "rejected" || existing.rights_review_status === "restricted") return null;
     if (existing.status !== "pending" && !replacePublished) return null;
-    const sameReviewedContent = existing.source_document_sha256 === row.source_document_sha256
+    const expectedReviewContentSha256 = sha256(JSON.stringify({
+      prompt: row.prompt,
+      options: row.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
+      answer: String(row.suggested_answer).toLowerCase(),
+      answerKeyUrl: row.gabarito_source_url,
+      answerKeySha256: row.gabarito_document_sha256
+    }));
+    const priorReviewMarker = String(existing.review_notes || "").match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
+    const sameReviewedContent = Boolean(priorReviewMarker)
+      && priorReviewMarker[1].toLowerCase() === expectedReviewContentSha256
+      && existing.source_document_sha256 === row.source_document_sha256
       && existing.fingerprint === row.fingerprint
+      && existing.gabarito_source_url === row.gabarito_source_url
+      && existing.gabarito_document_sha256 === row.gabarito_document_sha256
       && existing.source_url === row.source_url
       && existing.exam_pdf_url === row.exam_pdf_url
       && existing.board === row.board
