@@ -63,7 +63,6 @@ export async function renderOfficialExamPages({ pdfPath, outputDirectory, pages 
     for (const page of selectedPages) {
       const filename = sourcePageImageName(page);
       const destination = path.join(outputDirectory, filename);
-      if (existsSync(destination)) throw new Error("O arquivo já existe e não será sobrescrito: " + destination);
       const prefix = path.join(tempDirectory, "rendered-page");
       command("pdftoppm", [
         "-f", String(page), "-l", String(page), "-r", String(SOURCE_IMAGE_DPI),
@@ -76,7 +75,13 @@ export async function renderOfficialExamPages({ pdfPath, outputDirectory, pages 
         || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
         throw new Error("Imagem de página inválida ou acima de 5 MB: " + page);
       }
-      const outputHandle = await open(destination, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
+      let outputHandle;
+      try {
+        outputHandle = await open(destination, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
+      } catch (error) {
+        if (error?.code === "EEXIST") throw new Error("O arquivo já existe e não será sobrescrito: " + destination);
+        throw error;
+      }
       try { await outputHandle.writeFile(image); await outputHandle.sync(); } finally { await outputHandle.close(); }
       outputs.push({ page, filename, bytes: image.length, mime_type: "image/jpeg" });
     }
