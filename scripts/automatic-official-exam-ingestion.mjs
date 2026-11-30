@@ -70,11 +70,17 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && evidence.questionNumberSetComplete === true
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
-    && evidence.sourceHostValidated === true;
+    && evidence.sourceHostValidated === true\n    && evidence.parser === "editalradar-exam-parser-v1"\n    && Array.isArray(evidence.proofQuestionPageImagePaths)\n    && evidence.proofQuestionPageImagePaths.length > 0;
   const humanApproved = common
     && Boolean(review.reviewed_by && review.reviewed_at)
     && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
-    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 30;
+    && evidence.allProofPagesArchived === true
+    && evidence.allAnswerKeyPagesArchived === true
+    && evidence.sourceHostValidated === true
+    && Array.isArray(evidence.proofQuestionPageImagePaths)
+    && evidence.proofQuestionPageImagePaths.length > 0
+    && /^[0-9a-f]{64}$/i.test(String(review.gabarito_document_sha256 || ""))
+    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 80;
   return Boolean(machineApproved || humanApproved);
 }
 
