@@ -47,16 +47,22 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  const [message,setMessage]=useState("");
  const [kind,setKind]=useState("info");
  const [tableReady,setTableReady]=useState(true);
+ const [pageImages,setPageImages]=useState([]);
 
  const refresh=useCallback(async()=>{
   if(!authClient||!userId)return;
   setLoading(true);
   try{
    const {data,error}=await authClient.from("study_exam_question_imports")
-    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,prompt,options,suggested_answer,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,status,review_notes,created_at")
+    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,status,review_notes,created_at")
     .eq("status","pending").order("created_at",{ascending:false}).limit(100);
    if(error)throw error;
-   setRows(data||[]);setTableReady(true);
+   const hydrated=await Promise.all((data||[]).map(async row=>{
+    if(!row.source_page_image_path)return row;
+    const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(row.source_page_image_path,3600);
+    return {...row,source_page_image_url:imageData?.signedUrl||null};
+   }));
+   setRows(hydrated);setTableReady(true);
   }catch(error){
    const missing=/study_exam_question_imports|schema cache|does not exist|could not find the table/i.test(String(error?.message||""));
    setTableReady(!missing);
@@ -82,6 +88,20 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     throw new Error("Arquivo inválido: selecione um manifesto gerado pelo importador do EditalRadar.");
    }
    if(manifest.imports.length>300)throw new Error("O manifesto excede o limite de 300 questões por envio.");
+   const imagePathsByPage=new Map();
+   for(const image of pageImages){
+    const match=String(image.name||"").match(/^page-(\\d{4})\\.jpg$/i);
+    if(!match||image.type!=="image/jpeg"||image.size>5*1024*1024)throw new Error("Imagens devem ser JPEGs page-0001.jpg, com até 5 MB cada.");
+    const page=Number(match[1]);
+    if(page<1||page>300||imagePathsByPage.has(page))throw new Error("Número de página inválido ou duplicado nas imagens.");
+   }
+   for(const image of pageImages){
+    const page=Number(image.name.match(/^page-(\\d{4})\\.jpg$/i)[1]);
+    const path=manifest.source_document_sha256+"/"+image.name.toLowerCase();
+    const {error}=await authClient.storage.from("official-exam-question-images").upload(path,image,{contentType:"image/jpeg",upsert:true});
+    if(error)throw error;
+    imagePathsByPage.set(page,path);
+   }
    const meta=manifest.metadata||{};
    const qualityReview=manifest.qualityReview??null;
    if(qualityReview!==null&&(
@@ -144,7 +164,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      difficulty:["Fácil","Intermediária","Avançada"].includes(meta.difficulty)?meta.difficulty:"Intermediária",
      question_format:questionFormat,
      role_name:String(meta.role_name||""),source_url:meta.source_url,exam_pdf_url:meta.exam_pdf_url,
-     source_document_sha256:manifest.source_document_sha256,source_page:Number(item.source_page),
+     source_document_sha256:manifest.source_document_sha256,source_page:Number(item.source_page),source_page_image_path:imagePathsByPage.get(Number(item.source_page))||null,
      source_question_number:Number(item.source_question_number),prompt:item.prompt.trim(),options:normalizedOptions,
      suggested_answer:null,fingerprint:item.fingerprint,rights_basis:meta.rights_basis,
      official_release_verified:meta.official_release_verified===true,rights_holder:meta.rights_holder||null,
@@ -250,6 +270,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <span>{question.quality_review.flags.length} alerta(s) · revisão humana obrigatória</span>
       {question.quality_review.flags.map((flag,index)=><div key={flag.code+"-"+index}><p><strong>{flag.code}:</strong> {flag.message}</p>{qualityFlagReferences(flag)&&<small>{qualityFlagReferences(flag)}</small>}</div>)}
      </div>}
+     {question.source_page_image_url&&<figure className="official-exam-page-preview"><a href={question.source_page_image_url} target="_blank" rel="noopener noreferrer"><img src={question.source_page_image_url} alt={"Página "+question.source_page+" da prova original"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Imagem original da página {question.source_page} · abra para ampliar</figcaption></figure>}
      <p>{question.prompt}</p>
      {options.length>0&&<ul>{options.map(option=><li key={option.id}><strong>{String(option.id).toUpperCase()} — </strong>{option.text}</li>)}</ul>}
      {question.review_notes&&<small>{question.review_notes}</small>}
