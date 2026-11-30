@@ -123,7 +123,6 @@ jobs:
       - name: Validar versões atuais do histórico remoto (somente leitura)
         run: |
           migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD")"
-          printf '%s\\n' "$migration_list"
           for version in \
             20261122000650 20261123221350 20261127170958 20261127171001 \
             20261127203027 20261127203035 20261128190335 20261128190415 \
