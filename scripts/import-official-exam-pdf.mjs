@@ -1028,6 +1028,9 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
     metadata.question_format || "multiple_choice",
     { allowNumberedMultipleChoice, allowBareOptions }
   );
+  if (pages.some(page => !page.sourceImageRendered || page.extractionFailed)) {
+    throw new Error("A importação foi interrompida: nem todas as páginas puderam ser renderizadas e lidas por OCR a partir das imagens.");
+  }
   const questionParsingDiagnostics = [];
   const questions = parseExamPages(pages, documentSha256, {
     questionFormat: metadata.question_format || "multiple_choice",
@@ -1066,7 +1069,9 @@ export async function importPdfToManifest({ pdfPath, metadata }) {
       page: Number(page.page),
       characters: String(page.text || "").length,
       ocrUsed: Boolean(page.ocrUsed),
-      extractionMode: page.extractionMode || extractionSelection?.mode || "layout",
+      ocrConfidence: Number(page.ocrConfidence) || 0,
+      sourceImageRendered: Boolean(page.sourceImageRendered),
+      extractionMode: page.extractionMode || extractionSelection?.mode || "rendered_page_image_ocr",
       columnsSplit: Boolean(page.columnsSplit),
       columnBoundary: page.columnBoundary ?? null,
       columnGapVotes: page.columnGapVotes ?? 0,
