@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "scripts/automatic-official-exam-ingestion.mjs"
+      - "scripts/official-exam-sources.json"
+      - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "supabase/functions/question-factory/**"
@@ -19,6 +21,7 @@ on:
     paths:
       - "scripts/automatic-official-exam-ingestion.mjs"
       - "scripts/official-exam-sources.json"
+      - "scripts/official-exam-discovery-catalog.json"
       - "scripts/import-official-exam-pdf.mjs"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
@@ -54,10 +57,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      # Agenda e push publicam por padrão após as migrations aplicáveis estarem implantadas.
-      # Defina EXAM_IMPORT_AUTOPUBLISH_ENABLED=false para manter somente o staging.
+      # Agenda e push deixam novas descobertas em staging; publicação exige disparo manual explícito.
       EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'true' }}
-      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && 'stage' || 'publish') }}
+      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
       INGESTION_REPORT_PATH: .cache/official-exam-ingestion-report.json
     steps:
       - name: Baixar repositório
@@ -77,7 +79,7 @@ jobs:
       - name: Instalar Poppler e OCR em português
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng zip unzip
 
       - name: Validar sintaxe e testes do importador autônomo
         run: |
@@ -101,7 +103,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && 'stage' || 'publish') }}
+          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'stage' }}
         run: |
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 15 }}"

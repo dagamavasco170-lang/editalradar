@@ -1,11 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
   extractOfficialPdfLinks,
+  extractOfficialContestLinks,
+  extractOfficialZipPdfEntries,
   extractOfficialSubpageLinks,
   fetchOfficialResource,
   decodeHtmlEntities,
@@ -22,11 +28,67 @@ import {
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
+  inferBoard,
   variantIdentity,
-  extractExamVariantFromText
+  extractExamVariantFromText,
+  normalizeSupabaseProjectUrl,
+  createOfficialPageImageUploadTarget
 } from "./automatic-official-exam-ingestion.mjs";
 
 
+test("constrains official page image uploads to a canonical HTTPS Supabase project", () => {
+  const hash = "a".repeat(64);
+  assert.equal(normalizeSupabaseProjectUrl("https://example.supabase.co/"), "https://example.supabase.co");
+  for (const invalid of [
+    "http://example.supabase.co",
+    "https://example.supabase.co.attacker.example",
+    "https://user:pass@example.supabase.co",
+    "https://example.supabase.co:8443",
+    "https://example.supabase.co/storage",
+    "https://example.supabase.co/?target=elsewhere",
+    "https://example.supabase.co/#fragment"
+  ]) assert.equal(normalizeSupabaseProjectUrl(invalid), "", invalid);
+
+  const target = createOfficialPageImageUploadTarget(hash, 12, "https://example.supabase.co/");
+  assert.deepEqual(target, {
+    objectPath: hash + "/page-0012.jpg",
+    url: "https://example.supabase.co/storage/v1/object/official-exam-question-images/" + hash + "/page-0012.jpg"
+  });
+  assert.throws(() => createOfficialPageImageUploadTarget("not-a-hash", 12, "https://example.supabase.co"), /Hash SHA-256/);
+  assert.throws(() => createOfficialPageImageUploadTarget(hash, 0, "https://example.supabase.co"), /Número de página/);
+  assert.throws(() => createOfficialPageImageUploadTarget(hash, 12, "https://attacker.example"), /origem HTTPS canônica/);
+});
+
+test("extracts only bounded, valid PDF entries from official ZIP archives", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-zip-test-"));
+  try {
+    const nested = path.join(directory, "nested");
+    await mkdir(nested);
+    await writeFile(path.join(nested, "Caderno de Prova.pdf"), Buffer.from("%PDF-1.7\\nfixture"));
+    await writeFile(path.join(nested, "Gabarito Definitivo.pdf"), Buffer.from("%PDF-1.7\\nkey"));
+    await writeFile(path.join(nested, "readme.txt"), "not a PDF");
+    const archivePath = path.join(directory, "quadrix.zip");
+    execFileSync("zip", ["-q", "-r", archivePath, "nested"], { cwd: directory });
+    const entries = await extractOfficialZipPdfEntries(await (await import("node:fs/promises")).readFile(archivePath));
+    assert.deepEqual(entries.map(entry => path.basename(entry.name)).sort(), ["Caderno de Prova.pdf", "Gabarito Definitivo.pdf"]);
+    assert.ok(entries.every(entry => entry.bytes.subarray(0, 5).toString("ascii") === "%PDF-"));
+    await assert.rejects(extractOfficialZipPdfEntries(Buffer.from("not a zip")), /assinatura ZIP válida/);
+    await assert.rejects(extractOfficialZipPdfEntries(await (await import("node:fs/promises")).readFile(archivePath), { maxEntries: 1 }), /limite de PDFs/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+test("discovers only contest-detail URLs from the four configured official board catalogs", () => {
+  const fixtures = [
+    ["Quadrix", "https://quadrix.org.br/", '<a href="/informacoes/3056">Mais Informações</a><a href="https://evil.example/informacoes/1">Mais</a>', "https://quadrix.org.br/informacoes/3056"],
+    ["IDECAN", "https://portal.concursos.idecan.org.br/edital", '<a href="/edital/ver/13">Mais detalhes</a>', "https://portal.concursos.idecan.org.br/edital/ver/13"],
+    ["FCC", "https://www.concursosfcc.com.br/concursoOutraSituacao.html", '<a href="/concursos/agsus125/index.html">AgSUS</a>', "https://www.concursosfcc.com.br/concursos/agsus125/index.html"],
+    ["Vunesp", "https://www.vunesp.com.br/busca/concurso/encerrados", '<a href="/UNPP2402">Saiba Mais</a>', "https://www.vunesp.com.br/UNPP2402"]
+  ];
+  for (const [board, page, html, expected] of fixtures) {
+    const links = extractOfficialContestLinks(html, page, board);
+    assert.equal(links.length, 1, board);
+    assert.equal(links[0].url, expected, board);
+  }
+});
 test("decodes HTML entities once, without recursive ampersand decoding", () => {
   assert.equal(decodeHtmlEntities("&amp;#x2e; &amp;amp; &#x2e; &gt;"), "&#x2e; &amp; . >");
 });
@@ -807,4 +869,71 @@ test("only promotes unreviewed pending official-publication imports", () => {
   assert.equal(canPromoteStagedImport({ ...staged, official_release_verified: false }), false);
   assert.equal(canPromoteStagedImport({ ...staged, published_question_id: 999 }), false);
   assert.equal(canPromoteStagedImport(null), false);
+});
+
+test("recognizes additional official exam boards without accepting lookalike hosts", () => {
+  const cases = [
+    ["https://portal.concursos.idecan.org.br/", "IDECAN"],
+    ["https://www.iades.com.br/", "IADES"],
+    ["https://2026pseducasj.fepese.org.br/", "FEPESE"],
+    ["https://www.fundatec.org.br/", "Fundatec"],
+    ["https://cdnsite.consulplan.net/concursos/1776/prova.pdf", "Instituto Consulplan"],
+    ["https://portal.editais.legalleconcursos.com.br/", "Legalle"],
+    ["https://www.fcc.org.br/concursos/", "FCC"]
+  ];
+  for (const [url, expected] of cases) assert.equal(inferBoard(url), expected);
+  assert.equal(inferBoard("https://idecan.org.br.attacker.example/"), "");
+  assert.equal(inferBoard("https://www.fcc.org.br.attacker.example/"), "");
+});
+
+
+test("extracts official document labels from image-only portal links", () => {
+  const links = extractOfficialPdfLinks(
+    '<a href="/files/gabarito-definitivo.pdf"><img src="/img/download.png" alt="Gabarito Oficial Definitivo"></a>',
+    "https://www.concursosfcc.com.br/concurso/teste"
+  );
+  assert.equal(links.length, 1);
+  assert.match(links[0].label, /Gabarito Oficial Definitivo/i);
+  assert.equal(classifyOfficialPdfLink(links[0]), "definitive_answer_key");
+});
+
+test("recognizes FEPESE bundled exam PDFs without treating preliminary keys as final", () => {
+  const links = extractOfficialPdfLinks(`
+    <a href="?arquivo=provas_2026.pdf&go=download">Provas e Gabarito Provisório</a>
+    <a href="?arquivo=gabarito_definitivo.pdf&go=download">Gabarito Definitivo</a>
+  `, "https://2026pseducasj.fepese.org.br/");
+  assert.equal(links.length, 2);
+  assert.equal(classifyOfficialPdfLink(links[0]), "exam_pdf");
+  assert.equal(classifyOfficialPdfLink(links[1]), "definitive_answer_key");
+});
+
+test("detects FEPESE exam PDFs whose filename is inside a query parameter", () => {
+  const links = extractOfficialPdfLinks(
+    '<a href="?arquivo=AE1.pdf&go=download&inline=1">Auxiliar de Ensino - Intérprete Educacional</a><a href="?arquivo=gabarito.pdf&go=download">Gabarito Provisório</a>',
+    "https://2026pseducasj.fepese.org.br/?go=provas_20261018"
+  );
+  assert.equal(links.length, 2);
+  assert.equal(classifyOfficialPdfLink(links[0], "PROVAS E GABARITO PROVISÓRIO"), "exam_pdf");
+  assert.equal(classifyOfficialPdfLink(links[1], "PROVAS E GABARITO PROVISÓRIO"), "preliminary_answer_key");
+});
+
+test("parses FEPESE definitive answer keys grouped by coded job title", () => {
+  const sections = parseOfficialAnswerKeyVariants(`
+G1 Gari de Coleta
+1 2 3 4 5 6
+C A E B D C
+G2 Gari de Limpeza Pública
+1 2 3 4 5 6
+C A E B D C
+`);
+  assert.equal(sections.length, 2);
+  assert.equal(sections[0].role, "Gari de Coleta");
+  assert.equal(sections[0].parsedCount, 6);
+  const selected = selectAnswerKeySection(
+    { label: "Gari de Coleta", url: "https://2026seletivocomcap.fepese.org.br/?arquivo=G1.pdf" },
+    { role_name: "Cargos do Processo Seletivo COMCAP" },
+    sections
+  );
+  assert.equal(selected.role, "Gari de Coleta");
+  assert.equal(selected.answers.get(1), "C");
 });

@@ -18,11 +18,29 @@ export const MAX_DOCUMENTS_PER_RUN = 15;
 export const MAX_SOURCE_SUBPAGES = 3;
 export const MAX_HTML_BYTES = 5 * 1024 * 1024;
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
+export const MAX_ZIP_ENTRIES = 40;
+export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+export function normalizeSupabaseProjectUrl(value) {
+  let url;
+  try { url = new URL(String(value || "")); } catch { return ""; }
+  if (
+    url.protocol !== "https:"
+    || url.username
+    || url.password
+    || (url.port && url.port !== "443")
+    || !/^[a-z0-9-]+\.supabase\.co$/i.test(url.hostname)
+    || (url.pathname !== "/" && url.pathname !== "")
+    || url.search
+    || url.hash
+  ) return "";
+  return url.origin;
+}
+
+const SUPABASE_URL = normalizeSupabaseProjectUrl(process.env.SUPABASE_URL);
 const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const authHeaders = { apikey: SERVICE_KEY, "Content-Type": "application/json" };
 if (SERVICE_KEY && !SERVICE_KEY.startsWith("sb_secret_")) authHeaders.Authorization = "Bearer " + SERVICE_KEY;
@@ -47,6 +65,25 @@ export function decodeHtmlEntities(value) {
     return String.fromCodePoint(code);
   });
 }
+
+function extractAnchorLabel(attributes, innerHtml) {
+  const metadata = [];
+  for (const name of ["aria-label", "title", "data-label"]) {
+    const match = String(attributes || "").match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+    const value = match?.[1] ?? match?.[2];
+    if (value) metadata.push(value);
+  }
+  for (const match of String(innerHtml || "").matchAll(/<(?:img|input)\b([^>]*)>/gi)) {
+    for (const name of ["alt", "title", "aria-label", "value"]) {
+      const attribute = match[1].match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i"));
+      const value = attribute?.[1] ?? attribute?.[2];
+      if (value) metadata.push(value);
+    }
+  }
+  return [...new Set([stripTags(innerHtml), ...metadata].map(value => String(value || "").replace(/\s+/g, " ").trim()).filter(Boolean))]
+    .join(" — ").slice(0, 240);
+}
+
 
 function stripTags(value) {
   return decodeHtmlEntities(String(value || "")
@@ -88,11 +125,12 @@ export function extractOfficialPdfLinks(html, pageUrl) {
     if (!hrefMatch) continue;
     const href = safeOfficialUrl(decodeHtmlEntities(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3]), pageUrl);
     if (!href) continue;
-    const label = stripTags(match[2]).replace(/\s+/g, " ").trim().slice(0, 240);
+    const label = extractAnchorLabel(match[1], match[2]);
     const signal = normalizeDocumentLabel(label + " " + href);
-    const isPdf = /\.pdf(?:$|[?#])/i.test(href);
+    const isPdf = /\.pdf(?:$|[?#&])/i.test(href);
+    const isArchive = /\.zip(?:$|[?#&])/i.test(href);
     const hasDocumentSignal = /\b(prova|caderno|gab(?:arito)?|respostas?|questoes|documentos?|arquivos?)\b/.test(signal);
-    if (!isPdf && !hasDocumentSignal) continue;
+    if (!isPdf && !isArchive && !hasDocumentSignal) continue;
     if (!found.has(href)) found.set(href, { url: href, label });
   }
   return [...found.values()];
@@ -106,7 +144,7 @@ export function extractOfficialSubpageLinks(html, pageUrl) {
     const rawHref = decodeHtmlEntities(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3]);
     const url = safeOfficialUrl(rawHref, pageUrl);
     if (!url || /\.pdf(?:$|[?#])/i.test(url) || url === pageUrl) continue;
-    const label = stripTags(match[2]).replace(/\s+/g, " ").trim().slice(0, 240);
+    const label = extractAnchorLabel(match[1], match[2]);
     const normalizedLabel = normalizeDocumentLabel(label);
     const normalizedUrl = normalizeDocumentLabel(url);
     // Não seguir formulários de inscrição/recursos ou outras áreas operacionais,
@@ -118,17 +156,56 @@ export function extractOfficialSubpageLinks(html, pageUrl) {
   return [...found.values()];
 }
 
+export async function extractOfficialZipPdfEntries(archiveBytes, { maxEntries = MAX_ZIP_ENTRIES, maxTotalBytes = MAX_ZIP_UNCOMPRESSED_BYTES } = {}) {
+  if (!Buffer.isBuffer(archiveBytes) || archiveBytes.length < 4 || archiveBytes.length > MAX_PDF_BYTES || archiveBytes[0] !== 0x50 || archiveBytes[1] !== 0x4b) throw new Error("Arquivo não possui assinatura ZIP válida.");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-quadrix-zip-"));
+  try {
+    const archivePath = path.join(directory, "source.zip");
+    const handle = await open(archivePath, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
+    try { await handle.writeFile(archiveBytes); await handle.sync(); } finally { await handle.close(); }
+    const listing = execFileSync("unzip", ["-l", archivePath], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 15000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const entries = [];
+    for (const line of listing.split(/\r?\n/)) {
+      const match = line.match(/^\s*(\d+)\s+\d{2,4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
+      if (!match) continue;
+      const size = Number(match[1]); const name = match[2].trim();
+      if (!/\.pdf$/i.test(name)) continue;
+      const segments = name.split("/");
+      if (!name || name.startsWith("/") || name.startsWith("-") || name.includes("\\") || segments.some(x => !x || x === "." || x === "..") || /[*?\[\]]/.test(name)) throw new Error("ZIP contém caminho de PDF inválido; extração bloqueada.");
+      if (!Number.isSafeInteger(size) || size < 8 || size > MAX_PDF_BYTES) throw new Error("PDF dentro do ZIP excede o limite individual permitido.");
+      entries.push({ name, size });
+      if (entries.length > maxEntries) throw new Error("ZIP excede o limite de PDFs por arquivo.");
+    }
+    const totalBytes = entries.reduce((sum, entry) => sum + entry.size, 0);
+    if (!entries.length) throw new Error("ZIP não contém PDFs elegíveis.");
+    if (totalBytes > maxTotalBytes) throw new Error("ZIP excede o limite total de extração.");
+    const seen = new Set(); const extracted = [];
+    for (const entry of entries) {
+      if (seen.has(entry.name)) throw new Error("ZIP contém nomes de PDF duplicados.");
+      seen.add(entry.name);
+      const bytes = execFileSync("unzip", ["-p", archivePath, entry.name], { encoding: null, maxBuffer: MAX_PDF_BYTES + 1, timeout: 20000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      if (bytes.length !== entry.size || bytes.length > MAX_PDF_BYTES || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("PDF extraído do ZIP não passou pela validação de tamanho e assinatura.");
+      extracted.push({ name: entry.name, bytes });
+    }
+    return extracted;
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
 export function classifyOfficialPdfLink(link, pageText = "", notes = "") {
   const linkSignal = normalizeDocumentLabel([link?.label, link?.url].join(" "));
   const pageSignal = normalizeDocumentLabel(pageText);
-  const isPdf = /\.pdf(?:$|[?#])/i.test(String(link?.url || ""));
+  const isPdf = Boolean(link?.archiveResource?.isPdf) || /\.pdf(?:$|[?#&])/i.test(String(link?.url || ""));
   // Candidate-level negative evidence must win. Broad contest page text is not
   // allowed to turn demand files, lists or administrative PDFs into exam booklets.
   if (/\b(demanda|atendimento especial|relacao|lista de candidatos|candidatos|portador deficiencia|deficiencia|isencao|inclusao|convocacao|homologacao|resultado|retificacao|cronograma|comunicado|recurso|inscricao|solicitacao|edital)\b/.test(linkSignal)) return "other";
+  // Alguns portais publicam o caderno junto com o gabarito preliminar no mesmo PDF.
+  // O caderno continua elegível como prova; a resposta usada vem do arquivo definitivo separado.
+  if (/\bprovas?\s+e\s+gabarito\s+(?:oficial\s+)?(?:preliminar|provisorio)\b/.test(linkSignal)) return "exam_pdf";
   if (/\b(gab(?:arito)?|respostas?)\b/.test(linkSignal)) {
     if (/\b(preliminar|provisorio|rascunho)\b/.test(linkSignal)) return "preliminary_answer_key";
     return isDefinitiveAnswerKey(linkSignal, pageText, notes) ? "definitive_answer_key" : "unconfirmed_answer_key";
   }
+  if (/\bprovas?\s+e\s+gabarito\s+(?:oficial\s+)?(?:preliminar|provisorio)\b/.test(pageSignal)
+    && isPdf && !/\b(gab(?:arito)?|respostas?)\b/.test(linkSignal)) return "exam_pdf";
   if (/\b(prova|caderno|questoes|questao objetiva)\b/.test(linkSignal)) return "exam_pdf";
   // A bare booklet type is accepted only when the candidate is a PDF and the
   // contest page explicitly identifies objective exams; never use generic page
@@ -300,6 +377,11 @@ export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_
       const joined = normalizeHeadingLine(line + " " + lines[index + 1]);
       heading = joined.match(headingPattern);
       if (heading) index += 1;
+    }
+    // FEPESE identifica seções por código de cargo (ex.: "G1 Gari de Coleta").
+    if (!heading) {
+      const codedRole = line.match(/^([A-Z]{2,4}\d{0,2}|[A-Z]{1,4}\d{1,2})\s+([\p{L}].{3,})$/u);
+      if (codedRole) heading = [line, codedRole[2], "", "", "1"];
     }
     if (heading) {
       if (current) sections.push(current);
@@ -676,18 +758,28 @@ export function canPromoteStagedImport(existing) {
   );
 }
 
-function inferBoard(value) {
+function matchesBoardDomain(host, domain) {
+  return host === domain || host.endsWith("." + domain);
+}
+
+export function inferBoard(value) {
   let host = "";
-  try { host = new URL(value).hostname.toLowerCase(); } catch { return ""; }
-  if (host.includes("cebraspe.org.br")) return "Cebraspe";
+  try { host = new URL(value).hostname.toLowerCase().replace(/\.$/, ""); } catch { return ""; }
+  if (matchesBoardDomain(host, "cebraspe.org.br")) return "Cebraspe";
   if (host === "conhecimento.fgv.br" || host.endsWith(".fgv.br")) return "FGV";
-  if (host.includes("concursosfcc.com.br")) return "FCC";
-  if (host.includes("vunesp.com.br")) return "Vunesp";
-  if (host.includes("institutoaocp.org.br")) return "Instituto AOCP";
-  if (host.includes("ibfc.org.br")) return "IBFC";
-  if (host.includes("quadrix.org.br")) return "Quadrix";
-  if (host.includes("igeduc.org.br") || host.includes("igeduc.selecao.net.br")) return "IGEDUC";
-  if (host.includes("fundacaolasalle.org.br")) return "Fundação La Salle";
+  if (matchesBoardDomain(host, "concursosfcc.com.br") || matchesBoardDomain(host, "fcc.org.br")) return "FCC";
+  if (matchesBoardDomain(host, "vunesp.com.br")) return "Vunesp";
+  if (matchesBoardDomain(host, "institutoaocp.org.br")) return "Instituto AOCP";
+  if (matchesBoardDomain(host, "ibfc.org.br")) return "IBFC";
+  if (matchesBoardDomain(host, "quadrix.org.br")) return "Quadrix";
+  if (matchesBoardDomain(host, "igeduc.org.br") || matchesBoardDomain(host, "igeduc.selecao.net.br")) return "IGEDUC";
+  if (matchesBoardDomain(host, "fundacaolasalle.org.br")) return "Fundação La Salle";
+  if (matchesBoardDomain(host, "idecan.org.br")) return "IDECAN";
+  if (matchesBoardDomain(host, "iades.com.br")) return "IADES";
+  if (matchesBoardDomain(host, "fepese.org.br")) return "FEPESE";
+  if (matchesBoardDomain(host, "fundatec.org.br")) return "Fundatec";
+  if (matchesBoardDomain(host, "consulplan.net")) return "Instituto Consulplan";
+  if (matchesBoardDomain(host, "institutolegalle.org.br") || matchesBoardDomain(host, "legalleconcursos.com.br")) return "Legalle";
   return "";
 }
 
@@ -723,6 +815,74 @@ function contestContexts() {
   return rows;
 }
 
+export function extractOfficialContestLinks(html, pageUrl, board) {
+  const patterns = {
+    Quadrix: /\/informacoes\/\d+\/?(?:[?#].*)?$/i,
+    IDECAN: /\/edital\/ver\/\d+\/?(?:[?#].*)?$/i,
+    FCC: /\/concursos\/[a-z0-9_-]+\/index\.html(?:[?#].*)?$/i,
+    Vunesp: /\/[A-Z]{4}\d{4}\/?(?:[?#].*)?$/i
+  };
+  const pattern = patterns[board];
+  if (!pattern) return [];
+  const found = new Map();
+  for (const match of String(html || "").matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const hrefMatch = match[1].match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!hrefMatch) continue;
+    const url = safeOfficialUrl(decodeHtmlEntities(hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3]), pageUrl);
+    if (!url || !pattern.test(new URL(url).pathname + new URL(url).search)) continue;
+    const label = extractAnchorLabel(match[1], match[2]);
+    const before = String(html).slice(Math.max(0, match.index - 900), match.index);
+    const after = String(html).slice(match.index + match[0].length, match.index + match[0].length + 450);
+    const context = stripTags(before + " " + match[0] + " " + after).replace(/\s+/g, " ").trim().slice(-900);
+    if (!found.has(url)) found.set(url, { url, label, context });
+  }
+  return [...found.values()];
+}
+
+function inferContestName(html, context, url, board) {
+  const headings = [...String(html || "").matchAll(/<(?:h1|h2|h3|title)\b[^>]*>([\s\S]*?)<\/(?:h1|h2|h3|title)\s*>/gi)]
+    .map(match => stripTags(match[1])).filter(value => value.length >= 5);
+  const generic = /^(?:quadrix|idecan|fundacao carlos chagas|fundacao vunesp|concursos|concursos publicos)$/i;
+  const heading = headings.find(value => !generic.test(normalizeDocumentLabel(value)) && !/^(?:inicio|home|concursos encerrados)$/i.test(value));
+  if (heading) return heading.slice(0, 180);
+  const cleaned = String(context || "").replace(/\b(?:mais detalhes|saiba mais|quantidade de vagas)\b/gi, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length >= 8) return cleaned.slice(0, 180);
+  const slug = new URL(url).pathname.split("/").filter(Boolean).pop() || board;
+  return (board + " — " + slug).slice(0, 180);
+}
+
+export async function discoverOfficialCatalogSources(fetchImpl = null) {
+  const catalog = JSON.parse(await readFile(new URL("./official-exam-discovery-catalog.json", import.meta.url), "utf8"));
+  const discovered = [];
+  for (const entry of (Array.isArray(catalog) ? catalog : []).slice(0, 8)) {
+    const catalogUrl = safeOfficialUrl(entry.url);
+    if (!catalogUrl || !entry.board) continue;
+    try {
+      const listing = await fetchOfficialResource(catalogUrl, { fetchImpl, maxBytes: MAX_HTML_BYTES });
+      if (listing.isPdf || listing.isZip) continue;
+      const html = new TextDecoder("utf-8").decode(listing.bytes);
+      const candidates = extractOfficialContestLinks(html, listing.url, entry.board).slice(0, 12);
+      for (const candidate of candidates) {
+        try {
+          const page = await fetchOfficialResource(candidate.url, { fetchImpl, maxBytes: MAX_HTML_BYTES });
+          if (page.isPdf || page.isZip) continue;
+          const detailHtml = new TextDecoder("utf-8").decode(page.bytes);
+          const detailText = stripTags(detailHtml);
+          const year = inferYear(detailText + " " + candidate.url);
+          if (!year || !/\b(prova|provas|gabarito|caderno|publicacoes)\b/i.test(normalizeDocumentLabel(detailText))) continue;
+          const examName = inferContestName(detailHtml, candidate.context, page.url, entry.board);
+          discovered.push({ board: entry.board, exam_name: examName, exam_year: year, discipline: "Diversas disciplinas", topic: "Provas anteriores", role_name: "", source_url: page.url, exam_url: null, answer_key_url: null, notes: "Página descoberta automaticamente no catálogo oficial da banca. A ingestão exige PDF de prova e gabarito definitivo com correspondência verificável; documentos ficam em staging conforme as regras do fluxo." });
+        } catch (error) {
+          if (!/HTTP_429|SOURCE_RESTRICTED|SSRF_BLOCKED/.test(String(error?.message || error))) console.warn("Catálogo oficial: página ignorada:", candidate.url, String(error?.message || error).slice(0, 180));
+        }
+        await sleep(150);
+      }
+    } catch (error) {
+      if (!/HTTP_429|SOURCE_RESTRICTED|SSRF_BLOCKED/.test(String(error?.message || error))) console.warn("Catálogo oficial indisponível:", catalogUrl, String(error?.message || error).slice(0, 180));
+    }
+  }
+  return discovered;
+}
 function authConfigured() {
   return Boolean(SUPABASE_URL && SERVICE_KEY);
 }
@@ -740,11 +900,74 @@ async function supabaseRest(endpoint, init = {}) {
   return body ? JSON.parse(body) : null;
 }
 
-async function loadRegisteredSources(mode = "dry-run") {
+const OFFICIAL_PAGE_IMAGE_BUCKET = "official-exam-question-images";
+const OFFICIAL_PAGE_IMAGE_DPI = 120;
+
+export function createOfficialPageImageUploadTarget(proofHash, page, supabaseUrl = SUPABASE_URL) {
+  const projectOrigin = normalizeSupabaseProjectUrl(supabaseUrl);
+  if (!projectOrigin) throw new Error("Upload exige a origem HTTPS canônica de um projeto Supabase hospedado.");
+  const hash = String(proofHash || "").toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Hash SHA-256 inválido para o objeto da imagem.");
+  const pageNumber = Number(page);
+  if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > MAX_SOURCE_PAGES) {
+    throw new Error("Número de página inválido para o objeto da imagem.");
+  }
+  const objectPath = hash + "/page-" + String(pageNumber).padStart(4, "0") + ".jpg";
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  const url = new URL(
+    "/storage/v1/object/" + OFFICIAL_PAGE_IMAGE_BUCKET + "/" + encodedPath,
+    projectOrigin
+  );
+  if (url.protocol !== "https:" || url.origin !== projectOrigin) {
+    throw new Error("Destino de upload fora da origem Supabase validada.");
+  }
+  return { objectPath, url: url.href };
+}
+
+async function renderAndStoreOfficialPageImages(pdfPath, proofHash, pageNumbers) {
+  if (!authConfigured()) throw new Error("Armazenamento de imagens exige Supabase configurado.");
+  const pages = [...new Set(pageNumbers.map(Number))].filter(page => Number.isInteger(page) && page >= 1 && page <= MAX_SOURCE_PAGES).sort((a,b)=>a-b);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-source-pages-"));
+  const stored = new Map();
+  try {
+    for (const page of pages) {
+      const prefix = path.join(directory, "source-page");
+      execFileSync("pdftoppm", [
+        "-f", String(page), "-l", String(page), "-r", String(OFFICIAL_PAGE_IMAGE_DPI),
+        "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdfPath, prefix
+      ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
+      const imagePath = prefix + ".jpg";
+      const image = await readFile(imagePath);
+      if (image.length < 100 || image.length > 5 * 1024 * 1024
+        || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
+        throw new Error("Imagem original inválida ou acima de 5 MB na página " + page + ".");
+      }
+      const uploadTarget = createOfficialPageImageUploadTarget(proofHash, page);
+      // Transferência intencional para o bucket privado do projeto Supabase validado.
+      // O destino não vem da página-fonte e redirecionamentos são bloqueados para impedir egress do arquivo.
+      const response = await fetch(uploadTarget.url, {
+        method: "POST",
+        redirect: "error",
+        headers: { ...authHeaders, "Content-Type": "image/jpeg", "x-upsert": "true" },
+        body: image,
+        signal: AbortSignal.timeout(45000)
+      });
+      if (!response.ok) throw new Error("Falha ao armazenar a imagem da página " + page + " (HTTP " + response.status + "): " + (await response.text()).slice(0, 400));
+      stored.set(page, uploadTarget.objectPath);
+    }
+    return stored;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
   const configuredSources = JSON.parse(await readFile(new URL("./official-exam-sources.json", import.meta.url), "utf8"));
+  const discoveredCatalogRows = await discoverOfficialCatalogSources(fetchImpl);
   const staticRows = [
     ...(Array.isArray(configuredSources) ? configuredSources : []),
-    ...contestContexts()
+    ...contestContexts(),
+    ...discoveredCatalogRows
   ];
   const query = new URLSearchParams({
     select: "id,board,exam_name,exam_year,discipline,role_name,source_url,exam_url,answer_key_url,notes,published,question_reuse_status,question_reuse_basis,question_reuse_proof_url,question_reuse_terms_url,question_reuse_rights_holder,question_reuse_restrictions,question_reuse_review_notes,question_reuse_reviewed_by,question_reuse_reviewed_at,last_ingested_at",
@@ -1034,7 +1257,8 @@ export async function fetchOfficialResource(initialUrl, {
           url: finalUrl,
           contentType: String(response.headers.get("content-type") || "").toLowerCase(),
           bytes,
-          isPdf: bytes.subarray(0, 5).toString("ascii") === "%PDF-"
+          isPdf: bytes.subarray(0, 5).toString("ascii") === "%PDF-",
+          isZip: bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
         };
       }
     } catch (error) {
@@ -1144,10 +1368,10 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
   let sourcePage;
   let sourceText = "";
   try {
-    proof = await fetchOfficialResource(examLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
+    proof = examLink.archiveResource || await fetchOfficialResource(examLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
     if (!proof.isPdf) throw new Error("O link identificado como prova não retornou um PDF válido.");
     stage = diagnostic.stage = "download_answer_key";
-    answerKeyFile = await fetchOfficialResource(keyLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
+    answerKeyFile = keyLink.archiveResource || await fetchOfficialResource(keyLink.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
     if (!answerKeyFile.isPdf) throw new Error("O link identificado como gabarito não retornou um PDF válido.");
     stage = diagnostic.stage = "validate_source";
     sourcePage = await fetchOfficialResource(record.source_url, { fetchImpl, maxBytes: MAX_HTML_BYTES });
@@ -1424,19 +1648,28 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       });
       output.length = 0;
     }
-    if (mode === "stage" && output.length) {
-      if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");
+    if ((mode === "stage" || mode === "publish") && output.length) {
+      stage = diagnostic.stage = "render_and_store_original_pages";
+      const imagePathsByPage = await renderAndStoreOfficialPageImages(
+        proofPath,
+        proofHash,
+        output.map(item => Number(item.question.source_page))
+      );
+      diagnostic.originalPageImagesStored = imagePathsByPage.size;
+      if (mode === "stage") {
+        if (!runId) throw new Error("Pré-cadastro sem identificador de auditoria.");
       for (const item of output) {
-        const result = await stageExamQuestion(record, item, proof, answerKeyFile, runId);
+        const result = await stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage);
         if (result === "staged") report.staged += 1;
         else if (result === "duplicate") report.duplicates += 1;
-      }
-    } else if (mode === "publish" && output.length) {
-      if (!runId) throw new Error("Execução de publicação sem identificador de auditoria.");
+        }
+      } else {
+        if (!runId) throw new Error("Execução de publicação sem identificador de auditoria.");
       for (const item of output) {
-        const published = await stageAndPublish(record, item, proof, answerKeyFile, runId);
-        if (published === "published") report.published += 1;
-        else if (published === "duplicate") report.duplicates += 1;
+          const published = await stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage);
+          if (published === "published") report.published += 1;
+          else if (published === "duplicate") report.duplicates += 1;
+        }
       }
     } else {
       report.readyToPublish += output.length;
@@ -1513,7 +1746,7 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     : null;
 }
 
-async function stageExamQuestion(record, item, proof, answerKeyFile, runId) {
+async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
   const question = item.question;
   const evidence = item.evidence;
   const row = {
@@ -1529,6 +1762,7 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId) {
     exam_pdf_url: proof.url,
     source_document_sha256: evidence.proofSha256,
     source_page: Number(question.source_page),
+    source_page_image_path: imagePathsByPage.get(Number(question.source_page)) || null,
     source_question_number: Number(question.source_question_number),
     prompt: question.prompt,
     options: question.options,
@@ -1557,7 +1791,7 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId) {
   return importId ? "staged" : "duplicate";
 }
 
-async function stageAndPublish(record, item, proof, answerKeyFile, runId) {
+async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
   const question = item.question;
   const evidence = item.evidence;
   const row = {
@@ -1573,6 +1807,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId) {
     exam_pdf_url: proof.url,
     source_document_sha256: evidence.proofSha256,
     source_page: Number(question.source_page),
+    source_page_image_path: imagePathsByPage.get(Number(question.source_page)) || null,
     source_question_number: Number(question.source_question_number),
     prompt: question.prompt,
     options: question.options,
@@ -1687,7 +1922,7 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
     if (!authConfigured()) throw new Error("Publicação exige SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.");
   }
   const report = createReport(mode);
-  const rows = await loadRegisteredSources(mode);
+  const rows = await loadRegisteredSources(mode, fetchImpl);
   const cache = new Map();
   const maxDocs = Math.max(1, Math.min(MAX_DOCUMENTS_PER_RUN, Number(limit) || MAX_DOCUMENTS_PER_RUN));
   let runCreated = false;
@@ -1732,7 +1967,14 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
             if (subpageResource.isPdf) continue;
             diagnostics.subpagesVisited += 1;
             const subpageHtml = new TextDecoder("utf-8").decode(subpageResource.bytes);
-            links.push(...extractOfficialPdfLinks(subpageHtml, subpageResource.url));
+            const subpageText = stripTags(subpageHtml);
+            const subpageLinks = extractOfficialPdfLinks(subpageHtml, subpageResource.url).map(link => {
+              const isBundledProofPage = /\bprovas?\s+e\s+gabarito\s+(?:oficial\s+)?(?:preliminar|provisorio)\b/i.test(normalizeDocumentLabel(subpageText));
+              return isBundledProofPage && !/\b(gab(?:arito)?|respostas?)\b/i.test(normalizeDocumentLabel(link.label))
+                ? { ...link, label: link.label + " — arquivo de prova" }
+                : link;
+            });
+            links.push(...subpageLinks);
           } catch (error) {
             report.failures.push({
               source: subpage.url,
@@ -1742,13 +1984,26 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
           await sleep(250);
         }
         const uniqueLinks = [...new Map(links.map(link => [link.url, link])).values()];
-        diagnostics.pdfLinksAfterExpansion = uniqueLinks.length;
-        diagnostics.pdfLinkCandidates = uniqueLinks.slice(0, 30).map(link => ({
+        const expandedLinks = [];
+        for (const link of uniqueLinks) {
+          if (!/\.zip(?:$|[?#&])/i.test(link.url)) { expandedLinks.push(link); continue; }
+          try {
+            const archive = await fetchOfficialResource(link.url, { fetchImpl, maxBytes: MAX_PDF_BYTES });
+            if (!archive.isZip) throw new Error("O arquivo identificado como ZIP não possui assinatura válida.");
+            const entries = await extractOfficialZipPdfEntries(archive.bytes);
+            for (const entry of entries) expandedLinks.push({ url: link.url, label: [link.label, path.basename(entry.name)].filter(Boolean).join(" — "), archiveEntryName: entry.name, archiveResource: { url: link.url, contentType: "application/pdf", isPdf: true, bytes: entry.bytes } });
+            diagnostics.zipArchivesExpanded = (diagnostics.zipArchivesExpanded || 0) + 1;
+            diagnostics.zipPdfEntries = (diagnostics.zipPdfEntries || 0) + entries.length;
+          } catch (error) { report.failures.push({ source: link.url, reason: "Arquivo ZIP oficial: " + String(error?.message || error).slice(0, 500) }); }
+        }
+        const expandedUniqueLinks = [...new Map(expandedLinks.map(link => [link.archiveEntryName ? link.url + "#" + link.archiveEntryName : link.url, link])).values()];
+        diagnostics.pdfLinksAfterExpansion = expandedUniqueLinks.length;
+        diagnostics.pdfLinkCandidates = expandedUniqueLinks.slice(0, 30).map(link => ({
           label: link.label,
           url: link.url,
           kind: classifyOfficialPdfLink(link, pageText, record.notes)
         }));
-        const { exams, keys } = resolveExamAndKeyLinks(record, uniqueLinks, pageText);
+        const { exams, keys } = resolveExamAndKeyLinks(record, expandedUniqueLinks, pageText);
         diagnostics.examCandidates = exams.length;
         diagnostics.definitiveAnswerKeyCandidates = keys.length;
         for (const examLink of exams) {

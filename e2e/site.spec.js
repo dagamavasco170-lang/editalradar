@@ -1,5 +1,54 @@
 import { test, expect } from "@playwright/test";
 
+async function mockPublishedExamQuestion(page, { id, discipline, topic, prompt }) {
+  const question = {
+    id,
+    discipline,
+    topic,
+    difficulty: "Intermediária",
+    board: "FGV",
+    exam_name: "Fixture de prova oficial (E2E)",
+    exam_year: 2025,
+    prompt,
+    options: [
+      { id: "a", text: "Alternativa de demonstração A." },
+      { id: "b", text: "Alternativa de demonstração B." },
+      { id: "c", text: "Alternativa de demonstração C." },
+      { id: "d", text: "Alternativa de demonstração D." }
+    ],
+    answer: "b",
+    explanation: "Justificativa de demonstração usada somente para validar a renderização no navegador.",
+    source_url: "https://example.org/fixtures/official-exam.pdf",
+    source_page_image_path: null,
+    license_status: "official_publication",
+    rights_basis: "official_publication",
+    origin: "exam_import",
+    review_status: "approved",
+    published: true
+  };
+
+  await page.route("**/rest/v1/study_questions**", async (route) => {
+    const corsHeaders = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, HEAD, OPTIONS",
+      "access-control-allow-headers": "*"
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        "content-type": "application/json",
+        "content-range": "0-0/1"
+      },
+      body: JSON.stringify([question])
+    });
+  });
+}
+
 test("abre a versão de produção e não gera erros JavaScript", async ({ page }) => {
   const pageErrors = [];
   const failedAssets = [];
@@ -143,12 +192,18 @@ test("oferece acesso ao banco de provas original do PCI Concursos", async ({ pag
 });
 
 test("renderiza enunciados oficiais do ácido fosfórico com espaçamento e fórmulas preservados", async ({ page }) => {
+  await mockPublishedExamQuestion(page, {
+    id: 990001,
+    discipline: "Química",
+    topic: "Química industrial",
+    prompt: "O ácido fosfórico (H₃PO₄) pode ser obtido principalmente por meio de dois processos industriais. Ele consiste na reação da rocha fosfática (Ca₃(PO₄)₂) moída com ácido sulfúrico (H₂SO₄) concentrado. Como subproduto dessa reação exotérmica, forma-se o sulfato de cálcio di-hidratado (CaSO₄·2H₂O). Quando 1 mol de Ca₃(PO₄)₂(s) reage, considere as condições descritas no processo."
+  });
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
   await page.getByRole("tablist", { name: "Seções da área de estudos" }).getByRole("tab", { name: "Questões" }).click();
 
   await expect(page.locator(".question-card")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Atualizar banco de questões" })).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "Buscar no banco de questões" })).toBeVisible();
 
   const search = page.getByRole("textbox", { name: "Buscar no banco de questões" });
   await search.fill("ácido fosfórico");
@@ -164,12 +219,18 @@ test("renderiza enunciados oficiais do ácido fosfórico com espaçamento e fór
 });
 
 test("renderiza a questão oficial de custódia com todos os espaços preservados", async ({ page }) => {
+  await mockPublishedExamQuestion(page, {
+    id: 990002,
+    discipline: "Direito Penal",
+    topic: "Custódia e garantias fundamentais",
+    prompt: "O registro de ocorrência relativo à custódia descreve que o suspeito, após a detenção, permaneceu durante dois dias sob a guarda dos policiais em uma casa em local ermo. O homem apresenta-se muito nervoso, com olheiras acentuadas e roupas com forte odor de urina."
+  });
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
   await page.getByRole("tablist", { name: "Seções da área de estudos" }).getByRole("tab", { name: "Questões" }).click();
 
   await expect(page.locator(".question-card")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Atualizar banco de questões" })).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "Buscar no banco de questões" })).toBeVisible();
 
   const search = page.getByRole("textbox", { name: "Buscar no banco de questões" });
   await search.fill("registro de ocorrência relativo");
@@ -634,7 +695,6 @@ test("orientação inicial conduz ao cadastro e à área de estudos e respeita a
   await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
 });
 
-
 test("sincroniza as páginas principais com a URL e o histórico do navegador", async ({ page }) => {
   await page.goto("./#estudos");
   await expect(page.getByRole("heading", { name: "O que você vai estudar agora?" })).toBeVisible();
@@ -682,3 +742,4 @@ test("mostra a orientação inicial já no primeiro acesso ao catálogo", async 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Sua preparação começa com um próximo passo." })).toHaveCount(0);
 });
+
