@@ -68,6 +68,8 @@ jobs:
       EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'true' }}
       EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') || 'publish') }}
       INGESTION_REPORT_PATH: .cache/official-exam-ingestion-report.json
+      GITHUB_RUN_ID: ${{ github.run_id }}
+      GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v7
@@ -156,4 +158,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: node scripts/finalize-abandoned-official-exam-ingestion.mjs
