@@ -1432,7 +1432,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       source_restrictions: ""
     };
     stage = diagnostic.stage = "extract_exam_pdf";
-    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
+    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata, ocrAllPages: true });
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
     const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
@@ -1491,10 +1491,35 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       }
     }
     stage = diagnostic.stage = "extract_answer_key";
-    const keyExtraction = await extractPdfPages(keyPath, questionFormat, { splitColumns: false });
-    diagnostic.answerKeyPages = Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null;
-    if (keyExtraction.pages.some(page => page.ocrUsed)) {
-      throw new Error("O gabarito definitivo depende de OCR; a resposta não será presumida.");
+    const keyExtraction = await extractPdfPages(keyPath, questionFormat, {
+      splitColumns: false,
+      ocrAllPages: true,
+      preserveQuestionStructure: false
+    });
+    diagnostic.answerKeyPages = Number(keyExtraction.pageCount) || (Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null);
+    const lowConfidenceOcrPages = keyExtraction.pages
+      .filter(page => page.ocrUsed && Number(page.ocrConfidence) < 92)
+      .map(page => Number(page.page));
+    if (lowConfidenceOcrPages.length) {
+      throw new Error("OCR do gabarito abaixo da confiança mínima nas páginas: " + lowConfidenceOcrPages.join(", ") + ".");
+    }
+    diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({ page: Number(page.page), confidence: Number(page.ocrConfidence) }));
+    diagnostic.answerKeyOcrWarnings = keyExtraction.warnings || [];
+    if (mode === "stage" || mode === "publish") {
+      stage = diagnostic.stage = "render_and_store_all_source_pages";
+      const proofPageNumbers = (manifest.extractionDiagnostics || []).map(page => Number(page.page));
+      if (!proofPageNumbers.length || proofPageNumbers.length > MAX_SOURCE_PAGES) {
+        throw new Error("A prova excede o limite de páginas arquiváveis ou não possui paginação completa.");
+      }
+      const answerKeyPageNumbers = Array.from({ length: Number(keyExtraction.pageCount) || 0 }, (_, index) => index + 1);
+      if (!answerKeyPageNumbers.length || answerKeyPageNumbers.length > MAX_SOURCE_PAGES) {
+        throw new Error("O gabarito excede o limite de páginas arquiváveis ou não possui paginação completa.");
+      }
+      diagnostic.proofPageCount = proofPageNumbers.length;
+      diagnostic.answerKeyPageCount = answerKeyPageNumbers.length;
+      diagnostic.proofPageImagesStored = (await renderAndStoreOfficialPageImages(proofPath, proofHash, proofPageNumbers)).size;
+      diagnostic.answerKeyPageImagesStored = (await renderAndStoreOfficialPageImages(keyPath, keyHash, answerKeyPageNumbers)).size;
+      diagnostic.answerKeyImageObjectPrefix = keyHash + "/page-";
     }
     const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
@@ -1649,11 +1674,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       output.length = 0;
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
-      stage = diagnostic.stage = "render_and_store_original_pages";
-      const imagePathsByPage = await renderAndStoreOfficialPageImages(
-        proofPath,
-        proofHash,
-        output.map(item => Number(item.question.source_page))
+      const imagePathsByPage = new Map(
+        (manifest.extractionDiagnostics || []).map(page => [
+          Number(page.page),
+          proofHash + "/page-" + String(Number(page.page)).padStart(4, "0") + ".jpg"
+        ])
       );
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
       if (mode === "stage") {
