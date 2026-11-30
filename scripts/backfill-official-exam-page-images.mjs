@@ -76,7 +76,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
     groups.get(key).rows.push(row);
   }
   const selected = [...groups.values()].slice(0, limit);
-  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped, failures: [] };
+  const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped, orphanedUploads: [], failures: [] };
   for (const group of selected) {
     const pages = [...new Set(group.rows.map(row => Number(row.source_page)).filter(page => Number.isInteger(page) && page > 0 && page <= MAX_PAGES_PER_DOC))].sort((a,b)=>a-b);
     if (pages.length !== new Set(group.rows.map(row => Number(row.source_page))).size) {
@@ -86,6 +86,8 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
     report.pagesPlanned += pages.length;
     if (!apply) continue;
     let temp;
+    const linkedPairs = [];
+    const uploadedObjects = [];
     try {
       const pdf = await fetchOfficialResource(group.url, { maxBytes: 25 * 1024 * 1024 });
       if (!pdf.isPdf) throw new Error("URL não retornou PDF.");
@@ -100,6 +102,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
         const image = await readFile(prefix + ".jpg");
         const object = await uploadImage(group.hash, page, image);
         report.imagesUploaded++;
+        uploadedObjects.push(object);
         for (const row of group.rows.filter(r => Number(r.source_page) === page)) {
           const question = qById.get(String(row.published_question_id));
           // Restrict updates to the exact published import/question identity and require representation.
@@ -114,10 +117,19 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
             await rest("study_questions?id=eq." + encodeURIComponent(question.id) + "&source_page_image_path=eq." + encodeURIComponent(object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
             throw error;
           }
+          linkedPairs.push({ questionId: question.id, importId: row.id, object });
           report.rowsLinked++;
         }
       }
     } catch (error) {
+      // Best-effort compensating rollback of links created for this document.
+      // Keep uploaded Storage objects: they might be shared or concurrently referenced.
+      for (const pair of [...linkedPairs].reverse()) {
+        await rest("study_exam_question_imports?id=eq." + encodeURIComponent(pair.importId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
+        await rest("study_questions?id=eq." + encodeURIComponent(pair.questionId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
+      }
+      report.rowsLinked -= linkedPairs.length;
+      report.orphanedUploads.push(...uploadedObjects);
       report.failures.push({ hash: group.hash, source: group.url, reason: String(error?.message || error).slice(0, 400) });
     } finally {
       if (temp) await rm(temp, { recursive: true, force: true }).catch(()=>{});
