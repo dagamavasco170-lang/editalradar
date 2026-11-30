@@ -9,8 +9,6 @@ on:
       - "scripts/official-exam-sources.json"
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
-      - "scripts/finalize-abandoned-official-exam-ingestion.mjs"
-      - "scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "src/OfficialExamImportAdmin.jsx"
       - "supabase/functions/question-factory/**"
