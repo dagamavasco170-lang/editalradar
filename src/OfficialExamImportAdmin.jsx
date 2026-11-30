@@ -38,6 +38,8 @@ const qualityFlagReferences=flag=>{
 export default function OfficialExamImportAdmin({authClient,userId}){
  const [rows,setRows]=useState([]);
  const [answers,setAnswers]=useState({});
+ const [editedPrompts,setEditedPrompts]=useState({});
+ const [editedOptions,setEditedOptions]=useState({});
  const [notes,setNotes]=useState({});
  const [explanations,setExplanations]=useState({});
  const [confirmed,setConfirmed]=useState({});
@@ -184,9 +186,13 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  };
 
  const publish=async question=>{
-  const answer=answers[String(question.id)]||"";
-  const optionIds=(Array.isArray(question.options)?question.options:[]).map(option=>String(option?.id||"").toLowerCase());
+  const questionId=String(question.id);
+  const answer=answers[questionId]||"";
+  const prompt=editedPrompts[questionId]??String(question.prompt??"");
+  const options=editedOptions[questionId]??(Array.isArray(question.options)?question.options:[]);
+  const optionIds=options.map(option=>String(option?.id||"").toLowerCase());
   const licenseStatus=RIGHTS_TO_LICENSE[question.rights_basis];
+  if(prompt.trim().length<20||prompt.length>5000||options.length<2||options.length>6||options.some(option=>typeof option.text!=="string"||option.text.trim().length<2)){setMessage("O texto corrigido precisa conter enunciado e todas as alternativas completas.");setKind("error");return;}
   if(!confirmed[String(question.id)]){setMessage("Confirme a conferência integral do PDF oficial.");setKind("error");return;}
   if(String(notes[String(question.id)]||"").trim().length<30){setMessage("Registre ao menos 30 caracteres sobre a comparação literal do enunciado, de cada alternativa, dos elementos visuais e da fonte do gabarito.");setKind("error");return;}
   if(question.source_page_images_complete!==true||!Array.isArray(question.source_page_image_urls)||question.source_page_image_urls.length===0||question.source_page_image_urls.some(image=>!image.url)){setMessage("Todas as imagens originais das páginas da questão precisam estar disponíveis para conferência.");setKind("error");return;}
@@ -199,8 +205,8 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   setBusyId(String(question.id));setMessage("");
   try{
    const exactPayload=JSON.stringify({
-    prompt:String(question.prompt??""),
-    options:(Array.isArray(question.options)?question.options:[]).map(option=>({
+    prompt,
+    options:options.map(option=>({
      id:String(option?.id??""),
      text:String(option?.text??"")
     })),
@@ -214,6 +220,8 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    const now=new Date().toISOString();
    const {data:updatedRows,error}=await authClient.from("study_exam_question_imports").update({
     rights_review_status:"accepted",
+    prompt,
+    options,
     suggested_answer:String(answer).toLowerCase(),
     created_by:userId,
     reviewed_by:userId,
@@ -284,8 +292,12 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       {question.quality_review.flags.map((flag,index)=><div key={flag.code+"-"+index}><p><strong>{flag.code}:</strong> {flag.message}</p>{qualityFlagReferences(flag)&&<small>{qualityFlagReferences(flag)}</small>}</div>)}
      </div>}
      {Array.isArray(question.source_page_image_urls)&&question.source_page_image_urls.map((image,index)=><figure className="official-exam-page-preview" key={image.path||index}><a href={image.url} target="_blank" rel="noopener noreferrer"><img src={image.url} alt={"Página "+image.page+" da prova original"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Imagem original da página {image.page} · abra para ampliar</figcaption></figure>)}
-     <p>{question.prompt}</p>
-     {options.length>0&&<ul>{options.map(option=><li key={option.id}><strong>{String(option.id).toUpperCase()} — </strong>{option.text}</li>)}</ul>}
+     <label>Enunciado transcrito do PDF
+      <textarea rows={5} value={editedPrompts[String(question.id)]??question.prompt} onChange={event=>setEditedPrompts(old=>({...old,[String(question.id)]:event.target.value}))} maxLength={5000}/>
+     </label>
+     {options.length>0&&<div className="official-exam-option-edits"><strong>Alternativas (mantenha a ordem original)</strong>{options.map((option,index)=><label key={option.id}>{String(option.id).toUpperCase()} — alternativa {index+1}
+      <textarea rows={2} value={(editedOptions[String(question.id)]??options)[index]?.text??""} onChange={event=>setEditedOptions(old=>{const current=old[String(question.id)]??options;const next=current.map((item,itemIndex)=>itemIndex===index?{...item,text:event.target.value}:item);return {...old,[String(question.id)]:next};})} maxLength={5000}/>
+     </label>)}</div>}
      {question.review_notes&&<small>{question.review_notes}</small>}
      <p><a href={question.source_url} target="_blank" rel="noopener noreferrer">Página oficial ↗</a> · <a href={question.exam_pdf_url} target="_blank" rel="noopener noreferrer">PDF original ↗</a>{question.gabarito_source_url&&<> · <a href={question.gabarito_source_url} target="_blank" rel="noopener noreferrer">Gabarito oficial ↗</a></>}</p>
       <small>PDF SHA-256: {question.source_document_sha256||"não registrado"} · Página: {question.source_page||"não identificada"} · Questão: {question.source_question_number||"não identificada"}</small>
