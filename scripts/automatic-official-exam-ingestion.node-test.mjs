@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
   canAutoPublishOfficialQuestion,
+  deriveIngestionRunId,
   mergeImportWithHumanFidelityReview,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
@@ -1224,4 +1225,14 @@ test("invalida a revisão humana quando o hash do conteúdo ou a identidade da f
   const changedSource = mergeImportWithHumanFidelityReview(existing, { ...parserRow, source_document_sha256: "f".repeat(64) });
   assert.equal(changedSource.prompt, parserRow.prompt);
   assert.equal(changedSource.reviewed_by, null);
+});
+
+
+test("deriva um UUID estável e válido do ID da execução do GitHub", () => {
+  const first = deriveIngestionRunId("46529985769");
+  const second = deriveIngestionRunId("46529985769");
+  const other = deriveIngestionRunId("46529985770");
+  assert.match(first, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(first, second);
+  assert.notEqual(first, other);
 });
