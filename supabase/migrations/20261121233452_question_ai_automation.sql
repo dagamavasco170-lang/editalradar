@@ -1,3 +1,0 @@
--- Historical ordering correction: study_questions is created by migration
--- 202611220005_study_questions_and_simulators.sql. The automation schema and
--- policies are now created in 20261122000650_question_ai_automation.sql.
