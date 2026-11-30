@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { fetchOfficialResource, createOfficialPageImageUploadTarget } from "./automatic-official-exam-ingestion.mjs";
 
-const BUCKET = "official-exam-question-images";
 const MAX_DOCS = 10;
 const MAX_PAGES_PER_DOC = 120;
 const BASE = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
@@ -53,6 +52,10 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
   const report = { mode: apply ? "apply" : "dry-run", groupsFound: groups.size, documentsSelected: selected.length, pagesPlanned: 0, imagesUploaded: 0, rowsLinked: 0, skipped: 0, failures: [] };
   for (const group of selected) {
     const pages = [...new Set(group.rows.map(row => Number(row.source_page)).filter(page => Number.isInteger(page) && page > 0 && page <= MAX_PAGES_PER_DOC))].sort((a,b)=>a-b);
+    if (pages.length !== new Set(group.rows.map(row => Number(row.source_page))).size) {
+      report.failures.push({ hash: group.hash, reason: "Página inválida ou acima do limite de renderização; grupo ignorado." });
+      continue;
+    }
     report.pagesPlanned += pages.length;
     if (!apply) continue;
     let temp;
@@ -72,9 +75,18 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
         report.imagesUploaded++;
         for (const row of group.rows.filter(r => Number(r.source_page) === page)) {
           const question = qById.get(String(row.published_question_id));
-          // Restrict updates to the exact published import/question identity.
-          await rest("study_exam_question_imports?id=eq." + encodeURIComponent(row.id) + "&status=eq.published&source_page_image_path=is.null", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: object }) });
-          await rest("study_questions?id=eq." + encodeURIComponent(question.id) + "&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: object }) });
+          // Restrict updates to the exact published import/question identity and require representation.
+          const questionPath = "study_questions?id=eq." + encodeURIComponent(question.id) + "&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null";
+          const importPath = "study_exam_question_imports?id=eq." + encodeURIComponent(row.id) + "&status=eq.published&source_page_image_path=is.null";
+          const qUpdated = await rest(questionPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
+          if (!Array.isArray(qUpdated) || qUpdated.length !== 1) throw new Error("Questão não atualizada (identidade ou condição mudou).");
+          try {
+            const iUpdated = await rest(importPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
+            if (!Array.isArray(iUpdated) || iUpdated.length !== 1) throw new Error("Importação não atualizada (identidade ou condição mudou).");
+          } catch (error) {
+            await rest(questionPath, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
+            throw error;
+          }
           report.rowsLinked++;
         }
       }
