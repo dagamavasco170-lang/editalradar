@@ -11,7 +11,7 @@ security definer
 set search_path = ''
 as $$
   select pg_catalog.jsonb_build_object(
-    'correct', a.answer = pg_catalog.btrim(coalesce(p_selected_answer, '')),
+    'correct', pg_catalog.lower(a.answer) = pg_catalog.lower(pg_catalog.btrim(coalesce(p_selected_answer, ''))),
     'explanation', a.explanation
   )
   from public.study_questions q
@@ -27,6 +27,12 @@ as $$
         q.license_status = 'original_content'
         and q.origin = 'ai_generated'
         and q.review_status in ('auto_approved','admin_approved')
+      )
+      or (
+        q.license_status = 'official_publication'
+        and q.origin = 'exam_import'
+        and q.rights_basis = 'official_publication'
+        and q.review_status in ('admin_approved','auto_approved')
       )
     )
     and auth.uid() is not null
