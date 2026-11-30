@@ -20,6 +20,7 @@ import { buildCsv } from "./lib/csv-export.js";
 import { buildContestChangeHistory, describeContestHistoryEntry, formatContestHistoryDate } from "./lib/admin-history.js";
 import { isAndroidApp, sendNativeMessage } from "./lib/android-bridge.js";
 import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopic, discoveryKindLabel, discoveryPriorityLabel, discoveryTopicLabel, discoveryStatusLabel, filterDiscoveries, sortDiscoveriesByPriority, countDiscoveriesByStatus } from "./lib/discovery-filters.js";
+import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
 const StudyArea = React.lazy(() => import("./StudyArea.jsx"));
 const StudyQuestionAdmin = React.lazy(() => import("./StudyQuestionAdmin.jsx"));
 const PushHealthPanel = React.lazy(() => import("./PushHealthPanel.jsx"));
@@ -359,7 +360,12 @@ const brazilianStates = [
 ];
 
 export default function App({ authClient = supabase, authConfigured = isSupabaseConfigured } = {}) {
-  const [page, setPage] = useState("concursos");
+  const initialRoute = parseAppRoute(typeof window === "undefined" ? "" : window.location.hash);
+  const initialContest = initialRoute.contestId
+    ? concursos.find((item) => String(item.id) === initialRoute.contestId) || null
+    : null;
+  const [page, setPage] = useState(initialRoute.page === "detalhes" && !initialContest ? "concursos" : initialRoute.page);
+
   const [welcomeDismissed, setWelcomeDismissed] = useState(() => readStore("er-welcome-dismissed", false));
   const dismissWelcome = () => { setWelcomeDismissed(true); safeSetItem("er-welcome-dismissed", "true"); };
   const [theme, setTheme] = useState(() => {
@@ -434,8 +440,8 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const [notificationLimit, setNotificationLimit] = useState(8);
   const [favorites, setFavorites] = useState(() => readStore("er-favorites", []));
   const [tasks, setTasks] = useState(() => readStore("er-tasks", [false, false, false, false]));
-  const [selected, setSelected] = useState(null);
-  const [detailOrigin, setDetailOrigin] = useState("concursos");
+  const [selected, setSelected] = useState(initialContest);
+  const [detailOrigin, setDetailOrigin] = useState(initialRoute.detailOrigin);
   const [comparisonIds, setComparisonIds] = useState(() => readStore("er-comparison:visitor", []));
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -498,6 +504,68 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   // Prazo oficial validado uma vez por atualização do catálogo, sem recalcular em cada card/render.
   const verifiedDeadlines = useMemo(() => new Map(catalog.map((item) => [String(item.id), getVerifiedRegistrationDeadline(item)])), [catalog]);
   const isAdmin = authUser?.app_metadata?.role === "admin";
+  const navigationLocationRef = useRef(typeof window === "undefined" ? "" : window.location.hash);
+  const navigationFromLocationRef = useRef(false);
+  const initialNavigationSyncRef = useRef(true);
+  const [navigationRevision, setNavigationRevision] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const syncFromLocation = () => {
+      const hash = window.location.hash;
+      if (hash === navigationLocationRef.current) return;
+      navigationLocationRef.current = hash;
+      navigationFromLocationRef.current = true;
+      const route = parseAppRoute(hash);
+      if (route.page === "detalhes") {
+        const contest = catalog.find((item) => String(item.id) === route.contestId);
+        if (contest) {
+          setSelected(contest);
+          setDetailOrigin(route.detailOrigin);
+          setPage("detalhes");
+        } else {
+          setSelected(null);
+          setPage("concursos");
+        }
+      } else {
+        setSelected(null);
+        setDetailOrigin(route.detailOrigin);
+        setPage(route.page);
+      }
+      setNavigationRevision((revision) => revision + 1);
+    };
+    window.addEventListener("popstate", syncFromLocation);
+    window.addEventListener("hashchange", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("hashchange", syncFromLocation);
+    };
+  }, [catalog]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nextHash = buildAppRoute({ page, contestId: selected?.id, detailOrigin });
+    const nextUrl = window.location.pathname + window.location.search + nextHash;
+    if (initialNavigationSyncRef.current) {
+      initialNavigationSyncRef.current = false;
+      if (window.location.hash !== nextHash) window.history.replaceState({ editalRadar: true }, "", nextUrl);
+      navigationLocationRef.current = nextHash;
+      return;
+    }
+    if (navigationFromLocationRef.current) {
+      navigationFromLocationRef.current = false;
+      if (window.location.hash !== nextHash) window.history.replaceState({ editalRadar: true }, "", nextUrl);
+      navigationLocationRef.current = nextHash;
+      return;
+    }
+    if (window.location.hash === nextHash) {
+      navigationLocationRef.current = nextHash;
+      return;
+    }
+    window.history.pushState({ editalRadar: true }, "", nextUrl);
+    navigationLocationRef.current = nextHash;
+  }, [page, selected?.id, detailOrigin, navigationRevision]);
+
   const detailReturnFocusRef = useRef("main-content");
   const lastDetailPageRef = useRef(page);
   const modalFocusRef = useRef({ dialog: null, previousFocus: null, keyHandler: null });
@@ -1815,7 +1883,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     <div className="app-shell" data-page={page}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <aside className="sidebar">
-        <a className="brand" href="#" onClick={() => setPage("inicio")}>
+        <a className="brand" href="#inicio" onClick={() => setPage("inicio")}>
           <span className="brand-mark">E</span>
           <span>Edital<span className="brand-light">Radar</span><small>SEU PRÓXIMO PASSO</small></span>
         </a>
@@ -2261,7 +2329,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               <div className="hero-art"><div className="art-circle">✦</div><div className="art-card"><span>✧</span><strong>Seu esforço<br/>vai valer a pena.</strong><small>Um dia de cada vez.</small></div></div>
             </div>
             )}
-            {page === "inicio" && !welcomeDismissed && (
+            {(page === "inicio" || page === "concursos") && !welcomeDismissed && (
             <section className="welcome-guide" aria-labelledby="welcome-guide-title">
               <div className="welcome-guide-copy">
                 <span className="eyebrow">COMECE POR AQUI</span>
