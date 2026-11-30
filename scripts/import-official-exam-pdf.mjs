@@ -639,7 +639,10 @@ export function parseExamPages(pages, documentSha256, {
           suggested_answer: null,
           fingerprint,
           ocr_used: Boolean(current.ocrUsed),
-          ocr_confidence: Number(current.ocrConfidence) || null,
+          ocr_confidence: Number(current.ocrConfidence) || 0,
+          ocr_word_count: Number(current.ocrWordCount) || 0,
+          ocr_pages: [...new Set(current.ocrPages || [Number(current.page)])],
+          ocr_failed: Boolean(current.ocrFailed),
           review_notes: issues.join(" ") || "Extração automática estruturada; gabarito deve corresponder à publicação definitiva."
         });
         seenFingerprints.add(fingerprint);
@@ -655,7 +658,13 @@ export function parseExamPages(pages, documentSha256, {
     const pageNumber = Number(page.page);
     if (current && page.ocrUsed) {
       current.ocrUsed = true;
-      current.ocrConfidence = Number(page.ocrConfidence) || current.ocrConfidence || null;
+      const pageConfidence = Number(page.ocrConfidence) || 0;
+      current.ocrConfidence = current.ocrConfidence === null || current.ocrConfidence === undefined
+        ? pageConfidence
+        : Math.min(Number(current.ocrConfidence), pageConfidence);
+      current.ocrWordCount = (Number(current.ocrWordCount) || 0) + (Number(page.ocrWordCount) || 0);
+      current.ocrFailed = Boolean(current.ocrFailed || page.ocrFailed || pageConfidence < 92);
+      current.ocrPages = [...new Set([...(current.ocrPages || []), pageNumber])];
     }
     const lines = String(page.text || "").replace(/\r/g, "").split("\n");
     let discursiveSectionStarted = false;
@@ -711,8 +720,11 @@ export function parseExamPages(pages, documentSha256, {
           kind: start.kind,
           startStyle: start.style || "multiple_choice",
           page: pageNumber,
-          ocrUsed: Boolean(page.ocrUsed),\n      ocrConfidence: Number(page.ocrConfidence) || 0,\n      ocrWordCount: Number(page.ocrWordCount) || 0,\n      ocrFailed: Boolean(page.ocrFailed),
-          ocrConfidence: Number(page.ocrConfidence) || null,
+          ocrUsed: Boolean(page.ocrUsed),
+          ocrConfidence: Number(page.ocrConfidence) || 0,
+          ocrWordCount: Number(page.ocrWordCount) || 0,
+          ocrFailed: Boolean(page.ocrFailed || Number(page.ocrConfidence) < 92),
+          ocrPages: [pageNumber],
           englishContext: isLikelyEnglishSpacingText(page.text),
           promptLines: questionFormat === "true_false" && start.style === "numbered_item"
             ? [...activeCommandLines]
