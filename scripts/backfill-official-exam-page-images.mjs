@@ -39,6 +39,21 @@ async function rest(pathname, init = {}) {
   if (!response.ok) throw new Error("Supabase REST " + response.status + ": " + text.slice(0, 400));
   return text ? JSON.parse(text) : null;
 }
+export async function rollbackLinkedPairs(pairs, restFn = rest) {
+  const rollbackFailures = [];
+  for (const pair of [...pairs].reverse()) {
+    const importPath = "study_exam_question_imports?id=eq." + encodeURIComponent(pair.importId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object);
+    const questionPath = "study_questions?id=eq." + encodeURIComponent(pair.questionId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object);
+    for (const [tablePath, label] of [[importPath, "import"], [questionPath, "question"]]) {
+      try {
+        await restFn(tablePath, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) });
+      } catch (error) {
+        rollbackFailures.push({ id: label === "import" ? pair.importId : pair.questionId, type: label, reason: String(error?.message || error).slice(0, 200) });
+      }
+    }
+  }
+  return rollbackFailures;
+}
 function renderPage(pdf, page, output) {
   execFileSync("pdftoppm", ["-f", String(page), "-l", String(page), "-r", "120", "-singlefile", "-jpeg", "-jpegopt", "quality=84,optimize=y", pdf, output], { timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
 }
