@@ -1613,8 +1613,6 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           proofUrl: proof.url,
           answerKeyUrl: answerKeyFile.url,
           answerKeyType: "official_final",
-          answerKeyPageImagePaths: [...answerKeyImagePathsByPage.entries()].map(([page, objectPath]) => ({ page, objectPath })),
-          questionPageImagePath: imagePathsByPage.get(Number(question.source_page)) || null,
           answerKeySection: parsedKey.selectedSection || null,
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
