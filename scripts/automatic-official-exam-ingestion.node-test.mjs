@@ -32,9 +32,66 @@ import {
   variantIdentity,
   extractExamVariantFromText,
   normalizeSupabaseProjectUrl,
-  createOfficialPageImageUploadTarget
+  createOfficialPageImageUploadTarget,
+  questionNeedsVisualReview,
+  parseExamVisionAnalysis,
+  analyzeExamPageImage
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+
+test("detecta dependência visual sem confundir texto comum", () => {
+  assert.equal(questionNeedsVisualReview({ prompt: "Observe o gráfico e assinale a alternativa correta." }), true);
+  assert.equal(questionNeedsVisualReview({ prompt: "A administração pública deve observar os princípios constitucionais." }), false);
+});
+
+test("normaliza análise visual multimodal e exige revisão humana", () => {
+  const parsed = parseExamVisionAnalysis(JSON.stringify({
+    visual_content_present: true,
+    visual_type: "chart",
+    visible_text: "Eixo X: anos",
+    extracted_data: "2020: 10; 2021: 12",
+    description: "Gráfico de barras",
+    uncertainties: "Legenda parcialmente ilegível"
+  }));
+  assert.equal(parsed.visualType, "chart");
+  assert.equal(parsed.requiresHumanReview, true);
+  assert.match(parsed.uncertainties, /ilegível/);
+  assert.throws(() => parseExamVisionAnalysis("{invalid"), /JSON válido/);
+  assert.throws(() => parseExamVisionAnalysis({ visual_type: "unknown" }), /Tipo visual/);
+});
+
+test("envia imagem JPEG ao modelo Gemini visual com saída JSON, sem fallback de provedor", async () => {
+  const image = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(128, 7)]);
+  let request;
+  const result = await analyzeExamPageImage({
+    imageBytes: image,
+    apiKey: "test-key",
+    fetchImpl: async (url, init) => {
+      request = { url, init, body: JSON.parse(init.body) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+          visual_content_present: true,
+          visual_type: "table",
+          visible_text: "Coluna A",
+          extracted_data: "1 | 2",
+          description: "Tabela",
+          uncertainties: ""
+        }) }] } }] })
+      };
+    }
+  });
+  assert.match(request.url, /gemini-3\.1-flash-lite:generateContent$/);
+  assert.equal(request.init.headers["x-goog-api-key"], "test-key");
+  assert.equal(request.body.contents[0].parts[1].inline_data.mime_type, "image/jpeg");
+  assert.equal(request.body.contents[0].parts[1].inline_data.data, image.toString("base64"));
+  assert.equal(request.body.generationConfig.responseMimeType, "application/json");
+  assert.equal(result.visualType, "table");
+  assert.equal(result.requiresHumanReview, true);
+  await assert.rejects(() => analyzeExamPageImage({ imageBytes: image }), /GEMINI_API_KEY/);
+});
 
 test("constrains official page image uploads to a canonical HTTPS Supabase project", () => {
   const hash = "a".repeat(64);
