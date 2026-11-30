@@ -98,7 +98,8 @@ test("qualidade sinaliza páginas sem OCR de imagem, OCR falho e baixa confianç
       { page: 3, text: "Texto lido por caminho não autorizado.", extractionMode: "native_pdf_text", ocrUsed: false, ocrConfidence: 0 }
     ],
     questions: [],
-    diagnostics: []
+    diagnostics: [],
+    requireImageOcr: true
   });
   const codes = review.flags.map(flag => flag.code);
   assert.ok(codes.includes("image_ocr_coverage_incomplete"));
