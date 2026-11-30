@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { normalizeSupabaseProjectUrl, fetchOfficialResource, createOfficialPageImageUploadTarget } from "./automatic-official-exam-ingestion.mjs";
+import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
 
 const MAX_DOCS = 10;
 const MAX_PAGES_PER_DOC = 120;
@@ -104,7 +105,10 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
     const linkedPairs = [];
     const uploadedObjects = [];
     try {
-      const pdf = await fetchOfficialResource(group.url, { maxBytes: 25 * 1024 * 1024 });
+      let sourceUrl;
+      try { sourceUrl = new URL(group.url); } catch { throw new Error("URL do PDF inválida."); }
+      if (sourceUrl.protocol !== "https:" || sourceUrl.username || sourceUrl.password || (sourceUrl.port && sourceUrl.port !== "443") || !isTrustedOfficialUrl(sourceUrl.href)) throw new Error("URL do PDF fora da lista oficial permitida.");
+      const pdf = await fetchOfficialResource(sourceUrl.href, { maxBytes: 25 * 1024 * 1024 });
       if (!pdf.isPdf) throw new Error("URL não retornou PDF.");
       const actualHash = sha256(pdf.bytes);
       if (actualHash !== group.hash) throw new Error("SHA-256 do PDF não corresponde ao documento registrado; vínculo bloqueado.");
@@ -125,24 +129,20 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
           const importPath = "study_exam_question_imports?id=eq." + encodeURIComponent(row.id) + "&status=eq.published&source_page_image_path=is.null";
           const qUpdated = await rest(questionPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
           if (!Array.isArray(qUpdated) || qUpdated.length !== 1) throw new Error("Questão não atualizada (identidade ou condição mudou).");
-          try {
-            const iUpdated = await rest(importPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
-            if (!Array.isArray(iUpdated) || iUpdated.length !== 1) throw new Error("Importação não atualizada (identidade ou condição mudou).");
-          } catch (error) {
-            await rest("study_questions?id=eq." + encodeURIComponent(question.id) + "&source_page_image_path=eq." + encodeURIComponent(object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
-            throw error;
-          }
-          linkedPairs.push({ questionId: question.id, importId: row.id, object });
+          // Track the question link before attempting the import link so outer rollback
+          // can compensate even if the second PATCH fails.
+          const pair = { questionId: question.id, importId: row.id, object };
+          linkedPairs.push(pair);
+          const iUpdated = await rest(importPath, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ source_page_image_path: object }) });
+          if (!Array.isArray(iUpdated) || iUpdated.length !== 1) throw new Error("Importação não atualizada (identidade ou condição mudou).");
           report.rowsLinked++;
         }
       }
     } catch (error) {
       // Best-effort compensating rollback of links created for this document.
       // Keep uploaded Storage objects: they might be shared or concurrently referenced.
-      for (const pair of [...linkedPairs].reverse()) {
-        await rest("study_exam_question_imports?id=eq." + encodeURIComponent(pair.importId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
-        await rest("study_questions?id=eq." + encodeURIComponent(pair.questionId) + "&source_page_image_path=eq." + encodeURIComponent(pair.object), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ source_page_image_path: null }) }).catch(() => {});
-      }
+      const rollbackFailures = await rollbackLinkedPairs(linkedPairs, rest);
+      if (rollbackFailures.length) report.rollbackFailures = (report.rollbackFailures || []).concat(rollbackFailures);
       report.rowsLinked -= linkedPairs.length;
       report.orphanedUploads.push(...uploadedObjects);
       report.failures.push({ hash: group.hash, source: group.url, reason: String(error?.message || error).slice(0, 400) });
