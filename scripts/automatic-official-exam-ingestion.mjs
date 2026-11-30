@@ -1963,7 +1963,7 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
       answerKeyUrl: row.gabarito_source_url,
       answerKeySha256: row.gabarito_document_sha256
     }));
-    const priorReviewMarker = String(existing.review_notes || "").match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
+    const priorReviewMarker = String(existing.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
     const sameReviewedContent = Boolean(priorReviewMarker)
       && priorReviewMarker[1].toLowerCase() === expectedReviewContentSha256
       && existing.source_document_sha256 === row.source_document_sha256
