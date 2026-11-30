@@ -11,7 +11,7 @@ import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
 export const MAX_PDF_PAGES = 300;
-export const MAX_OCR_PAGES = 60;
+export const MAX_OCR_PAGES = 120;
 export const MAX_BARE_QUESTION_LOOKAHEAD_LINES = 180;
 const RIGHTS_BASES = new Set([
   "official_publication", "public_domain", "permission_granted", "cc_by", "cc_by_sa", "other_reviewed"
@@ -900,7 +900,7 @@ export function ocrPreservesQuestionStructure(
   );
 }
 
-export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { splitColumns = true, allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
+export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { splitColumns = true, allowNumberedMultipleChoice = true, allowBareOptions = true, ocrAllPages = false, preserveQuestionStructure = true } = {}) {
   const info = command("pdfinfo", [pdfPath]);
   const pageCount = Number(info.match(/^Pages:\s+(\d+)/m)?.[1] || 0);
   if (!pageCount || pageCount > MAX_PDF_PAGES) {
@@ -975,8 +975,11 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
     .filter(item => item.rejectionReasons?.includes("suspicious_word_spacing"))
     .map(item => Number(item.page)));
   const sparsePageNumbers = new Set(sparsePages.map(page => Number(page.page)));
-  const ocrCandidates = pages.filter(page => sparsePageNumbers.has(Number(page.page)) || spacingSuspectNumbers.has(Number(page.page)));
-  const selectedOcrPages = ocrCandidates.length <= MAX_OCR_PAGES
+  const ocrCandidates = ocrAllPages ? pages : pages.filter(page => sparsePageNumbers.has(Number(page.page)) || spacingSuspectNumbers.has(Number(page.page)));
+  if (ocrAllPages && ocrCandidates.length > MAX_OCR_PAGES) {
+    throw new Error("OCR integral excede o limite de " + MAX_OCR_PAGES + " páginas; documento encaminhado para revisão sem transcrição parcial.");
+  }
+  const selectedOcrPages = ocrAllPages || ocrCandidates.length <= MAX_OCR_PAGES
     ? ocrCandidates
     : Array.from({ length: MAX_OCR_PAGES }, (_, index) => ocrCandidates[
       Math.round(index * (ocrCandidates.length - 1) / (MAX_OCR_PAGES - 1))
@@ -1005,7 +1008,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           const ocrQuality = scoreTextSpacingQuality(ocrText);
           const ocrHasEnoughContent = ocrLength >= (isSparse ? Math.max(40, originalLength + 1) : Math.max(100, originalLength * 0.65));
           const improvesSpacing = ocrQuality >= originalQuality + 2;
-          const preservesQuestionStructure = ocrPreservesQuestionStructure(
+          const preservesQuestionStructure = !preserveQuestionStructure || ocrPreservesQuestionStructure(
             page,
             ocrText,
             questionFormat,
@@ -1025,9 +1028,10 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           warnings.push("OCR indisponível ou falhou na página " + page.page + "; revisão visual necessária.");
         }
       }
-      if (ocrCandidates.length > MAX_OCR_PAGES) {
+      if (!ocrAllPages && ocrCandidates.length > MAX_OCR_PAGES) {
         warnings.push("Limite de OCR aplicado: " + MAX_OCR_PAGES + " de " + ocrCandidates.length + " páginas sem texto suficiente ou com espaçamento suspeito foram processadas, com amostragem distribuída. Questões ainda suspeitas serão rejeitadas.");
       }
+      if (ocrAllPages) warnings.push("OCR integral solicitado: " + selectedOcrPages.length + " página(s) foram renderizadas e comparadas com o texto nativo do PDF.");
       if (ocrCount) warnings.push(String(ocrCount) + " página(s) receberam OCR em português/inglês a 180 DPI para recuperar texto ou espaços entre palavras.");
     } finally {
       await rm(tempDir, { recursive: true, force: true });
