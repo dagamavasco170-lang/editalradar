@@ -817,10 +817,23 @@ test("recognizes additional official exam boards without accepting lookalike hos
     ["https://2026pseducasj.fepese.org.br/", "FEPESE"],
     ["https://www.fundatec.org.br/", "Fundatec"],
     ["https://cdnsite.consulplan.net/concursos/1776/prova.pdf", "Instituto Consulplan"],
-    ["https://portal.editais.legalleconcursos.com.br/", "Legalle"]
+    ["https://portal.editais.legalleconcursos.com.br/", "Legalle"],
+    ["https://www.fcc.org.br/concursos/", "FCC"]
   ];
   for (const [url, expected] of cases) assert.equal(inferBoard(url), expected);
   assert.equal(inferBoard("https://idecan.org.br.attacker.example/"), "");
+  assert.equal(inferBoard("https://www.fcc.org.br.attacker.example/"), "");
+});
+
+
+test("extracts official document labels from image-only portal links", () => {
+  const links = extractOfficialPdfLinks(
+    '<a href="/files/gabarito-definitivo.pdf"><img src="/img/download.png" alt="Gabarito Oficial Definitivo"></a>',
+    "https://www.concursosfcc.com.br/concurso/teste"
+  );
+  assert.equal(links.length, 1);
+  assert.match(links[0].label, /Gabarito Oficial Definitivo/i);
+  assert.equal(classifyOfficialPdfLink(links[0]), "definitive_answer_key");
 });
 
 test("recognizes FEPESE bundled exam PDFs without treating preliminary keys as final", () => {
