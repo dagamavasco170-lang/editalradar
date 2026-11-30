@@ -688,6 +688,12 @@ function inferBoard(value) {
   if (host.includes("quadrix.org.br")) return "Quadrix";
   if (host.includes("igeduc.org.br") || host.includes("igeduc.selecao.net.br")) return "IGEDUC";
   if (host.includes("fundacaolasalle.org.br")) return "Fundação La Salle";
+  if (host.includes("idecan.org.br")) return "IDECAN";
+  if (host.includes("iades.com.br")) return "IADES";
+  if (host.includes("fepese.org.br")) return "FEPESE";
+  if (host.includes("fundatec.org.br")) return "Fundatec";
+  if (host.includes("consulplan.net")) return "Instituto Consulplan";
+  if (host.includes("institutolegalle.org.br") || host.includes("legalleconcursos.com.br")) return "Legalle";
   return "";
 }
 
