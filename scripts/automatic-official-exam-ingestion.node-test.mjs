@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
   extractOfficialPdfLinks,
+  extractOfficialZipPdfEntries,
   extractOfficialSubpageLinks,
   fetchOfficialResource,
   decodeHtmlEntities,
@@ -28,6 +33,23 @@ import {
 } from "./automatic-official-exam-ingestion.mjs";
 
 
+test("extracts only bounded, valid PDF entries from official ZIP archives", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "editalradar-zip-test-"));
+  try {
+    const nested = path.join(directory, "nested");
+    await mkdir(nested);
+    await writeFile(path.join(nested, "Caderno de Prova.pdf"), Buffer.from("%PDF-1.7\\nfixture"));
+    await writeFile(path.join(nested, "Gabarito Definitivo.pdf"), Buffer.from("%PDF-1.7\\nkey"));
+    await writeFile(path.join(nested, "readme.txt"), "not a PDF");
+    const archivePath = path.join(directory, "quadrix.zip");
+    execFileSync("zip", ["-q", "-r", archivePath, "nested"], { cwd: directory });
+    const entries = await extractOfficialZipPdfEntries(await (await import("node:fs/promises")).readFile(archivePath));
+    assert.deepEqual(entries.map(entry => path.basename(entry.name)).sort(), ["Caderno de Prova.pdf", "Gabarito Definitivo.pdf"]);
+    assert.ok(entries.every(entry => entry.bytes.subarray(0, 5).toString("ascii") === "%PDF-"));
+    await assert.rejects(extractOfficialZipPdfEntries(Buffer.from("not a zip")), /assinatura ZIP válida/);
+    await assert.rejects(extractOfficialZipPdfEntries(await (await import("node:fs/promises")).readFile(archivePath), { maxEntries: 1 }), /limite de PDFs/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 test("decodes HTML entities once, without recursive ampersand decoding", () => {
   assert.equal(decodeHtmlEntities("&amp;#x2e; &amp;amp; &#x2e; &gt;"), "&#x2e; &amp; . >");
 });
