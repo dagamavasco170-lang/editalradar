@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { validateTutorCandidate } from "./validation.js";
+import { hasQuestionAttempt, validateTutorCandidate } from "./validation.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -113,14 +113,7 @@ Deno.serve(async (req: Request) => {
       .eq("user_id", actor.userId)
       .maybeSingle();
     if (progressError) throw progressError;
-    const attempts = Array.isArray(progressRow?.question_progress?.attempts)
-      ? progressRow.question_progress.attempts
-      : [];
-    const acceptedQuestionIds = new Set([String(questionId), "licensed-" + questionId]);
-    const hasAttempt = attempts.some((attempt: any) =>
-      acceptedQuestionIds.has(String(attempt?.questionId ?? ""))
-      && typeof attempt?.correct === "boolean"
-    );
+    const hasAttempt = hasQuestionAttempt(progressRow?.question_progress, questionId);
     if (!hasAttempt) {
       return json({ error: "Responda e confira esta questão antes de pedir uma explicação ao Professor IA." }, 403);
     }
