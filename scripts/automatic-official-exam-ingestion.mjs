@@ -2193,7 +2193,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
         sourceDocumentSha256: review.source_document_sha256,
         fingerprint: review.fingerprint,
         contentSha256: expectedContentSha256,
-        notes: String(review.review_notes || "").replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").slice(0, 3800)
+        notes: String(review.review_notes || "").replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").slice(0, 3800)
       }
     } : {})
   };
@@ -2206,7 +2206,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     method: "POST",
     body: JSON.stringify({
       p_import_id: importId,
-      p_answer: item.answer,
+      p_answer: review.suggested_answer || item.answer,
       p_explanation: "Gabarito definitivo publicado pela banca organizadora. Consulte a publicação oficial: " + answerKeyFile.url,
       p_run_id: runId
     })
