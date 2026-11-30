@@ -23,9 +23,8 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 
-// Clean, source-verifiable text questions may publish automatically.
-// OCR-only, visual, incomplete, mismatched or weakly sourced items stay in the
-// private queue for manual review; OCR confidence alone is never proof of fidelity.
+// Publish clean, fully evidenced text questions automatically. Items flagged by
+// any fidelity check require a matching, explicit human attestation instead.
 export function canAutoPublishOfficialQuestion(review = {}) {
   const evidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
     ? review.auto_validation_evidence
@@ -41,21 +40,22 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     answerKeyUrl: String(review.gabarito_source_url ?? ""),
     answerKeySha256: String(review.gabarito_document_sha256 ?? "")
   }));
-  const requiredChecks = ["completePrompt", "optionsValid", "answerKeyMatches", "parserTextOnly", "textSpacingValid", "noVisualDependency"];
-  return Boolean(
-    review.status === "pending"
+  const marker = String(review.review_notes || "").match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
+  const common = review.status === "pending"
     && review.rights_review_status === "accepted"
     && review.rights_basis === "official_publication"
     && review.official_release_verified === true
-    && review.source_document_sha256 === review.expectedSourceDocumentSha256
     && Boolean(review.source_document_sha256)
-    && review.fingerprint === review.expectedFingerprint
+    && review.source_document_sha256 === review.expectedSourceDocumentSha256
     && Boolean(review.fingerprint)
+    && review.fingerprint === review.expectedFingerprint
+    && actualContentSha256 === review.expectedContentSha256;
+  const requiredChecks = ["completePrompt", "optionsValid", "answerKeyMatches", "parserTextOnly", "textSpacingValid", "noVisualDependency"];
+  const machineApproved = common
     && review.gabarito_source_url === review.expectedAnswerKeyUrl
     && Boolean(review.gabarito_source_url)
     && review.gabarito_document_sha256 === review.expectedAnswerKeySha256
     && Boolean(review.gabarito_document_sha256)
-    && actualContentSha256 === review.expectedContentSha256
     && evidence.contentSha256 === review.expectedContentSha256
     && evidence.autoPublishEligible === true
     && Array.isArray(evidence.manualReviewReasons)
@@ -69,8 +69,12 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && evidence.questionNumberSetComplete === true
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
-    && evidence.sourceHostValidated === true
-  );
+    && evidence.sourceHostValidated === true;
+  const humanApproved = common
+    && Boolean(review.reviewed_by && review.reviewed_at)
+    && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
+    && String(review.review_notes || "").replace(/\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim().length >= 30;
+  return Boolean(machineApproved || humanApproved);
 }
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -2123,7 +2127,9 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
     source_attribution: record.board + " — prova oficial publicada em " + record.source_url,
     rights_review_status: "accepted",
     status: "pending",
-    review_notes: "Pré-cadastro técnico. A transcrição literal de enunciado, todas as alternativas e elementos visuais ainda exige conferência humana diretamente no PDF oficial; OCR/IA/validação estrutural não substituem essa etapa. Não publicar até revisão humana integral e aprovação de direitos. Execução " + runId,
+    review_notes: evidence.autoPublishEligible === true
+      ? "Validação automática aprovada: extração textual direta do PDF, sem OCR ou divergências detectadas, com gabarito oficial completo e evidências arquivadas. Execução " + runId
+      : "Revisão manual necessária: " + (Array.isArray(evidence.manualReviewReasons) ? evidence.manualReviewReasons.join("; ") : "evidência automática incompleta") + ". Conferir literalmente o PDF oficial antes de liberar. Execução " + runId,
     created_by: null,
     gabarito_source_url: answerKeyFile.url,
     gabarito_document_sha256: evidence.answerKeySha256,
@@ -2140,7 +2146,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
   if (!importId) return "duplicate";
 
   const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
-    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence");
+    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
   const review = Array.isArray(rows) ? rows[0] : null;
   const expectedContentSha256 = sha256(JSON.stringify({
     prompt: item.question.prompt,
@@ -2153,7 +2159,9 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     ...review,
     expectedSourceDocumentSha256: item.evidence.proofSha256,
     expectedFingerprint: item.question.fingerprint,
-    expectedContentSha256
+    expectedContentSha256,
+    expectedAnswerKeyUrl: answerKeyFile.url,
+    expectedAnswerKeySha256: item.evidence.answerKeySha256
   })) return "staged";
 
   // Preserve the reviewer attestation in immutable execution evidence because
