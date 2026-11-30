@@ -207,6 +207,16 @@ export function measureTextSpacing(value) {
   };
 }
 
+export function selectBestImageOcrPass(candidates = []) {
+  const valid = (Array.isArray(candidates) ? candidates : [])
+    .filter(candidate => candidate && typeof candidate.text === "string")
+    .sort((left, right) =>
+      Number(right.meanConfidence || 0) - Number(left.meanConfidence || 0)
+      || Number(right.words || 0) - Number(left.words || 0)
+    );
+  return valid[0] || { text: "", meanConfidence: 0, words: 0, psm: null };
+}
+
 export function parseTesseractTsv(tsv) {
   const lines = new Map();
   const confidences = [];
@@ -931,9 +941,30 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         if (!existsSync(imagePath)) throw new Error("Imagem renderizada não encontrada.");
         const { size } = await (await import("node:fs/promises")).stat(imagePath);
         if (size < 100 || size > 20 * 1024 * 1024) throw new Error("Imagem renderizada inválida ou acima de 20 MB.");
-        const tsv = command("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", "3", "tsv"], { timeout: 45000 });
-        const ocr = parseTesseractTsv(tsv);
-        pages.push({ page: pageNumber, text: ocr.text, extractionMode: "rendered_page_image_ocr", ocrUsed: true, ocrConfidence: ocr.meanConfidence, ocrWordCount: ocr.words, columnsSplit: false });
+        const ocrCandidates = [];
+        for (const psm of [3, 6, 11]) {
+          try {
+            const tsv = command("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+            ocrCandidates.push({ ...parseTesseractTsv(tsv), psm });
+            const candidate = ocrCandidates[ocrCandidates.length - 1];
+            if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
+          } catch {
+            // Tente outro modo de segmentação sobre a mesma imagem renderizada.
+          }
+        }
+        const ocr = selectBestImageOcrPass(ocrCandidates);
+        pages.push({
+          page: pageNumber,
+          text: ocr.text,
+          extractionMode: "rendered_page_image_ocr",
+          ocrUsed: true,
+          ocrConfidence: ocr.meanConfidence,
+          ocrWordCount: ocr.words,
+          ocrPsm: ocr.psm,
+          ocrAttempts: ocrCandidates.length,
+          ocrFailed: !ocr.text || !ocr.words || ocr.meanConfidence < 92,
+          columnsSplit: false
+        });
         if (!ocr.text || !ocr.words) warnings.push("OCR não reconheceu texto na imagem da página " + pageNumber + "; revisão visual obrigatória.");
         else if (ocr.meanConfidence < 92) warnings.push("OCR da imagem da página " + pageNumber + " com confiança " + ocr.meanConfidence + " abaixo de 92; revisão visual obrigatória.");
       } catch (error) {
