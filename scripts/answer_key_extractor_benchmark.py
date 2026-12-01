@@ -37,6 +37,7 @@ DEFAULT_URL = (
 DEFAULT_PAGES = "1-6,10,11,14,17,21"
 MAX_PDF_BYTES = 25 * 1024 * 1024
 MAX_PAGES = 120
+MAX_REDIRECTS = 5
 USER_AGENT = "EditalRadar-AnswerKey-Extractor-Benchmark/1.0"
 ENGINES = ("tesseract", "camelot", "docling", "paddleocr", "opendataloader", "surya", "lightonocr")
 
