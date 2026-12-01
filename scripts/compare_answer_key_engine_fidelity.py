@@ -30,8 +30,8 @@ def mapping_key(item: dict[str, Any]) -> tuple[str, str, str, int] | None:
 
 
 def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str, str, int], str], list[dict[str, Any]]]:
-    indexed: dict[tuple[str, str, int], str] = {}
-    duplicated: set[tuple[str, str, int]] = set()
+    indexed: dict[tuple[str, str, str, int], str] = {}
+    duplicated: set[tuple[str, str, str, int]] = set()
     issues: list[dict[str, Any]] = []
     raw_candidates = engine_report.get("candidateMappings") or []
     if not isinstance(raw_candidates, list):
@@ -94,7 +94,7 @@ def compare_reports(report_paths: list[Path], engine_names: list[str]) -> dict[s
         if not isinstance(engine, dict) or engine.get("status") != "success":
             raise ValueError(f"Engine {name} ausente ou sem status success.")
         engines[name] = engine
-    indexes: dict[str, dict[tuple[str, str, int], str]] = {}
+    indexes: dict[str, dict[tuple[str, str, str, int], str]] = {}
     issues_by_engine: dict[str, list[dict[str, Any]]] = {}
     for name, engine in engines.items():
         indexes[name], issues_by_engine[name] = index_candidates(engine)
