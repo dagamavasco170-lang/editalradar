@@ -207,14 +207,29 @@ export function measureTextSpacing(value) {
   };
 }
 
-export function selectBestImageOcrPass(candidates = []) {
+export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice") {
   const valid = (Array.isArray(candidates) ? candidates : [])
     .filter(candidate => candidate && typeof candidate.text === "string")
+    .map(candidate => {
+      // Confidence alone favors OCR passes that omit or merge question structure.
+      // Rank by the parser's structurally valid question count first; confidence
+      // remains the tie-breaker so incomplete page fragments still have a fallback.
+      const diagnostics = [];
+      const parsed = parseExamPages(
+        [{ page: 1, text: candidate.text }],
+        "0".repeat(64),
+        { questionFormat, diagnostics }
+      );
+      const optionCount = parsed.reduce((sum, question) => sum + (question.options?.length || 0), 0);
+      return { ...candidate, structuralQuestionCount: parsed.length, structuralOptionCount: optionCount };
+    })
     .sort((left, right) =>
-      Number(right.meanConfidence || 0) - Number(left.meanConfidence || 0)
+      Number(right.structuralQuestionCount || 0) - Number(left.structuralQuestionCount || 0)
+      || Number(right.structuralOptionCount || 0) - Number(left.structuralOptionCount || 0)
+      || Number(right.meanConfidence || 0) - Number(left.meanConfidence || 0)
       || Number(right.words || 0) - Number(left.words || 0)
     );
-  return valid[0] || { text: "", meanConfidence: 0, words: 0, psm: null };
+  return valid[0] || { text: "", meanConfidence: 0, words: 0, psm: null, structuralQuestionCount: 0, structuralOptionCount: 0 };
 }
 
 export function parseTesseractTsv(tsv) {
