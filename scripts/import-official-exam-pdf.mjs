@@ -1009,6 +1009,8 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           ocrConfidence: ocr.meanConfidence,
           ocrWordCount: ocr.words,
           ocrPsm: ocr.psm,
+          ocrStructuralQuestionCount: Number(ocr.structuralQuestionCount) || 0,
+          ocrStructuralOptionCount: Number(ocr.structuralOptionCount) || 0,
           ocrAttempts: ocrCandidates.length,
           ocrFailed: failed,
           columnsSplit: false
