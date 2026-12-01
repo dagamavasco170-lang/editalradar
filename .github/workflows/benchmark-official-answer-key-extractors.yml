@@ -1,0 +1,133 @@
+name: Benchmark de extratores de gabarito oficial
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Motor a avaliar
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - camelot
+          - docling
+          - paddleocr
+          - opendataloader
+          - surya
+          - lightonocr
+      pages:
+        description: Páginas do gabarito (1-based)
+        required: true
+        default: "1-6,10,11,14,17,21"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: answer-key-extractor-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: "Gabarito oficial — ${{ inputs.engine }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SURYA_INFERENCE_URL: ${{ vars.SURYA_INFERENCE_URL }}
+      OPEN_DATA_LOADER_HYBRID_URL: ${{ vars.OPEN_DATA_LOADER_HYBRID_URL }}
+      LIGHTONOCR_BASE_URL: ${{ vars.LIGHTONOCR_BASE_URL }}
+      LIGHTONOCR_MODEL: ${{ vars.LIGHTONOCR_MODEL }}
+      LIGHTONOCR_API_KEY: ${{ secrets.LIGHTONOCR_API_KEY }}
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "4"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Configure Java for OpenDataLoader
+        if: inputs.engine == 'all' || inputs.engine == 'opendataloader'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Poppler and Ghostscript
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils ghostscript
+
+      - name: Install native PDF table extractor
+        if: inputs.engine == 'all' || inputs.engine == 'camelot'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+
+      - name: Install Docling
+        if: inputs.engine == 'all' || inputs.engine == 'docling'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "docling==2.154.0"
+
+      - name: Install PaddleOCR CPU
+        if: inputs.engine == 'all' || inputs.engine == 'paddleocr'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "paddlepaddle==3.2.0" \
+            -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+          python -m pip install "paddleocr[doc-parser]==3.7.0"
+
+      - name: Install OpenDataLoader PDF
+        if: inputs.engine == 'all' || inputs.engine == 'opendataloader'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "opendataloader-pdf==2.5.24"
+
+      - name: Install Surya 2.5
+        if: inputs.engine == 'all' || inputs.engine == 'surya'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "surya-ocr==0.24.0"
+
+      - name: Validate benchmark code
+        run: |
+          python -m py_compile scripts/answer_key_extractor_benchmark.py
+          python -m unittest scripts/test_answer_key_extractor_benchmark.py
+          python -m py_compile scripts/structured_answer_key_extractor.py
+
+      - name: Run same pages through selected extractors
+        run: |
+          python scripts/answer_key_extractor_benchmark.py \
+            --engine "${{ inputs.engine }}" \
+            --url "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf" \
+            --pages "${{ inputs.pages }}" \
+            --work-dir .cache/answer-key-benchmark/work \
+            --output .cache/answer-key-benchmark/report.json
+
+      - name: Publish report to workflow summary
+        if: always()
+        run: |
+          if [ -f .cache/answer-key-benchmark/report.md ]; then
+            cat .cache/answer-key-benchmark/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "O relatório não foi produzido; consulte os logs da etapa de benchmark." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload raw outputs and report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: answer-key-extractors-${{ inputs.engine }}-${{ github.run_id }}
+          path: .cache/answer-key-benchmark/
+          if-no-files-found: warn
+          retention-days: 30

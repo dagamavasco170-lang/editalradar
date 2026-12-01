@@ -1,0 +1,649 @@
+#!/usr/bin/env python3
+"""Benchmark isolado de extratores de gabaritos oficiais.
+
+Executa somente sobre PDF oficial validado e nunca publica respostas. Os motores
+produzem texto, tabelas e evidências; a associação final continua sujeita à
+conferência da página oficial e à revisão humana.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import html
+from html.parser import HTMLParser
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from typing import Any
+
+DEFAULT_URL = (
+    "https://conhecimento.fgv.br/sites/default/files/concursos/"
+    "18.11-gabarito-definitivo_ajustado.pdf"
+)
+DEFAULT_PAGES = "1-6,10,11,14,17,21"
+MAX_PDF_BYTES = 25 * 1024 * 1024
+MAX_PAGES = 120
+USER_AGENT = "EditalRadar-AnswerKey-Extractor-Benchmark/1.0"
+ENGINES = ("camelot", "docling", "paddleocr", "opendataloader", "surya", "lightonocr")
+
+
+def is_allowed_fgv_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (host == "fgv.br" or host.endswith(".fgv.br"))
+
+
+def download_official_pdf(url: str, destination: Path) -> dict[str, Any]:
+    if not is_allowed_fgv_url(url):
+        raise ValueError("O benchmark aceita somente URLs HTTPS oficiais *.fgv.br.")
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/pdf,*/*;q=0.8"},
+    )
+    digest = hashlib.sha256()
+    chunks: list[bytes] = []
+    total = 0
+    with urllib.request.urlopen(request, timeout=120) as response:
+        final_url = response.geturl()
+        if not is_allowed_fgv_url(final_url):
+            raise ValueError("Redirecionamento para host não autorizado.")
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_PDF_BYTES:
+                raise ValueError("PDF oficial excede o limite de 25 MiB.")
+            digest.update(chunk)
+            chunks.append(chunk)
+    body = b"".join(chunks)
+    if len(body) < 8 or not body.startswith(b"%PDF-"):
+        raise ValueError("A URL oficial não retornou um PDF válido.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    temporary.write_bytes(body)
+    temporary.replace(destination)
+    return {"url": final_url, "bytes": len(body), "sha256": digest.hexdigest()}
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def pdf_page_count(path: Path) -> int:
+    if not shutil.which("pdfinfo"):
+        raise RuntimeError("Poppler pdfinfo não está instalado.")
+    result = subprocess.run(
+        ["pdfinfo", str(path)], check=True, capture_output=True, text=True, timeout=30
+    )
+    match = re.search(r"^Pages:\s+(\d+)\s*$", result.stdout, re.MULTILINE)
+    if not match:
+        raise ValueError("Não foi possível determinar o número de páginas do PDF.")
+    count = int(match.group(1))
+    if count < 1 or count > MAX_PAGES:
+        raise ValueError(f"Quantidade de páginas fora do limite permitido: {count}.")
+    return count
+
+
+def parse_page_selection(value: str, page_count: int) -> list[int]:
+    pages: set[int] = set()
+    for part in str(value or "").split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if "-" in token:
+            pieces = token.split("-", 1)
+            if not pieces[0].isdigit() or not pieces[1].isdigit():
+                raise ValueError(f"Intervalo de página inválido: {token}")
+            start, end = int(pieces[0]), int(pieces[1])
+        else:
+            if not token.isdigit():
+                raise ValueError(f"Número de página inválido: {token}")
+            start = end = int(token)
+        if start < 1 or end < start or end > page_count:
+            raise ValueError(f"Página fora do PDF: {token} (total: {page_count}).")
+        pages.update(range(start, end + 1))
+    if not pages:
+        raise ValueError("Informe pelo menos uma página para o benchmark.")
+    return sorted(pages)
+
+
+def page_range_for_surya(pages: list[int]) -> str:
+    """Surya usa índices de página iniciados em zero."""
+    values = sorted(page - 1 for page in pages)
+    groups: list[str] = []
+    start = previous = values[0]
+    for value in values[1:]:
+        if value == previous + 1:
+            previous = value
+            continue
+        groups.append(str(start) if start == previous else f"{start}-{previous}")
+        start = previous = value
+    groups.append(str(start) if start == previous else f"{start}-{previous}")
+    return ",".join(groups)
+
+
+class _HtmlTables(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.tables: list[list[list[str]]] = []
+        self.table: list[list[str]] | None = None
+        self.row: list[str] | None = None
+        self.cell: list[str] | None = None
+        self.text_parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag == "table" and self.table is None:
+            self.table = []
+        elif tag == "tr" and self.table is not None:
+            self.row = []
+        elif tag in {"td", "th"} and self.row is not None:
+            self.cell = []
+
+    def handle_data(self, data: str) -> None:
+        if self.cell is not None:
+            self.cell.append(data)
+        self.text_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag in {"td", "th"} and self.cell is not None and self.row is not None:
+            self.row.append(" ".join("".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None and self.table is not None:
+            if self.row:
+                self.table.append(self.row)
+            self.row = None
+        elif tag == "table" and self.table is not None:
+            if self.table:
+                self.tables.append(self.table)
+            self.table = None
+
+
+def parse_html_tables(value: str) -> list[list[list[str]]]:
+    parser = _HtmlTables()
+    parser.feed(str(value or ""))
+    parser.close()
+    return parser.tables
+
+
+def strip_html(value: str) -> str:
+    parser = _HtmlTables()
+    parser.feed(str(value or ""))
+    parser.close()
+    return " ".join("".join(parser.text_parts).split())
+
+
+def _recursive_text(node: Any) -> str:
+    if isinstance(node, str):
+        return node.strip()
+    if isinstance(node, list):
+        return " ".join(part for part in (_recursive_text(item) for item in node) if part)
+    if isinstance(node, dict):
+        own = str(node.get("content") or "").strip()
+        nested = _recursive_text(node.get("kids") or [])
+        return " ".join(part for part in (own, nested) if part)
+    return ""
+
+
+def _empty_pages(selected_pages: list[int]) -> dict[int, dict[str, Any]]:
+    return {
+        number: {"page": number, "text": "", "blocks": [], "tables": []}
+        for number in selected_pages
+    }
+
+
+def _add_block(
+    pages: dict[int, dict[str, Any]],
+    page_number: int,
+    label: str,
+    content: str,
+    bbox: Any = None,
+    tables: list[list[list[str]]] | None = None,
+) -> None:
+    if page_number not in pages:
+        return
+    clean = strip_html(content) if "<" in content and ">" in content else str(content or "").strip()
+    if clean:
+        pages[page_number]["text"] = (pages[page_number]["text"] + "\n" + clean).strip()
+    pages[page_number]["blocks"].append({
+        "label": label,
+        "content": content,
+        "bbox": bbox,
+    })
+    for matrix in tables or []:
+        if matrix:
+            pages[page_number]["tables"].append(matrix)
+
+
+def normalize_opendataloader(payload: dict[str, Any], selected_pages: list[int]) -> list[dict[str, Any]]:
+    pages = _empty_pages(selected_pages)
+    for element in payload.get("kids", []) or []:
+        if not isinstance(element, dict):
+            continue
+        try:
+            page_number = int(element.get("page number") or selected_pages[0])
+        except (TypeError, ValueError):
+            page_number = selected_pages[0]
+        kind = str(element.get("type") or "element")
+        bbox = element.get("bounding box")
+        if kind.casefold() == "table":
+            matrix: list[list[str]] = []
+            for row in element.get("rows", []) or []:
+                if not isinstance(row, dict):
+                    continue
+                cells = []
+                for cell in row.get("cells", []) or []:
+                    cells.append(_recursive_text(cell.get("kids") or []))
+                if cells:
+                    matrix.append(cells)
+            _add_block(pages, page_number, kind, json.dumps(matrix, ensure_ascii=False), bbox, [matrix])
+        else:
+            content = _recursive_text(element)
+            _add_block(pages, page_number, kind, content, bbox)
+    return [pages[number] for number in selected_pages]
+
+
+def normalize_surya(payload: dict[str, Any], input_stem: str, selected_pages: list[int]) -> list[dict[str, Any]]:
+    document = payload.get(input_stem)
+    if document is None and payload:
+        document = next(iter(payload.values()))
+    if not isinstance(document, list):
+        raise ValueError("O Surya não retornou a lista de páginas esperada.")
+    pages = _empty_pages(selected_pages)
+    for index, page in enumerate(document):
+        if not isinstance(page, dict):
+            continue
+        # Surya's documented result schema keeps pages in source order. Use
+        # an explicit 1-based page_number only when supplied; otherwise map
+        # back to the requested page list (which may be non-contiguous).
+        reported = page.get("page_number")
+        try:
+            page_number = int(reported) if reported is not None else selected_pages[min(index, len(selected_pages) - 1)]
+        except (TypeError, ValueError):
+            page_number = selected_pages[min(index, len(selected_pages) - 1)]
+        for block in page.get("blocks", []) or []:
+            if not isinstance(block, dict):
+                continue
+            label = str(block.get("label") or block.get("raw_label") or "Text")
+            content = str(block.get("html") or block.get("text") or "")
+            table_html = parse_html_tables(content)
+            _add_block(pages, page_number, label, content, block.get("bbox"), table_html)
+    return [pages[number] for number in selected_pages]
+
+
+def parse_lighton_grounding(value: str) -> list[dict[str, Any]]:
+    pattern = re.compile(
+        r"!\[(?P<label>[^\]]+)\]\((?P<coords>\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+)\)\s*(?P<text>.*?)(?=\n!\[|\Z)",
+        re.DOTALL,
+    )
+    blocks = []
+    for match in pattern.finditer(str(value or "")):
+        coords = [int(part.strip()) for part in match.group("coords").split(",")]
+        content = match.group("text").strip()
+        blocks.append({
+            "label": match.group("label").strip(),
+            "bboxNormalized1000": coords,
+            "content": content,
+            "tables": parse_html_tables(content),
+        })
+    return blocks
+
+
+def render_selected_pages(pdf_path: Path, selected_pages: list[int], destination: Path, dpi: int = 160) -> dict[int, Path]:
+    if not shutil.which("pdftoppm"):
+        raise RuntimeError("Poppler pdftoppm não está instalado.")
+    destination.mkdir(parents=True, exist_ok=True)
+    rendered = {}
+    for page_number in selected_pages:
+        prefix = destination / f"page-{page_number:04d}"
+        subprocess.run(
+            ["pdftoppm", "-f", str(page_number), "-l", str(page_number), "-singlefile",
+             "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
+            check=True, capture_output=True, timeout=90,
+        )
+        image_path = prefix.with_suffix(".png")
+        if not image_path.is_file() or image_path.stat().st_size < 100:
+            raise RuntimeError(f"Não foi possível renderizar a página {page_number}.")
+        rendered[page_number] = image_path
+    return rendered
+
+
+def run_camelot(pdf_path: Path, selected_pages: list[int]) -> dict[str, Any]:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from structured_answer_key_extractor import extract_pdf
+
+    result = extract_pdf(pdf_path)
+    output_pages = _empty_pages(selected_pages)
+    for page in result.get("pages", []):
+        number = int(page.get("page") or page.get("pageNumber") or 0)
+        if number in output_pages:
+            _add_block(output_pages, number, "native-text", str(page.get("nativeText") or ""))
+    for table in result.get("tables", []):
+        number = int(table.get("page") or 0)
+        if number in output_pages:
+            mappings = table.get("mappings") or []
+            matrix = [
+                [str(item.get("questionNumber", "")), str(item.get("rawAnswerToken", ""))]
+                for item in mappings
+            ]
+            if matrix:
+                output_pages[number]["tables"].append(matrix)
+            output_pages[number]["blocks"].append({
+                "label": "Camelot " + str(table.get("flavor") or ""),
+                "bbox": table.get("bboxPdfPoints"),
+                "content": json.dumps(mappings, ensure_ascii=False),
+            })
+    return {
+        "pages": [output_pages[number] for number in selected_pages],
+        "sections": result.get("sections", []),
+        "diagnostics": result.get("diagnostics", {}),
+        "source": result.get("source", {}),
+    }
+
+
+def run_docling(pdf_path: Path, selected_pages: list[int]) -> list[dict[str, Any]]:
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
+    options = PdfPipelineOptions()
+    options.do_ocr = False
+    converter = DocumentConverter(
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
+    )
+    conversion = converter.convert(str(pdf_path))
+    document = conversion.document
+    pages = _empty_pages(selected_pages)
+    for page_number in selected_pages:
+        text = document.export_to_text(page_no=page_number, page_break_placeholder=None)
+        _add_block(pages, page_number, "document-text", str(text or ""))
+    for item, _level in document.iterate_items():
+        label = str(getattr(item, "label", "") or "")
+        provenance = getattr(item, "prov", []) or []
+        if not provenance:
+            continue
+        page_number = int(getattr(provenance[0], "page_no", 0))
+        if page_number not in pages or "table" not in label.casefold():
+            continue
+        matrix = []
+        try:
+            frame = item.export_to_dataframe(doc=document)
+            matrix = [[str(value or "").strip() for value in row] for row in frame.fillna("").values.tolist()]
+        except Exception:
+            try:
+                matrix = parse_html_tables(item.export_to_html(doc=document))[0]
+            except Exception:
+                matrix = []
+        _add_block(pages, page_number, label or "Table", json.dumps(matrix, ensure_ascii=False),
+                   getattr(provenance[0], "bbox", None), [matrix] if matrix else [])
+    return [pages[number] for number in selected_pages]
+
+
+def run_paddleocr(pdf_path: Path, selected_pages: list[int], rendered: dict[int, Path]) -> list[dict[str, Any]]:
+    from paddleocr import PPStructureV3
+
+    pipeline = PPStructureV3(
+        lang="pt",
+        device="cpu",
+        engine="paddle",
+        cpu_threads=4,
+        use_doc_orientation_classify=False,
+        use_doc_unwarping=False,
+        use_textline_orientation=False,
+        use_formula_recognition=False,
+        use_table_recognition=True,
+    )
+    pages = _empty_pages(selected_pages)
+    for page_number in selected_pages:
+        predictions = pipeline.predict(input=str(rendered[page_number]))
+        for prediction in predictions:
+            payload = getattr(prediction, "json", {})
+            if callable(payload):
+                payload = payload()
+            if not isinstance(payload, dict):
+                continue
+            if isinstance(payload.get("res"), dict):
+                payload = payload["res"]
+            for block in payload.get("parsing_res_list", []) or []:
+                if not isinstance(block, dict):
+                    continue
+                label = str(block.get("block_label") or "Text")
+                content = str(block.get("block_content") or "")
+                matrices = parse_html_tables(content) if "table" in label.casefold() or "<table" in content.casefold() else []
+                bbox = block.get("block_bbox") or block.get("bbox") or block.get("coordinate")
+                if hasattr(bbox, "tolist"):
+                    bbox = bbox.tolist()
+                _add_block(pages, page_number, label, content, bbox, matrices)
+    return [pages[number] for number in selected_pages]
+
+
+def run_opendataloader(pdf_path: Path, selected_pages: list[int], output_dir: Path) -> tuple[list[dict[str, Any]], str]:
+    import opendataloader_pdf
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    hybrid_url = os.environ.get("OPEN_DATA_LOADER_HYBRID_URL", "").strip()
+    options: dict[str, Any] = {
+        "input_path": str(pdf_path),
+        "output_dir": str(output_dir),
+        "format": "json",
+        "pages": ",".join(str(page) for page in selected_pages),
+        "keep_line_breaks": True,
+        "table_method": "cluster",
+        "reading_order": "xycut",
+        "quiet": True,
+    }
+    if hybrid_url:
+        options.update({"hybrid": "docling-fast", "hybrid_url": hybrid_url, "hybrid_mode": "auto"})
+    opendataloader_pdf.convert(**options)
+    candidates = sorted(output_dir.glob("*.json"))
+    if not candidates:
+        raise RuntimeError("OpenDataLoader não gerou arquivo JSON.")
+    payload = json.loads(candidates[0].read_text(encoding="utf-8"))
+    return normalize_opendataloader(payload, selected_pages), ("hybrid:" + hybrid_url if hybrid_url else "java-local")
+
+
+def run_surya(pdf_path: Path, selected_pages: list[int], output_dir: Path) -> list[dict[str, Any]]:
+    executable = shutil.which("surya_ocr")
+    if not executable:
+        raise RuntimeError("CLI surya_ocr não instalado.")
+    output = subprocess.run(
+        [executable, str(pdf_path), "--stdout", "--page_range", page_range_for_surya(selected_pages)],
+        check=True, capture_output=True, text=True, timeout=7200,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    try:
+        payload = json.loads(output.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError("O Surya não retornou JSON válido em --stdout: " + str(error)) from error
+    return normalize_surya(payload, pdf_path.stem, selected_pages)
+
+
+def _lighton_request(image_path: Path, base_url: str, model: str, api_key: str) -> str:
+    image = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64," + image}},
+            {"type": "text", "text": "grounding"},
+        ]}],
+        "temperature": 0.1,
+        "max_tokens": 8192,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    endpoint = base_url.rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    request = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=240) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    return str(result["choices"][0]["message"]["content"])
+
+
+def run_lightonocr(rendered: dict[int, Path]) -> list[dict[str, Any]]:
+    base_url = os.environ.get("LIGHTONOCR_BASE_URL", "").strip()
+    if not base_url:
+        raise RuntimeError("LIGHTONOCR_BASE_URL não configurada; requer servidor vLLM LightOnOCR-3 acessível.")
+    model = os.environ.get("LIGHTONOCR_MODEL", "lightonai/LightOnOCR-3-1B").strip()
+    api_key = os.environ.get("LIGHTONOCR_API_KEY", "").strip()
+    pages = _empty_pages(list(rendered))
+    for page_number, image_path in rendered.items():
+        content = _lighton_request(image_path, base_url, model, api_key)
+        blocks = parse_lighton_grounding(content)
+        for block in blocks:
+            _add_block(pages, page_number, block["label"], block["content"],
+                       block["bboxNormalized1000"], block.get("tables"))
+        if not blocks:
+            _add_block(pages, page_number, "plain-output", content)
+    return [pages[number] for number in rendered]
+
+
+def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **extra: Any) -> dict[str, Any]:
+    return {
+        "engine": name,
+        "status": "success",
+        "elapsedSeconds": round(elapsed, 3),
+        "pageCount": len(pages),
+        "textCharacters": sum(len(page.get("text") or "") for page in pages),
+        "blockCount": sum(len(page.get("blocks") or []) for page in pages),
+        "tableCount": sum(len(page.get("tables") or []) for page in pages),
+        "pages": pages,
+        "requiresHumanReview": True,
+        **extra,
+    }
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    lines = [
+        "# Benchmark de extratores de gabarito — EditalRadar",
+        "",
+        f"PDF oficial: {report['source']['url']}",
+        f"SHA-256: `{report['source']['sha256']}`",
+        f"Páginas selecionadas: {', '.join(str(page) for page in report['selectedPages'])}",
+        "",
+        "| Motor | Estado | Páginas | Blocos | Tabelas | Caracteres | Tempo (s) |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, result in report["engines"].items():
+        lines.append(
+            f"| {name} | {result.get('status')} | {result.get('pageCount', 0)} | "
+            f"{result.get('blockCount', 0)} | {result.get('tableCount', 0)} | "
+            f"{result.get('textCharacters', 0)} | {result.get('elapsedSeconds', '—')} |"
+        )
+        if result.get("error"):
+            lines.append(f"\n**{name}:** {result['error']}\n")
+    lines.extend([
+        "",
+        "## Regra de interpretação",
+        "",
+        "Este relatório mede extração e estrutura, não acerto de gabarito. Nenhuma resposta é publicada, inferida ou promovida automaticamente. Cada célula deve ser comparada visualmente com o PDF oficial; divergências permanecem bloqueadas para revisão humana.",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--engine", choices=("all",) + ENGINES, default="all")
+    parser.add_argument("--url", default=DEFAULT_URL)
+    parser.add_argument("--pdf", type=Path)
+    parser.add_argument("--pages", default=DEFAULT_PAGES)
+    parser.add_argument("--output", type=Path, default=Path(".cache/answer-key-benchmark/report.json"))
+    parser.add_argument("--work-dir", type=Path, default=Path(".cache/answer-key-benchmark/work"))
+    args = parser.parse_args()
+
+    args.work_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = args.pdf or (args.work_dir / "official-answer-key.pdf")
+    if args.pdf:
+        if not pdf_path.is_file() or not pdf_path.read_bytes()[:8].startswith(b"%PDF-"):
+            raise ValueError("Arquivo local não é um PDF válido.")
+        source = {"url": "local:" + pdf_path.name, "bytes": pdf_path.stat().st_size, "sha256": sha256_file(pdf_path)}
+    else:
+        source = download_official_pdf(args.url, pdf_path)
+    total_pages = pdf_page_count(pdf_path)
+    selected_pages = parse_page_selection(args.pages, total_pages)
+    rendered = render_selected_pages(pdf_path, selected_pages, args.work_dir / "rendered")
+    engines = ENGINES if args.engine == "all" else (args.engine,)
+    report: dict[str, Any] = {
+        "schemaVersion": 1,
+        "startedAt": datetime.now(timezone.utc).isoformat(),
+        "source": {**source, "pageCount": total_pages},
+        "selectedPages": selected_pages,
+        "engines": {},
+        "publication": {"allowed": False, "reason": "benchmark_only_requires_visual_human_review"},
+    }
+
+    for engine in engines:
+        started = time.perf_counter()
+        try:
+            if engine == "camelot":
+                raw = run_camelot(pdf_path, selected_pages)
+                pages = raw["pages"]
+                result = summarize_engine(engine, pages, time.perf_counter() - started,
+                                          sections=raw["sections"], diagnostics=raw["diagnostics"],
+                                          source=raw["source"])
+            elif engine == "docling":
+                pages = run_docling(pdf_path, selected_pages)
+                result = summarize_engine(engine, pages, time.perf_counter() - started)
+            elif engine == "paddleocr":
+                pages = run_paddleocr(pdf_path, selected_pages, rendered)
+                result = summarize_engine(engine, pages, time.perf_counter() - started,
+                                          modelFamily="PP-StructureV3 / PP-OCR")
+            elif engine == "opendataloader":
+                pages, mode = run_opendataloader(pdf_path, selected_pages, args.work_dir / "opendataloader")
+                result = summarize_engine(engine, pages, time.perf_counter() - started, mode=mode)
+            elif engine == "surya":
+                pages = run_surya(pdf_path, selected_pages, args.work_dir / "surya")
+                result = summarize_engine(engine, pages, time.perf_counter() - started, modelFamily="Surya 2.5")
+            elif engine == "lightonocr":
+                pages = run_lightonocr(rendered)
+                result = summarize_engine(engine, pages, time.perf_counter() - started,
+                                          model=os.environ.get("LIGHTONOCR_MODEL", "lightonai/LightOnOCR-3-1B"))
+            else:
+                raise ValueError("Motor não suportado.")
+        except Exception as error:
+            result = {
+                "engine": engine,
+                "status": "error",
+                "error": f"{type(error).__name__}: {error}",
+                "elapsedSeconds": round(time.perf_counter() - started, 3),
+                "pageCount": 0,
+                "blockCount": 0,
+                "tableCount": 0,
+                "requiresHumanReview": True,
+            }
+        report["engines"][engine] = result
+
+    report["finishedAt"] = datetime.now(timezone.utc).isoformat()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    markdown_path = args.output.with_suffix(".md")
+    markdown_path.write_text(render_markdown(report), encoding="utf-8")
+    print(render_markdown(report))
+    # Engine failure fica descrita no relatório; benchmark nunca publica nada.
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
