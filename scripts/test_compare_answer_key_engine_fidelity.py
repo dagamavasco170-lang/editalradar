@@ -120,7 +120,7 @@ class FidelityTests(unittest.TestCase):
         duplicate = [mapping(1, "B"), mapping(1, "C"), mapping(1, "A")]
         indexed, issues = MODULE.index_candidates({"candidateMappings": duplicate,
             "anchoredCandidateMappings": duplicate, "sectionAnchoredMappingCount": 3, "sectionCount": 1})
-        self.assertNotIn(("cargo - 1", "1", 1), indexed)
+        self.assertNotIn(("cargo - 1", "1", "", 1), indexed)
         self.assertEqual(len(issues), 1)
         self.assertEqual(issues[0]["type"], "duplicate_question_mapping")
 
