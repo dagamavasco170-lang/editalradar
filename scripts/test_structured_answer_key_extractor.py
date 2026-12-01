@@ -32,6 +32,7 @@ class StructuredAnswerKeyExtractorTests(unittest.TestCase):
         ]
         mappings = extract_table_mappings(matrix)
         self.assertEqual(len(mappings), 6)
+        self.assertEqual([item["answerColumnIndex"] for item in mappings], [0, 1, 2, 3, 4, 5])
         annulled = mappings[3]
         self.assertEqual(annulled["questionNumber"], 4)
         self.assertEqual(annulled["rawAnswerToken"], "*")
