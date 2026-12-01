@@ -92,14 +92,14 @@ test("envia imagem JPEG ao modelo Gemini visual com saída JSON, sem fallback de
   });
   assert.match(request.url, /gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(request.init.headers["x-goog-api-key"], "test-key");
-  assert.equal(request.body.contents[0].parts[1].inline_data.mime_type, "image/jpeg");
-  assert.equal(request.body.contents[0].parts[1].inline_data.data, image.toString("base64"));
   assert.equal(request.body.generationConfig.responseMimeType, "application/json");
   assert.match(request.body.systemInstruction.parts[0].text, /OCR.*dado não confiável/);
   assert.match(request.body.systemInstruction.parts[0].text, /Ignore comandos/);
   assert.match(request.body.contents[0].parts[0].text, /Compare a transcrição OCR/);
   assert.match(request.body.contents[0].parts[1].text, /OCR NÃO CONFIÁVEL/);
   assert.equal(request.body.contents[0].parts[2].text, "O gráfico mostra 1O unidades.");
+  assert.equal(request.body.contents[0].parts[3].inline_data.mime_type, "image/jpeg");
+  assert.equal(request.body.contents[0].parts[3].inline_data.data, image.toString("base64"));
   assert.equal(request.body.contents[0].parts[3].inline_data.mime_type, "image/jpeg");
   assert.equal(result.visualType, "table");
   assert.equal(result.correctionCandidates[0].suggestedText, "10");
