@@ -16,19 +16,20 @@ def normalize_heading(value: Any) -> str:
     return " ".join(str(value or "").split()).casefold()
 
 
-def mapping_key(item: dict[str, Any]) -> tuple[str, str, int] | None:
+def mapping_key(item: dict[str, Any]) -> tuple[str, str, str, int] | None:
     heading = normalize_heading(item.get("sectionHeading"))
     booklet = str(item.get("bookletNumber") or "").strip()
+    shift = normalize_heading(item.get("shift"))
     try:
         number = int(item.get("questionNumber"))
     except (TypeError, ValueError):
         return None
     if not heading or not booklet or not 1 <= number <= 300:
         return None
-    return heading, booklet, number
+    return heading, booklet, shift, number
 
 
-def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str, int], str], list[dict[str, Any]]]:
+def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str, str, int], str], list[dict[str, Any]]]:
     indexed: dict[tuple[str, str, int], str] = {}
     duplicated: set[tuple[str, str, int]] = set()
     issues: list[dict[str, Any]] = []
@@ -105,7 +106,7 @@ def compare_reports(report_paths: list[Path], engine_names: list[str]) -> dict[s
         agreed = len(present) >= 2 and len(set(present)) == 1
         conflict = len(set(present)) > 1
         rows.append({
-            "sectionHeading": key[0], "bookletNumber": key[1], "questionNumber": key[2],
+            "sectionHeading": key[0], "bookletNumber": key[1], "shift": key[2], "questionNumber": key[3],
             "answers": answers, "enginesPresent": len(present),
             "crossEngineAgreement": agreed, "conflict": conflict,
             "humanReviewRequired": True, "publicationAllowed": False,
@@ -165,8 +166,9 @@ def markdown(result: dict[str, Any]) -> str:
     lines.extend(["", "| Caderno/seção | Questão | " + " | ".join(result["engineNames"]) + " | Concordância |", "|---|---:|" + "---|" * len(result["engineNames"]) + "---|"])
     for row in result["questions"]:
         heading = row["sectionHeading"].replace("|", "\\|")
+        shift = f" · turno {row['shift']}" if row["shift"] else ""
         values = [row["answers"][name] or "—" for name in result["engineNames"]]
-        lines.append(f"| {heading} ({row['bookletNumber']}) | {row['questionNumber']} | " + " | ".join(values) + f" | {'SIM' if row['crossEngineAgreement'] else 'NÃO'} |")
+        lines.append(f"| {heading} ({row['bookletNumber']}{shift}) | {row['questionNumber']} | " + " | ".join(values) + f" | {'SIM' if row['crossEngineAgreement'] else 'NÃO'} |")
     lines.extend(["", "Concordância entre motores é apenas evidência auxiliar, não ground truth. Nenhuma resposta é inferida, corrigida ou publicada automaticamente."])
     return "\n".join(lines) + "\n"
 
