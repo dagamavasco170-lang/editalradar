@@ -1,6 +1,14 @@
 name: Benchmark de extratores de gabarito oficial
 
 on:
+  pull_request:
+    paths:
+      - "scripts/answer_key_extractor_benchmark.py"
+      - "scripts/test_answer_key_extractor_benchmark.py"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
+      - "docs/answer-key-extractor-benchmark.md"
+      - ".github/workflows/benchmark-official-answer-key-extractors.yml"
   workflow_dispatch:
     inputs:
       engine:
@@ -31,7 +39,7 @@ concurrency:
 
 jobs:
   benchmark:
-    name: "Gabarito oficial — ${{ inputs.engine }}"
+    name: "Gabarito oficial — ${{ inputs.engine || 'camelot' }}"
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
@@ -56,7 +64,7 @@ jobs:
           python-version: "3.11"
 
       - name: Configure Java for OpenDataLoader
-        if: inputs.engine == 'all' || inputs.engine == 'opendataloader'
+        if: github.event_name == 'workflow_dispatch' && (inputs.engine == 'all' || inputs.engine == 'opendataloader')
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -68,19 +76,19 @@ jobs:
           sudo apt-get install -y poppler-utils ghostscript
 
       - name: Install native PDF table extractor
-        if: inputs.engine == 'all' || inputs.engine == 'camelot'
+        if: github.event_name == 'pull_request' || inputs.engine == 'all' || inputs.engine == 'camelot'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r scripts/requirements-pdf-structure.txt
 
       - name: Install Docling
-        if: inputs.engine == 'all' || inputs.engine == 'docling'
+        if: github.event_name == 'workflow_dispatch' && (inputs.engine == 'all' || inputs.engine == 'docling')
         run: |
           python -m pip install --upgrade pip
           python -m pip install "docling==2.154.0"
 
       - name: Install PaddleOCR CPU
-        if: inputs.engine == 'all' || inputs.engine == 'paddleocr'
+        if: github.event_name == 'workflow_dispatch' && (inputs.engine == 'all' || inputs.engine == 'paddleocr')
         run: |
           python -m pip install --upgrade pip
           python -m pip install "paddlepaddle==3.2.0" \
@@ -88,13 +96,13 @@ jobs:
           python -m pip install "paddleocr[doc-parser]==3.7.0"
 
       - name: Install OpenDataLoader PDF
-        if: inputs.engine == 'all' || inputs.engine == 'opendataloader'
+        if: github.event_name == 'workflow_dispatch' && (inputs.engine == 'all' || inputs.engine == 'opendataloader')
         run: |
           python -m pip install --upgrade pip
           python -m pip install "opendataloader-pdf==2.5.24"
 
       - name: Install Surya 2.5
-        if: inputs.engine == 'all' || inputs.engine == 'surya'
+        if: github.event_name == 'workflow_dispatch' && (inputs.engine == 'all' || inputs.engine == 'surya')
         run: |
           python -m pip install --upgrade pip
           python -m pip install "surya-ocr==0.24.0"
@@ -108,9 +116,9 @@ jobs:
       - name: Run same pages through selected extractors
         run: |
           python scripts/answer_key_extractor_benchmark.py \
-            --engine "${{ inputs.engine }}" \
+            --engine "${{ inputs.engine || 'camelot' }}" \
             --url "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf" \
-            --pages "${{ inputs.pages }}" \
+            --pages "${{ inputs.pages || '1-6,10,11,14,17,21' }}" \
             --work-dir .cache/answer-key-benchmark/work \
             --output .cache/answer-key-benchmark/report.json
 
@@ -127,7 +135,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: answer-key-extractors-${{ inputs.engine }}-${{ github.run_id }}
+          name: answer-key-extractors-${{ inputs.engine || 'camelot' }}-${{ github.run_id }}
           path: .cache/answer-key-benchmark/
           if-no-files-found: warn
           retention-days: 30
