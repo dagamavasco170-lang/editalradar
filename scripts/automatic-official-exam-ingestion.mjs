@@ -1151,7 +1151,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const initialConfidence = Number(initialOcr.meanConfidence) || 0;
     // Se marcadores numéricos de questão superam o número de questões parseadas,
     // a página tem provável perda estrutural mesmo quando o OCR está confiante.
-    const markerCount = [...String(ocr.text || "").matchAll(/(?:^|\\n)\\s*(?:quest(?:ão|ao)\\s*)?(\\d{1,3})\\s*[.)\\-–:]\\s+/gmi)]
+    const markerCount = [...String(ocr.text || "").matchAll(/(?:^|\n)\s*(?:quest(?:ão|ao)\s*)?(\d{1,3})\s*[.)\-–:]\s+/gmi)]
       .map(match => Number(match[1])).filter(number => number > 0 && number <= 200);
     const uniqueMarkerCount = new Set(markerCount).size;
     const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0);
