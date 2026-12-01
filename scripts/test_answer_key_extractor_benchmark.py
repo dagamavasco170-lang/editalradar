@@ -33,6 +33,32 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.validate_public_fgv_url("https://conhecimento.fgv.br/file.pdf")
 
+    @patch.object(MODULE.socket, "getaddrinfo", return_value=[
+        (2, 1, 6, "", ("93.184.216.34", 443)),
+    ])
+    def test_redirect_to_non_fgv_host_is_rejected_before_second_request(self, _mock_dns):
+        import urllib.error
+        from email.message import Message
+
+        class FakeOpener:
+            def __init__(self):
+                self.calls = 0
+
+            def open(self, request, timeout):
+                self.calls += 1
+                headers = Message()
+                headers["Location"] = "https://example.com/evil.pdf"
+                raise urllib.error.HTTPError(request.full_url, 302, "redirect", headers, None)
+
+        fake = FakeOpener()
+        with patch.object(MODULE.urllib.request, "build_opener", return_value=fake):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(ValueError):
+                    MODULE.download_official_pdf(
+                        "https://conhecimento.fgv.br/file.pdf", Path(tmp) / "file.pdf"
+                    )
+        self.assertEqual(fake.calls, 1)
+
     def test_parses_page_ranges_and_deduplicates(self):
         self.assertEqual(
             MODULE.parse_page_selection("1-4,4,7,9-10", 12),
