@@ -265,5 +265,26 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["sectionsWithWrongQuestionCoverage"], 1)
         self.assertEqual(result["sectionAnchoredMappingCount"], 0)
 
+
+    def test_tesseract_prefers_complete_answer_mappings_over_header_confidence(self):
+        high_confidence_header_only = MODULE.score_tesseract_candidate(
+            "GABARITO DEFINITIVO ANALISTA", 3, 4, 99.0
+        )
+        lower_confidence_complete_table = MODULE.score_tesseract_candidate(
+            "1 2 3 4 5\\nB A C * E", 11, 10, 78.0
+        )
+        selected = max(
+            [high_confidence_header_only, lower_confidence_complete_table],
+            key=lambda item: (
+                item["candidateMappingCount"],
+                item["wordCount"],
+                item["meanConfidence"],
+            ),
+        )
+        self.assertEqual(selected["psm"], 11)
+        self.assertEqual(selected["candidateMappingCount"], 5)
+        self.assertEqual(selected["tables"][1] if len(selected["tables"]) > 1 else selected["tables"][0],
+                         [["1", "2", "3", "4", "5"], ["B", "A", "C", "*", "E"]])
+
 if __name__ == "__main__":
     unittest.main()

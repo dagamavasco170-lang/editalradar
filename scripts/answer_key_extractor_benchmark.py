@@ -440,6 +440,33 @@ def extract_aligned_text_tables(text_value: str) -> list[list[list[str]]]:
     return matrices
 
 
+def score_tesseract_candidate(
+    text_value: str,
+    psm: int,
+    word_count: int,
+    mean_confidence: float,
+) -> dict[str, Any]:
+    """Score OCR variants by complete number/answer pairs before confidence."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from structured_answer_key_extractor import extract_table_mappings
+
+    matrices = extract_aligned_text_tables(text_value)
+    mappings = [
+        mapping
+        for matrix in matrices
+        for mapping in extract_table_mappings(matrix)
+    ]
+    return {
+        "text": text_value,
+        "psm": psm,
+        "wordCount": int(word_count),
+        "meanConfidence": float(mean_confidence),
+        "tables": matrices,
+        "candidateMappingCount": len(mappings),
+    }
+
+
 def run_tesseract_baseline(
     pdf_path: Path,
     selected_pages: list[int],
@@ -460,12 +487,31 @@ def run_tesseract_baseline(
                 check=True, capture_output=True, text=True, timeout=300,
             )
             parsed = parse_tesseract_tsv(result.stdout)
-            candidates.append({**parsed, "psm": psm})
-        best = max(candidates, key=lambda item: (item["meanConfidence"], item["wordCount"]))
+            candidates.append(score_tesseract_candidate(
+                parsed["text"], psm, parsed["wordCount"], parsed["meanConfidence"]
+            ))
+        best = max(
+            candidates,
+            key=lambda item: (
+                item["candidateMappingCount"],
+                item["wordCount"],
+                item["meanConfidence"],
+            ),
+        )
         pages[page_number]["ocrConfidence"] = best["meanConfidence"]
         pages[page_number]["ocrWordCount"] = best["wordCount"]
         pages[page_number]["ocrPsm"] = best["psm"]
-        aligned_matrices = extract_aligned_text_tables(best["text"])
+        pages[page_number]["ocrCandidateMappingCount"] = best["candidateMappingCount"]
+        pages[page_number]["ocrVariantDiagnostics"] = [
+            {
+                "psm": item["psm"],
+                "wordCount": item["wordCount"],
+                "meanConfidence": item["meanConfidence"],
+                "candidateMappingCount": item["candidateMappingCount"],
+            }
+            for item in candidates
+        ]
+        aligned_matrices = best["tables"]
         pages[page_number]["tables"].extend(aligned_matrices)
         pages[page_number]["tableBboxes"].extend([None] * len(aligned_matrices))
         _add_block(
@@ -722,13 +768,23 @@ def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **e
         "textCharacters": sum(len(page.get("text") or "") for page in pages),
         "blockCount": sum(len(page.get("blocks") or []) for page in pages),
         "tableCount": sum(len(page.get("tables") or []) for page in pages),
+        "recognizedWordCount": sum(int(page.get("ocrWordCount") or 0) for page in pages),
         "meanOcrConfidence": (
-            round(sum(float(page.get("ocrConfidence") or 0) for page in pages) / len(pages), 2)
-            if pages and any("ocrConfidence" in page for page in pages) else None
+            round(
+                sum(
+                    float(page.get("ocrConfidence") or 0) * int(page.get("ocrWordCount") or 0)
+                    for page in pages
+                ) / sum(int(page.get("ocrWordCount") or 0) for page in pages),
+                2,
+            )
+            if sum(int(page.get("ocrWordCount") or 0) for page in pages) else None
         ),
         "pagesBelow92Percent": (
             sum(1 for page in pages if float(page.get("ocrConfidence") or 0) < 92)
             if any("ocrConfidence" in page for page in pages) else None
+        ),
+        "ocrCandidateMappingCount": sum(
+            int(page.get("ocrCandidateMappingCount") or 0) for page in pages
         ),
         **candidates,
         "rawCandidateMappings": candidates["candidateMappings"],
@@ -821,8 +877,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"SHA-256: `{report['source']['sha256']}`",
         f"Páginas selecionadas: {', '.join(str(page) for page in report['selectedPages'])}",
         "",
-        "| Motor | Estado | Páginas | Tabelas | Seções cargo/caderno | Pares ancorados | Pares brutos | Média OCR | Páginas OCR<92% | Tempo (s) |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Motor | Estado | Páginas | Tabelas | Seções cargo/caderno | Pares ancorados | Pares brutos | Pares OCR | Palavras OCR | Confiança média¹ | Páginas OCR<92%² | Tempo (s) |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, result in report["engines"].items():
         lines.append(
@@ -831,8 +887,11 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{result.get('sectionCount') if result.get('sectionCount') is not None else '—'} | "
             f"{result.get('sectionAnchoredMappingCount') if result.get('sectionAnchoredMappingCount') is not None else '—'} | "
             f"{result.get('rawCandidateMappingCount', result.get('candidateMappingCount', 0))} | "
+            f"{result.get('ocrCandidateMappingCount', 0)} | "
+            f"{result.get('recognizedWordCount', 0)} | "
             f"{result.get('meanOcrConfidence') if result.get('meanOcrConfidence') is not None else '—'} | "
-            f"{result.get('pagesBelow92Percent', '—')} | {result.get('elapsedSeconds', '—')} |"
+            f"{result.get('pagesBelow92Percent') if result.get('pagesBelow92Percent') is not None else '—'} | "
+            f"{result.get('elapsedSeconds', '—')} |"
         )
         if result.get("error"):
             lines.append(f"\n**{name}:** {result['error']}\n")
@@ -841,6 +900,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         "## Regra de interpretação",
         "",
         "Este relatório mede extração e estrutura, não acerto de gabarito. Nenhuma resposta é publicada, inferida ou promovida automaticamente. Cada célula deve ser comparada visualmente com o PDF oficial; divergências permanecem bloqueadas para revisão humana.",
+        "",
+        "¹ Média da confiança apenas entre palavras reconhecidas; não penaliza texto/células ausentes e não representa cobertura nem acurácia. ² Média por página apenas entre palavras reconhecidas; não equivale ao gate de OCR de produção. Pares OCR completos são a métrica estrutural relevante.",
         "",
     ])
     return "\n".join(lines)
