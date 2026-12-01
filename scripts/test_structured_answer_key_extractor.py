@@ -58,7 +58,7 @@ class StructuredAnswerKeyExtractorTests(unittest.TestCase):
         self.assertEqual([item["rawAnswerToken"] for item in mappings], ["B", "A", "*", "D", "E"])
         self.assertEqual([item["answerColumnIndex"] for item in mappings], [1, 1, 1, 1, 1])
         self.assertEqual(mappings[2]["normalizedAnswer"], "ANULADA")
-        self.assertEqual([item["answerColumnIndex"] for item in mappings], [0, 1, 2, 3, 4, 5])
+
 
     def test_rejects_mismatched_number_and_answer_cell_counts(self):
         self.assertEqual(len(parse_number_row(["1", "2", "3", "4", "5"])), 5)
