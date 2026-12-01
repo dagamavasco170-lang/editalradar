@@ -32,6 +32,8 @@ class GeometryTests(unittest.TestCase):
                         "x1": rect.x1, "y1": page.rect.height-rect.y0}
             mappings.append({"questionNumber":n,"rawAnswerToken":answer,
               "normalizedAnswer":"ANULADA" if answer=="*" else answer,"page":1,
+              "numberRowIndex":n-1,"answerRowIndex":n-1,"columnIndex":0,"answerColumnIndex":1,
+              "tableBBoxPdfPoints":{"x0":20,"y0":80,"x1":120,"y1":230},
               "questionCellBBox":bbox(nr),"answerCellBBox":bbox(ar)})
         doc.save(pdf)
         doc.close()
@@ -46,8 +48,9 @@ class GeometryTests(unittest.TestCase):
         temp,pdf,report=self.fixture(); self.addCleanup(temp.cleanup)
         result=VERIFIER.verify(pdf,report,"camelot",5,1)
         self.assertEqual(result["status"],"passed")
-        self.assertEqual(result["totalCellChecks"],10)
-        self.assertEqual(result["cellChecksPassed"],10)
+        self.assertEqual(result["totalCellChecks"],15)
+        self.assertEqual(result["pairingMatches"],5)
+        self.assertEqual(result["cellChecksPassed"],15)
         self.assertEqual(result["asteriskCount"],1)
         self.assertFalse(result["publication"]["allowed"])
     def test_wrong_answer_fails(self):
@@ -59,8 +62,22 @@ class GeometryTests(unittest.TestCase):
         result=VERIFIER.verify(pdf,report,"camelot",5,1)
         self.assertEqual(result["status"],"failed")
         self.assertIn("answer_cell_mismatch",{x["type"] for x in result["issues"]})
-        self.assertEqual(result["totalCellChecks"],10)
-        self.assertEqual(result["cellChecksPassed"],9)
+        self.assertEqual(result["totalCellChecks"],15)
+        self.assertEqual(result["pairingMatches"],5)
+        self.assertEqual(result["cellChecksPassed"],14)
+    def test_answer_token_in_other_question_cell_fails_pair_geometry(self):
+        temp,pdf,report=self.fixture(); self.addCleanup(temp.cleanup)
+        data=json.loads(report.read_text())
+        mappings=data["engines"]["camelot"]["sections"][0]["mappings"]
+        mappings[0]["rawAnswerToken"]="A"
+        mappings[0]["normalizedAnswer"]="A"
+        mappings[0]["answerCellBBox"]=mappings[1]["answerCellBBox"]
+        report.write_text(json.dumps(data))
+        result=VERIFIER.verify(pdf,report,"camelot",5,1)
+        self.assertEqual(result["status"],"failed")
+        self.assertIn("vertical_pair_geometry_mismatch",{x["type"] for x in result["issues"]})
+        self.assertEqual(result["pairingMatches"],4)
+
     def test_incomplete_sequence_fails(self):
         temp,pdf,report=self.fixture(); self.addCleanup(temp.cleanup)
         data=json.loads(report.read_text())
