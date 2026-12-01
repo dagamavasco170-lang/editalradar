@@ -43,12 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       SURYA_INFERENCE_URL: ${{ vars.SURYA_INFERENCE_URL }}
       OPEN_DATA_LOADER_HYBRID_URL: ${{ vars.OPEN_DATA_LOADER_HYBRID_URL }}
       LIGHTONOCR_BASE_URL: ${{ vars.LIGHTONOCR_BASE_URL }}
       LIGHTONOCR_MODEL: ${{ vars.LIGHTONOCR_MODEL }}
-      LIGHTONOCR_API_KEY: ${{ secrets.LIGHTONOCR_API_KEY }}
       OMP_NUM_THREADS: "4"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "4"
@@ -116,6 +114,10 @@ jobs:
           python -m py_compile scripts/structured_answer_key_extractor.py
 
       - name: Run same pages through selected extractors
+        env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
+          SURYA_INFERENCE_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.SURYA_INFERENCE_API_KEY || '' }}
+          LIGHTONOCR_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.LIGHTONOCR_API_KEY || '' }}
         run: |
           python scripts/answer_key_extractor_benchmark.py \
             --engine "${{ inputs.engine || 'camelot' }}" \

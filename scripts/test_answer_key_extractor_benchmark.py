@@ -71,6 +71,7 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(pages[0]["page"], 3)
         self.assertIn("Analista - 1", pages[0]["text"])
         self.assertEqual(pages[0]["tables"], [[["1", "B"], ["2", "*"]]])
+        self.assertEqual(pages[0]["tableBboxes"], [[10, 40, 300, 100]])
 
     def test_normalizes_surya_blocks_with_html_tables_and_bboxes(self):
         payload = {
@@ -96,6 +97,7 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertIn("Analista - 1", pages[0]["text"])
         self.assertEqual(pages[0]["tables"], [[["1", "B"], ["2", "*"]]])
         self.assertEqual(pages[0]["blocks"][1]["bbox"], [10, 50, 300, 120])
+        self.assertEqual(pages[0]["tableBboxes"], [[10, 50, 300, 120]])
 
     def test_parses_lighton_grounding_and_preserves_original_star(self):
         raw = (
@@ -109,6 +111,75 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(blocks[1]["tables"], [[["1", "B"], ["2", "*"]]])
         self.assertEqual(blocks[1]["bboxNormalized1000"], [10, 50, 300, 120])
 
+
+
+    def test_extracts_candidate_number_answer_mappings_and_preserves_table_bbox(self):
+        pages = [{
+            "page": 7,
+            "text": "",
+            "blocks": [{"label": "Table", "bbox": [1, 2, 300, 120]}],
+            "tables": [
+                [
+                    ["1", "2", "3", "4", "5"],
+                    ["B", "A", "C", "*", "E"],
+                ]
+            ],
+            "tableBboxes": [[1, 2, 300, 120]],
+        }]
+        result = MODULE.collect_candidate_mappings(pages)
+        self.assertEqual(result["candidateMappingCount"], 5)
+        self.assertEqual(result["tablesWithCandidateMappings"], 1)
+        self.assertEqual(result["candidateMappings"][3]["rawAnswerToken"], "*")
+        self.assertEqual(result["candidateMappings"][3]["normalizedAnswer"], "ANULADA")
+        self.assertEqual(result["candidateMappings"][3]["page"], 7)
+        self.assertEqual(result["candidateMappings"][3]["tableBBox"], [1, 2, 300, 120])
+        self.assertTrue(result["requiresHumanReview"])
+
+    def test_does_not_count_ambiguous_table_as_mappable(self):
+        pages = [{
+            "page": 1,
+            "text": "",
+            "blocks": [],
+            "tables": [
+                [
+                    ["1", "2", "3", "4", "5", ""],
+                    ["", "A", "B", "C", "D", "E"],
+                ]
+            ],
+            "tableBboxes": [None],
+        }]
+        result = MODULE.collect_candidate_mappings(pages)
+        self.assertEqual(result["candidateMappingCount"], 0)
+        self.assertEqual(result["tablesWithoutCandidateMappings"], 1)
+
+
+    def test_normalizes_bounding_boxes_from_lists_dicts_and_docling_objects(self):
+        class DoclingBox:
+            l = 1.25
+            t = 2.5
+            r = 30.75
+            b = 40.0
+            coord_origin = "TOPLEFT"
+
+        self.assertEqual(MODULE.normalize_bbox([1, 2, 3, 4]), [1.0, 2.0, 3.0, 4.0])
+        self.assertEqual(MODULE.normalize_bbox({"x0": 1, "y0": 2, "x1": 3, "y1": 4}),
+                         {"x0": 1, "y0": 2, "x1": 3, "y1": 4})
+        self.assertEqual(MODULE.normalize_bbox(DoclingBox()),
+                         {"l": 1.25, "t": 2.5, "r": 30.75, "b": 40.0, "coord_origin": "TOPLEFT"})
+
+
+    def test_parses_tesseract_tsv_and_computes_mean_word_confidence(self):
+        tsv = (
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num"
+            "\tleft\ttop\twidth\theight\tconf\ttext\n"
+            "5\t1\t1\t1\t1\t1\t10\t20\t10\t12\t90.00\tQuestão\n"
+            "5\t1\t1\t1\t1\t2\t25\t20\t8\t12\t80.00\t1\n"
+            "5\t1\t1\t1\t2\t1\t10\t40\t8\t12\t-1\t"
+        )
+        parsed = MODULE.parse_tesseract_tsv(tsv)
+        self.assertEqual(parsed["text"], "Questão 1")
+        self.assertEqual(parsed["meanConfidence"], 85.0)
+        self.assertEqual(parsed["wordCount"], 2)
 
 if __name__ == "__main__":
     unittest.main()

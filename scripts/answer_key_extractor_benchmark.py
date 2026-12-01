@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import hashlib
 import html
 from html.parser import HTMLParser
@@ -18,7 +19,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -33,7 +33,7 @@ DEFAULT_PAGES = "1-6,10,11,14,17,21"
 MAX_PDF_BYTES = 25 * 1024 * 1024
 MAX_PAGES = 120
 USER_AGENT = "EditalRadar-AnswerKey-Extractor-Benchmark/1.0"
-ENGINES = ("camelot", "docling", "paddleocr", "opendataloader", "surya", "lightonocr")
+ENGINES = ("tesseract", "camelot", "docling", "paddleocr", "opendataloader", "surya", "lightonocr")
 
 
 def is_allowed_fgv_url(url: str) -> bool:
@@ -202,9 +202,48 @@ def _recursive_text(node: Any) -> str:
 
 def _empty_pages(selected_pages: list[int]) -> dict[int, dict[str, Any]]:
     return {
-        number: {"page": number, "text": "", "blocks": [], "tables": []}
+        number: {"page": number, "text": "", "blocks": [], "tables": [], "tableBboxes": []}
         for number in selected_pages
     }
+
+
+def normalize_bbox(value: Any) -> Any:
+    """Return a JSON-safe bounding box without discarding coordinate provenance."""
+    if value is None:
+        return None
+    for method_name in ("model_dump", "to_dict"):
+        method = getattr(value, method_name, None)
+        if callable(method):
+            try:
+                return normalize_bbox(method())
+            except Exception:
+                pass
+    if hasattr(value, "tolist") and callable(value.tolist):
+        try:
+            return normalize_bbox(value.tolist())
+        except Exception:
+            pass
+    if isinstance(value, dict):
+        safe = {}
+        for key, item in value.items():
+            if isinstance(item, (str, int, float, bool)) or item is None:
+                safe[str(key)] = item
+            elif isinstance(item, (list, tuple, dict)):
+                safe[str(key)] = normalize_bbox(item)
+        return safe or None
+    if isinstance(value, (list, tuple)):
+        try:
+            return [float(item) for item in value]
+        except (TypeError, ValueError):
+            return [normalize_bbox(item) for item in value]
+    coordinate_names = ("l", "t", "r", "b")
+    if all(hasattr(value, name) for name in coordinate_names):
+        result = {name: float(getattr(value, name)) for name in coordinate_names}
+        origin = getattr(value, "coord_origin", None)
+        if origin is not None:
+            result["coord_origin"] = str(origin)
+        return result
+    return None
 
 
 def _add_block(
@@ -220,6 +259,7 @@ def _add_block(
     clean = strip_html(content) if "<" in content and ">" in content else str(content or "").strip()
     if clean:
         pages[page_number]["text"] = (pages[page_number]["text"] + "\n" + clean).strip()
+    bbox = normalize_bbox(bbox)
     pages[page_number]["blocks"].append({
         "label": label,
         "content": content,
@@ -228,6 +268,7 @@ def _add_block(
     for matrix in tables or []:
         if matrix:
             pages[page_number]["tables"].append(matrix)
+            pages[page_number]["tableBboxes"].append(bbox)
 
 
 def normalize_opendataloader(payload: dict[str, Any], selected_pages: list[int]) -> list[dict[str, Any]]:
@@ -304,23 +345,92 @@ def parse_lighton_grounding(value: str) -> list[dict[str, Any]]:
     return blocks
 
 
-def render_selected_pages(pdf_path: Path, selected_pages: list[int], destination: Path, dpi: int = 160) -> dict[int, Path]:
+def render_selected_pages(
+    pdf_path: Path,
+    selected_pages: list[int],
+    destination: Path,
+    dpi: int = 160,
+    grayscale: bool = False,
+) -> dict[int, Path]:
     if not shutil.which("pdftoppm"):
         raise RuntimeError("Poppler pdftoppm não está instalado.")
     destination.mkdir(parents=True, exist_ok=True)
     rendered = {}
     for page_number in selected_pages:
         prefix = destination / f"page-{page_number:04d}"
-        subprocess.run(
-            ["pdftoppm", "-f", str(page_number), "-l", str(page_number), "-singlefile",
-             "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
-            check=True, capture_output=True, timeout=90,
-        )
+        command = [
+            "pdftoppm", "-f", str(page_number), "-l", str(page_number), "-singlefile",
+            "-png", "-r", str(dpi),
+        ]
+        if grayscale:
+            command.append("-gray")
+        command.extend([str(pdf_path), str(prefix)])
+        subprocess.run(command, check=True, capture_output=True, timeout=180)
         image_path = prefix.with_suffix(".png")
         if not image_path.is_file() or image_path.stat().st_size < 100:
             raise RuntimeError(f"Não foi possível renderizar a página {page_number}.")
         rendered[page_number] = image_path
     return rendered
+
+
+def parse_tesseract_tsv(tsv: str) -> dict[str, Any]:
+    lines: dict[tuple[str, str, str, str], list[str]] = {}
+    confidences: list[float] = []
+    reader = csv.DictReader(str(tsv or "").splitlines(), delimiter="\t")
+    for row in reader:
+        if row.get("level") != "5":
+            continue
+        raw_confidence = row.get("conf", "")
+        try:
+            confidence = float(raw_confidence)
+        except (TypeError, ValueError):
+            continue
+        word = str(row.get("text") or "").strip()
+        if not word or confidence < 0:
+            continue
+        key = tuple(str(row.get(name) or "") for name in (
+            "page_num", "block_num", "par_num", "line_num"
+        ))
+        lines.setdefault(key, []).append(word)
+        confidences.append(confidence)
+    text_value = "\n".join(" ".join(words) for words in lines.values()).strip()
+    return {
+        "text": text_value,
+        "meanConfidence": round(sum(confidences) / len(confidences), 2) if confidences else 0.0,
+        "wordCount": len(confidences),
+    }
+
+
+def run_tesseract_baseline(
+    pdf_path: Path,
+    selected_pages: list[int],
+    work_dir: Path,
+) -> list[dict[str, Any]]:
+    executable = shutil.which("tesseract")
+    if not executable:
+        raise RuntimeError("Tesseract OCR não está instalado.")
+    images = render_selected_pages(
+        pdf_path, selected_pages, work_dir / "tesseract-360-gray", dpi=360, grayscale=True
+    )
+    pages = _empty_pages(selected_pages)
+    for page_number, image_path in images.items():
+        candidates = []
+        for psm in (3, 6, 11):
+            result = subprocess.run(
+                [executable, str(image_path), "stdout", "-l", "por+eng", "--psm", str(psm), "tsv"],
+                check=True, capture_output=True, text=True, timeout=300,
+            )
+            parsed = parse_tesseract_tsv(result.stdout)
+            candidates.append({**parsed, "psm": psm})
+        best = max(candidates, key=lambda item: (item["meanConfidence"], item["wordCount"]))
+        pages[page_number]["ocrConfidence"] = best["meanConfidence"]
+        pages[page_number]["ocrWordCount"] = best["wordCount"]
+        pages[page_number]["ocrPsm"] = best["psm"]
+        _add_block(
+            pages, page_number, "Tesseract OCR 360 DPI grayscale",
+            best["text"], {"dpi": 360, "psm": best["psm"]},
+        )
+    return [pages[number] for number in selected_pages]
 
 
 def run_camelot(pdf_path: Path, selected_pages: list[int]) -> dict[str, Any]:
@@ -344,6 +454,7 @@ def run_camelot(pdf_path: Path, selected_pages: list[int]) -> dict[str, Any]:
             ]
             if matrix:
                 output_pages[number]["tables"].append(matrix)
+                output_pages[number]["tableBboxes"].append(table.get("bboxPdfPoints"))
             output_pages[number]["blocks"].append({
                 "label": "Camelot " + str(table.get("flavor") or ""),
                 "bbox": table.get("bboxPdfPoints"),
@@ -519,7 +630,48 @@ def run_lightonocr(rendered: dict[int, Path]) -> list[dict[str, Any]]:
     return [pages[number] for number in rendered]
 
 
+def collect_candidate_mappings(pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Extract only structurally unambiguous number/answer pairs from engine tables."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from structured_answer_key_extractor import extract_table_mappings
+
+    candidates: list[dict[str, Any]] = []
+    rejected_tables = 0
+    duplicate_numbers: set[int] = set()
+    for page in pages:
+        page_number = int(page.get("page") or 0)
+        tables = page.get("tables") or []
+        boxes = page.get("tableBboxes") or []
+        for table_index, matrix in enumerate(tables):
+            duplicates: list[int] = []
+            mappings = extract_table_mappings(matrix, duplicate_numbers=duplicates)
+            duplicate_numbers.update(duplicates)
+            if not mappings:
+                rejected_tables += 1
+                continue
+            bbox = boxes[table_index] if table_index < len(boxes) else None
+            for mapping in mappings:
+                candidates.append({
+                    **mapping,
+                    "page": page_number,
+                    "tableIndex": table_index,
+                    "tableBBox": bbox,
+                    "requiresHumanReview": True,
+                })
+
+    return {
+        "candidateMappings": candidates,
+        "candidateMappingCount": len(candidates),
+        "tablesWithCandidateMappings": len({(item["page"], item["tableIndex"]) for item in candidates}),
+        "tablesWithoutCandidateMappings": rejected_tables,
+        "duplicateQuestionNumbersInsideTables": sorted(duplicate_numbers),
+        "requiresHumanReview": True,
+    }
+
+
 def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **extra: Any) -> dict[str, Any]:
+    candidates = collect_candidate_mappings(pages)
     return {
         "engine": name,
         "status": "success",
@@ -528,6 +680,15 @@ def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **e
         "textCharacters": sum(len(page.get("text") or "") for page in pages),
         "blockCount": sum(len(page.get("blocks") or []) for page in pages),
         "tableCount": sum(len(page.get("tables") or []) for page in pages),
+        "meanOcrConfidence": (
+            round(sum(float(page.get("ocrConfidence") or 0) for page in pages) / len(pages), 2)
+            if pages and any("ocrConfidence" in page for page in pages) else None
+        ),
+        "pagesBelow92Percent": sum(
+            1 for page in pages
+            if "ocrConfidence" in page and float(page["ocrConfidence"]) < 92
+        ),
+        **candidates,
         "pages": pages,
         "requiresHumanReview": True,
         **extra,
@@ -542,14 +703,17 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"SHA-256: `{report['source']['sha256']}`",
         f"Páginas selecionadas: {', '.join(str(page) for page in report['selectedPages'])}",
         "",
-        "| Motor | Estado | Páginas | Blocos | Tabelas | Caracteres | Tempo (s) |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        "| Motor | Estado | Páginas | Blocos | Tabelas | Pares nº-resposta | Média OCR | Páginas OCR<92% | Caracteres | Tempo (s) |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, result in report["engines"].items():
         lines.append(
             f"| {name} | {result.get('status')} | {result.get('pageCount', 0)} | "
             f"{result.get('blockCount', 0)} | {result.get('tableCount', 0)} | "
-            f"{result.get('textCharacters', 0)} | {result.get('elapsedSeconds', '—')} |"
+            f"{result.get('candidateMappingCount', 0)} | "
+            f"{result.get('meanOcrConfidence') if result.get('meanOcrConfidence') is not None else '—'} | "
+            f"{result.get('pagesBelow92Percent', '—')} | {result.get('textCharacters', 0)} | "
+            f"{result.get('elapsedSeconds', '—')} |"
         )
         if result.get("error"):
             lines.append(f"\n**{name}:** {result['error']}\n")
@@ -597,7 +761,11 @@ def main() -> int:
     for engine in engines:
         started = time.perf_counter()
         try:
-            if engine == "camelot":
+            if engine == "tesseract":
+                pages = run_tesseract_baseline(pdf_path, selected_pages, args.work_dir)
+                result = summarize_engine(engine, pages, time.perf_counter() - started,
+                                          dpi=360, language="por+eng", psmCandidates=[3, 6, 11])
+            elif engine == "camelot":
                 raw = run_camelot(pdf_path, selected_pages)
                 pages = raw["pages"]
                 result = summarize_engine(engine, pages, time.perf_counter() - started,

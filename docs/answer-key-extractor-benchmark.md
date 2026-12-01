@@ -14,6 +14,7 @@ A página 14 também pode ser incluída no conjunto de controle. O parâmetro `-
 
 | Motor | Modo | Observação |
 |---|---|---|
+| Tesseract (referência) | OCR em português a 360 DPI em tons de cinza, PSM 3/6/11 | Registra confiança média e páginas abaixo de 92%; não é uma medição de acerto do gabarito |
 | Camelot + pdfplumber | Texto nativo e geometria de células | Rota estruturada já integrada como candidata à revisão |
 | Docling | Reconstrução documental e tabelas | Pode baixar pesos de layout do Hugging Face |
 | PaddleOCR PP-StructureV3 | OCR, layout e tabelas | CPU no workflow padrão |
@@ -52,6 +53,6 @@ Para OpenDataLoader, instale `opendataloader-pdf==2.5.24` e Java 17. Para Surya,
 
 ## Como interpretar os resultados
 
-O relatório mede quantidade de páginas, blocos, tabelas, caracteres e duração. Esses indicadores medem cobertura e estrutura, não a taxa de acerto de alternativas. Para comparar acurácia, o revisor precisa confrontar cada número e token da célula com a página oficial e registrar uma transcrição de referência conferida visualmente.
+O relatório mede páginas, blocos, tabelas, pares candidatos número→resposta, caracteres, tempo e, para Tesseract, confiança média e quantidade de páginas abaixo de 92%. Esses indicadores medem cobertura e estrutura, não a taxa de acerto de alternativas. O Tesseract do benchmark usa uma referência reproduzível em 360 DPI grayscale com PSM 3/6/11; ela não deve ser confundida com uma repetição byte a byte de todas as etapas de pré-processamento do worker de produção. Para comparar acurácia, o revisor precisa confrontar cada número e token da célula com a página oficial e registrar uma transcrição de referência conferida visualmente.
 
 A melhor ferramenta será escolhida por correspondência exata questão-resposta, cargo/caderno, preservação de anulações e rastreabilidade das coordenadas — não apenas por quantidade de texto extraído ou confiança declarada pelo modelo.
