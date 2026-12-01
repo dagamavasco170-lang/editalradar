@@ -1142,16 +1142,23 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     for (const psm of [3, 4, 6, 11]) {
       try {
         candidates.push(runTesseract(image.imagePath, psm));
-        const candidate = candidates[candidates.length - 1];
-        if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
       } catch {
-        // Tenta outra segmentação sem alterar a imagem arquivada.
+        // Tenta todas as segmentações; confiança alta não encerra a busca.
       }
     }
     let ocr = selectBestImageOcrPass(candidates);
     const initialOcr = ocr;
     const initialConfidence = Number(initialOcr.meanConfidence) || 0;
-    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
+    // Se marcadores numéricos de questão superam o número de questões parseadas,
+    // a página tem provável perda estrutural mesmo quando o OCR está confiante.
+    const questionMarkers = new Set(
+      String(ocr.text || "").matchAll(/(?:^|\\n)\\s*(?:quest(?:ão|ao)\\s*)?(\\d{1,3})\\s*[.)\\-–:]\\s+/gmi)
+    );
+    const markerCount = [...String(ocr.text || "").matchAll(/(?:^|\\n)\\s*(?:quest(?:ão|ao)\\s*)?(\\d{1,3})\\s*[.)\\-–:]\\s+/gmi)]
+      .map(match => Number(match[1])).filter(number => number > 0 && number <= 200);
+    const uniqueMarkerCount = new Set(markerCount).size;
+    const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0);
+    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE || structuralMismatch;
     let fallbackAttempted = false;
     if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
       fallbackPagesAttempted += 1;
@@ -1187,10 +1194,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
               preprocessed: true,
               dpi: HIGH_RES_OCR_FALLBACK_DPI
             });
-            const candidate = candidates[candidates.length - 1];
-            if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
           } catch {
-            // Mantém as tentativas anteriores e segue para a próxima segmentação.
+            // Executa todas as segmentações possíveis na imagem melhorada.
           }
         }
         ocr = selectBestImageOcrPass(candidates);
@@ -1215,6 +1220,10 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrUsed: true,
       ocrConfidence: ocr.meanConfidence,
       ocrInitialConfidence: initialConfidence,
+      ocrStructuralQuestionCount: Number(ocr.structuralQuestionCount || 0),
+      ocrQuestionMarkerCount: uniqueMarkerCount,
+      ocrStructuralMismatch: structuralMismatch,
+      ocrFallbackReason: needsFallback ? (structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty") : null,
       ocrWordCount: ocr.words,
       ocrPsm: ocr.psm,
       ocrAttempts: candidates.length,
