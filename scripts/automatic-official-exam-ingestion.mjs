@@ -23,6 +23,16 @@ export const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
 export const MIN_GABARITO_COVERAGE = 1.0;
 export const MIN_OFFICIAL_OCR_CONFIDENCE = 92;
+export const OCR_CONFIDENCE_AUTO_CANDIDATE = 98;
+export const OCR_CONFIDENCE_REPROCESS = 95;
+export const OCR_CONFIDENCE_BLOCK = 85;
+export function classifyOfficialOcrConfidence(confidence) {
+  const value = Number(confidence);
+  if (!Number.isFinite(value) || value < OCR_CONFIDENCE_BLOCK) return "blocked";
+  if (value < OCR_CONFIDENCE_REPROCESS) return "reprocess";
+  if (value < OCR_CONFIDENCE_AUTO_CANDIDATE) return "enhanced_validation";
+  return "high_confidence_candidate";
+}
 export const HIGH_RES_OCR_FALLBACK_DPI = 360;
 export const MAX_HIGH_RES_OCR_FALLBACK_PAGES = 20;
 
@@ -1155,7 +1165,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       .map(match => Number(match[1])).filter(number => number > 0 && number <= 200);
     const uniqueMarkerCount = new Set(markerCount).size;
     const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0);
-    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE || structuralMismatch;
+    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < OCR_CONFIDENCE_REPROCESS || structuralMismatch;
     let fallbackAttempted = false;
     if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
       fallbackPagesAttempted += 1;
@@ -1218,6 +1228,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       extractionMode: "rendered_page_image_ocr",
       ocrUsed: true,
       ocrConfidence: ocr.meanConfidence,
+      ocrConfidenceTier: classifyOfficialOcrConfidence(ocr.meanConfidence),
+      ocrConfidenceAction: classifyOfficialOcrConfidence(ocr.meanConfidence),
       ocrInitialConfidence: initialConfidence,
       ocrStructuralQuestionCount: Number(ocr.structuralQuestionCount || 0),
       ocrQuestionMarkerCount: uniqueMarkerCount,
