@@ -1302,6 +1302,7 @@ test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento"
   assert.ok(commands.some(call => call.command === "pdftoppm" && call.args.includes("360")));
   assert.ok(commands.some(call => call.command === "convert" && call.args.includes("-deskew")));
   assert.ok(commands.filter(call => call.command === "tesseract").length > 3);
+  assert.ok(commands.some(call => call.command === "tesseract" && call.args.includes("4")));
 });
 
 test("segundo OCR não reduz o limite de confiança de 92 por cento", async () => {

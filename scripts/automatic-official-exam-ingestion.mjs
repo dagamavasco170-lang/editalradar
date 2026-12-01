@@ -1138,7 +1138,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
   };
   for (const [pageNumber, image] of [...renderedPages.entries()].sort((a, b) => a[0] - b[0])) {
     const candidates = [];
-    for (const psm of [3, 6, 11]) {
+    // Include single-column OCR segmentation (PSM 4) because high-confidence OCR can still merge multi-column question structure.
+    for (const psm of [3, 4, 6, 11]) {
       try {
         candidates.push(runTesseract(image.imagePath, psm));
         const candidate = candidates[candidates.length - 1];
