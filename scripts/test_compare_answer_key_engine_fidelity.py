@@ -18,8 +18,8 @@ def report(engine, mappings, sha="same-pdf"):
     }}}
 
 
-def mapping(question, answer, heading="Cargo - 1", booklet="1"):
-    return {"sectionHeading": heading, "bookletNumber": booklet,
+def mapping(question, answer, heading="Cargo - 1", booklet="1", shift=""):
+    return {"sectionHeading": heading, "bookletNumber": booklet, "shift": shift,
             "questionNumber": question, "rawAnswerToken": answer,
             "normalizedAnswer": answer}
 
@@ -60,9 +60,9 @@ class FidelityTests(unittest.TestCase):
         ]
         indexed, issues = MODULE.index_candidates({"candidateMappings": candidates,
             "anchoredCandidateMappings": candidates, "sectionAnchoredMappingCount": 3, "sectionCount": 1})
-        self.assertEqual(indexed[("cargo - 1", "1", 1)], "b*")
-        self.assertEqual(indexed[("cargo - 1", "1", 2)], "ANULADA")
-        self.assertEqual(indexed[("cargo - 1", "1", 3)], "x")
+        self.assertEqual(indexed[("cargo - 1", "1", "", 1)], "b*")
+        self.assertEqual(indexed[("cargo - 1", "1", "", 2)], "ANULADA")
+        self.assertEqual(indexed[("cargo - 1", "1", "", 3)], "x")
         self.assertEqual(issues, [])
 
 
@@ -88,8 +88,18 @@ class FidelityTests(unittest.TestCase):
                   "sectionAnchoredMappingCount": 1, "sectionCount": 1}
         indexed, issues = MODULE.index_candidates(report)
         self.assertEqual(len(indexed), 1)
-        self.assertEqual(indexed[("cargo - 1", "1", 1)], "B")
+        self.assertEqual(indexed[("cargo - 1", "1", "", 1)], "B")
         self.assertIn("unanchored_candidates_excluded", {item["type"] for item in issues})
+
+    def test_different_shifts_are_not_conflated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            a = self.write(report("a", [mapping(1, "B", shift="manhã")]), folder, "a.json")
+            b = self.write(report("b", [mapping(1, "B", shift="noite")]), folder, "b.json")
+            result = MODULE.compare_reports([a, b], ["a", "b"])
+            self.assertEqual(result["questionUnionCount"], 2)
+            self.assertEqual(result["allEngineAgreementCount"], 0)
+            self.assertFalse(any(row["crossEngineAgreement"] for row in result["questions"]))
 
     def test_markdown_displays_raw_and_anchored_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
