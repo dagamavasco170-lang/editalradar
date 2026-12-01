@@ -14,7 +14,7 @@ O importador já possui extração PDF por layout/raw, OCR limitado a páginas e
 
 O manifesto recebe `qualityReview` com sinalizadores, contagens e páginas/questões afetadas. `autoPublishAllowed` permanece sempre `false` e `humanReviewRequired` sempre `true`. Os alertas não substituem a revisão do PDF original, do gabarito definitivo ou dos direitos de reutilização.
 
-A ausência de alertas não comprova que uma questão esteja factualmente correta nem que imagens/tabelas tenham sido interpretadas. A etapa não extrai conteúdo visual; identifica casos que exigem conferência humana. OCR continua limitado ao fluxo existente e não é aplicado indiscriminadamente a todas as páginas.
+A ausência de alertas não comprova que uma questão esteja factualmente correta nem que imagens/tabelas tenham sido interpretadas. A etapa não extrai conteúdo visual; identifica casos que exigem conferência humana. OCR continua limitado ao fluxo existente e não é aplicado indiscriminadamente a todas as páginas. A rota textual/tabular independente do gabarito (pdfplumber + Camelot) é acionada apenas quando o OCR do gabarito fica abaixo de 92%; ela não é uma exceção ao limite de OCR. Essa rota exige camada textual nativa, hash e cobertura de páginas, associação inequívoca de seção, ausência de duplicidades/conflitos e cobertura integral do conjunto numérico. Mesmo aprovada estruturalmente, cada resposta fica com revisão visual humana obrigatória e não pode ser publicada automaticamente.
 
 ## Metadado opcional
 
