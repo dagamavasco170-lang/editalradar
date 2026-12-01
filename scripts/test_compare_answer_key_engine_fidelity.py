@@ -53,11 +53,13 @@ class FidelityTests(unittest.TestCase):
             self.assertFalse(result["publication"]["allowed"])
 
     def test_preserves_literal_raw_tokens_including_markers_and_case(self):
-        indexed, issues = MODULE.index_candidates({"candidateMappings": [
+        candidates = [
             mapping(1, "b*"), mapping(2, "ANULADA"),
             {"sectionHeading": "Cargo - 1", "bookletNumber": "1", "questionNumber": 3,
              "rawAnswerToken": "x", "normalizedAnswer": "X"},
-        ]})
+        ]
+        indexed, issues = MODULE.index_candidates({"candidateMappings": candidates,
+            "anchoredCandidateMappings": candidates, "sectionAnchoredMappingCount": 3, "sectionCount": 1})
         self.assertEqual(indexed[("cargo - 1", "1", 1)], "b*")
         self.assertEqual(indexed[("cargo - 1", "1", 2)], "ANULADA")
         self.assertEqual(indexed[("cargo - 1", "1", 3)], "x")
