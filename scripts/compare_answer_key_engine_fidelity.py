@@ -32,9 +32,34 @@ def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str
     indexed: dict[tuple[str, str, int], str] = {}
     duplicated: set[tuple[str, str, int]] = set()
     issues: list[dict[str, Any]] = []
-    candidates = engine_report.get("candidateMappings") or []
-    if not isinstance(candidates, list):
+    raw_candidates = engine_report.get("candidateMappings") or []
+    if not isinstance(raw_candidates, list):
         return {}, [{"type": "invalid_candidate_mappings"}]
+
+    anchored_candidates = engine_report.get("anchoredCandidateMappings")
+    if isinstance(anchored_candidates, list):
+        candidates = anchored_candidates
+        excluded = max(0, len(raw_candidates) - len(candidates))
+    elif engine_report.get("sectionAnchoredMappingCount") is not None:
+        anchored_count = int(engine_report.get("sectionAnchoredMappingCount") or 0)
+        section_count = int(engine_report.get("sectionCount") or 0)
+        if anchored_count == len(raw_candidates) and section_count > 0:
+            candidates = raw_candidates
+            excluded = 0
+        else:
+            candidates = []
+            excluded = len(raw_candidates)
+    else:
+        # Fail closed: raw table candidates are not comparable until they have
+        # explicit cargo/booklet anchors. Legacy fixtures must provide anchors.
+        candidates = []
+        excluded = len(raw_candidates)
+        if raw_candidates:
+            issues.append({"type": "anchor_metadata_missing", "excludedCount": excluded})
+
+    if excluded:
+        issues.append({"type": "unanchored_candidates_excluded", "count": excluded})
+
     for item in candidates:
         if not isinstance(item, dict):
             issues.append({"type": "invalid_candidate", "candidate": repr(item)})
@@ -54,7 +79,6 @@ def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str
             continue
         indexed[key] = answer
     return indexed, issues
-
 
 def compare_reports(report_paths: list[Path], engine_names: list[str]) -> dict[str, Any]:
     reports = [json.loads(path.read_text(encoding="utf-8")) for path in report_paths]
@@ -93,6 +117,11 @@ def compare_reports(report_paths: list[Path], engine_names: list[str]) -> dict[s
         "sourceSha256": next(iter(source_hashes)),
         "engineNames": engine_names,
         "engineCounts": {name: len(index) for name, index in indexes.items()},
+        "rawCandidateCounts": {
+            name: len(engine.get("candidateMappings") or [])
+            for name, engine in engines.items()
+        },
+        "anchoredCandidateCounts": {name: len(index) for name, index in indexes.items()},
         "questionUnionCount": len(rows),
         "allEngineAgreementCount": len(full_agreement),
         "allEngineAgreement": full_agreement,
