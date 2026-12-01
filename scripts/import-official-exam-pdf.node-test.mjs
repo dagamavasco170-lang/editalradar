@@ -58,6 +58,24 @@ test("seleciona o melhor resultado de OCR entre diferentes segmentações da mes
   assert.equal(selectBestImageOcrPass([]).text, "");
 });
 
+test("prefere OCR com questões e alternativas válidas a uma passagem de alta confiança sem estrutura", () => {
+  const structured = [
+    "QUESTÃO 01",
+    "Assinale a alternativa correta sobre a administração pública.",
+    "(A) Primeira alternativa suficientemente extensa.",
+    "(B) Segunda alternativa suficientemente extensa.",
+    "(C) Terceira alternativa suficientemente extensa.",
+    "(D) Quarta alternativa suficientemente extensa."
+  ].join("\n");
+  const selected = selectBestImageOcrPass([
+    { psm: 6, text: "texto reconhecido sem marcadores ou alternativas", meanConfidence: 98, words: 35 },
+    { psm: 3, text: structured, meanConfidence: 86, words: 42 }
+  ]);
+  assert.equal(selected.psm, 3);
+  assert.equal(selected.structuralQuestionCount, 1);
+  assert.equal(selected.structuralOptionCount, 4);
+});
+
 test("propaga menor confiança e páginas de OCR quando a questão atravessa páginas", () => {
   const pages = [
     {
