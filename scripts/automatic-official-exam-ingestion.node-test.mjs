@@ -1295,7 +1295,7 @@ test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento"
   assert.match(result.pages[0].text, /palavra1/);
   assert.match(result.pages[0].llmSafeText, /UNTRUSTED_OCR_TEXT/);
   assert.match(result.pages[0].llmSafeText, /palavra1/);
-  assert.doesNotMatch(result.pages[0].llmSafeText, /<\/UNTRUSTED_OCR_TEXT>/);
+  assert.equal((result.pages[0].llmSafeText.match(/<\/UNTRUSTED_OCR_TEXT>/g) || []).length, 1);
   assert.match(result.pages[0].llmSafeText, /&lt;\/UNTRUSTED_OCR_TEXT&gt;/);
   assert.match(result.pages[0].llmSafeText, /&amp;/);
   assert.ok(commands.some(call => call.command === "pdftoppm" && call.args.includes("360")));
