@@ -22,8 +22,6 @@ concurrency:
 
 jobs:
   benchmark:
-    env:
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
     name: "Benchmark ${{ matrix.engine }}"
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -55,6 +53,7 @@ jobs:
       - name: Install Docling (pinned release)
         if: matrix.engine == 'docling'
         env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           HF_HOME: ${{ runner.temp }}/huggingface
           DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
           OMP_NUM_THREADS: "4"
@@ -69,6 +68,7 @@ jobs:
       - name: Install PaddlePaddle CPU and PP-StructureV3 (pinned releases)
         if: matrix.engine == 'paddleocr'
         env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           HF_HOME: ${{ runner.temp }}/huggingface
           PADDLE_HOME: ${{ runner.temp }}/paddle
           PADDLE_PDX_CACHE_HOME: ${{ runner.temp }}/paddlex
@@ -91,6 +91,7 @@ jobs:
 
       - name: Run ${{ matrix.engine }} extraction on official FGV PDFs
         env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           HF_HOME: ${{ runner.temp }}/huggingface
           PADDLE_HOME: ${{ runner.temp }}/paddle
           DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
