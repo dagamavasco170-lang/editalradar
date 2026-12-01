@@ -71,6 +71,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Validate benchmark code
+        run: |
+          python -m py_compile scripts/answer_key_extractor_benchmark.py scripts/compare_answer_key_engine_fidelity.py
+          python -m unittest scripts/test_answer_key_extractor_benchmark.py scripts/test_compare_answer_key_engine_fidelity.py
+          python -m py_compile scripts/structured_answer_key_extractor.py
       - name: Install Poppler and Ghostscript
         run: |
           for attempt in 1 2 3; do
@@ -114,11 +119,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "surya-ocr==0.24.0"
 
-      - name: Validate benchmark code
-        run: |
-          python -m py_compile scripts/answer_key_extractor_benchmark.py scripts/compare_answer_key_engine_fidelity.py
-          python -m unittest scripts/test_answer_key_extractor_benchmark.py scripts/test_compare_answer_key_engine_fidelity.py
-          python -m py_compile scripts/structured_answer_key_extractor.py
+
 
       - name: Run same pages through selected extractors
         env:
