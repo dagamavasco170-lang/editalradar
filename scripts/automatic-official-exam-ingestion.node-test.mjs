@@ -1266,9 +1266,12 @@ test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento"
   );
 
   assert.equal(result.pages.length, 1);
+  assert.equal(result.pages[0].ocrInitialConfidence, 84);
   assert.equal(result.pages[0].ocrConfidence, 95);
   assert.equal(result.pages[0].ocrFailed, false);
+  assert.equal(result.pages[0].ocrFallbackAttempted, true);
   assert.equal(result.pages[0].ocrPreprocessed, true);
+  assert.equal(result.pages[0].ocrRecovered, true);
   assert.equal(result.pages[0].ocrDpi, 360);
   assert.ok(commands.some(call => call.command === "pdftoppm" && call.args.includes("360")));
   assert.ok(commands.some(call => call.command === "convert" && call.args.includes("-deskew")));
@@ -1282,6 +1285,9 @@ test("segundo OCR não reduz o limite de confiança de 92 por cento", async () =
     { pdfPath: "/tmp/gabarito.pdf", execFileSyncImpl: run }
   );
 
+  assert.equal(result.pages[0].ocrInitialConfidence, 91);
   assert.equal(result.pages[0].ocrConfidence, 91);
   assert.equal(result.pages[0].ocrFailed, true);
+  assert.equal(result.pages[0].ocrFallbackAttempted, true);
+  assert.equal(result.pages[0].ocrRecovered, false);
 });
