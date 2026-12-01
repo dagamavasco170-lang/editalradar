@@ -12,7 +12,9 @@ SPEC.loader.exec_module(MODULE)
 
 def report(engine, mappings, sha="same-pdf"):
     return {"source": {"sha256": sha}, "engines": {engine: {
-        "status": "success", "candidateMappings": mappings
+        "status": "success", "candidateMappings": mappings,
+        "anchoredCandidateMappings": mappings,
+        "sectionAnchoredMappingCount": len(mappings), "sectionCount": 1
     }}}
 
 
@@ -69,6 +71,23 @@ class FidelityTests(unittest.TestCase):
             b = self.write(report("b", [mapping(1, "B")], "pdf-b"), folder, "b.json")
             with self.assertRaises(ValueError):
                 MODULE.compare_reports([a, b], ["a", "b"])
+
+    def test_unanchored_raw_candidates_are_excluded(self):
+        report = {"candidateMappings": [mapping(1, "B"), mapping(2, "C")],
+                  "anchoredCandidateMappings": [],
+                  "sectionAnchoredMappingCount": 0, "sectionCount": 0}
+        indexed, issues = MODULE.index_candidates(report)
+        self.assertEqual(indexed, {})
+        self.assertIn("unanchored_candidates_excluded", {item["type"] for item in issues})
+
+    def test_uses_only_explicitly_anchored_subset(self):
+        report = {"candidateMappings": [mapping(1, "B"), mapping(2, "C")],
+                  "anchoredCandidateMappings": [mapping(1, "B")],
+                  "sectionAnchoredMappingCount": 1, "sectionCount": 1}
+        indexed, issues = MODULE.index_candidates(report)
+        self.assertEqual(len(indexed), 1)
+        self.assertEqual(indexed[("cargo - 1", "1", 1)], "B")
+        self.assertIn("unanchored_candidates_excluded", {item["type"] for item in issues})
 
     def test_duplicate_question_key_is_fail_closed(self):
         duplicate = [mapping(1, "B"), mapping(1, "C"), mapping(1, "A")]
