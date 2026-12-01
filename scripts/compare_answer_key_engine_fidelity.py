@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +44,8 @@ def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str
             issues.append({"type": "invalid_candidate", "candidate": repr(item)})
             continue
         key = mapping_key(item)
-        answer = normalize_answer(item.get("normalizedAnswer") or item.get("rawAnswerToken"))
+        raw_answer = item.get("rawAnswerToken")
+        answer = str(raw_answer) if raw_answer is not None else str(item.get("normalizedAnswer") or "")
         if key is None or not answer:
             issues.append({"type": "invalid_mapping_identity_or_answer", "candidate": item})
             continue
@@ -127,7 +127,7 @@ def markdown(result: dict[str, Any]) -> str:
         "|---|---:|",
     ]
     lines.extend(f"| {name} | {count} |" for name, count in result["engineCounts"].items())
-    lines.extend(["", "| Caderno/seção | Questão | " + " | ".join(result["engineNames"]) + " | Concordância |", "|---|---:|" + "---:|" * len(result["engineNames"]) + "---|"])
+    lines.extend(["", "| Caderno/seção | Questão | " + " | ".join(result["engineNames"]) + " | Concordância |", "|---|---:|" + "---|" * len(result["engineNames"]) + "---|"])
     for row in result["questions"]:
         heading = row["sectionHeading"].replace("|", "\\|")
         values = [row["answers"][name] or "—" for name in result["engineNames"]]
