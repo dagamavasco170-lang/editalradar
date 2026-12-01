@@ -12,6 +12,8 @@ import base64
 import csv
 import hashlib
 import html
+import ipaddress
+import socket
 from html.parser import HTMLParser
 import json
 import os
@@ -44,37 +46,79 @@ def is_allowed_fgv_url(url: str) -> bool:
     return parsed.scheme == "https" and (host == "fgv.br" or host.endswith(".fgv.br"))
 
 
-def download_official_pdf(url: str, destination: Path) -> dict[str, Any]:
+def validate_public_fgv_url(url: str) -> list[str]:
+    """Validate every download hop and reject non-public DNS destinations."""
     if not is_allowed_fgv_url(url):
         raise ValueError("O benchmark aceita somente URLs HTTPS oficiais *.fgv.br.")
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": USER_AGENT, "Accept": "application/pdf,*/*;q=0.8"},
-    )
-    digest = hashlib.sha256()
-    chunks: list[bytes] = []
-    total = 0
-    with urllib.request.urlopen(request, timeout=120) as response:
-        final_url = response.geturl()
-        if not is_allowed_fgv_url(final_url):
-            raise ValueError("Redirecionamento para host não autorizado.")
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > MAX_PDF_BYTES:
-                raise ValueError("PDF oficial excede o limite de 25 MiB.")
-            digest.update(chunk)
-            chunks.append(chunk)
-    body = b"".join(chunks)
-    if len(body) < 8 or not body.startswith(b"%PDF-"):
-        raise ValueError("A URL oficial não retornou um PDF válido.")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_suffix(destination.suffix + ".tmp")
-    temporary.write_bytes(body)
-    temporary.replace(destination)
-    return {"url": final_url, "bytes": len(body), "sha256": digest.hexdigest()}
+    parsed = urllib.parse.urlparse(url)
+    if parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise ValueError("URL oficial contém credenciais ou porta não permitida.")
+    host = parsed.hostname or ""
+    try:
+        resolved = sorted({item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)})
+    except OSError as exc:
+        raise ValueError("Falha ao resolver o host oficial.") from exc
+    if not resolved:
+        raise ValueError("Host oficial não possui endereços resolvidos.")
+    for address in resolved:
+        ip = ipaddress.ip_address(address)
+        if not ip.is_global or ip.is_multicast or ip.is_unspecified or ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_reserved:
+            raise ValueError("Host oficial resolveu para endereço IP não público.")
+    return resolved
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def download_official_pdf(url: str, destination: Path) -> dict[str, Any]:
+    current_url = url
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    for redirect_count in range(MAX_REDIRECTS + 1):
+        validate_public_fgv_url(current_url)
+        request = urllib.request.Request(
+            current_url,
+            headers={"User-Agent": USER_AGENT, "Accept": "application/pdf,*/*;q=0.8"},
+        )
+        try:
+            response = opener.open(request, timeout=120)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                location = exc.headers.get("Location")
+                exc.close()
+                if not location:
+                    raise ValueError("Redirecionamento sem destino.") from exc
+                if redirect_count >= MAX_REDIRECTS:
+                    raise ValueError("Limite de redirecionamentos excedido.") from exc
+                current_url = urllib.parse.urljoin(current_url, location)
+                continue
+            raise
+        with response:
+            final_url = response.geturl()
+            if final_url != current_url:
+                raise ValueError("O downloader não pode seguir redirecionamentos automaticamente.")
+            digest = hashlib.sha256()
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_PDF_BYTES:
+                    raise ValueError("PDF oficial excede o limite de 25 MiB.")
+                digest.update(chunk)
+                chunks.append(chunk)
+        body = b"".join(chunks)
+        if len(body) < 8 or not body.startswith(b"%PDF-"):
+            raise ValueError("A URL oficial não retornou um PDF válido.")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_suffix(destination.suffix + ".tmp")
+        temporary.write_bytes(body)
+        temporary.replace(destination)
+        return {"url": current_url, "bytes": len(body), "sha256": digest.hexdigest()}
+    raise ValueError("Não foi possível resolver os redirecionamentos do PDF oficial.")
 
 
 def sha256_file(path: Path) -> str:
