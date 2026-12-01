@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().with_name("answer_key_extractor_benchmark.py")
 SPEC = importlib.util.spec_from_file_location("answer_key_extractor_benchmark", SCRIPT)
@@ -10,6 +11,28 @@ SPEC.loader.exec_module(MODULE)
 
 
 class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
+    def test_rejects_non_official_download_hosts(self):
+        with self.assertRaises(ValueError):
+            MODULE.validate_public_fgv_url("https://example.com/file.pdf")
+        with self.assertRaises(ValueError):
+            MODULE.validate_public_fgv_url("http://conhecimento.fgv.br/file.pdf")
+        with self.assertRaises(ValueError):
+            MODULE.validate_public_fgv_url("https://user:pass@conhecimento.fgv.br/file.pdf")
+
+    @patch.object(MODULE.socket, "getaddrinfo", return_value=[
+        (2, 1, 6, "", ("127.0.0.1", 443)),
+    ])
+    def test_rejects_official_hostname_resolving_to_loopback(self, _mock_dns):
+        with self.assertRaises(ValueError):
+            MODULE.validate_public_fgv_url("https://conhecimento.fgv.br/file.pdf")
+
+    @patch.object(MODULE.socket, "getaddrinfo", return_value=[
+        (2, 1, 6, "", ("10.0.0.5", 443)),
+    ])
+    def test_rejects_official_hostname_resolving_to_private_address(self, _mock_dns):
+        with self.assertRaises(ValueError):
+            MODULE.validate_public_fgv_url("https://conhecimento.fgv.br/file.pdf")
+
     def test_parses_page_ranges_and_deduplicates(self):
         self.assertEqual(
             MODULE.parse_page_selection("1-4,4,7,9-10", 12),
