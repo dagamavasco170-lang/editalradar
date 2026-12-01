@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().with_name("answer_key_extractor_benchmark.py")
