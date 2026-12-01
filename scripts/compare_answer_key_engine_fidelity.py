@@ -118,7 +118,7 @@ def compare_reports(report_paths: list[Path], engine_names: list[str]) -> dict[s
         "engineNames": engine_names,
         "engineCounts": {name: len(index) for name, index in indexes.items()},
         "rawCandidateCounts": {
-            name: len(engine.get("candidateMappings") or [])
+            name: int(engine.get("rawCandidateMappingCount") or len(engine.get("candidateMappings") or []))
             for name, engine in engines.items()
         },
         "anchoredCandidateCounts": {name: len(index) for name, index in indexes.items()},
