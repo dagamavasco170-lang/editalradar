@@ -4,9 +4,19 @@ on:
   pull_request:
     paths:
       - "scripts/pdf-extractor-benchmark.py"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/test_structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
+      - "scripts/verify_answer_key_geometry.py"
+      - "scripts/test_verify_answer_key_geometry.py"
+      - "scripts/requirements-pdf-verification.txt"
       - "scripts/pdf-extractor-benchmark-sources.json"
       - "scripts/evaluate-pdf-extractor-benchmark.mjs"
       - "scripts/evaluate-pdf-extractor-benchmark.node-test.mjs"
+      - "scripts/answer_key_extractor_benchmark.py"
+      - "scripts/test_answer_key_extractor_benchmark.py"
+      - "docs/answer-key-extractor-benchmark.md"
+      - ".github/workflows/benchmark-official-answer-key-extractors.yml"
       - ".github/workflows/benchmark-open-source-pdf-extractors.yml"
   workflow_dispatch:
 
@@ -50,6 +60,7 @@ jobs:
       - name: Install Docling (pinned release)
         if: matrix.engine == 'docling'
         env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           HF_HOME: ${{ runner.temp }}/huggingface
           DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
           OMP_NUM_THREADS: "4"
@@ -57,11 +68,14 @@ jobs:
           MKL_NUM_THREADS: "4"
         run: |
           python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+          python -m unittest scripts/test_structured_answer_key_extractor.py
           python -m pip install "docling==2.154.0"
 
       - name: Install PaddlePaddle CPU and PP-StructureV3 (pinned releases)
         if: matrix.engine == 'paddleocr'
         env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           HF_HOME: ${{ runner.temp }}/huggingface
           PADDLE_HOME: ${{ runner.temp }}/paddle
           PADDLE_PDX_CACHE_HOME: ${{ runner.temp }}/paddlex
@@ -70,6 +84,8 @@ jobs:
           MKL_NUM_THREADS: "4"
         run: |
           python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+          python -m unittest scripts/test_structured_answer_key_extractor.py
           python -m pip install "paddlepaddle==3.2.0" \
             -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
           python -m pip install "paddleocr[doc-parser]==3.7.0"
@@ -77,11 +93,14 @@ jobs:
       - name: Validate benchmark scripts
         run: |
           python -m py_compile scripts/pdf-extractor-benchmark.py
+          python -m py_compile scripts/answer_key_extractor_benchmark.py
+          python -m unittest scripts/test_answer_key_extractor_benchmark.py
           node --check scripts/evaluate-pdf-extractor-benchmark.mjs
           node --test scripts/evaluate-pdf-extractor-benchmark.node-test.mjs
 
       - name: Run ${{ matrix.engine }} extraction on official FGV PDFs
         env:
+          HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           HF_HOME: ${{ runner.temp }}/huggingface
           PADDLE_HOME: ${{ runner.temp }}/paddle
           DOCLING_CACHE_DIR: ${{ runner.temp }}/docling
@@ -114,5 +133,108 @@ jobs:
         with:
           name: benchmark-pdf-${{ matrix.engine }}-${{ github.run_id }}
           path: .cache/pdf-extractor-benchmark/
+          if-no-files-found: warn
+          retention-days: 30
+  answer-key-benchmark:
+    name: "Gabarito oficial — ${{ matrix.engine }}"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [camelot, tesseract, docling, paddleocr, opendataloader]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Configure Java 17 for OpenDataLoader
+        if: matrix.engine == 'opendataloader'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Poppler, Ghostscript and Tesseract Portuguese
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils ghostscript tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+
+      - name: Install Camelot and pdfplumber
+        if: matrix.engine == 'camelot'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+
+      - name: Install Docling for official answer-key pages
+        if: matrix.engine == 'docling'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "docling==2.154.0"
+
+      - name: Install PaddleOCR CPU for official answer-key pages
+        if: matrix.engine == 'paddleocr'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "paddlepaddle==3.2.0" \
+            -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+          python -m pip install "paddleocr[doc-parser]==3.7.0"
+
+      - name: Install OpenDataLoader local engine
+        if: matrix.engine == 'opendataloader'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "opendataloader-pdf==2.5.24"
+
+      - name: Install PyMuPDF for full-document cell verification
+        if: matrix.engine == 'camelot'
+        run: |
+          python -m pip install -r scripts/requirements-pdf-verification.txt
+
+      - name: Validate answer-key benchmark and fixtures
+        run: |
+          python -m py_compile scripts/answer_key_extractor_benchmark.py
+          python -m py_compile scripts/structured_answer_key_extractor.py
+          python -m py_compile scripts/verify_answer_key_geometry.py
+          python -m unittest scripts/test_answer_key_extractor_benchmark.py scripts/test_structured_answer_key_extractor.py
+          if [ "${{ matrix.engine }}" = "camelot" ]; then
+            python -m unittest scripts/test_verify_answer_key_geometry.py
+          fi
+
+      - name: Run selected pages from the official DATAPREV/FGV answer key
+        run: |
+          python scripts/answer_key_extractor_benchmark.py \
+            --engine "${{ matrix.engine }}" \
+            --url "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf" \
+            --pages "1-6,10,11,14,17,21" \
+            --work-dir .cache/answer-key-benchmark/work \
+            --output .cache/answer-key-benchmark/report.json
+          cat .cache/answer-key-benchmark/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify every Camelot cell against the entire official PDF
+        if: matrix.engine == 'camelot'
+        run: |
+          python scripts/verify_answer_key_geometry.py \
+            --pdf .cache/answer-key-benchmark/work/official-answer-key.pdf \
+            --report .cache/answer-key-benchmark/report.json \
+            --engine camelot \
+            --expected-questions 70 \
+            --expected-sections 41 \
+            --output .cache/answer-key-benchmark/geometry-verification.json
+          cat .cache/answer-key-benchmark/geometry-verification.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload isolated benchmark results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: answer-key-benchmark-${{ matrix.engine }}-${{ github.run_id }}
+          path: .cache/answer-key-benchmark/
           if-no-files-found: warn
           retention-days: 30
