@@ -1120,6 +1120,13 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
   const warnings = [];
   const fallbackLimit = Math.max(0, Math.min(MAX_SOURCE_PAGES, Number(maxHighResolutionFallbackPages) || 0));
   let fallbackPagesAttempted = 0;
+  const sanitizeOcrTextForLlm = (value) => {
+    const raw = String(value || "");
+    const noControlChars = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ");
+    const compact = noControlChars.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    const truncated = compact.slice(0, 12000);
+    return "<UNTRUSTED_OCR_TEXT>\n" + truncated + "\n</UNTRUSTED_OCR_TEXT>";
+  };
   const runTesseract = (imagePath, psm) => {
     const tsv = execFileSyncImpl("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], {
       encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 60000, windowsHide: true,
@@ -1199,7 +1206,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
     pages.push({
       page: Number(pageNumber),
-      text: ocr.text,
+      text: sanitizeOcrTextForLlm(ocr.text),
       extractionMode: "rendered_page_image_ocr",
       ocrUsed: true,
       ocrConfidence: ocr.meanConfidence,
