@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   benchmark:
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
     name: "Benchmark ${{ matrix.engine }}"
     runs-on: ubuntu-latest
     timeout-minutes: 150

@@ -232,6 +232,8 @@ def extract_table_mappings(
         if len(answer_candidates) != 1:
             continue
         answer_row_index, answers = answer_candidates[0]
+        if [item["columnIndex"] for item in numbers] != [item["columnIndex"] for item in answers]:
+            continue
         for number, answer in zip(numbers, answers):
             question_number = number["questionNumber"]
             if question_number in seen:

@@ -37,6 +37,14 @@ class StructuredAnswerKeyExtractorTests(unittest.TestCase):
         self.assertEqual(annulled["rawAnswerToken"], "*")
         self.assertEqual(annulled["normalizedAnswer"], "ANULADA")
 
+    def test_rejects_equal_counts_when_number_and_answer_cells_are_in_different_columns(self):
+        matrix = [
+            ["1", "2", "3", "4", "5", ""],
+            ["", "A", "B", "C", "D", "E"],
+        ]
+        mappings = extract_table_mappings(matrix)
+        self.assertEqual(mappings, [])
+
     def test_extracts_vertical_question_answer_pairs(self):
         matrix = [
             ["1", "B"],
