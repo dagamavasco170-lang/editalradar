@@ -550,6 +550,56 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         }), [])
         self.assertEqual(MODULE.failed_engine_names({"engines": {"bad": 1}}), ["bad"])
 
+    def test_docling_passes_page_records_not_dict_keys_to_heading_helpers(self):
+        import sys
+        from pathlib import Path
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import patch
+
+        class FakeDocument:
+            pages = {1: object()}
+
+            def export_to_text(self, page_no, page_break_placeholder=None):
+                return "official page text"
+
+            def iterate_items(self):
+                return iter([])
+
+        class FakeConverter:
+            def __init__(self, format_options):
+                self.format_options = format_options
+
+            def convert(self, pdf_path):
+                return SimpleNamespace(document=FakeDocument())
+
+        docling = ModuleType("docling")
+        docling.__path__ = []
+        datamodel = ModuleType("docling.datamodel")
+        datamodel.__path__ = []
+        base_models = ModuleType("docling.datamodel.base_models")
+        base_models.InputFormat = SimpleNamespace(PDF="pdf")
+        pipeline_options = ModuleType("docling.datamodel.pipeline_options")
+        pipeline_options.PdfPipelineOptions = lambda: SimpleNamespace(do_ocr=True)
+        document_converter = ModuleType("docling.document_converter")
+        document_converter.DocumentConverter = FakeConverter
+        document_converter.PdfFormatOption = lambda pipeline_options: pipeline_options
+
+        modules = {
+            "docling": docling,
+            "docling.datamodel": datamodel,
+            "docling.datamodel.base_models": base_models,
+            "docling.datamodel.pipeline_options": pipeline_options,
+            "docling.document_converter": document_converter,
+        }
+        with patch.dict(sys.modules, modules):
+            with patch.object(MODULE, "extract_native_section_headings", return_value={}):
+                pages = MODULE.run_docling(Path("official.pdf"), [1])
+
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0]["page"], 1)
+        self.assertEqual(pages[0]["text"], "official page text")
+        self.assertEqual(pages[0]["tableHeadings"], [])
+
     def test_paddleocr_passes_page_records_not_dict_keys_to_heading_helpers(self):
         from pathlib import Path
         from types import SimpleNamespace
