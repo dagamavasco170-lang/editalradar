@@ -19,7 +19,9 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import time
+import traceback
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -1210,6 +1212,17 @@ def anchor_camelot_section_mappings(
     }
 
 
+def failed_engine_names(report: dict[str, Any]) -> list[str]:
+    """Return engines without a successful result so CI cannot hide adapter failures."""
+    engines = report.get("engines")
+    if not isinstance(engines, dict):
+        return ["<invalid-report>"]
+    return sorted(
+        name for name, result in engines.items()
+        if not isinstance(result, dict) or result.get("status") != "success"
+    )
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     lines = [
         "# Benchmark de extratores de gabarito — EditalRadar",
@@ -1323,16 +1336,19 @@ def main() -> int:
             else:
                 raise ValueError("Motor não suportado.")
         except Exception as error:
+            error_traceback = traceback.format_exc(limit=30)
             result = {
                 "engine": engine,
                 "status": "error",
                 "error": f"{type(error).__name__}: {error}",
+                "errorTraceback": error_traceback[-16000:],
                 "elapsedSeconds": round(time.perf_counter() - started, 3),
                 "pageCount": 0,
                 "blockCount": 0,
                 "tableCount": 0,
                 "requiresHumanReview": True,
             }
+            print(f"\\nFalha no motor {engine}:\\n{error_traceback}", file=sys.stderr)
         report["engines"][engine] = result
 
     report["finishedAt"] = datetime.now(timezone.utc).isoformat()
@@ -1341,7 +1357,11 @@ def main() -> int:
     markdown_path = args.output.with_suffix(".md")
     markdown_path.write_text(render_markdown(report), encoding="utf-8")
     print(render_markdown(report))
-    # Engine failure fica descrita no relatório; benchmark nunca publica nada.
+    # O artefato é preservado, mas CI falha quando qualquer adaptador falha.
+    failed = failed_engine_names(report)
+    if failed:
+        print("Motores sem execução válida: " + ", ".join(failed), file=sys.stderr)
+        return 1
     return 0
 
 
