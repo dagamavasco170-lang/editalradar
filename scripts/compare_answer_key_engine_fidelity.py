@@ -148,10 +148,20 @@ def markdown(result: dict[str, Any]) -> str:
         f"- Divergências: {len(result['conflicts'])}",
         "- Publicação permitida: **não**",
         "- Revisão visual humana obrigatória: **sim**", "",
-        "| Motor | Mapeamentos únicos |",
-        "|---|---:|",
+        "| Motor | Candidatos brutos | Mapeamentos ancorados |",
+        "|---|---:|---:|",
     ]
-    lines.extend(f"| {name} | {count} |" for name, count in result["engineCounts"].items())
+    lines.extend(
+        f"| {name} | {result['rawCandidateCounts'].get(name, 0)} | {result['anchoredCandidateCounts'].get(name, count)} |"
+        for name, count in result["engineCounts"].items()
+    )
+    lines.extend(["", "## Candidatos excluídos por falta de ancoragem", ""])
+    for name, issues in result["issuesByEngine"].items():
+        excluded = sum(int(issue.get("count") or issue.get("excludedCount") or 0)
+                       for issue in issues if issue.get("type") == "unanchored_candidates_excluded")
+        if excluded:
+            lines.append(f"- **{name}**: {excluded} candidatos brutos excluídos da comparação.")
+    lines.append("")
     lines.extend(["", "| Caderno/seção | Questão | " + " | ".join(result["engineNames"]) + " | Concordância |", "|---|---:|" + "---|" * len(result["engineNames"]) + "---|"])
     for row in result["questions"]:
         heading = row["sectionHeading"].replace("|", "\\|")
