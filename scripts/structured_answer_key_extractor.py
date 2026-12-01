@@ -193,6 +193,7 @@ def extract_vertical_table_mappings(
                 "numberRowIndex": row_index,
                 "answerRowIndex": row_index,
                 "columnIndex": number_column,
+                "answerColumnIndex": answer_column,
                 "questionCellBBox": number_cell,
                 "answerCellBBox": answer_cell,
             })
@@ -248,6 +249,7 @@ def extract_table_mappings(
                 "numberRowIndex": row_index,
                 "answerRowIndex": answer_row_index,
                 "columnIndex": number["columnIndex"],
+                "answerColumnIndex": answer["columnIndex"],
                 "questionCellBBox": number["cellBBox"],
                 "answerCellBBox": answer["cellBBox"],
             })
