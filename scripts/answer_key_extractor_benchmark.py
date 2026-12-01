@@ -766,7 +766,11 @@ def anchor_camelot_section_mappings(
             duplicate_sections += 1
         if section.get("conflictingNumbers"):
             conflicting_sections += 1
-        if not section.get("eligibleForParsing", True):
+        if (
+            section.get("eligibleForParsing") is False
+            or section.get("duplicateNumbers")
+            or section.get("conflictingNumbers")
+        ):
             ineligible_sections.append(section)
             continue
 
