@@ -124,11 +124,12 @@ jobs:
           HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
           SURYA_INFERENCE_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.SURYA_INFERENCE_API_KEY || '' }}
           LIGHTONOCR_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.LIGHTONOCR_API_KEY || '' }}
+          PAGES: ${{ inputs.pages || '1-6,10,11,14,17,21' }}
         run: |
           python scripts/answer_key_extractor_benchmark.py \
             --engine "${{ inputs.engine || 'docling' }}" \
             --url "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf" \
-            --pages "${{ inputs.pages || '1-6,10,11,14,17,21' }}" \
+            --pages "$PAGES" \
             --work-dir .cache/answer-key-benchmark/work \
             --output .cache/answer-key-benchmark/report.json
 
