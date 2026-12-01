@@ -338,6 +338,52 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(MODULE.split_opendataloader_answer_cell("70\n*"), ("70", "*"))
 
 
+    def test_engine_section_metrics_preserve_raw_candidates_and_count_only_complete_tables(self):
+        mappings = [
+            {
+                "page": 1,
+                "tableIndex": 0,
+                "sectionHeading": "Cargo Completo - 1",
+                "headingSource": "native-pdf-text-order-validated",
+                "questionNumber": number,
+                "rawAnswerToken": "B",
+                "tableDuplicateNumbers": [],
+            }
+            for number in range(1, 71)
+        ]
+        mappings.extend(
+            {
+                "page": 2,
+                "tableIndex": 0,
+                "sectionHeading": "Cargo Incompleto - 1",
+                "headingSource": "native-pdf-text-order-validated",
+                "questionNumber": number,
+                "rawAnswerToken": "A",
+                "tableDuplicateNumbers": [],
+            }
+            for number in range(1, 70)
+        )
+        result = {
+            "candidateMappings": mappings,
+            "candidateMappingCount": len(mappings),
+            "rawCandidateMappings": list(mappings),
+            "rawCandidateMappingCount": len(mappings),
+        }
+
+        MODULE.apply_engine_section_anchors(result)
+
+        self.assertEqual(result["sectionCount"], 1)
+        self.assertEqual(result["sectionAnchoredMappingCount"], 70)
+        self.assertEqual(result["sectionsWithWrongQuestionCoverage"], 1)
+        self.assertEqual(result["candidateMappingCount"], 139)
+        self.assertEqual(result["rawCandidateMappingCount"], 139)
+        self.assertEqual(len(result["candidateMappings"]), 139)
+        self.assertEqual(len(result["anchoredCandidateMappings"]), 70)
+        self.assertEqual(
+            result["anchoredSections"][0]["heading"],
+            "Cargo Completo - 1",
+        )
+
     def test_generic_engine_anchor_rejects_tables_with_duplicate_numbers(self):
         mappings = [
             {
