@@ -9,6 +9,12 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const DAILY_TOPIC_LIMIT = 8;
 const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 
+// Official-PDF fidelity policy: do not create exam-bank questions from general web articles.
+export const GENERAL_WEB_QUESTION_GENERATION_ENABLED = false;
+export function shouldRunGeneralWebQuestionGeneration() {
+  return GENERAL_WEB_QUESTION_GENERATION_ENABLED;
+}
+
 const authHeaders = {
   apikey: SERVICE_KEY,
   "Content-Type": "application/json"
@@ -268,6 +274,11 @@ function getJwtRole(value) {
 }
 
 async function main() {
+  if (!shouldRunGeneralWebQuestionGeneration()) {
+    console.log("Geração de questões por fontes web está pausada até a integração da transcrição fiel de PDFs oficiais.");
+    console.log("Esta execução não consulta Supabase nem chama Gemini; nenhuma questão será criada.");
+    return;
+  }
   if (!SUPABASE_URL || !SERVICE_KEY) {
     throw new Error("Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos GitHub Actions Secrets.");
   }
