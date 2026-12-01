@@ -32,3 +32,10 @@ O prompt-base exige uso exclusivo da evidência contextual, trata o conteúdo de
 `node --test scripts/official-question-context.node-test.mjs`
 
 A integração futura deve buscar apenas registros verificados, passar os campos de validação explícitos, usar `serializedContext` como payload de dados separado das instruções e registrar IDs/hash de evidência na resposta. Nenhuma publicação automática deve ser adicionada.
+
+## Adaptador para o banco real
+
+`src/radar-ai/official-question-db-adapter.js` converte registros de `study_questions`, `study_exam_question_imports` e `study_question_answers` para o contrato de contexto. Exige publicação revisada (`admin_approved`), import status `published`, direitos aceitos, vínculo de ID, hash/página/número/URL idênticos e confirmação de divulgação oficial quando `rights_basis=official_publication`. O adapter retorna `null` se qualquer condição falhar. Testes: `scripts/official-question-db-adapter.node-test.mjs`.
+
+
+A integração com o endpoint `radar-ai-tutor` ainda não foi ativada nesta PR: ela requer adaptar o carregamento de dados para consultar a fila de importação vinculada e validar a resposta antes do envio ao modelo. O endpoint existente continua sem alteração, evitando regressão no contrato atual.
