@@ -219,7 +219,7 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
                 "conflictingNumbers": [],
             },
         ]
-        result = MODULE.anchor_camelot_section_mappings(sections, [1, 2])
+        result = MODULE.anchor_camelot_section_mappings(sections, [1, 2], expected_questions_per_section=2)
         self.assertEqual(result["sectionCount"], 1)
         self.assertEqual(result["sectionAnchoredMappingCount"], 2)
         self.assertEqual(result["partialSectionsExcluded"], 1)
@@ -237,11 +237,33 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
             "duplicateNumbers": [1],
             "conflictingNumbers": [1],
         }]
-        result = MODULE.anchor_camelot_section_mappings(sections, [1])
-        self.assertEqual(result["sectionCount"], 1)
+        result = MODULE.anchor_camelot_section_mappings(sections, [1], expected_questions_per_section=1)
+        self.assertEqual(result["sectionCount"], 0)
         self.assertEqual(result["sectionsWithDuplicates"], 1)
         self.assertEqual(result["sectionsWithConflicts"], 1)
-        self.assertEqual(result["sectionAnchoredMappingCount"], 1)
+        self.assertEqual(result["ineligibleSectionsExcluded"], 1)
+        self.assertEqual(result["sectionAnchoredMappingCount"], 0)
+
+
+    def test_does_not_anchor_section_with_incomplete_question_sequence(self):
+        section = {
+            "heading": "Cargo A - 1",
+            "role": "Cargo A",
+            "bookletNumber": "1",
+            "shift": "",
+            "pageNumbers": [1],
+            "mappings": [
+                {"questionNumber": 1, "rawAnswerToken": "B"},
+                {"questionNumber": 3, "rawAnswerToken": "D"},
+            ],
+            "duplicateNumbers": [],
+            "conflictingNumbers": [],
+            "eligibleForParsing": True,
+        }
+        result = MODULE.anchor_camelot_section_mappings([section], [1], expected_questions_per_section=3)
+        self.assertEqual(result["sectionCount"], 0)
+        self.assertEqual(result["sectionsWithWrongQuestionCoverage"], 1)
+        self.assertEqual(result["sectionAnchoredMappingCount"], 0)
 
 if __name__ == "__main__":
     unittest.main()

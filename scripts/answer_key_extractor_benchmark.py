@@ -744,20 +744,45 @@ def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **e
 def anchor_camelot_section_mappings(
     sections: list[dict[str, Any]],
     selected_pages: list[int],
+    expected_questions_per_section: int = 70,
 ) -> dict[str, Any]:
     """Keep only mappings attached to an explicit official cargo/booklet heading."""
     selected = {int(number) for number in selected_pages}
     anchored: list[dict[str, Any]] = []
     accepted_sections: list[dict[str, Any]] = []
     partial_sections: list[dict[str, Any]] = []
+    ineligible_sections: list[dict[str, Any]] = []
+    incomplete_sections: list[dict[str, Any]] = []
+    duplicate_sections = 0
+    conflicting_sections = 0
     for section in sections or []:
         section_pages = sorted({int(number) for number in section.get("pageNumbers", [])})
         if not section_pages or not set(section_pages).issubset(selected):
             if set(section_pages) & selected:
                 partial_sections.append(section)
             continue
+
+        if section.get("duplicateNumbers"):
+            duplicate_sections += 1
+        if section.get("conflictingNumbers"):
+            conflicting_sections += 1
+        if not section.get("eligibleForParsing", True):
+            ineligible_sections.append(section)
+            continue
+
+        mappings = section.get("mappings", []) or []
+        question_numbers = sorted(
+            int(mapping.get("questionNumber", -1))
+            for mapping in mappings
+            if str(mapping.get("questionNumber", "")).isdigit()
+        )
+        expected_numbers = list(range(1, expected_questions_per_section + 1))
+        if question_numbers != expected_numbers:
+            incomplete_sections.append(section)
+            continue
+
         accepted_sections.append(section)
-        for mapping in section.get("mappings", []) or []:
+        for mapping in mappings:
             anchored.append({
                 **mapping,
                 "sectionHeading": section.get("heading"),
@@ -773,9 +798,12 @@ def anchor_camelot_section_mappings(
         "candidateMappingCount": len(anchored),
         "sectionCount": len(accepted_sections),
         "sectionAnchoredMappingCount": len(anchored),
-        "sectionsWithDuplicates": sum(1 for section in accepted_sections if section.get("duplicateNumbers")),
-        "sectionsWithConflicts": sum(1 for section in accepted_sections if section.get("conflictingNumbers")),
+        "sectionsWithDuplicates": duplicate_sections,
+        "sectionsWithConflicts": conflicting_sections,
+        "ineligibleSectionsExcluded": len(ineligible_sections),
+        "sectionsWithWrongQuestionCoverage": len(incomplete_sections),
         "partialSectionsExcluded": len(partial_sections),
+        "expectedQuestionsPerSection": expected_questions_per_section,
         "sectionMappings": accepted_sections,
         "anchorSource": "official-cargo-booklet-heading-and-native-cell-geometry",
     }
@@ -820,6 +848,7 @@ def main() -> int:
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--pdf", type=Path)
     parser.add_argument("--pages", default=DEFAULT_PAGES)
+    parser.add_argument("--expected-questions-per-section", type=int, default=70)
     parser.add_argument("--output", type=Path, default=Path(".cache/answer-key-benchmark/report.json"))
     parser.add_argument("--work-dir", type=Path, default=Path(".cache/answer-key-benchmark/work"))
     args = parser.parse_args()
@@ -858,7 +887,9 @@ def main() -> int:
                 result = summarize_engine(engine, pages, time.perf_counter() - started,
                                           sections=raw["sections"], diagnostics=raw["diagnostics"],
                                           source=raw["source"])
-                section_metrics = anchor_camelot_section_mappings(raw["sections"], selected_pages)
+                section_metrics = anchor_camelot_section_mappings(
+                    raw["sections"], selected_pages, args.expected_questions_per_section
+                )
                 raw_candidate_count = result["rawCandidateMappingCount"]
                 result.update(section_metrics)
                 result["rawCandidateMappingCount"] = raw_candidate_count
