@@ -1344,6 +1344,6 @@ test("OCR confiante não interrompe segmentações e aciona alta resolução dia
   assert.equal(result.pages[0].ocrFallbackReason, "structural_question_loss");
   assert.equal(result.pages[0].ocrFallbackAttempted, true);
   assert.ok(commands.some(call => call.command === "pdftoppm"));
-  assert.deepEqual(commands.filter(call => call.command === "tesseract" && !call.args[0].endsWith("-enhanced.png")).map(call => call.args[4]), ["3", "4", "6", "11"]);
+  assert.deepEqual(commands.filter(call => call.command === "tesseract" && !call.args[0].endsWith("-enhanced.png")).map(call => call.args[5]), ["3", "4", "6", "11"]);
   assert.equal(commands.filter(call => call.command === "tesseract" && call.args[0].endsWith("-enhanced.png")).length, 4);
 });
