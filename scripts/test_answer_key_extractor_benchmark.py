@@ -183,14 +183,65 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
 
 
     def test_extracts_only_aligned_tesseract_number_and_answer_rows(self):
-        horizontal = MODULE.extract_aligned_text_tables("1 2 3 4 5\\nB A C * E")
+        horizontal = MODULE.extract_aligned_text_tables("1 2 3 4 5\nB A C * E")
         self.assertEqual(horizontal, [[["1", "2", "3", "4", "5"], ["B", "A", "C", "*", "E"]]])
 
         vertical = MODULE.extract_aligned_text_tables("1 B 2 A 3 C 4 * 5 E")
         self.assertEqual(vertical, [[["1", "B"], ["2", "A"], ["3", "C"], ["4", "*"], ["5", "E"]]])
 
     def test_rejects_tesseract_rows_with_mismatched_number_and_answer_counts(self):
-        self.assertEqual(MODULE.extract_aligned_text_tables("1 2 3 4 5\\nA B C D"), [])
+        self.assertEqual(MODULE.extract_aligned_text_tables("1 2 3 4 5\nA B C D"), [])
+
+
+    def test_anchors_camelot_mappings_only_to_complete_cargo_booklet_sections(self):
+        sections = [
+            {
+                "heading": "Cargo A - 1",
+                "role": "Cargo A",
+                "bookletNumber": "1",
+                "shift": "",
+                "pageNumbers": [1],
+                "mappings": [
+                    {"questionNumber": 1, "rawAnswerToken": "B"},
+                    {"questionNumber": 2, "rawAnswerToken": "*"},
+                ],
+                "duplicateNumbers": [],
+                "conflictingNumbers": [],
+            },
+            {
+                "heading": "Cargo B - 1",
+                "role": "Cargo B",
+                "bookletNumber": "1",
+                "shift": "",
+                "pageNumbers": [2, 3],
+                "mappings": [{"questionNumber": 1, "rawAnswerToken": "A"}],
+                "duplicateNumbers": [],
+                "conflictingNumbers": [],
+            },
+        ]
+        result = MODULE.anchor_camelot_section_mappings(sections, [1, 2])
+        self.assertEqual(result["sectionCount"], 1)
+        self.assertEqual(result["sectionAnchoredMappingCount"], 2)
+        self.assertEqual(result["partialSectionsExcluded"], 1)
+        self.assertEqual(result["candidateMappings"][1]["rawAnswerToken"], "*")
+        self.assertEqual(result["candidateMappings"][0]["sectionHeading"], "Cargo A - 1")
+
+    def test_does_not_anchor_camelot_sections_with_duplicate_or_conflicting_answers(self):
+        sections = [{
+            "heading": "Cargo A - 1",
+            "role": "Cargo A",
+            "bookletNumber": "1",
+            "shift": "",
+            "pageNumbers": [1],
+            "mappings": [{"questionNumber": 1, "rawAnswerToken": "B"}],
+            "duplicateNumbers": [1],
+            "conflictingNumbers": [1],
+        }]
+        result = MODULE.anchor_camelot_section_mappings(sections, [1])
+        self.assertEqual(result["sectionCount"], 1)
+        self.assertEqual(result["sectionsWithDuplicates"], 1)
+        self.assertEqual(result["sectionsWithConflicts"], 1)
+        self.assertEqual(result["sectionAnchoredMappingCount"], 1)
 
 if __name__ == "__main__":
     unittest.main()

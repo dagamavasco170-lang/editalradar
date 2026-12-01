@@ -731,9 +731,53 @@ def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **e
             if any("ocrConfidence" in page for page in pages) else None
         ),
         **candidates,
+        "rawCandidateMappings": candidates["candidateMappings"],
+        "rawCandidateMappingCount": candidates["candidateMappingCount"],
+        "sectionCount": None,
+        "sectionAnchoredMappingCount": None,
         "pages": pages,
         "requiresHumanReview": True,
         **extra,
+    }
+
+
+def anchor_camelot_section_mappings(
+    sections: list[dict[str, Any]],
+    selected_pages: list[int],
+) -> dict[str, Any]:
+    """Keep only mappings attached to an explicit official cargo/booklet heading."""
+    selected = {int(number) for number in selected_pages}
+    anchored: list[dict[str, Any]] = []
+    accepted_sections: list[dict[str, Any]] = []
+    partial_sections: list[dict[str, Any]] = []
+    for section in sections or []:
+        section_pages = sorted({int(number) for number in section.get("pageNumbers", [])})
+        if not section_pages or not set(section_pages).issubset(selected):
+            if set(section_pages) & selected:
+                partial_sections.append(section)
+            continue
+        accepted_sections.append(section)
+        for mapping in section.get("mappings", []) or []:
+            anchored.append({
+                **mapping,
+                "sectionHeading": section.get("heading"),
+                "role": section.get("role"),
+                "bookletNumber": section.get("bookletNumber"),
+                "shift": section.get("shift"),
+                "sectionPages": section_pages,
+                "requiresHumanReview": True,
+            })
+
+    return {
+        "candidateMappings": anchored,
+        "candidateMappingCount": len(anchored),
+        "sectionCount": len(accepted_sections),
+        "sectionAnchoredMappingCount": len(anchored),
+        "sectionsWithDuplicates": sum(1 for section in accepted_sections if section.get("duplicateNumbers")),
+        "sectionsWithConflicts": sum(1 for section in accepted_sections if section.get("conflictingNumbers")),
+        "partialSectionsExcluded": len(partial_sections),
+        "sectionMappings": accepted_sections,
+        "anchorSource": "official-cargo-booklet-heading-and-native-cell-geometry",
     }
 
 
@@ -745,17 +789,18 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"SHA-256: `{report['source']['sha256']}`",
         f"Páginas selecionadas: {', '.join(str(page) for page in report['selectedPages'])}",
         "",
-        "| Motor | Estado | Páginas | Blocos | Tabelas | Pares nº-resposta | Média OCR | Páginas OCR<92% | Caracteres | Tempo (s) |",
+        "| Motor | Estado | Páginas | Tabelas | Seções cargo/caderno | Pares ancorados | Pares brutos | Média OCR | Páginas OCR<92% | Tempo (s) |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, result in report["engines"].items():
         lines.append(
             f"| {name} | {result.get('status')} | {result.get('pageCount', 0)} | "
-            f"{result.get('blockCount', 0)} | {result.get('tableCount', 0)} | "
-            f"{result.get('candidateMappingCount', 0)} | "
+            f"{result.get('tableCount', 0)} | "
+            f"{result.get('sectionCount') if result.get('sectionCount') is not None else '—'} | "
+            f"{result.get('sectionAnchoredMappingCount') if result.get('sectionAnchoredMappingCount') is not None else '—'} | "
+            f"{result.get('rawCandidateMappingCount', result.get('candidateMappingCount', 0))} | "
             f"{result.get('meanOcrConfidence') if result.get('meanOcrConfidence') is not None else '—'} | "
-            f"{result.get('pagesBelow92Percent', '—')} | {result.get('textCharacters', 0)} | "
-            f"{result.get('elapsedSeconds', '—')} |"
+            f"{result.get('pagesBelow92Percent', '—')} | {result.get('elapsedSeconds', '—')} |"
         )
         if result.get("error"):
             lines.append(f"\n**{name}:** {result['error']}\n")
@@ -813,6 +858,13 @@ def main() -> int:
                 result = summarize_engine(engine, pages, time.perf_counter() - started,
                                           sections=raw["sections"], diagnostics=raw["diagnostics"],
                                           source=raw["source"])
+                section_metrics = anchor_camelot_section_mappings(raw["sections"], selected_pages)
+                raw_candidate_count = result["rawCandidateMappingCount"]
+                result.update(section_metrics)
+                result["rawCandidateMappingCount"] = raw_candidate_count
+                result["rawTableMappingCount"] = raw_candidate_count
+                result["unanchoredRawTableMappingCount"] = max(0, raw_candidate_count - section_metrics["sectionAnchoredMappingCount"])
+                result["rawCandidateMappings"] = result["rawCandidateMappings"][:1000]
             elif engine == "docling":
                 pages = run_docling(pdf_path, selected_pages)
                 result = summarize_engine(engine, pages, time.perf_counter() - started)

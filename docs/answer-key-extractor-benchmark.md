@@ -51,6 +51,24 @@ Para OpenDataLoader, instale `opendataloader-pdf==2.5.24` e Java 17. Para Surya,
 - APIs e servidores externos só são utilizados quando um endpoint é configurado explicitamente.
 - OXR não foi incluído nesta execução automática por exigir avaliação jurídica da licença adicional do modelo.
 
+
+## Primeira execução exploratória — DATAPREV/FGV
+
+Execução GitHub Actions: [run 46562800816](https://github.com/dagamavasco170-lang/editalradar/actions/runs/46562800816). PDF oficial de 21 páginas, SHA-256 `b9b3cf247dcaab818057d2b80fb5c802acedb9ebd31397cb96cacd87a9eb7bb6`. Foram processadas as páginas 1–6, 10, 11, 14, 17 e 21.
+
+A primeira leitura bruta encontrou 32 tabelas e 2.130 pares candidatos. Esse total bruto não deve ser interpretado como 2.130 respostas independentes: Camelot `stream` gerou 11 tabelas parciais sem cabeçalho, cada uma cobrindo somente as questões 1–60 de uma grade já reconhecida pelo `lattice`.
+
+Aplicando a associação obrigatória ao cabeçalho oficial de cargo/caderno:
+- 21 seções completas nas páginas selecionadas;
+- 70 questões mapeadas em cada seção;
+- 1.470 pares número→resposta ancorados;
+- zero questão duplicada e zero conflito nas 21 seções;
+- 11 detecções parciais sem cabeçalho, totalizando 660 pares brutos, mantidas como diagnóstico e excluídas do total ancorado.
+
+As 21 seções correspondem às grades visíveis nas 11 páginas. Foi feita uma conferência visual amostral no PDF oficial de todas as páginas selecionadas, comparando o cabeçalho e a primeira sequência de 20 respostas de cada seção; também foram conferidos símbolos de anulação visíveis em páginas de controle. O asterisco original permanece como `*` na evidência e só recebe a interpretação semântica `ANULADA` em campo separado. Essa checagem amostral **não substitui a revisão visual de todas as 1.470 células** e não autoriza publicação.
+
+A versão seguinte do relatório separa explicitamente pares ancorados por cargo/caderno e pares brutos detectados em tabela. Essa distinção evita contar uma segunda detecção parcial como uma seção de gabarito independente.
+
 ## Como interpretar os resultados
 
 O relatório mede páginas, blocos, tabelas, pares candidatos número→resposta, caracteres, tempo e, para Tesseract, confiança média e quantidade de páginas abaixo de 92%. Esses indicadores medem cobertura e estrutura, não a taxa de acerto de alternativas. O Tesseract do benchmark usa uma referência reproduzível em 360 DPI grayscale com PSM 3/6/11; ela não deve ser confundida com uma repetição byte a byte de todas as etapas de pré-processamento do worker de produção. Para comparar acurácia, o revisor precisa confrontar cada número e token da célula com a página oficial e registrar uma transcrição de referência conferida visualmente.
