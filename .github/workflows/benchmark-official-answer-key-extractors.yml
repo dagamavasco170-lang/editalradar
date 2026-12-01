@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   benchmark:
-    name: "Gabarito oficial — ${{ inputs.engine || 'camelot' }}"
+    name: "Gabarito oficial — ${{ inputs.engine || 'docling' }}"
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
@@ -81,7 +81,7 @@ jobs:
           python -m pip install -r scripts/requirements-pdf-structure.txt
 
       - name: Install Docling
-        if: github.event_name == 'workflow_dispatch' && (inputs.engine == 'all' || inputs.engine == 'docling')
+        if: github.event_name == 'pull_request' || inputs.engine == 'all' || inputs.engine == 'docling'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -121,7 +121,7 @@ jobs:
           LIGHTONOCR_API_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.LIGHTONOCR_API_KEY || '' }}
         run: |
           python scripts/answer_key_extractor_benchmark.py \
-            --engine "${{ inputs.engine || 'camelot' }}" \
+            --engine "${{ inputs.engine || 'docling' }}" \
             --url "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf" \
             --pages "${{ inputs.pages || '1-6,10,11,14,17,21' }}" \
             --work-dir .cache/answer-key-benchmark/work \
@@ -140,7 +140,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: answer-key-extractors-${{ inputs.engine || 'camelot' }}-${{ github.run_id }}
+          name: answer-key-extractors-${{ inputs.engine || 'docling' }}-${{ github.run_id }}
           path: .cache/answer-key-benchmark/
           if-no-files-found: warn
           retention-days: 30
