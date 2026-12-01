@@ -271,7 +271,7 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
             "GABARITO DEFINITIVO ANALISTA", 3, 4, 99.0
         )
         lower_confidence_complete_table = MODULE.score_tesseract_candidate(
-            "1 2 3 4 5\\nB A C * E", 11, 10, 78.0
+            "1 2 3 4 5\nB A C * E", 11, 10, 78.0
         )
         selected = max(
             [high_confidence_header_only, lower_confidence_complete_table],
