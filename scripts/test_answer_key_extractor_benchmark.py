@@ -495,5 +495,14 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         result = MODULE.apply_paddle_image_headings(pages, {1: headings[1][:1]})
         self.assertEqual(result[0]["tableHeadings"], [None, None])
 
+    def test_engine_failures_are_visible_to_ci(self):
+        self.assertEqual(MODULE.failed_engine_names({
+            "engines": {"camelot": {"status": "success"}, "docling": {"status": "error"}}
+        }), ["docling"])
+        self.assertEqual(MODULE.failed_engine_names({
+            "engines": {"camelot": {"status": "success"}, "paddleocr": {"status": "success"}}
+        }), [])
+        self.assertEqual(MODULE.failed_engine_names({"engines": {"bad": 1}}), ["bad"])
+
 if __name__ == "__main__":
     unittest.main()
