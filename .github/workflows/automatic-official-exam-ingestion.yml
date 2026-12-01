@@ -37,7 +37,7 @@ on:
         description: "Modo de execução"
         type: choice
         required: true
-        default: publish
+        default: dry-run
         options:
           - dry-run
           - stage
@@ -62,9 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      # Publicação automática habilitada por padrão; fontes sem aprovação de reutilização e questões fora dos gates permanecem bloqueadas.
-      EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED || 'true' }}
-      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') || 'publish') }}
+      # Cron e push nunca publicam por padrão. Publicação só é habilitada em dispatch manual com modo publish.
+      EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && 'true' || 'false' }}
+      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
       INGESTION_REPORT_PATH: .cache/official-exam-ingestion-report.json
       GITHUB_RUN_ID: ${{ github.run_id }}
       GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -110,7 +110,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_AUTOPUBLISH_ENABLED == 'false' && (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') || 'publish') }}
+          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
+          EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && 'true' || 'false' }}
           EXAM_VISION_ENABLED: ${{ vars.EXAM_VISION_ENABLED || 'false' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
