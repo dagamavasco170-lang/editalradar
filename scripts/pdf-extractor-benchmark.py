@@ -138,7 +138,7 @@ def extract_paddleocr(pdf_paths: list[Path]) -> dict[str, tuple[list[dict[str, A
         use_doc_unwarping=False,
         use_textline_orientation=False,
         use_formula_recognition=False,
-        use_table_recognition=False,
+        use_table_recognition=True,
     )
 
     results = {}
@@ -164,10 +164,22 @@ def extract_paddleocr(pdf_paths: list[Path]) -> dict[str, tuple[list[dict[str, A
                 content = str(block.get("block_content") or "").strip()
                 if content:
                     block_texts.append(content)
+                raw_bbox = block.get("block_bbox") or block.get("bbox") or block.get("coordinate")
+                if hasattr(raw_bbox, "tolist"):
+                    raw_bbox = raw_bbox.tolist()
+                try:
+                    bbox = [round(float(value), 3) for value in raw_bbox] if isinstance(raw_bbox, (list, tuple)) else None
+                    if not bbox or len(bbox) not in (4, 8):
+                        bbox = None
+                except (TypeError, ValueError):
+                    bbox = None
+                label = str(block.get("block_label") or "")
                 normalized_blocks.append({
-                    "label": block.get("block_label"),
+                    "label": label,
                     "order": block.get("block_order"),
                     "content": content,
+                    "bbox": bbox,
+                    "tableHtml": content if "table" in label.casefold() and "<table" in content.casefold() else None,
                 })
 
             markdown = getattr(result, "markdown", {})
@@ -176,7 +188,12 @@ def extract_paddleocr(pdf_paths: list[Path]) -> dict[str, tuple[list[dict[str, A
             page_text = "\n".join(block_texts).strip() or markdown_text(markdown).strip()
             page_index = payload.get("page_index")
             page_number = int(page_index) + 1 if isinstance(page_index, int) else index + 1
-            pages.append({"page": page_number, "text": page_text, "blocks": normalized_blocks})
+            pages.append({
+                "page": page_number,
+                "text": page_text,
+                "blocks": normalized_blocks,
+                "tableBlockCount": sum(1 for block in normalized_blocks if "table" in str(block.get("label") or "").casefold()),
+            })
 
         pages.sort(key=lambda item: item["page"])
         results[pdf_path.stem] = (
