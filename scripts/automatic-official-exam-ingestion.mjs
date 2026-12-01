@@ -1207,7 +1207,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
     pages.push({
       page: Number(pageNumber),
-      text: sanitizeOcrTextForLlm(ocr.text),
+      text: String(ocr.text || ""),
+      llmSafeText: sanitizeOcrTextForLlm(ocr.text),
       extractionMode: "rendered_page_image_ocr",
       ocrUsed: true,
       ocrConfidence: ocr.meanConfidence,
@@ -1343,7 +1344,8 @@ async function analyzeQuestionVisualPages(questions, renderedPages, ocrPages, di
   for (const page of selected) {
     try {
       const image = renderedPages.get(page);
-      const ocrText = (ocrPages || []).find(item => Number(item.page) === page)?.text || "";
+      const ocrPage = (ocrPages || []).find(item => Number(item.page) === page);
+      const ocrText = ocrPage?.llmSafeText || ocrPage?.text || "";
       const analysis = await analyzeExamPageImage({ imageBytes: await readFile(image.imagePath), ocrText, apiKey });
       results.set(page, { status: "analyzed", ...analysis });
     } catch (error) {
