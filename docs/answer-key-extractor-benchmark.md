@@ -83,6 +83,30 @@ O adaptador foi ajustado para reconhecer **somente** esse padrão explícito:
 
 O JSON bruto do OpenDataLoader continua arquivado como artefato do workflow; a saída normalizada é usada apenas para avaliação e permanece sujeita à conferência visual humana. O ajuste não autoriza publicação.
 
+
+## Comparativo executado em 1º de dezembro de 2026
+
+PDF oficial DATAPREV/FGV, SHA-256 `b9b3cf247dcaab818057d2b80fb5c802acedb9ebd31397cb96cacd87a9eb7bb6`; páginas 1–6, 10, 11, 14, 17 e 21. Os números medem a saída estruturada do parser, não acurácia de resposta.
+
+| Motor | Tempo | Tabelas | Pares brutos | Seções completas ancoradas | Pares ancorados | Resultado |
+|---|---:|---:|---:|---:|---:|---|
+| Camelot + pdfplumber | 22,384 s | 32 | 2.130 | 21 | 1.470 | Melhor resultado estrutural; 11 tabelas `stream` parciais excluídas por ausência/duplicidade de cabeçalho |
+| OpenDataLoader local | 3,244 s | 19 | 1.330 | 15 | 1.050 | 4 tabelas sem cabeçalho não foram ancoradas; adaptador agora suporta `número\\nletra` e fallback nativo 1:1 |
+| PaddleOCR PP-StructureV3 | 154,369 s | 11 | 696 | 0 | 0 | Leu tabelas, mas omitiu faixas de questões e não associou cargo/caderno; adapter com prefixo de título OCR literal + texto nativo está em validação |
+| Docling | 244,043 s | 21 | 650 | 0 | 0 | Encontrou tabelas, mas gerou células mescladas/numeração incompleta; associação de títulos via texto nativo 1:1 está sendo adicionada |
+| Tesseract 360 DPI grayscale | 65,409 s | 0 | 0 | 0 | 0 | 2.672 palavras, confiança média 91,29, 10 páginas abaixo de 92%; nenhum par completo número→resposta |
+
+Fontes dos resultados: [workflow comparativo run 46565744368](https://github.com/dagamavasco170-lang/editalradar/actions/runs/46565744368). Artefatos e JSON bruto foram armazenados por motor nesse workflow.
+
+### Interpretação e limites
+
+- Camelot foi o único motor com cobertura estrutural completa das 21 seções nas páginas selecionadas. Isso não prova que as 1.470 letras foram visualmente conferidas; apenas cabeçalhos e amostras iniciais foram revisados.
+- OpenDataLoader separa explicitamente número e resposta da mesma célula e preserva o bounding box original. Na execução reportada, 15 das 19 tabelas passaram pelo cabeçalho/cobertura; quatro continuam pendentes de associação inequívoca.
+- PaddleOCR omitiu colunas/faixas em diversas páginas. Não serão preenchidas as questões ausentes a partir da sequência, do enunciado ou de outro caderno.
+- Docling produziu células com textos mesclados (por exemplo, números `57 58` na mesma célula) e linhas iniciais sem numeração. Não serão reconstruídas por contexto.
+- A confiança média do Tesseract considera somente palavras reconhecidas; não penaliza omissões, portanto não mede acurácia nem substitui o gate de confiança por página.
+- A comparação visual célula a célula das 1.470 respostas ainda está pendente. Nenhum dos resultados autoriza publicação automática.
+
 ## Como interpretar os resultados
 
 O relatório mede páginas, blocos, tabelas, pares candidatos número→resposta, caracteres, tempo e, para Tesseract, confiança média e quantidade de páginas abaixo de 92%. Esses indicadores medem cobertura e estrutura, não a taxa de acerto de alternativas. O Tesseract do benchmark usa uma referência reproduzível em 360 DPI grayscale com PSM 3/6/11; ela não deve ser confundida com uma repetição byte a byte de todas as etapas de pré-processamento do worker de produção. Para comparar acurácia, o revisor precisa confrontar cada número e token da célula com a página oficial e registrar uma transcrição de referência conferida visualmente.

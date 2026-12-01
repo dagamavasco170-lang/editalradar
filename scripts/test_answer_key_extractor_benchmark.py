@@ -362,5 +362,138 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["sectionsWithDuplicates"], 1)
         self.assertEqual(result["sectionAnchoredMappingCount"], 0)
 
+
+    def test_native_pdf_headings_fill_exact_table_count(self):
+        headings = [
+            MODULE.parse_opendataloader_section_heading("Comunicação Social - 4"),
+            MODULE.parse_opendataloader_section_heading("Contabilidade - 1"),
+        ]
+        pages = [{
+            "page": 11,
+            "tables": [[["1", "B"]], [["1", "A"]]],
+            "tableHeadings": [None, None],
+        }]
+        result = MODULE.apply_native_section_headings(pages, {11: headings})
+        self.assertEqual(
+            [item["heading"] for item in result[0]["tableHeadings"]],
+            ["Comunicação Social - 4", "Contabilidade - 1"],
+        )
+        self.assertEqual(
+            result[0]["tableHeadings"][0]["source"],
+            "native-pdf-text-order-validated",
+        )
+
+    def test_native_pdf_headings_fail_closed_when_table_count_differs(self):
+        headings = [MODULE.parse_opendataloader_section_heading("Comunicação Social - 4")]
+        pages = [{
+            "page": 11,
+            "tables": [[["1", "B"]], [["1", "A"]]],
+            "tableHeadings": [None, None],
+        }]
+        result = MODULE.apply_native_section_headings(pages, {11: headings})
+        self.assertEqual(result[0]["tableHeadings"], [None, None])
+
+    def test_native_pdf_headings_do_not_override_conflicting_engine_heading(self):
+        headings = [MODULE.parse_opendataloader_section_heading("Contabilidade - 1")]
+        pages = [{
+            "page": 11,
+            "tables": [[["1", "B"]]],
+            "tableHeadings": [{
+                "heading": "Comunicação Social - 4",
+                "role": "Comunicação Social",
+                "bookletNumber": "4",
+                "shift": "",
+            }],
+        }]
+        result = MODULE.apply_native_section_headings(pages, {11: headings})
+        self.assertEqual(result[0]["tableHeadings"][0]["heading"], "Comunicação Social - 4")
+        self.assertIsNone(result[0]["tableHeadings"][0].get("source"))
+
+
+    def test_paddle_table_heading_requires_exact_native_pdf_match(self):
+        pages = [{
+            "page": 10,
+            "tables": [[
+                ["Comunicação Social - 3"],
+                ["1", "2", "3"],
+                ["A", "B", "C"],
+            ]],
+            "tableHeadings": [
+                MODULE.extract_paddle_table_heading([["Comunicação Social - 3"]])
+            ],
+        }]
+        native = {
+            10: [MODULE.parse_opendataloader_section_heading("Comunicação Social - 2"),
+                 MODULE.parse_opendataloader_section_heading("Comunicação Social - 3")]
+        }
+        result = MODULE.crosscheck_detected_section_headings(pages, native)
+        self.assertEqual(
+            result[0]["tableHeadings"][0]["source"],
+            "paddleocr+native-pdf-exact-match",
+        )
+
+    def test_paddle_heading_ocr_typo_remains_unanchored(self):
+        pages = [{
+            "page": 5,
+            "tables": [[["Análise de Negócio de Tl - 1"]]],
+            "tableHeadings": [
+                MODULE.extract_paddle_table_heading([["Análise de Negócio de Tl - 1"]])
+            ],
+        }]
+        native = {
+            5: [MODULE.parse_opendataloader_section_heading("Análise de Negócio de TI - 1")]
+        }
+        result = MODULE.crosscheck_detected_section_headings(pages, native)
+        self.assertEqual(result[0]["tableHeadings"], [None])
+
+
+    def test_paddle_image_heading_requires_exact_native_text_prefix_and_one_to_one_order(self):
+        pages = [{
+            "page": 1,
+            "tables": [[["B"]], [["A"]]],
+            "blocks": [
+                {"label": "image", "content": "Cargo A - 1 1 2 3 4 5 B A"},
+                {"label": "image", "content": "Cargo B - 2 1 2 3 4 5 A B"},
+            ],
+            "tableHeadings": [None, None],
+        }]
+        headings = {
+            1: [
+                MODULE.parse_opendataloader_section_heading("Cargo A - 1"),
+                MODULE.parse_opendataloader_section_heading("Cargo B - 2"),
+            ]
+        }
+        result = MODULE.apply_paddle_image_headings(pages, headings)
+        self.assertEqual(
+            [item["heading"] for item in result[0]["tableHeadings"]],
+            ["Cargo A - 1", "Cargo B - 2"],
+        )
+        self.assertEqual(
+            result[0]["tableHeadings"][0]["source"],
+            "paddleocr-image-prefix+native-pdf-exact-match",
+        )
+
+    def test_paddle_image_heading_fails_closed_on_prefix_mismatch_or_count_mismatch(self):
+        pages = [{
+            "page": 1,
+            "tables": [[["B"]], [["A"]]],
+            "blocks": [
+                {"label": "image", "content": "Cargo A - 1 1 2 3 4 5 B A"},
+                {"label": "image", "content": "Cargo X - 2 1 2 3 4 5 A B"},
+            ],
+            "tableHeadings": [None, None],
+        }]
+        headings = {
+            1: [
+                MODULE.parse_opendataloader_section_heading("Cargo A - 1"),
+                MODULE.parse_opendataloader_section_heading("Cargo B - 2"),
+            ]
+        }
+        result = MODULE.apply_paddle_image_headings(pages, headings)
+        self.assertEqual(result[0]["tableHeadings"], [None, None])
+
+        result = MODULE.apply_paddle_image_headings(pages, {1: headings[1][:1]})
+        self.assertEqual(result[0]["tableHeadings"], [None, None])
+
 if __name__ == "__main__":
     unittest.main()

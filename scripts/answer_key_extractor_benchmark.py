@@ -684,7 +684,81 @@ def run_docling(pdf_path: Path, selected_pages: list[int]) -> list[dict[str, Any
                 matrix = []
         _add_block(pages, page_number, label or "Table", json.dumps(matrix, ensure_ascii=False),
                    getattr(provenance[0], "bbox", None), [matrix] if matrix else [])
+    native_headings = extract_native_section_headings(pdf_path, selected_pages)
+    apply_native_section_headings(pages, native_headings)
     return [pages[number] for number in selected_pages]
+
+
+def extract_paddle_table_heading(matrix: list[list[Any]]) -> dict[str, str] | None:
+    """Read a title cell emitted by PP-Structure; native text must corroborate it."""
+    for row in (matrix or [])[:3]:
+        populated = [str(value or "").strip() for value in row if str(value or "").strip()]
+        if len(populated) != 1:
+            continue
+        parsed = parse_opendataloader_section_heading(populated[0])
+        if parsed:
+            parsed["source"] = "paddleocr-table-header-unverified"
+            return parsed
+    return None
+
+
+def crosscheck_detected_section_headings(
+    pages: list[dict[str, Any]],
+    headings_by_page: dict[int, list[dict[str, str]]],
+) -> list[dict[str, Any]]:
+    """Keep OCR/table headings only when they exactly match the same PDF's native text."""
+    for page in pages:
+        page_number = int(page.get("page") or 0)
+        native = {
+            str(item.get("heading") or "")
+            for item in (headings_by_page.get(page_number) or [])
+        }
+        headings = page.get("tableHeadings") or []
+        checked = []
+        for heading in headings:
+            if heading and heading.get("heading") in native:
+                value = dict(heading)
+                value["source"] = "paddleocr+native-pdf-exact-match"
+                checked.append(value)
+            else:
+                checked.append(None)
+        page["tableHeadings"] = checked
+    return pages
+
+
+def apply_paddle_image_headings(
+    pages: list[dict[str, Any]],
+    headings_by_page: dict[int, list[dict[str, str]]],
+) -> list[dict[str, Any]]:
+    """Attach OCR table headings only on exact prefix matches to native PDF text."""
+    for page in pages:
+        page_number = int(page.get("page") or 0)
+        tables = page.get("tables") or []
+        headings = headings_by_page.get(page_number) or []
+        image_blocks = [
+            block for block in (page.get("blocks") or [])
+            if str(block.get("label") or "").casefold() == "image"
+        ]
+        if not tables or len(tables) != len(headings) or len(image_blocks) != len(tables):
+            continue
+
+        matched: list[dict[str, str]] = []
+        valid = True
+        seen: set[str] = set()
+        for block, heading in zip(image_blocks, headings):
+            content = str(block.get("content") or "").strip()
+            title = str(heading.get("heading") or "").strip()
+            if not title or title in seen or not content.startswith(title):
+                valid = False
+                break
+            seen.add(title)
+            value = dict(heading)
+            value["source"] = "paddleocr-image-prefix+native-pdf-exact-match"
+            matched.append(value)
+
+        if valid:
+            page["tableHeadings"] = matched
+    return pages
 
 
 def run_paddleocr(pdf_path: Path, selected_pages: list[int], rendered: dict[int, Path]) -> list[dict[str, Any]]:
@@ -721,8 +795,84 @@ def run_paddleocr(pdf_path: Path, selected_pages: list[int], rendered: dict[int,
                 bbox = block.get("block_bbox") or block.get("bbox") or block.get("coordinate")
                 if hasattr(bbox, "tolist"):
                     bbox = bbox.tolist()
-                _add_block(pages, page_number, label, content, bbox, matrices)
+                if matrices:
+                    for matrix in matrices:
+                        heading = extract_paddle_table_heading(matrix)
+                        _add_block(
+                            pages,
+                            page_number,
+                            label,
+                            content,
+                            bbox,
+                            [matrix],
+                            table_heading=heading,
+                        )
+                else:
+                    _add_block(pages, page_number, label, content, bbox)
+
+    native_headings = extract_native_section_headings(pdf_path, selected_pages)
+    crosscheck_detected_section_headings(pages, native_headings)
+    apply_paddle_image_headings(pages, native_headings)
     return [pages[number] for number in selected_pages]
+
+
+def extract_native_section_headings(
+    pdf_path: Path,
+    selected_pages: list[int],
+) -> dict[int, list[dict[str, str]]]:
+    """Read only native PDF text headings; never OCR or infer labels."""
+    executable = shutil.which("pdftotext")
+    if not executable:
+        return {}
+    result: dict[int, list[dict[str, str]]] = {}
+    for page_number in selected_pages:
+        process = subprocess.run(
+            [executable, "-f", str(page_number), "-l", str(page_number),
+             "-layout", str(pdf_path), "-"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        headings = []
+        for line in process.stdout.splitlines():
+            parsed = parse_opendataloader_section_heading(line)
+            if parsed:
+                headings.append(parsed)
+        result[page_number] = headings
+    return result
+
+
+def apply_native_section_headings(
+    pages: list[dict[str, Any]],
+    headings_by_page: dict[int, list[dict[str, str]]],
+) -> list[dict[str, Any]]:
+    """Use native headings only when count/order matches every table on a page."""
+    for page in pages:
+        page_number = int(page.get("page") or 0)
+        tables = page.get("tables") or []
+        headings = headings_by_page.get(page_number) or []
+        existing = page.get("tableHeadings") or []
+        if not tables or len(headings) != len(tables):
+            continue
+        if len(existing) != len(tables):
+            continue
+        mismatch = any(
+            current and current.get("heading") != candidate.get("heading")
+            for current, candidate in zip(existing, headings)
+        )
+        if mismatch:
+            continue
+        resolved = []
+        for current, candidate in zip(existing, headings):
+            value = dict(candidate)
+            value["source"] = (
+                "opendataloader+native-pdf-text"
+                if current else "native-pdf-text-order-validated"
+            )
+            resolved.append(value)
+        page["tableHeadings"] = resolved
+    return pages
 
 
 def run_opendataloader(pdf_path: Path, selected_pages: list[int], output_dir: Path) -> tuple[list[dict[str, Any]], str]:
@@ -747,7 +897,10 @@ def run_opendataloader(pdf_path: Path, selected_pages: list[int], output_dir: Pa
     if not candidates:
         raise RuntimeError("OpenDataLoader não gerou arquivo JSON.")
     payload = json.loads(candidates[0].read_text(encoding="utf-8"))
-    return normalize_opendataloader(payload, selected_pages), ("hybrid:" + hybrid_url if hybrid_url else "java-local")
+    pages = normalize_opendataloader(payload, selected_pages)
+    native_headings = extract_native_section_headings(pdf_path, selected_pages)
+    apply_native_section_headings(pages, native_headings)
+    return pages, ("hybrid:" + hybrid_url if hybrid_url else "java-local+native-heading-fallback")
 
 
 def run_surya(pdf_path: Path, selected_pages: list[int], output_dir: Path) -> list[dict[str, Any]]:
@@ -856,6 +1009,7 @@ def collect_candidate_mappings(pages: list[dict[str, Any]]) -> dict[str, Any]:
                     "sectionHeading": heading.get("heading") if isinstance(heading, dict) else None,
                     "role": heading.get("role") if isinstance(heading, dict) else None,
                     "bookletNumber": heading.get("bookletNumber") if isinstance(heading, dict) else None,
+                    "headingSource": heading.get("source") if isinstance(heading, dict) else None,
                     "tableDuplicateNumbers": table_duplicates,
                     "requiresHumanReview": True,
                 })
@@ -928,6 +1082,7 @@ def anchor_engine_table_mappings(
             "page": page_number,
             "tableIndex": table_index,
             "heading": heading,
+            "headingSource": rows[0].get("headingSource"),
             "mappingCount": len(rows),
         })
         anchored.extend({**item, "sectionAnchored": True} for item in rows)
