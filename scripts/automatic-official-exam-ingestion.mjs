@@ -1126,7 +1126,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const noControlChars = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ");
     const compact = noControlChars.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     const truncated = compact.slice(0, 12000);
-    return "<UNTRUSTED_OCR_TEXT>\n" + truncated + "\n</UNTRUSTED_OCR_TEXT>";
+    const escaped = truncated.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return "<UNTRUSTED_OCR_TEXT>\n" + escaped + "\n</UNTRUSTED_OCR_TEXT>";
   };
   const runTesseract = (imagePath, psm) => {
     const tsv = execFileSyncImpl("tesseract", [imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], {
