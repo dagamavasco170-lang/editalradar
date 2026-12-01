@@ -213,7 +213,7 @@ def verify(pdf_path: Path, report_path: Path, engine: str, questions: int, secti
     return {
         "schemaVersion": 1, "verifiedAt": datetime.now(timezone.utc).isoformat(),
         "source": {"url": source.get("url"), "sha256": actual_sha, "pageCount": pages},
-        "engine": engine, "verificationMethod": "pymupdf-word-centers-inside-native-pdf-cell-bboxes",
+        "engine": engine, "verificationMethod": "pymupdf-native-word-centers-and-question-answer-cell-pair-geometry",
         "expectedQuestionsPerSection": questions, "expectedSections": sections_expected,
         "sectionCount": len(results), "passedSections": sum(int(x["passed"]) for x in results),
         "totalMappings": mappings, "questionCellMatches": q_matches,
@@ -240,7 +240,7 @@ def markdown(result: dict[str, Any]) -> str:
         f"- Verificações aprovadas: {result['cellChecksPassed']}/{result['totalCellChecks']}",
         f"- Asteriscos literais: {result['asteriskCount']}",
         f"- Divergências: {result['mismatchCount']}", "",
-        "A verificação confirma a presença do número e do token literal nas caixas correspondentes do texto nativo do PDF. Ela não substitui a revisão visual humana e não autoriza publicação automática.", "",
+        "A verificação confirma o número e o token literal nas caixas nativas, sua posição relativa e o alinhamento entre células de número e resposta. Ela não substitui a revisão visual humana e não autoriza publicação automática.", "",
         "| Seção | Página | Pares | Números | Respostas | Associação | Asteriscos | Status |",
         "|---|---:|---:|---:|---:|---:|---:|---|"
     ]
