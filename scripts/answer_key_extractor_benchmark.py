@@ -202,7 +202,7 @@ def _recursive_text(node: Any) -> str:
 
 def _empty_pages(selected_pages: list[int]) -> dict[int, dict[str, Any]]:
     return {
-        number: {"page": number, "text": "", "blocks": [], "tables": [], "tableBboxes": []}
+        number: {"page": number, "text": "", "blocks": [], "tables": [], "tableBboxes": [], "tableCellBboxes": [], "tableHeadings": []}
         for number in selected_pages
     }
 
@@ -253,6 +253,8 @@ def _add_block(
     content: str,
     bbox: Any = None,
     tables: list[list[list[str]]] | None = None,
+    table_cell_bboxes: list[list[list[Any]]] | None = None,
+    table_heading: dict[str, str] | None = None,
 ) -> None:
     if page_number not in pages:
         return
@@ -265,14 +267,57 @@ def _add_block(
         "content": content,
         "bbox": bbox,
     })
-    for matrix in tables or []:
+    for table_index, matrix in enumerate(tables or []):
         if matrix:
             pages[page_number]["tables"].append(matrix)
             pages[page_number]["tableBboxes"].append(bbox)
+            cell_boxes = (
+                table_cell_bboxes[table_index]
+                if table_cell_bboxes and table_index < len(table_cell_bboxes)
+                else []
+            )
+            pages[page_number]["tableCellBboxes"].append(cell_boxes)
+            pages[page_number]["tableHeadings"].append(table_heading)
+
+
+def parse_opendataloader_section_heading(value: str) -> dict[str, str] | None:
+    line = " ".join(str(value or "").split())
+    match = re.fullmatch(
+        r"(?P<role>.+?)\s*[-–—]\s*(?:TIPO\s*)?(?P<booklet>\d{1,2})",
+        line,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    role = match.group("role").strip(" -–—")
+    if len(role) < 3:
+        return None
+    return {
+        "heading": line,
+        "role": role,
+        "bookletNumber": str(int(match.group("booklet"))),
+        "shift": "",
+    }
+
+
+def split_opendataloader_answer_cell(value: str) -> tuple[str, str] | None:
+    """Split one tagged PDF cell such as '12\nB' without guessing."""
+    match = re.fullmatch(
+        r"\s*(?P<number>\d{1,3})\s*[\r\n]+\s*(?P<answer>ANULADA|[A-F]|X|\*)\s*",
+        str(value or ""),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    number = str(int(match.group("number")))
+    if not 1 <= int(number) <= 300:
+        return None
+    return number, match.group("answer").upper()
 
 
 def normalize_opendataloader(payload: dict[str, Any], selected_pages: list[int]) -> list[dict[str, Any]]:
     pages = _empty_pages(selected_pages)
+    current_heading: dict[int, dict[str, str] | None] = {}
     for element in payload.get("kids", []) or []:
         if not isinstance(element, dict):
             continue
@@ -280,24 +325,72 @@ def normalize_opendataloader(payload: dict[str, Any], selected_pages: list[int])
             page_number = int(element.get("page number") or selected_pages[0])
         except (TypeError, ValueError):
             page_number = selected_pages[0]
+        if page_number not in pages:
+            continue
         kind = str(element.get("type") or "element")
         bbox = element.get("bounding box")
-        if kind.casefold() == "table":
+        if kind.casefold() == "heading":
+            heading_text = str(element.get("content") or _recursive_text(element))
+            parsed_heading = parse_opendataloader_section_heading(heading_text)
+            if parsed_heading:
+                current_heading[page_number] = parsed_heading
+            _add_block(pages, page_number, kind, heading_text, bbox)
+        elif kind.casefold() == "table":
             matrix: list[list[str]] = []
+            cell_bbox_matrix: list[list[Any]] = []
+            paired_rows: list[list[str]] = []
+            paired_cell_boxes: list[list[Any]] = []
+            all_cells_are_answer_pairs = True
             for row in element.get("rows", []) or []:
                 if not isinstance(row, dict):
                     continue
-                cells = []
+                raw_cells = []
+                row_cell_boxes = []
+                paired_row = []
+                paired_boxes = []
+                row_pair_valid = True
                 for cell in row.get("cells", []) or []:
-                    cells.append(_recursive_text(cell.get("kids") or []))
-                if cells:
-                    matrix.append(cells)
-            _add_block(pages, page_number, kind, json.dumps(matrix, ensure_ascii=False), bbox, [matrix])
+                    raw_text = _recursive_text(cell.get("kids") or [])
+                    raw_cells.append(raw_text)
+                    cell_bbox = normalize_bbox(cell.get("bounding box"))
+                    row_cell_boxes.append(cell_bbox)
+                    if not raw_text.strip():
+                        continue
+                    split_value = split_opendataloader_answer_cell(raw_text)
+                    if split_value is None:
+                        row_pair_valid = False
+                    else:
+                        paired_row.extend(split_value)
+                        paired_boxes.append(cell_bbox)
+                if raw_cells:
+                    matrix.append(raw_cells)
+                    cell_bbox_matrix.append(row_cell_boxes)
+                    if row_pair_valid and len(paired_row) >= 10 and len(paired_row) % 2 == 0:
+                        paired_rows.append(paired_row)
+                        paired_cell_boxes.append(paired_boxes)
+                    else:
+                        all_cells_are_answer_pairs = False
+
+            # In this official FGV PDF, each tagged cell stores the question
+            # number and answer on separate text lines. Preserve the native
+            # cell box while reshaping each row into alternating number/token.
+            if all_cells_are_answer_pairs and paired_rows and len(paired_rows) == len(matrix):
+                matrix = paired_rows
+                cell_bbox_matrix = paired_cell_boxes
+            _add_block(
+                pages,
+                page_number,
+                kind,
+                json.dumps(matrix, ensure_ascii=False),
+                bbox,
+                [matrix] if matrix else [],
+                [cell_bbox_matrix] if matrix else [],
+                current_heading.get(page_number),
+            )
         else:
-            content = _recursive_text(element)
+            content = str(element.get("content") or _recursive_text(element))
             _add_block(pages, page_number, kind, content, bbox)
     return [pages[number] for number in selected_pages]
-
 
 def normalize_surya(payload: dict[str, Any], input_stem: str, selected_pages: list[int]) -> list[dict[str, Any]]:
     document = payload.get(input_stem)
@@ -731,6 +824,8 @@ def collect_candidate_mappings(pages: list[dict[str, Any]]) -> dict[str, Any]:
         page_number = int(page.get("page") or 0)
         tables = page.get("tables") or []
         boxes = page.get("tableBboxes") or []
+        cell_boxes = page.get("tableCellBboxes") or []
+        headings = page.get("tableHeadings") or []
         for table_index, matrix in enumerate(tables):
             duplicates: list[int] = []
             mappings = extract_table_mappings(matrix, duplicate_numbers=duplicates)
@@ -739,12 +834,29 @@ def collect_candidate_mappings(pages: list[dict[str, Any]]) -> dict[str, Any]:
                 rejected_tables += 1
                 continue
             bbox = boxes[table_index] if table_index < len(boxes) else None
+            table_cells = cell_boxes[table_index] if table_index < len(cell_boxes) else []
+            heading = headings[table_index] if table_index < len(headings) else None
+            table_duplicates = sorted(set(duplicates))
             for mapping in mappings:
+                row_index = int(mapping.get("numberRowIndex", -1))
+                source_column = int(mapping.get("columnIndex", -1))
+                source_cell_index = source_column // 2
+                source_cell_bbox = None
+                if (
+                    0 <= row_index < len(table_cells)
+                    and 0 <= source_cell_index < len(table_cells[row_index])
+                ):
+                    source_cell_bbox = table_cells[row_index][source_cell_index]
                 candidates.append({
                     **mapping,
                     "page": page_number,
                     "tableIndex": table_index,
                     "tableBBox": bbox,
+                    "sourceCellBBox": source_cell_bbox,
+                    "sectionHeading": heading.get("heading") if isinstance(heading, dict) else None,
+                    "role": heading.get("role") if isinstance(heading, dict) else None,
+                    "bookletNumber": heading.get("bookletNumber") if isinstance(heading, dict) else None,
+                    "tableDuplicateNumbers": table_duplicates,
                     "requiresHumanReview": True,
                 })
 
@@ -755,6 +867,80 @@ def collect_candidate_mappings(pages: list[dict[str, Any]]) -> dict[str, Any]:
         "tablesWithoutCandidateMappings": rejected_tables,
         "duplicateQuestionNumbersInsideTables": sorted(duplicate_numbers),
         "requiresHumanReview": True,
+    }
+
+
+def anchor_engine_table_mappings(
+    mappings: list[dict[str, Any]],
+    expected_questions_per_section: int = 70,
+) -> dict[str, Any]:
+    """Anchor non-Camelot table output to a heading and a complete 1..N sequence."""
+    grouped: dict[tuple[int, int, str], list[dict[str, Any]]] = {}
+    for mapping in mappings or []:
+        heading = str(mapping.get("sectionHeading") or "").strip()
+        if not heading:
+            continue
+        key = (
+            int(mapping.get("page") or 0),
+            int(mapping.get("tableIndex") or 0),
+            heading,
+        )
+        grouped.setdefault(key, []).append(mapping)
+
+    anchored: list[dict[str, Any]] = []
+    rejected_incomplete = 0
+    rejected_duplicates = 0
+    rejected_conflicts = 0
+    section_records = []
+    expected = list(range(1, expected_questions_per_section + 1))
+    for (page_number, table_index, heading), rows in grouped.items():
+        table_duplicates = sorted({
+            int(number)
+            for item in rows
+            for number in (item.get("tableDuplicateNumbers") or [])
+        })
+        if table_duplicates:
+            rejected_duplicates += 1
+            continue
+        numbers = [
+            int(item["questionNumber"])
+            for item in rows
+            if str(item.get("questionNumber", "")).isdigit()
+        ]
+        duplicates = sorted(
+            number for number in set(numbers) if numbers.count(number) > 1
+        )
+        answers_by_number: dict[int, set[str]] = {}
+        for item in rows:
+            number = int(item["questionNumber"])
+            answers_by_number.setdefault(number, set()).add(str(item.get("rawAnswerToken") or ""))
+        conflicts = sorted(number for number, answers in answers_by_number.items() if len(answers) > 1)
+        if duplicates:
+            rejected_duplicates += 1
+            continue
+        if conflicts:
+            rejected_conflicts += 1
+            continue
+        if sorted(numbers) != expected:
+            rejected_incomplete += 1
+            continue
+        section_records.append({
+            "page": page_number,
+            "tableIndex": table_index,
+            "heading": heading,
+            "mappingCount": len(rows),
+        })
+        anchored.extend({**item, "sectionAnchored": True} for item in rows)
+
+    return {
+        "sectionCount": len(section_records),
+        "sectionAnchoredMappingCount": len(anchored),
+        "anchoredCandidateMappings": anchored,
+        "anchoredSections": section_records,
+        "sectionsWithWrongQuestionCoverage": rejected_incomplete,
+        "sectionsWithDuplicates": rejected_duplicates,
+        "sectionsWithConflicts": rejected_conflicts,
+        "expectedQuestionsPerSection": expected_questions_per_section,
     }
 
 
@@ -971,6 +1157,7 @@ def main() -> int:
             elif engine == "opendataloader":
                 pages, mode = run_opendataloader(pdf_path, selected_pages, args.work_dir / "opendataloader")
                 result = summarize_engine(engine, pages, time.perf_counter() - started, mode=mode)
+                result.update(anchor_engine_table_mappings(result["candidateMappings"]))
             elif engine == "surya":
                 pages = run_surya(pdf_path, selected_pages, args.work_dir / "surya")
                 result = summarize_engine(engine, pages, time.perf_counter() - started, modelFamily="Surya 2.5")

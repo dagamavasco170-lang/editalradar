@@ -69,6 +69,20 @@ As 21 seções correspondem às grades visíveis nas 11 páginas. Foi feita uma 
 
 A versão seguinte do relatório separa explicitamente pares ancorados por cargo/caderno e pares brutos detectados em tabela. Essa distinção evita contar uma segunda detecção parcial como uma seção de gabarito independente.
 
+
+## OpenDataLoader — ajuste do adaptador por formato real
+
+A primeira execução do OpenDataLoader local terminou sem erro, com 19 tabelas detectadas em 11 páginas, mas zero pares candidatos. A inspeção do JSON bruto mostrou que as células desse gabarito armazenam número e resposta juntos, separados por quebra de linha (por exemplo, `1\\nB`), em vez de uma linha de números seguida por uma linha de respostas.
+
+O adaptador foi ajustado para reconhecer **somente** esse padrão explícito:
+- separa número e token literal da mesma célula;
+- mantém o token original `*` e sua interpretação `ANULADA` em campos distintos;
+- conserva o bounding box individual da célula e o bounding box da tabela;
+- associa a tabela ao cabeçalho de cargo/caderno imediatamente anterior;
+- só conta uma seção como ancorada quando a sequência é exatamente 1–70, sem duplicidades ou conflitos.
+
+O JSON bruto do OpenDataLoader continua arquivado como artefato do workflow; a saída normalizada é usada apenas para avaliação e permanece sujeita à conferência visual humana. O ajuste não autoriza publicação.
+
 ## Como interpretar os resultados
 
 O relatório mede páginas, blocos, tabelas, pares candidatos número→resposta, caracteres, tempo e, para Tesseract, confiança média e quantidade de páginas abaixo de 92%. Esses indicadores medem cobertura e estrutura, não a taxa de acerto de alternativas. O Tesseract do benchmark usa uma referência reproduzível em 360 DPI grayscale com PSM 3/6/11; ela não deve ser confundida com uma repetição byte a byte de todas as etapas de pré-processamento do worker de produção. Para comparar acurácia, o revisor precisa confrontar cada número e token da célula com a página oficial e registrar uma transcrição de referência conferida visualmente.

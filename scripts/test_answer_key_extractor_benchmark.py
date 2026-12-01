@@ -286,5 +286,81 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(selected["tables"][1] if len(selected["tables"]) > 1 else selected["tables"][0],
                          [["1", "2", "3", "4", "5"], ["B", "A", "C", "*", "E"]])
 
+
+    def test_opendataloader_splits_native_number_answer_cells_and_keeps_cell_bbox(self):
+        cells = []
+        for index, value in enumerate(["1\nB", "2\nA", "3\nC", "4\n*", "5\nE"]):
+            cells.append({
+                "bounding box": [index * 20, 10, index * 20 + 18, 30],
+                "kids": [{"type": "paragraph", "content": value}],
+            })
+        payload = {
+            "kids": [
+                {
+                    "type": "heading",
+                    "page number": 1,
+                    "content": "Analista de Tecnologia da Informação - 1",
+                    "bounding box": [10, 1, 300, 10],
+                },
+                {
+                    "type": "table",
+                    "page number": 1,
+                    "bounding box": [10, 10, 300, 50],
+                    "rows": [{"type": "table row", "cells": cells}],
+                },
+            ]
+        }
+        pages = MODULE.normalize_opendataloader(payload, [1])
+        self.assertEqual(
+            pages[0]["tables"],
+            [[["1", "B", "2", "A", "3", "C", "4", "*", "5", "E"]]],
+        )
+        self.assertEqual(pages[0]["tableHeadings"][0]["bookletNumber"], "1")
+        self.assertEqual(pages[0]["tableCellBboxes"][0][0][3], [60.0, 10.0, 78.0, 30.0])
+
+        result = MODULE.collect_candidate_mappings(pages)
+        self.assertEqual(result["candidateMappingCount"], 5)
+        self.assertEqual(result["candidateMappings"][3]["rawAnswerToken"], "*")
+        self.assertEqual(result["candidateMappings"][3]["normalizedAnswer"], "ANULADA")
+        self.assertEqual(result["candidateMappings"][3]["sourceCellBBox"], [60.0, 10.0, 78.0, 30.0])
+        self.assertEqual(result["candidateMappings"][0]["sectionHeading"],
+                         "Analista de Tecnologia da Informação - 1")
+
+        anchored = MODULE.anchor_engine_table_mappings(
+            result["candidateMappings"], expected_questions_per_section=5
+        )
+        self.assertEqual(anchored["sectionCount"], 1)
+        self.assertEqual(anchored["sectionAnchoredMappingCount"], 5)
+
+    def test_opendataloader_rejects_cells_without_explicit_line_separated_pair(self):
+        self.assertIsNone(MODULE.split_opendataloader_answer_cell("1 B"))
+        self.assertIsNone(MODULE.split_opendataloader_answer_cell("Questão 1\nB"))
+        self.assertEqual(MODULE.split_opendataloader_answer_cell("70\n*"), ("70", "*"))
+
+
+    def test_generic_engine_anchor_rejects_tables_with_duplicate_numbers(self):
+        mappings = [
+            {
+                "page": 1,
+                "tableIndex": 0,
+                "sectionHeading": "Analista - 1",
+                "questionNumber": 1,
+                "rawAnswerToken": "B",
+                "tableDuplicateNumbers": [1],
+            },
+            {
+                "page": 1,
+                "tableIndex": 0,
+                "sectionHeading": "Analista - 1",
+                "questionNumber": 2,
+                "rawAnswerToken": "A",
+                "tableDuplicateNumbers": [1],
+            },
+        ]
+        result = MODULE.anchor_engine_table_mappings(mappings, expected_questions_per_section=2)
+        self.assertEqual(result["sectionCount"], 0)
+        self.assertEqual(result["sectionsWithDuplicates"], 1)
+        self.assertEqual(result["sectionAnchoredMappingCount"], 0)
+
 if __name__ == "__main__":
     unittest.main()
