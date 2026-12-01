@@ -813,9 +813,11 @@ def run_paddleocr(pdf_path: Path, selected_pages: list[int], rendered: dict[int,
                     _add_block(pages, page_number, label, content, bbox)
 
     native_headings = extract_native_section_headings(pdf_path, selected_pages)
-    crosscheck_detected_section_headings(pages, native_headings)
-    apply_paddle_image_headings(pages, native_headings)
-    return [pages[number] for number in selected_pages]
+    # The heading validators consume page records, not dict keys (page numbers).
+    page_records = [pages[number] for number in selected_pages]
+    crosscheck_detected_section_headings(page_records, native_headings)
+    apply_paddle_image_headings(page_records, native_headings)
+    return page_records
 
 
 def extract_native_section_headings(
