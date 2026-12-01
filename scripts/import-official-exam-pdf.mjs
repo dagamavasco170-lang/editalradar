@@ -999,7 +999,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
             // Tenta outro modo de segmentação sobre a mesma imagem.
           }
         }
-        const ocr = selectBestImageOcrPass(ocrCandidates);
+        const ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
         const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
         pages.push({
           page: rendered.page,
