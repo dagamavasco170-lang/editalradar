@@ -90,18 +90,18 @@ PDF oficial DATAPREV/FGV, SHA-256 `b9b3cf247dcaab818057d2b80fb5c802acedb9ebd3139
 
 | Motor | Tempo | Tabelas | Pares brutos | Seções completas ancoradas | Pares ancorados | Resultado |
 |---|---:|---:|---:|---:|---:|---|
-| Camelot + pdfplumber | 22,384 s | 32 | 2.130 | 21 | 1.470 | Melhor resultado estrutural; 11 tabelas `stream` parciais excluídas por ausência/duplicidade de cabeçalho |
-| OpenDataLoader local | 3,244 s | 19 | 1.330 | 15 | 1.050 | 4 tabelas sem cabeçalho não foram ancoradas; adaptador agora suporta `número\\nletra` e fallback nativo 1:1 |
-| PaddleOCR PP-StructureV3 | 154,369 s | 11 | 696 | 0 | 0 | Leu tabelas, mas omitiu faixas de questões e não associou cargo/caderno; adapter com prefixo de título OCR literal + texto nativo está em validação |
-| Docling | 244,043 s | 21 | 650 | 0 | 0 | Encontrou tabelas, mas gerou células mescladas/numeração incompleta; associação de títulos via texto nativo 1:1 está sendo adicionada |
-| Tesseract 360 DPI grayscale | 65,409 s | 0 | 0 | 0 | 0 | 2.672 palavras, confiança média 91,29, 10 páginas abaixo de 92%; nenhum par completo número→resposta |
+| Camelot + pdfplumber | 25,581 s | 32 | 2.130 | 21 | 1.470 | Melhor resultado estrutural; 11 tabelas `stream` parciais excluídas por ausência/duplicidade de cabeçalho |
+| OpenDataLoader local | 7,318 s | 19 | 1.330 | 19 | 1.330 | Fallback de títulos com texto nativo 1:1 recuperou as quatro associações sem cabeçalho; duas tabelas não foram detectadas pelo motor |
+| PaddleOCR PP-StructureV3 | 154,369 s | 11 | 696 | 0 | 0 | Medição anterior à última correção de cabeçalhos; nova execução do run 40 em andamento |
+| Docling | 244,043 s | 21 | 650 | 0 | 0 | Medição anterior à última correção de cabeçalhos; nova execução do run 40 em andamento |
+| Tesseract 360 DPI grayscale | 64,977 s | 0 | 0 | 0 | 0 | 2.672 palavras, confiança média 91,29, 10 páginas abaixo de 92%; nenhum par completo número→resposta |
 
-Fontes dos resultados: [workflow comparativo run 46565744368](https://github.com/dagamavasco170-lang/editalradar/actions/runs/46565744368). Artefatos e JSON bruto foram armazenados por motor nesse workflow.
+Fontes dos resultados: [primeira matriz completa, run 46565744368](https://github.com/dagamavasco170-lang/editalradar/actions/runs/46565744368) e [matriz com o fallback nativo atualizado, run 46566999908](https://github.com/dagamavasco170-lang/editalradar/actions/runs/46566999908). Artefatos e JSON bruto são armazenados por motor. No momento desta atualização, os jobs finais de PaddleOCR e Docling do run 40 ainda estavam executando; os valores assinalados como medição anterior não representam a correção de cabeçalho mais recente.
 
 ### Interpretação e limites
 
 - Camelot foi o único motor com cobertura estrutural completa das 21 seções nas páginas selecionadas. Isso não prova que as 1.470 letras foram visualmente conferidas; apenas cabeçalhos e amostras iniciais foram revisados.
-- OpenDataLoader separa explicitamente número e resposta da mesma célula e preserva o bounding box original. Na execução reportada, 15 das 19 tabelas passaram pelo cabeçalho/cobertura; quatro continuam pendentes de associação inequívoca.
+- OpenDataLoader separa explicitamente número e resposta da mesma célula e preserva o bounding box original. Com o fallback de título nativo, 19 das 19 tabelas detectadas passaram pela cobertura; duas das 21 tabelas visíveis não foram detectadas pelo motor.
 - PaddleOCR omitiu colunas/faixas em diversas páginas. Não serão preenchidas as questões ausentes a partir da sequência, do enunciado ou de outro caderno.
 - Docling produziu células com textos mesclados (por exemplo, números `57 58` na mesma célula) e linhas iniciais sem numeração. Não serão reconstruídas por contexto.
 - A confiança média do Tesseract considera somente palavras reconhecidas; não penaliza omissões, portanto não mede acurácia nem substitui o gate de confiança por página.
