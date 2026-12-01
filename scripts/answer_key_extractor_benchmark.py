@@ -1103,6 +1103,13 @@ def anchor_engine_table_mappings(
     }
 
 
+def apply_engine_section_anchors(result: dict[str, Any]) -> dict[str, Any]:
+    """Add comparable heading+complete-sequence metrics without replacing raw candidates."""
+    metrics = anchor_engine_table_mappings(result.get("candidateMappings") or [])
+    result.update(metrics)
+    return result
+
+
 def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **extra: Any) -> dict[str, Any]:
     candidates = collect_candidate_mappings(pages)
     return {
@@ -1320,14 +1327,16 @@ def main() -> int:
             elif engine == "docling":
                 pages = run_docling(pdf_path, selected_pages)
                 result = summarize_engine(engine, pages, time.perf_counter() - started)
+                apply_engine_section_anchors(result)
             elif engine == "paddleocr":
                 pages = run_paddleocr(pdf_path, selected_pages, rendered)
                 result = summarize_engine(engine, pages, time.perf_counter() - started,
                                           modelFamily="PP-StructureV3 / PP-OCR")
+                apply_engine_section_anchors(result)
             elif engine == "opendataloader":
                 pages, mode = run_opendataloader(pdf_path, selected_pages, args.work_dir / "opendataloader")
                 result = summarize_engine(engine, pages, time.perf_counter() - started, mode=mode)
-                result.update(anchor_engine_table_mappings(result["candidateMappings"]))
+                apply_engine_section_anchors(result)
             elif engine == "surya":
                 pages = run_surya(pdf_path, selected_pages, args.work_dir / "surya")
                 result = summarize_engine(engine, pages, time.perf_counter() - started, modelFamily="Surya 2.5")
