@@ -40,9 +40,18 @@ import {
   questionNeedsVisualReview,
   parseExamVisionAnalysis,
   analyzeExamPageImage,
-  ocrRenderedOfficialPageImages
+  ocrRenderedOfficialPageImages,
+  classifyOfficialOcrConfidence
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+test("classifica confiança OCR por faixas de risco e recuperação", () => {
+  assert.equal(classifyOfficialOcrConfidence(99.2), "high_confidence_candidate");
+  assert.equal(classifyOfficialOcrConfidence(97.9), "enhanced_validation");
+  assert.equal(classifyOfficialOcrConfidence(92), "reprocess");
+  assert.equal(classifyOfficialOcrConfidence(84.9), "blocked");
+  assert.equal(classifyOfficialOcrConfidence(null), "blocked");
+});
 
 
 test("detecta dependência visual sem confundir texto comum", () => {
