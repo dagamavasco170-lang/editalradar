@@ -249,22 +249,43 @@ export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
       }
     }
   }
-  if (gaps.length < 3) return { text: lines.map(line => line.map(word => word.text).join(" ")).join("\n").trim(), split: false, boundary: null, votes: gaps.length };
-  const sortedCenters = gaps.map(item => item.center).sort((a, b) => a - b);
-  const boundary = sortedCenters[Math.floor(sortedCenters.length / 2)];
-  const tolerance = Math.max(24, pageWidth * 0.07);
-  const consistent = gaps.filter(item => Math.abs(item.center - boundary) <= tolerance);
-  const distinctLines = new Set(consistent.map(item => item.lineIndex));
-  if (distinctLines.size < 3 || (pageWidth > 0 && (boundary < pageWidth * 0.28 || boundary > pageWidth * 0.72))) {
-    return { text: lines.map(line => line.map(word => word.text).join(" ")).join("\n").trim(), split: false, boundary: null, votes: distinctLines.size };
+  let boundary = null;
+  let distinctLines = new Set();
+  if (gaps.length >= 3) {
+    const sortedCenters = gaps.map(item => item.center).sort((a, b) => a - b);
+    const candidateBoundary = sortedCenters[Math.floor(sortedCenters.length / 2)];
+    const tolerance = Math.max(24, pageWidth * 0.07);
+    const consistent = gaps.filter(item => Math.abs(item.center - candidateBoundary) <= tolerance);
+    distinctLines = new Set(consistent.map(item => item.lineIndex));
+    if (distinctLines.size >= 3 && (!pageWidth || (candidateBoundary >= pageWidth * 0.28 && candidateBoundary <= pageWidth * 0.72))) boundary = candidateBoundary;
   }
+  // Tesseract sometimes emits each column as a separate line/block, so no TSV
+  // line contains a large horizontal gap. In that case, use the global x-center
+  // distribution only when it yields two substantial clusters separated by a gutter.
+  if (boundary === null && pageWidth > 0) {
+    const centers = lines.flat().map(word => word.left + word.width / 2).sort((a, b) => a - b);
+    let largestGap = 0, clusterBoundary = null, splitIndex = -1;
+    for (let index = 1; index < centers.length; index += 1) {
+      const gap = centers[index] - centers[index - 1];
+      if (gap > largestGap) { largestGap = gap; clusterBoundary = (centers[index] + centers[index - 1]) / 2; splitIndex = index; }
+    }
+    if (splitIndex >= 12 && centers.length - splitIndex >= 12 && largestGap >= Math.max(80, pageWidth * 0.12)
+      && clusterBoundary >= pageWidth * 0.28 && clusterBoundary <= pageWidth * 0.72) {
+      boundary = clusterBoundary;
+      distinctLines = new Set(lines.flat().filter(word => Math.abs(word.left + word.width / 2 - boundary) < largestGap / 2).map(word => word.top));
+    }
+  }
+  if (boundary === null) return { text: lines.map(line => line.map(word => word.text).join(" ")).join("\n").trim(), split: false, boundary: null, votes: distinctLines.size };
   const left = [], right = [];
+  const leftLines = [], rightLines = [];
   for (const line of lines) {
     const leftWords = line.filter(word => word.left + word.width / 2 < boundary);
     const rightWords = line.filter(word => word.left + word.width / 2 >= boundary);
-    if (leftWords.length) left.push(leftWords.map(word => word.text).join(" "));
-    if (rightWords.length) right.push(rightWords.map(word => word.text).join(" "));
+    if (leftWords.length) leftLines.push({ top: Math.min(...leftWords.map(word => word.top)), text: leftWords.map(word => word.text).join(" ") });
+    if (rightWords.length) rightLines.push({ top: Math.min(...rightWords.map(word => word.top)), text: rightWords.map(word => word.text).join(" ") });
   }
+  leftLines.sort((a,b)=>a.top-b.top); rightLines.sort((a,b)=>a.top-b.top);
+  left.push(...leftLines.map(line=>line.text)); right.push(...rightLines.map(line=>line.text));
   const text = left.join("\n").trim() + "\n\n" + right.join("\n").trim();
   return { text, split: true, boundary, votes: distinctLines.size };
 }
