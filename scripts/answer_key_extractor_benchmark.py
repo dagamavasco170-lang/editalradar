@@ -687,8 +687,10 @@ def run_docling(pdf_path: Path, selected_pages: list[int]) -> list[dict[str, Any
         _add_block(pages, page_number, label or "Table", json.dumps(matrix, ensure_ascii=False),
                    getattr(provenance[0], "bbox", None), [matrix] if matrix else [])
     native_headings = extract_native_section_headings(pdf_path, selected_pages)
-    apply_native_section_headings(pages, native_headings)
-    return [pages[number] for number in selected_pages]
+    # Heading helpers consume page records, not the integer-keyed page dictionary.
+    page_records = [pages[number] for number in selected_pages]
+    apply_native_section_headings(page_records, native_headings)
+    return page_records
 
 
 def extract_paddle_table_heading(matrix: list[list[Any]]) -> dict[str, str] | None:
