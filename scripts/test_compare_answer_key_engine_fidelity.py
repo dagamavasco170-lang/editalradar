@@ -91,6 +91,21 @@ class FidelityTests(unittest.TestCase):
         self.assertEqual(indexed[("cargo - 1", "1", 1)], "B")
         self.assertIn("unanchored_candidates_excluded", {item["type"] for item in issues})
 
+    def test_markdown_displays_raw_and_anchored_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            payload = report("a", [mapping(1, "B")])
+            engine = payload["engines"]["a"]
+            engine["rawCandidateMappingCount"] = 8
+            engine["anchoredCandidateMappings"] = [mapping(1, "B")]
+            a = self.write(payload, folder, "a.json")
+            b = self.write(report("b", [mapping(1, "B")]), folder, "b.json")
+            result = MODULE.compare_reports([a, b], ["a", "b"])
+            rendered = MODULE.markdown(result)
+            self.assertIn("Candidatos brutos", rendered)
+            self.assertIn("Mapeamentos ancorados", rendered)
+            self.assertIn("| a | 8 | 1 |", rendered)
+
     def test_duplicate_question_key_is_fail_closed(self):
         duplicate = [mapping(1, "B"), mapping(1, "C"), mapping(1, "A")]
         indexed, issues = MODULE.index_candidates({"candidateMappings": duplicate,
