@@ -504,5 +504,30 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         }), [])
         self.assertEqual(MODULE.failed_engine_names({"engines": {"bad": 1}}), ["bad"])
 
+    def test_paddleocr_passes_page_records_not_dict_keys_to_heading_helpers(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class FakePipeline:
+            def predict(self, input):
+                return []
+
+        fake_module = SimpleNamespace(
+            PPStructureV3=lambda **kwargs: FakePipeline()
+        )
+        with patch.dict("sys.modules", {"paddleocr": fake_module}):
+            with patch.object(MODULE, "extract_native_section_headings", return_value={}):
+                pages = MODULE.run_paddleocr(
+                    Path("official.pdf"),
+                    [1],
+                    {1: Path("rendered-page.png")},
+                )
+
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0]["page"], 1)
+        self.assertEqual(pages[0]["tableHeadings"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
