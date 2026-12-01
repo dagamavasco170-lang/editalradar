@@ -50,6 +50,18 @@ class FidelityTests(unittest.TestCase):
             self.assertEqual(len(result["missingByEngine"]["b"]), 1)
             self.assertFalse(result["publication"]["allowed"])
 
+    def test_preserves_literal_raw_tokens_including_markers_and_case(self):
+        indexed, issues = MODULE.index_candidates({"candidateMappings": [
+            mapping(1, "b*"), mapping(2, "ANULADA"),
+            {"sectionHeading": "Cargo - 1", "bookletNumber": "1", "questionNumber": 3,
+             "rawAnswerToken": "x", "normalizedAnswer": "X"},
+        ]})
+        self.assertEqual(indexed[("cargo - 1", "1", 1)], "b*")
+        self.assertEqual(indexed[("cargo - 1", "1", 2)], "ANULADA")
+        self.assertEqual(indexed[("cargo - 1", "1", 3)], "x")
+        self.assertEqual(issues, [])
+
+
     def test_rejects_different_pdf_hashes(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
