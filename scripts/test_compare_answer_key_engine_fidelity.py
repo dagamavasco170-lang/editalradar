@@ -1,0 +1,81 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+import importlib.util
+
+ROOT = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("fidelity", ROOT / "compare_answer_key_engine_fidelity.py")
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+def report(engine, mappings, sha="same-pdf"):
+    return {"source": {"sha256": sha}, "engines": {engine: {
+        "status": "success", "candidateMappings": mappings
+    }}}
+
+
+def mapping(question, answer, heading="Cargo - 1", booklet="1"):
+    return {"sectionHeading": heading, "bookletNumber": booklet,
+            "questionNumber": question, "rawAnswerToken": answer,
+            "normalizedAnswer": answer}
+
+
+class FidelityTests(unittest.TestCase):
+    def write(self, payload, folder, name):
+        path = folder / name
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def test_matches_by_section_booklet_question_and_reports_agreement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            a = self.write(report("a", [mapping(1, "B"), mapping(2, "C")]), folder, "a.json")
+            b = self.write(report("b", [mapping(1, "B"), mapping(2, "C")]), folder, "b.json")
+            result = MODULE.compare_reports([a, b], ["a", "b"])
+            self.assertEqual(result["allEngineAgreementCount"], 2)
+            self.assertEqual(result["conflicts"], [])
+            self.assertFalse(result["publication"]["allowed"])
+            self.assertTrue(result["visualReviewRequired"])
+
+    def test_conflict_and_missing_are_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            a = self.write(report("a", [mapping(1, "B"), mapping(2, "C")]), folder, "a.json")
+            b = self.write(report("b", [mapping(1, "D")]), folder, "b.json")
+            result = MODULE.compare_reports([a, b], ["a", "b"])
+            self.assertEqual(len(result["conflicts"]), 1)
+            self.assertEqual(result["conflicts"][0]["questionNumber"], 1)
+            self.assertEqual(len(result["missingByEngine"]["b"]), 1)
+            self.assertFalse(result["publication"]["allowed"])
+
+    def test_preserves_literal_raw_tokens_including_markers_and_case(self):
+        indexed, issues = MODULE.index_candidates({"candidateMappings": [
+            mapping(1, "b*"), mapping(2, "ANULADA"),
+            {"sectionHeading": "Cargo - 1", "bookletNumber": "1", "questionNumber": 3,
+             "rawAnswerToken": "x", "normalizedAnswer": "X"},
+        ]})
+        self.assertEqual(indexed[("cargo - 1", "1", 1)], "b*")
+        self.assertEqual(indexed[("cargo - 1", "1", 2)], "ANULADA")
+        self.assertEqual(indexed[("cargo - 1", "1", 3)], "x")
+        self.assertEqual(issues, [])
+
+
+    def test_rejects_different_pdf_hashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            a = self.write(report("a", [mapping(1, "B")], "pdf-a"), folder, "a.json")
+            b = self.write(report("b", [mapping(1, "B")], "pdf-b"), folder, "b.json")
+            with self.assertRaises(ValueError):
+                MODULE.compare_reports([a, b], ["a", "b"])
+
+    def test_duplicate_question_key_is_fail_closed(self):
+        duplicate = [mapping(1, "B"), mapping(1, "C"), mapping(1, "A")]
+        indexed, issues = MODULE.index_candidates({"candidateMappings": duplicate})
+        self.assertNotIn(("cargo - 1", "1", 1), indexed)
+        self.assertEqual(len(issues), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
