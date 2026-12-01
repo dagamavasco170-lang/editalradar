@@ -73,8 +73,12 @@ jobs:
 
       - name: Install Poppler and Ghostscript
         run: |
-          sudo apt-get update
-          sudo apt-get install -y poppler-utils ghostscript tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y poppler-utils ghostscript tesseract-ocr tesseract-ocr-por tesseract-ocr-eng && exit 0
+            echo "Install attempt $attempt failed; retrying after transient apt/network error."
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: Install native PDF table extractor
         if: github.event_name == 'pull_request' || inputs.engine == 'all' || inputs.engine == 'camelot'
