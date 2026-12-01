@@ -1048,6 +1048,15 @@ C A E B D C
 });
 
 
+test("parses structured FGV table rows while preserving the original annulment marker", () => {
+  const structuredText = ["Administração e Governança - 1", "1", "B", "2", "A", "3", "*", "4", "D", "5", "E", "6", "C"].join("\n");
+  const [section] = parseOfficialAnswerKeyVariants(structuredText);
+  assert.equal(section.role, "Administração e Governança");
+  assert.equal(section.bookletNumber, "1");
+  assert.equal(section.parsedCount, 6);
+  assert.equal(section.answers.get(3), "ANULADA");
+});
+
 test("official-question auto-publication accepts only clean, fully evidenced source extraction", () => {
   const prompt = "Enunciado extraído literalmente do texto nativo do PDF oficial, sem OCR.";
   const options = [{ id: "a", text: "Primeira alternativa oficial." }, { id: "b", text: "Segunda alternativa oficial." }];
@@ -1103,6 +1112,10 @@ test("official-question auto-publication accepts only clean, fully evidenced sou
   assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, parser: undefined } }), false);
   assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, proofQuestionPageImagePaths: [] } }), false);
   assert.equal(canAutoPublishOfficialQuestion(valid), true);
+  assert.equal(canAutoPublishOfficialQuestion({
+    ...valid,
+    auto_validation_evidence: { ...valid.auto_validation_evidence, answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true } }
+  }), false);
   assert.equal(canAutoPublishOfficialQuestion(), false);
   assert.equal(canAutoPublishOfficialQuestion({
     ...valid,
@@ -1147,7 +1160,7 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     reviewed_by: "admin-user",
     reviewed_at: "2026-11-30T00:00:00.000Z",
     review_notes: "Conferi enunciado, alternativas, pontuação, símbolos, imagens, página da prova e gabarito diretamente no PDF oficial, registrando a correspondência literal. [FIDELITY_SHA256:" + contentHash + "]",
-    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
+    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true }, allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
