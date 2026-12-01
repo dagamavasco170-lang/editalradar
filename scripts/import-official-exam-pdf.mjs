@@ -215,13 +215,14 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
       // Rank by the parser's structurally valid question count first; confidence
       // remains the tie-breaker so incomplete page fragments still have a fallback.
       const diagnostics = [];
+      const textForStructure = candidate.layoutText || candidate.text;
       const parsed = parseExamPages(
-        [{ page: 1, text: candidate.text }],
+        [{ page: 1, text: textForStructure }],
         "0".repeat(64),
         { questionFormat, diagnostics }
       );
       const optionCount = parsed.reduce((sum, question) => sum + (question.options?.length || 0), 0);
-      return { ...candidate, structuralQuestionCount: parsed.length, structuralOptionCount: optionCount };
+      return { ...candidate, text: textForStructure, rawText: candidate.text, structuralQuestionCount: parsed.length, structuralOptionCount: optionCount };
     })
     .sort((left, right) =>
       Number(right.structuralQuestionCount || 0) - Number(left.structuralQuestionCount || 0)
@@ -232,25 +233,69 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
   return valid[0] || { text: "", meanConfidence: 0, words: 0, psm: null, structuralQuestionCount: 0, structuralOptionCount: 0 };
 }
 
+export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
+  const lines = (Array.isArray(wordLines) ? wordLines : [])
+    .map(line => (Array.isArray(line) ? line : []).filter(word => Number.isFinite(word.left) && Number.isFinite(word.width) && String(word.text || "").trim())
+      .sort((a, b) => a.left - b.left))
+    .filter(line => line.length > 0);
+  const gaps = [];
+  for (const line of lines) {
+    for (let index = 1; index < line.length; index += 1) {
+      const previous = line[index - 1], current = line[index];
+      const gap = current.left - (previous.left + previous.width);
+      const averageWidth = (previous.width + current.width) / 2;
+      if (gap >= Math.max(36, averageWidth * 2.4)) {
+        gaps.push({ center: (previous.left + previous.width + current.left) / 2, gap, lineIndex: lines.indexOf(line) });
+      }
+    }
+  }
+  if (gaps.length < 3) return { text: lines.map(line => line.map(word => word.text).join(" ")).join("\n").trim(), split: false, boundary: null, votes: gaps.length };
+  const sortedCenters = gaps.map(item => item.center).sort((a, b) => a - b);
+  const boundary = sortedCenters[Math.floor(sortedCenters.length / 2)];
+  const tolerance = Math.max(24, pageWidth * 0.07);
+  const consistent = gaps.filter(item => Math.abs(item.center - boundary) <= tolerance);
+  const distinctLines = new Set(consistent.map(item => item.lineIndex));
+  if (distinctLines.size < 3 || (pageWidth > 0 && (boundary < pageWidth * 0.28 || boundary > pageWidth * 0.72))) {
+    return { text: lines.map(line => line.map(word => word.text).join(" ")).join("\n").trim(), split: false, boundary: null, votes: distinctLines.size };
+  }
+  const left = [], right = [];
+  for (const line of lines) {
+    const leftWords = line.filter(word => word.left + word.width / 2 < boundary);
+    const rightWords = line.filter(word => word.left + word.width / 2 >= boundary);
+    if (leftWords.length) left.push(leftWords.map(word => word.text).join(" "));
+    if (rightWords.length) right.push(rightWords.map(word => word.text).join(" "));
+  }
+  const text = left.join("\n").trim() + "\n\n" + right.join("\n").trim();
+  return { text, split: true, boundary, votes: distinctLines.size };
+}
+
 export function parseTesseractTsv(tsv) {
   const lines = new Map();
   const confidences = [];
+  const wordsByLine = new Map();
+  let pageWidth = 0;
   for (const rawLine of String(tsv || "").split(/\r?\n/).slice(1)) {
     const columns = rawLine.split("\t");
     if (columns.length < 12 || columns[0] !== "5") continue;
     const confidence = Number(columns[10]);
     const word = String(columns.slice(11).join("\t") || "").trim();
     if (!word || !Number.isFinite(confidence) || confidence < 0) continue;
+    const left = Number(columns[6]), top = Number(columns[7]), width = Number(columns[8]), height = Number(columns[9]);
+    if (![left, top, width, height].every(Number.isFinite)) continue;
     const key = [columns[2], columns[3], columns[4]].join(":");
     if (!lines.has(key)) lines.set(key, []);
     lines.get(key).push(word);
+    if (!wordsByLine.has(key)) wordsByLine.set(key, []);
+    wordsByLine.get(key).push({ text: word, left, top, width, height });
     confidences.push(confidence);
+    pageWidth = Math.max(pageWidth, left + width);
   }
   const text = [...lines.values()].map(words => words.join(" ")).join("\n").trim();
+  const layout = reconstructTesseractColumns([...wordsByLine.values()], pageWidth);
   const meanConfidence = confidences.length
     ? Math.round(confidences.reduce((sum, value) => sum + value, 0) / confidences.length * 100) / 100
     : 0;
-  return { text, meanConfidence, words: confidences.length };
+  return { text, layoutText: layout.split ? layout.text : text, layoutSplit: layout.split, layoutBoundary: layout.boundary, layoutVotes: layout.votes, meanConfidence, words: confidences.length };
 }
 
 export function scoreTextSpacingQuality(value) {
