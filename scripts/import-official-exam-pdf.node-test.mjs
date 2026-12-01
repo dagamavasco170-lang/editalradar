@@ -10,6 +10,7 @@ import {
   scoreTextSpacingQuality,
   stripKnownExamPageArtifacts,
   parseTesseractTsv,
+  reconstructTesseractColumns,
   selectBestImageOcrPass,
   parseExamPages,
   ocrPreservesQuestionStructure,
@@ -410,6 +411,18 @@ test("interpreta confiança do OCR e reconstrói linhas a partir do TSV do Tesse
   assert.equal(parsed.text, "O ácido fosfórico\nPode");
   assert.equal(parsed.words, 4);
   assert.equal(parsed.meanConfidence, 95.25);
+});
+
+test("reconstrói colunas de OCR com base em coordenadas e mantém ordem por coluna", () => {
+  const lines = [
+    [{text:"25",left:10,top:10,width:20,height:10},{text:"Texto",left:45,top:10,width:35,height:10},{text:"continua",left:90,top:10,width:45,height:10},{text:"28",left:350,top:10,width:20,height:10},{text:"Direita",left:385,top:10,width:45,height:10}],
+    [{text:"26",left:10,top:30,width:20,height:10},{text:"Mais",left:45,top:30,width:30,height:10},{text:"conteúdo",left:90,top:30,width:55,height:10},{text:"29",left:350,top:30,width:20,height:10},{text:"Outra",left:385,top:30,width:40,height:10}],
+    [{text:"27",left:10,top:50,width:20,height:10},{text:"Última",left:45,top:50,width:40,height:10},{text:"linha",left:90,top:50,width:30,height:10},{text:"30",left:350,top:50,width:20,height:10},{text:"Coluna",left:385,top:50,width:45,height:10}]
+  ];
+  const reconstructed = reconstructTesseractColumns(lines, 430);
+  assert.equal(reconstructed.split, true);
+  assert.match(reconstructed.text, /^25 Texto continua[\s\S]*27 Última linha\n\n28 Direita[\s\S]*30 Coluna$/);
+  assert.ok(reconstructed.boundary > 150 && reconstructed.boundary < 300);
 });
 
 test("preserva fórmulas químicas com índices inferiores e ponto de hidratação", () => {
