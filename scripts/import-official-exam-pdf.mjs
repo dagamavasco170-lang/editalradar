@@ -1055,17 +1055,28 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
       }
       try {
         const ocrCandidates = [];
-        for (const psm of [3, 6, 11]) {
+        const runOcrPass = (psm) => {
           try {
             const tsv = command("tesseract", [rendered.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
             ocrCandidates.push({ ...parseTesseractTsv(tsv), psm });
-            const candidate = ocrCandidates[ocrCandidates.length - 1];
-            if (candidate.meanConfidence >= 96 && candidate.words >= 20) break;
+            return true;
           } catch {
-            // Tenta outro modo de segmentação sobre a mesma imagem.
+            // Uma falha isolada de segmentação não invalida as demais evidências.
+            return false;
           }
+        };
+        // Alta confiança só encerra quando também há estrutura reconhecida.
+        for (const psm of [3, 6, 11]) {
+          runOcrPass(psm);
+          const best = selectBestImageOcrPass(ocrCandidates, questionFormat);
+          if (best.meanConfidence >= 96 && best.words >= 20 && best.structuralQuestionCount > 0) break;
         }
-        const ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+        let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+        // Recuperação adicional quando o OCR geral não encontra questões ou tem baixa confiança.
+        if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
+          for (const psm of [4, 12]) runOcrPass(psm);
+          ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+        }
         const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
         pages.push({
           page: rendered.page,
