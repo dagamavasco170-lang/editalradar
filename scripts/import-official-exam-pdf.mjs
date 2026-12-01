@@ -1130,6 +1130,8 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
       ocrConfidence: Number(page.ocrConfidence) || 0,
       ocrWordCount: Number(page.ocrWordCount) || 0,
       ocrPsm: Number(page.ocrPsm) || null,
+      ocrStructuralQuestionCount: Number(page.ocrStructuralQuestionCount) || 0,
+      ocrStructuralOptionCount: Number(page.ocrStructuralOptionCount) || 0,
       ocrAttempts: Number(page.ocrAttempts) || 0,
       ocrFailed: Boolean(page.ocrFailed),
       extractionMode: page.extractionMode || extractionSelection?.mode || "rendered_page_image_ocr",
