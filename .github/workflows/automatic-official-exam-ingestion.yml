@@ -10,6 +10,9 @@ on:
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/test_structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
       - "src/OfficialExamImportAdmin.jsx"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
@@ -28,6 +31,9 @@ on:
       - "scripts/official-exam-sources.json"
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/test_structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
       - ".github/workflows/automatic-official-exam-ingestion.yml"
@@ -83,13 +89,23 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Configurar Python para extração tabular estruturada
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
       - name: Instalar Poppler e OCR em português
         run: |
           sudo apt-get update
           sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng imagemagick zip unzip
 
+      - name: Instalar dependências do extrator tabular
+        run: python -m pip install --disable-pip-version-check -r scripts/requirements-pdf-structure.txt
+
       - name: Validar sintaxe e testes do importador autônomo
         run: |
+          python -m py_compile scripts/structured_answer_key_extractor.py
+          python -m unittest scripts/test_structured_answer_key_extractor.py
           node --check scripts/automatic-official-exam-ingestion.mjs
           node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
 
