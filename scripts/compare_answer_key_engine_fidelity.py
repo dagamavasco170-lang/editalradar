@@ -16,10 +16,6 @@ def normalize_heading(value: Any) -> str:
     return " ".join(str(value or "").split()).casefold()
 
 
-def normalize_answer(value: Any) -> str:
-    return str(value or "").strip().upper()
-
-
 def mapping_key(item: dict[str, Any]) -> tuple[str, str, int] | None:
     heading = normalize_heading(item.get("sectionHeading"))
     booklet = str(item.get("bookletNumber") or "").strip()
@@ -46,7 +42,7 @@ def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str
         key = mapping_key(item)
         raw_answer = item.get("rawAnswerToken")
         answer = str(raw_answer) if raw_answer is not None else str(item.get("normalizedAnswer") or "")
-        if key is None or not answer:
+        if key is None or not answer.strip():
             issues.append({"type": "invalid_mapping_identity_or_answer", "candidate": item})
             continue
         if key in duplicated:
