@@ -1139,9 +1139,13 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       }
     }
     let ocr = selectBestImageOcrPass(candidates);
+    const initialOcr = ocr;
+    const initialConfidence = Number(initialOcr.meanConfidence) || 0;
     const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
+    let fallbackAttempted = false;
     if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
       fallbackPagesAttempted += 1;
+      fallbackAttempted = true;
       try {
         const extension = String(image.imagePath).lastIndexOf(".");
         const prefix = (extension > 0 ? String(image.imagePath).slice(0, extension) : String(image.imagePath)) + "-ocr-hires";
@@ -1199,11 +1203,14 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       extractionMode: "rendered_page_image_ocr",
       ocrUsed: true,
       ocrConfidence: ocr.meanConfidence,
+      ocrInitialConfidence: initialConfidence,
       ocrWordCount: ocr.words,
       ocrPsm: ocr.psm,
       ocrAttempts: candidates.length,
+      ocrFallbackAttempted: fallbackAttempted,
       ocrPreprocessed: Boolean(ocr.preprocessed),
       ocrDpi: Number(ocr.dpi) || OFFICIAL_PAGE_IMAGE_DPI,
+      ocrRecovered: needsFallback && fallbackAttempted && !failed,
       ocrFailed: failed,
       columnsSplit: false
     });
@@ -1901,20 +1908,33 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const keyExtraction = answerKeyOcrExtraction;
     diagnostic.answerKeyPages = Number(keyExtraction.pageCount) || (Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null);
     const lowConfidenceOcrPages = keyExtraction.pages
-      .filter(page => page.ocrUsed && Number(page.ocrConfidence) < MIN_OFFICIAL_OCR_CONFIDENCE)
+      .filter(page => page.ocrUsed && (page.ocrFailed || Number(page.ocrConfidence) < MIN_OFFICIAL_OCR_CONFIDENCE))
       .map(page => Number(page.page));
-    if (lowConfidenceOcrPages.length) {
-      throw new Error("OCR do gabarito abaixo da confiança mínima nas páginas: " + lowConfidenceOcrPages.join(", ") + ".");
-    }
-    diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({
+    const answerKeyOcrPageDiagnostics = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({
       page: Number(page.page),
+      initialConfidence: Number(page.ocrInitialConfidence) || 0,
       confidence: Number(page.ocrConfidence),
+      fallbackAttempted: Boolean(page.ocrFallbackAttempted),
+      recovered: Boolean(page.ocrRecovered),
       preprocessed: Boolean(page.ocrPreprocessed),
       dpi: Number(page.ocrDpi) || null,
       attempts: Number(page.ocrAttempts) || 0,
+      wordCount: Number(page.ocrWordCount) || 0,
+      failed: Boolean(page.ocrFailed),
       psm: page.ocrPsm ?? null
     }));
+    diagnostic.answerKeyOcrPages = answerKeyOcrPageDiagnostics;
     diagnostic.answerKeyOcrWarnings = keyExtraction.warnings || [];
+    diagnostic.answerKeyOcrRecovery = {
+      pagesProcessed: answerKeyOcrPageDiagnostics.length,
+      initiallyBelowThreshold: answerKeyOcrPageDiagnostics.filter(page => page.initialConfidence < MIN_OFFICIAL_OCR_CONFIDENCE).length,
+      fallbackAttempted: answerKeyOcrPageDiagnostics.filter(page => page.fallbackAttempted).length,
+      recovered: answerKeyOcrPageDiagnostics.filter(page => page.recovered).length,
+      remainingBelowThreshold: lowConfidenceOcrPages
+    };
+    if (lowConfidenceOcrPages.length) {
+      throw new Error("OCR do gabarito abaixo da confiança mínima nas páginas: " + lowConfidenceOcrPages.join(", ") + ".");
+    }
     const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
       throw new Error("O conteúdo do PDF não confirmou o caráter definitivo do gabarito.");
