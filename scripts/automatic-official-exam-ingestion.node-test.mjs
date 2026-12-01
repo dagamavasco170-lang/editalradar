@@ -1112,6 +1112,7 @@ test("official-question auto-publication accepts only clean, fully evidenced sou
   assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, parser: undefined } }), false);
   assert.equal(canAutoPublishOfficialQuestion({ ...valid, auto_validation_evidence: { ...valid.auto_validation_evidence, proofQuestionPageImagePaths: [] } }), false);
   assert.equal(canAutoPublishOfficialQuestion(valid), true);
+  assert.equal(canAutoPublishOfficialQuestion({ ...valid, rights_review_status: "not_reviewed" }), false);
   assert.equal(canAutoPublishOfficialQuestion({
     ...valid,
     auto_validation_evidence: { ...valid.auto_validation_evidence, answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true } }
