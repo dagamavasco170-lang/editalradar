@@ -35,6 +35,7 @@ def mapping_key(item: dict[str, Any]) -> tuple[str, str, int] | None:
 
 def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str, int], str], list[dict[str, Any]]]:
     indexed: dict[tuple[str, str, int], str] = {}
+    duplicated: set[tuple[str, str, int]] = set()
     issues: list[dict[str, Any]] = []
     candidates = engine_report.get("candidateMappings") or []
     if not isinstance(candidates, list):
@@ -48,9 +49,12 @@ def index_candidates(engine_report: dict[str, Any]) -> tuple[dict[tuple[str, str
         if key is None or not answer:
             issues.append({"type": "invalid_mapping_identity_or_answer", "candidate": item})
             continue
+        if key in duplicated:
+            continue
         if key in indexed:
             issues.append({"type": "duplicate_question_mapping", "key": list(key)})
             indexed.pop(key, None)
+            duplicated.add(key)
             continue
         indexed[key] = answer
     return indexed, issues
