@@ -238,3 +238,73 @@ jobs:
           path: .cache/answer-key-benchmark/
           if-no-files-found: warn
           retention-days: 30
+
+  compare-answer-key-engines:
+    name: "Comparação cruzada de gabaritos"
+    if: github.event_name == 'pull_request'
+    needs: [answer-key-benchmark]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Download anchored engine reports
+        uses: actions/download-artifact@v7
+        with:
+          name: answer-key-benchmark-camelot-${{ github.run_id }}
+          path: .cache/engine-reports/camelot
+      - name: Download OpenDataLoader report
+        uses: actions/download-artifact@v7
+        with:
+          name: answer-key-benchmark-opendataloader-${{ github.run_id }}
+          path: .cache/engine-reports/opendataloader
+      - name: Download PaddleOCR report
+        uses: actions/download-artifact@v7
+        with:
+          name: answer-key-benchmark-paddleocr-${{ github.run_id }}
+          path: .cache/engine-reports/paddleocr
+      - name: Download Docling report
+        uses: actions/download-artifact@v7
+        with:
+          name: answer-key-benchmark-docling-${{ github.run_id }}
+          path: .cache/engine-reports/docling
+      - name: Download Tesseract report
+        uses: actions/download-artifact@v7
+        with:
+          name: answer-key-benchmark-tesseract-${{ github.run_id }}
+          path: .cache/engine-reports/tesseract
+
+      - name: Validate comparator
+        run: |
+          python -m py_compile scripts/compare_answer_key_engine_fidelity.py
+          python -m unittest scripts/test_compare_answer_key_engine_fidelity.py
+
+      - name: Compare only section-anchored candidates
+        run: |
+          python scripts/compare_answer_key_engine_fidelity.py \
+            --reports \
+              .cache/engine-reports/camelot/report.json \
+              .cache/engine-reports/opendataloader/report.json \
+              .cache/engine-reports/paddleocr/report.json \
+              .cache/engine-reports/docling/report.json \
+              .cache/engine-reports/tesseract/report.json \
+            --engines camelot opendataloader paddleocr docling tesseract \
+            --output .cache/engine-reports/fidelity-comparison.json
+          cat .cache/engine-reports/fidelity-comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload cross-engine fidelity report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: answer-key-fidelity-comparison-${{ github.run_id }}
+          path: .cache/engine-reports/fidelity-comparison.*
+          if-no-files-found: warn
+          retention-days: 30
