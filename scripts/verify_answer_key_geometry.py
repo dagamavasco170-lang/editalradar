@@ -163,8 +163,9 @@ def verify_section(document: Any, section: dict[str, Any], expected: int) -> dic
                     overlap_y = max(0.0, min(question_values[3], answer_values[3]) - max(question_values[1], answer_values[1]))
                     min_height = min(question_values[3] - question_values[1], answer_values[3] - answer_values[1])
                     layout_ok = (
-                        answer_column > number_column
+                        answer_column == number_column + 1
                         and question_values[2] <= answer_values[0] + 2.0
+                        and answer_values[0] - question_values[2] <= 2.0
                         and min_height > 0
                         and overlap_y / min_height >= 0.5
                     )
