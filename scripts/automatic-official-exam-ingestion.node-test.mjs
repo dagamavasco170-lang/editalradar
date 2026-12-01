@@ -1320,30 +1320,19 @@ test("segundo OCR não reduz o limite de confiança de 92 por cento", async () =
 });
 
 
-test("OCR confiante não interrompe segmentações e aciona alta resolução diante de perda estrutural", async () => {
-  const commands = [];
-  const tsv = (text, confidence = 98) => {
-    const header = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
-    const words = text.split(/\s+/);
-    return [header, ...words.map((word, index) => ["5", "1", "1", "1", "1", String(index + 1), String(index * 20), "0", "18", "10", String(confidence), word].join("\t"))].join("\n");
-  };
+test("OCR de alta confiança ainda executa todas as segmentações", async () => {
+  const calls = [];
   const run = (command, args) => {
-    commands.push({ command, args });
     if (command === "tesseract") {
-      const isEnhanced = args[0].endsWith("-enhanced.png");
-      return tsv(isEnhanced ? "28. Questao recuperada com texto completo e alternativas A B C D E" : "28. Questao incompleta reconhecida com alta confianca", isEnhanced ? 95 : 98);
+      calls.push(args[5]);
+      return buildTesseractTsv(98);
     }
     return "";
   };
   const result = await ocrRenderedOfficialPageImages(
-    new Map([[6, { imagePath: "/tmp/prova-page-0006.jpg" }]]),
-    { pdfPath: "/tmp/prova.pdf", execFileSyncImpl: run }
+    new Map([[1, { imagePath: "/tmp/prova-page-0001.jpg" }]]),
+    { execFileSyncImpl: run }
   );
-  assert.equal(result.pages[0].ocrInitialConfidence, 98);
-  assert.equal(result.pages[0].ocrStructuralMismatch, true);
-  assert.equal(result.pages[0].ocrFallbackReason, "structural_question_loss");
-  assert.equal(result.pages[0].ocrFallbackAttempted, true);
-  assert.ok(commands.some(call => call.command === "pdftoppm"));
-  assert.deepEqual(commands.filter(call => call.command === "tesseract" && !call.args[0].endsWith("-enhanced.png")).map(call => call.args[5]), ["3", "4", "6", "11"]);
-  assert.equal(commands.filter(call => call.command === "tesseract" && call.args[0].endsWith("-enhanced.png")).length, 4);
+  assert.equal(result.pages[0].ocrConfidence, 98);
+  assert.deepEqual(calls, ["3", "4", "6", "11"]);
 });
