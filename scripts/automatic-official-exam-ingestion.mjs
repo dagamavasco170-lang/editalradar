@@ -1209,6 +1209,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       );
     }
     const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
+    const structuralRecovered = !structuralMismatch
+      || Number(ocr.structuralQuestionCount || 0) > Number(initialOcr.structuralQuestionCount || 0);
     pages.push({
       page: Number(pageNumber),
       text: String(ocr.text || ""),
@@ -1227,7 +1229,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrFallbackAttempted: fallbackAttempted,
       ocrPreprocessed: Boolean(ocr.preprocessed),
       ocrDpi: Number(ocr.dpi) || OFFICIAL_PAGE_IMAGE_DPI,
-      ocrRecovered: needsFallback && fallbackAttempted && !failed,
+      ocrRecovered: needsFallback && fallbackAttempted && !failed && structuralRecovered,
       ocrFailed: failed,
       columnsSplit: false
     });
