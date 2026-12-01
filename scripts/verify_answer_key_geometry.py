@@ -241,12 +241,12 @@ def markdown(result: dict[str, Any]) -> str:
         f"- Asteriscos literais: {result['asteriskCount']}",
         f"- Divergências: {result['mismatchCount']}", "",
         "A verificação confirma a presença do número e do token literal nas caixas correspondentes do texto nativo do PDF. Ela não substitui a revisão visual humana e não autoriza publicação automática.", "",
-        "| Seção | Página | Pares | Números | Respostas | Asteriscos | Status |",
-        "|---|---:|---:|---:|---:|---:|---|"
+        "| Seção | Página | Pares | Números | Respostas | Associação | Asteriscos | Status |",
+        "|---|---:|---:|---:|---:|---:|---:|---|"
     ]
     for item in result["sections"]:
         lines.append(f"| {item['heading']} | {','.join(map(str, item['pageNumbers']))} | {item['mappingCount']} | "
-                     f"{item['questionCellMatches']} | {item['answerCellMatches']} | {item['asteriskCount']} | "
+                     f"{item['questionCellMatches']} | {item['answerCellMatches']} | {item['pairingMatches']} | {item['asteriskCount']} | "
                      f"{'OK' if item['passed'] else 'ERRO'} |")
     if result["issues"]:
         lines.extend(["", "## Divergências"])
