@@ -2357,7 +2357,7 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
     source_restrictions: String(record.question_reuse_restrictions || "").slice(0, 2000),
     source_license: record.question_reuse_basis,
     source_attribution: record.board + " — prova oficial publicada em " + record.source_url,
-    rights_review_status: "accepted",
+    rights_review_status: "not_reviewed",
     status: "pending",
     review_notes: evidence.autoPublishEligible === true
       ? "Validação automática aprovada: extração textual direta do PDF, sem OCR ou divergências detectadas, com gabarito oficial completo e evidências arquivadas. Execução " + runId
