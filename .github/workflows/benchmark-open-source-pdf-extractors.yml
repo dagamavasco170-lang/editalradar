@@ -204,7 +204,9 @@ jobs:
           python -m py_compile scripts/structured_answer_key_extractor.py
           python -m py_compile scripts/verify_answer_key_geometry.py
           python -m unittest scripts/test_answer_key_extractor_benchmark.py scripts/test_structured_answer_key_extractor.py
-          python -m unittest scripts/test_verify_answer_key_geometry.py
+          if [ "${{ matrix.engine }}" = "camelot" ]; then
+            python -m unittest scripts/test_verify_answer_key_geometry.py
+          fi
 
       - name: Run selected pages from the official DATAPREV/FGV answer key
         run: |
