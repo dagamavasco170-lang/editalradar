@@ -22,6 +22,27 @@ def sha256_file(path: Path) -> str:
 def normalized(value: Any) -> str:
     return " ".join(str(value or "").split())
 
+def bbox_values(bbox: Any) -> tuple[float, float, float, float] | None:
+    if not isinstance(bbox, dict):
+        return None
+    try:
+        values = tuple(float(bbox[key]) for key in ("x0", "y0", "x1", "y1"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(value) for value in values) or values[2] <= values[0] or values[3] <= values[1]:
+        return None
+    return values
+
+def bbox_inside(table_bbox: Any, cell_bbox: Any, tolerance: float = 2.0) -> bool:
+    table = bbox_values(table_bbox)
+    cell = bbox_values(cell_bbox)
+    if table is None or cell is None:
+        return False
+    return (
+        cell[0] >= table[0] - tolerance and cell[1] >= table[1] - tolerance
+        and cell[2] <= table[2] + tolerance and cell[3] <= table[3] + tolerance
+    )
+
 def tokens_in_cell(page: Any, bbox: Any) -> list[str]:
     if not isinstance(bbox, dict):
         return []
@@ -45,7 +66,7 @@ def verify_section(document: Any, section: dict[str, Any], expected: int) -> dic
     heading = normalized(section.get("heading"))
     pages = section.get("pageNumbers") or []
     mappings = section.get("mappings") or []
-    q_matches = a_matches = stars = 0
+    q_matches = a_matches = pair_matches = stars = 0
     numbers = []
     mapped_pages = set()
     if not heading:
@@ -78,7 +99,23 @@ def verify_section(document: Any, section: dict[str, Any], expected: int) -> dic
             issues.append({"type": "mapping_page_out_of_range", "question": number})
             continue
         page = document[page_number - 1]
-        number_tokens = tokens_in_cell(page, mapping.get("questionCellBBox"))
+        question_bbox = mapping.get("questionCellBBox")
+        answer_bbox = mapping.get("answerCellBBox")
+        table_bbox = mapping.get("tableBBoxPdfPoints")
+        question_values = bbox_values(question_bbox)
+        answer_values = bbox_values(answer_bbox)
+        table_values = bbox_values(table_bbox)
+        if question_values is None:
+            issues.append({"type": "invalid_question_cell_bbox", "question": number})
+        if answer_values is None:
+            issues.append({"type": "invalid_answer_cell_bbox", "question": number})
+        if table_values is None:
+            issues.append({"type": "invalid_table_bbox", "question": number})
+        if question_values is not None and table_values is not None and not bbox_inside(table_bbox, question_bbox):
+            issues.append({"type": "question_cell_outside_table_bbox", "question": number})
+        if answer_values is not None and table_values is not None and not bbox_inside(table_bbox, answer_bbox):
+            issues.append({"type": "answer_cell_outside_table_bbox", "question": number})
+        number_tokens = tokens_in_cell(page, question_bbox)
         if number_tokens == [str(number)]:
             q_matches += 1
         else:
@@ -92,12 +129,49 @@ def verify_section(document: Any, section: dict[str, Any], expected: int) -> dic
         if norm != expected_norm:
             issues.append({"type": "answer_normalization_mismatch", "question": number,
                            "raw": raw, "normalized": norm})
-        answer_tokens = tokens_in_cell(page, mapping.get("answerCellBBox"))
+        answer_tokens = tokens_in_cell(page, answer_bbox)
         if answer_tokens == [raw]:
             a_matches += 1
         else:
             issues.append({"type": "answer_cell_mismatch", "page": page_number,
                            "question": number, "expected": raw, "found": answer_tokens})
+        try:
+            number_row = int(mapping.get("numberRowIndex"))
+            answer_row = int(mapping.get("answerRowIndex"))
+            number_column = int(mapping.get("columnIndex"))
+            answer_column = int(mapping.get("answerColumnIndex"))
+        except (TypeError, ValueError):
+            issues.append({"type": "mapping_layout_metadata_missing", "question": number})
+        else:
+            layout_ok = False
+            if question_values is not None and answer_values is not None:
+                if number_row != answer_row:
+                    # Horizontal layout: question and answer cells share a column,
+                    # and the question-number row is immediately above the answer row.
+                    layout_ok = (
+                        number_row < answer_row
+                        and number_column == answer_column
+                        and abs(question_values[0] - answer_values[0]) <= 2.0
+                        and abs(question_values[2] - answer_values[2]) <= 2.0
+                        and abs(question_values[1] - answer_values[3]) <= 2.0
+                    )
+                    if not layout_ok:
+                        issues.append({"type": "horizontal_pair_geometry_mismatch", "question": number})
+                else:
+                    # Vertical layout: answer is the next populated cell to the right,
+                    # on the same visual row as the question-number cell.
+                    overlap_y = max(0.0, min(question_values[3], answer_values[3]) - max(question_values[1], answer_values[1]))
+                    min_height = min(question_values[3] - question_values[1], answer_values[3] - answer_values[1])
+                    layout_ok = (
+                        answer_column > number_column
+                        and question_values[2] <= answer_values[0] + 2.0
+                        and min_height > 0
+                        and overlap_y / min_height >= 0.5
+                    )
+                    if not layout_ok:
+                        issues.append({"type": "vertical_pair_geometry_mismatch", "question": number})
+            if layout_ok:
+                pair_matches += 1
         stars += int(raw == "*")
     if numbers != list(range(1, expected + 1)):
         issues.append({"type": "question_sequence_mismatch"})
@@ -108,7 +182,7 @@ def verify_section(document: Any, section: dict[str, Any], expected: int) -> dic
         issues.append({"type": "heading_not_in_native_pdf_text", "heading": heading})
     return {"heading": heading, "pageNumbers": valid_pages, "mappingCount": len(mappings),
             "questionCellMatches": q_matches, "answerCellMatches": a_matches,
-            "asteriskCount": stars, "passed": not issues, "issues": issues}
+            "pairingMatches": pair_matches, "asteriskCount": stars, "passed": not issues, "issues": issues}
 
 def verify(pdf_path: Path, report_path: Path, engine: str, questions: int, sections_expected: int) -> dict[str, Any]:
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -143,7 +217,9 @@ def verify(pdf_path: Path, report_path: Path, engine: str, questions: int, secti
         "expectedQuestionsPerSection": questions, "expectedSections": sections_expected,
         "sectionCount": len(results), "passedSections": sum(int(x["passed"]) for x in results),
         "totalMappings": mappings, "questionCellMatches": q_matches,
-        "answerCellMatches": a_matches, "cellChecksPassed": q_matches + a_matches, "totalCellChecks": 2 * mappings,
+        "answerCellMatches": a_matches, "pairingMatches": sum(item["pairingMatches"] for item in results),
+        "cellChecksPassed": q_matches + a_matches + sum(item["pairingMatches"] for item in results),
+        "totalCellChecks": 3 * mappings,
         "asteriskCount": sum(x["asteriskCount"] for x in results), "mismatchCount": len(issues),
         "status": "passed" if passed else "failed", "requiresHumanReview": True,
         "publication": {"allowed": False, "reason": "geometry_check_is_not_human_attestation"},
@@ -160,6 +236,7 @@ def markdown(result: dict[str, Any]) -> str:
         f"- Pares número→resposta: {result['totalMappings']}",
         f"- Caixas de número conferidas: {result['questionCellMatches']}/{result['totalMappings']}",
         f"- Caixas de resposta conferidas: {result['answerCellMatches']}/{result['totalMappings']}",
+        f"- Associações geométricas válidas: {result['pairingMatches']}/{result['totalMappings']}",
         f"- Verificações aprovadas: {result['cellChecksPassed']}/{result['totalCellChecks']}",
         f"- Asteriscos literais: {result['asteriskCount']}",
         f"- Divergências: {result['mismatchCount']}", "",
