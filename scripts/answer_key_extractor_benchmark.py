@@ -25,6 +25,7 @@ import sys
 import time
 import traceback
 import urllib.parse
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
