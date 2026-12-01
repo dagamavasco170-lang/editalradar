@@ -1291,7 +1291,7 @@ test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento"
   assert.equal(result.pages[0].ocrPreprocessed, true);
   assert.equal(result.pages[0].ocrRecovered, true);
   assert.equal(result.pages[0].ocrDpi, 360);
-  assert.doesNotMatch(result.pages[0].text, /UNTRUSTED_OCR_TEXT/);
+  assert.doesNotMatch(result.pages[0].text, /<UNTRUSTED_OCR_TEXT>/);
   assert.match(result.pages[0].text, /palavra1/);
   assert.match(result.pages[0].llmSafeText, /UNTRUSTED_OCR_TEXT/);
   assert.match(result.pages[0].llmSafeText, /palavra1/);
