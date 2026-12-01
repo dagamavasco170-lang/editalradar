@@ -181,5 +181,16 @@ class AnswerKeyExtractorBenchmarkTests(unittest.TestCase):
         self.assertEqual(parsed["meanConfidence"], 85.0)
         self.assertEqual(parsed["wordCount"], 2)
 
+
+    def test_extracts_only_aligned_tesseract_number_and_answer_rows(self):
+        horizontal = MODULE.extract_aligned_text_tables("1 2 3 4 5\\nB A C * E")
+        self.assertEqual(horizontal, [[["1", "2", "3", "4", "5"], ["B", "A", "C", "*", "E"]]])
+
+        vertical = MODULE.extract_aligned_text_tables("1 B 2 A 3 C 4 * 5 E")
+        self.assertEqual(vertical, [[["1", "B"], ["2", "A"], ["3", "C"], ["4", "*"], ["5", "E"]]])
+
+    def test_rejects_tesseract_rows_with_mismatched_number_and_answer_counts(self):
+        self.assertEqual(MODULE.extract_aligned_text_tables("1 2 3 4 5\\nA B C D"), [])
+
 if __name__ == "__main__":
     unittest.main()

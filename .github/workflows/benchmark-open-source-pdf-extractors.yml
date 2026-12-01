@@ -10,6 +10,10 @@ on:
       - "scripts/pdf-extractor-benchmark-sources.json"
       - "scripts/evaluate-pdf-extractor-benchmark.mjs"
       - "scripts/evaluate-pdf-extractor-benchmark.node-test.mjs"
+      - "scripts/answer_key_extractor_benchmark.py"
+      - "scripts/test_answer_key_extractor_benchmark.py"
+      - "docs/answer-key-extractor-benchmark.md"
+      - ".github/workflows/benchmark-official-answer-key-extractors.yml"
       - ".github/workflows/benchmark-open-source-pdf-extractors.yml"
   workflow_dispatch:
 
@@ -86,6 +90,8 @@ jobs:
       - name: Validate benchmark scripts
         run: |
           python -m py_compile scripts/pdf-extractor-benchmark.py
+          python -m py_compile scripts/answer_key_extractor_benchmark.py
+          python -m unittest scripts/test_answer_key_extractor_benchmark.py
           node --check scripts/evaluate-pdf-extractor-benchmark.mjs
           node --test scripts/evaluate-pdf-extractor-benchmark.node-test.mjs
 
@@ -124,5 +130,60 @@ jobs:
         with:
           name: benchmark-pdf-${{ matrix.engine }}-${{ github.run_id }}
           path: .cache/pdf-extractor-benchmark/
+          if-no-files-found: warn
+          retention-days: 30
+  answer-key-benchmark:
+    name: "Gabarito oficial — ${{ matrix.engine }}"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [camelot, tesseract]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install Poppler, Ghostscript and Tesseract Portuguese
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils ghostscript tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
+
+      - name: Install Camelot and pdfplumber
+        if: matrix.engine == 'camelot'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+
+      - name: Validate answer-key benchmark and fixtures
+        run: |
+          python -m py_compile scripts/answer_key_extractor_benchmark.py
+          python -m py_compile scripts/structured_answer_key_extractor.py
+          python -m unittest scripts/test_answer_key_extractor_benchmark.py scripts/test_structured_answer_key_extractor.py
+
+      - name: Run selected pages from the official DATAPREV/FGV answer key
+        run: |
+          python scripts/answer_key_extractor_benchmark.py \
+            --engine "${{ matrix.engine }}" \
+            --url "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf" \
+            --pages "1-6,10,11,14,17,21" \
+            --work-dir .cache/answer-key-benchmark/work \
+            --output .cache/answer-key-benchmark/report.json
+          cat .cache/answer-key-benchmark/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload isolated benchmark results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: answer-key-benchmark-${{ matrix.engine }}-${{ github.run_id }}
+          path: .cache/answer-key-benchmark/
           if-no-files-found: warn
           retention-days: 30

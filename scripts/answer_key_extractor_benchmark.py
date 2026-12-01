@@ -401,6 +401,45 @@ def parse_tesseract_tsv(tsv: str) -> dict[str, Any]:
     }
 
 
+def extract_aligned_text_tables(text_value: str) -> list[list[list[str]]]:
+    """Rebuild only explicitly tokenized question/answer rows from OCR line order."""
+    lines = [line.strip() for line in str(text_value or "").splitlines() if line.strip()]
+    matrices: list[list[list[str]]] = []
+    strip_chars = ".,;:_-–—()|[]{}"
+    allowed_answers = {"A", "B", "C", "D", "E", "F", "X", "*"}
+    for index, line in enumerate(lines):
+        number_tokens = [token.strip(strip_chars) for token in line.replace("|", " ").split()]
+        if len(number_tokens) >= 5 and all(
+            token.isdigit() and 1 <= int(token) <= 300 for token in number_tokens
+        ):
+            if index + 1 < len(lines):
+                answer_tokens = [
+                    token.strip(strip_chars).upper()
+                    for token in lines[index + 1].replace("|", " ").split()
+                ]
+                if len(answer_tokens) == len(number_tokens) and all(
+                    token in allowed_answers for token in answer_tokens
+                ):
+                    matrices.append([number_tokens, answer_tokens])
+                    continue
+
+        tokens = [token.strip(strip_chars) for token in line.replace("|", " ").split()]
+        if len(tokens) < 10 or len(tokens) % 2:
+            continue
+        pairs: list[list[str]] = []
+        valid = True
+        for offset in range(0, len(tokens), 2):
+            number = tokens[offset]
+            answer = tokens[offset + 1].upper()
+            if not number.isdigit() or not (1 <= int(number) <= 300) or answer not in allowed_answers:
+                valid = False
+                break
+            pairs.append([number, answer])
+        if valid and len(pairs) >= 5:
+            matrices.append(pairs)
+    return matrices
+
+
 def run_tesseract_baseline(
     pdf_path: Path,
     selected_pages: list[int],
@@ -426,6 +465,9 @@ def run_tesseract_baseline(
         pages[page_number]["ocrConfidence"] = best["meanConfidence"]
         pages[page_number]["ocrWordCount"] = best["wordCount"]
         pages[page_number]["ocrPsm"] = best["psm"]
+        aligned_matrices = extract_aligned_text_tables(best["text"])
+        pages[page_number]["tables"].extend(aligned_matrices)
+        pages[page_number]["tableBboxes"].extend([None] * len(aligned_matrices))
         _add_block(
             pages, page_number, "Tesseract OCR 360 DPI grayscale",
             best["text"], {"dpi": 360, "psm": best["psm"]},
@@ -684,9 +726,9 @@ def summarize_engine(name: str, pages: list[dict[str, Any]], elapsed: float, **e
             round(sum(float(page.get("ocrConfidence") or 0) for page in pages) / len(pages), 2)
             if pages and any("ocrConfidence" in page for page in pages) else None
         ),
-        "pagesBelow92Percent": sum(
-            1 for page in pages
-            if "ocrConfidence" in page and float(page["ocrConfidence"]) < 92
+        "pagesBelow92Percent": (
+            sum(1 for page in pages if float(page.get("ocrConfidence") or 0) < 92)
+            if any("ocrConfidence" in page for page in pages) else None
         ),
         **candidates,
         "pages": pages,
