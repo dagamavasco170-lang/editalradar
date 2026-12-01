@@ -28,8 +28,8 @@ class GeometryTests(unittest.TestCase):
             nr = page.search_for(str(n))[-1]
             ar = page.search_for(answer)[-1]
             def bbox(rect):
-                return {"x0": rect.x0, "y0": page.rect.height-rect.y1,
-                        "x1": rect.x1, "y1": page.rect.height-rect.y0}
+                return {"x0": 20 if rect.x0 < 60 else 60, "y0": page.rect.height-rect.y1,
+                        "x1": 60 if rect.x0 < 60 else 120, "y1": page.rect.height-rect.y0}
             mappings.append({"questionNumber":n,"rawAnswerToken":answer,
               "normalizedAnswer":"ANULADA" if answer=="*" else answer,"page":1,
               "numberRowIndex":n-1,"answerRowIndex":n-1,"columnIndex":0,"answerColumnIndex":1,
