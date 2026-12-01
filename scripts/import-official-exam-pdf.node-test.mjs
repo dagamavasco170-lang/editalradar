@@ -1094,3 +1094,43 @@ test("recusa URLs de agregadores e domínios fora da lista de fontes oficiais", 
 test("exige hash SHA-256 válido no manifesto", () => {
   assert.throws(() => buildImportManifest(metadata, "bad-hash", []), /SHA-256|64/);
 });
+
+
+test("quarentena Q35: não aceita OCR com alternativas duplicadas ou fragmentadas", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "35. Questão de teste para detectar fragmentação de alternativas.",
+      "(A) Texto íntegro da alternativa A com extensão suficiente.",
+      "(B) Texto íntegro da alternativa B com extensão suficiente.",
+      "(C) Texto íntegro da alternativa C com extensão suficiente.",
+      "(D) Texto íntegro da alternativa D com extensão suficiente.",
+      "(E) Texto íntegro da alternativa E com extensão suficiente.",
+      "(A) Fragmento duplicado de outra região.",
+      "(C) Fragmento duplicado de outra região.",
+      "(E) Fragmento duplicado de outra região."
+    ].join("\n")
+  }];
+  const diagnostics = [];
+  const rows = parseExamPages(pages, documentHash, { diagnostics });
+  assert.equal(rows.length, 0, "questão ambígua não pode ser importada");
+  assert.ok(diagnostics.some(item => item.questionNumber === 35
+    && item.rejectionReasons.includes("duplicate_option_ids")));
+});
+
+test("recuperação localizada Q36: aceita somente sequência completa A–E após reprocessamento", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "36. Enunciado recuperado por OCR alternativo, preservado para revisão.",
+      "(A) Alternativa A com texto completo e verificável.",
+      "(B) Alternativa B com texto completo e verificável.",
+      "(C) Alternativa C com texto completo e verificável.",
+      "(D) Alternativa D com texto completo e verificável.",
+      "(E) Alternativa E com texto completo e verificável."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash);
+  assert.deepEqual(rows.map(item => item.source_question_number), [36]);
+  assert.deepEqual(rows[0].options.map(item => item.id), ["a", "b", "c", "d", "e"]);
+});
