@@ -47,6 +47,7 @@ class GeometryTests(unittest.TestCase):
         result=VERIFIER.verify(pdf,report,"camelot",5,1)
         self.assertEqual(result["status"],"passed")
         self.assertEqual(result["totalCellChecks"],10)
+        self.assertEqual(result["cellChecksPassed"],10)
         self.assertEqual(result["asteriskCount"],1)
         self.assertFalse(result["publication"]["allowed"])
     def test_wrong_answer_fails(self):
@@ -58,6 +59,8 @@ class GeometryTests(unittest.TestCase):
         result=VERIFIER.verify(pdf,report,"camelot",5,1)
         self.assertEqual(result["status"],"failed")
         self.assertIn("answer_cell_mismatch",{x["type"] for x in result["issues"]})
+        self.assertEqual(result["totalCellChecks"],10)
+        self.assertEqual(result["cellChecksPassed"],9)
     def test_incomplete_sequence_fails(self):
         temp,pdf,report=self.fixture(); self.addCleanup(temp.cleanup)
         data=json.loads(report.read_text())
