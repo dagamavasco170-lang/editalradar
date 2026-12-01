@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "scripts/pdf-extractor-benchmark.py"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/test_structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
       - "scripts/pdf-extractor-benchmark-sources.json"
       - "scripts/evaluate-pdf-extractor-benchmark.mjs"
       - "scripts/evaluate-pdf-extractor-benchmark.node-test.mjs"
@@ -57,6 +60,8 @@ jobs:
           MKL_NUM_THREADS: "4"
         run: |
           python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+          python -m unittest scripts/test_structured_answer_key_extractor.py
           python -m pip install "docling==2.154.0"
 
       - name: Install PaddlePaddle CPU and PP-StructureV3 (pinned releases)
@@ -70,6 +75,8 @@ jobs:
           MKL_NUM_THREADS: "4"
         run: |
           python -m pip install --upgrade pip
+          python -m pip install -r scripts/requirements-pdf-structure.txt
+          python -m unittest scripts/test_structured_answer_key_extractor.py
           python -m pip install "paddlepaddle==3.2.0" \
             -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
           python -m pip install "paddleocr[doc-parser]==3.7.0"

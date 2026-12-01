@@ -8,7 +8,7 @@ import { request as httpsRequest } from "node:https";
 import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { concursos } from "../src/data/concursos.js";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
 import { hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, parseTesseractTsv, scoreTextSpacingQuality, selectBestImageOcrPass, sha256 } from "./import-official-exam-pdf.mjs";
@@ -80,6 +80,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && evidence.contentSha256 === review.expectedParserContentSha256
     && review.expectedContentSha256 === review.expectedParserContentSha256
     && evidence.autoPublishEligible === true
+    && evidence.answerKeyExtraction?.requiresHumanReview !== true
     && Array.isArray(evidence.manualReviewReasons)
     && evidence.manualReviewReasons.length === 0
     && requiredChecks.every(key => checks[key] === true)
@@ -1670,6 +1671,70 @@ function validateContext(record) {
 }
 
 
+
+
+export async function extractStructuredAnswerKeyCandidates({
+  pdfPath,
+  expectedSha256,
+  expectedPageCount,
+  tempDir,
+  questionFormat = "multiple_choice"
+}) {
+  const helperPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "structured_answer_key_extractor.py");
+  const outputPath = path.join(tempDir, "structured-answer-key-extraction.json");
+  execFileSync("python3", [
+    helperPath,
+    "--pdf", pdfPath,
+    "--output", outputPath,
+    "--question-format", questionFormat === "true_false" ? "true_false" : "multiple_choice"
+  ], {
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: 240000,
+    env: {
+      PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
+      HOME: tempDir,
+      TMPDIR: tempDir,
+      TEMP: tempDir,
+      PYTHONNOUSERSITE: "1",
+      PYTHONDONTWRITEBYTECODE: "1"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  const extracted = JSON.parse(await readFile(outputPath, "utf8"));
+  if (extracted?.schemaVersion !== 1
+    || extracted?.extractor !== "pdfplumber-camelot-native-table-v1"
+    || extracted?.source?.sha256 !== expectedSha256
+    || Number(extracted?.source?.pageCount) !== Number(expectedPageCount)
+    || !Array.isArray(extracted.pages)
+    || extracted.pages.length !== Number(expectedPageCount)
+    || !Array.isArray(extracted.sections)) {
+    throw new Error("A extração tabular retornou esquema, hash ou cobertura de páginas inválidos.");
+  }
+  if (!extracted.diagnostics?.nativeTextPages) {
+    throw new Error("O gabarito não possui camada textual nativa suficiente; extração tabular sem OCR não pôde ser comprovada.");
+  }
+  const eligibleSections = extracted.sections.filter(section =>
+    section?.eligibleForParsing === true
+    && typeof section.parserText === "string"
+    && section.parserText.trim()
+    && Array.isArray(section.mappings)
+    && section.mappings.length >= 5
+    && (!Array.isArray(section.ambiguityReasons) || section.ambiguityReasons.length === 0)
+  );
+  if (!eligibleSections.length) {
+    const summary = extracted.diagnostics || {};
+    throw new Error(
+      "Nenhuma seção de gabarito pôde ser reconstruída sem ambiguidade. "
+      + "Texto nativo em " + Number(summary.nativeTextPages || 0) + "/" + expectedPageCount
+      + " páginas; tabelas " + Number(summary.tablesFound || 0)
+      + "; seções " + Number(summary.sectionsFound || 0)
+      + "; respostas associáveis " + Number(summary.mappableAnswers || 0) + "."
+    );
+  }
+  return extracted;
+}
+
 async function processDocument(record, examLink, keyLink, mode, runId, report, fetchImpl = null) {
   const diagnostic = { examUrl: examLink.url, answerKeyUrl: keyLink.url, stage: "download_exam", extractedQuestions: 0, answerKeyPages: null, answerKeySections: [], parsedAnswers: 0 };
   let stage = diagnostic.stage;
@@ -1832,17 +1897,58 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const lowConfidenceOcrPages = keyExtraction.pages
       .filter(page => page.ocrUsed && Number(page.ocrConfidence) < 92)
       .map(page => Number(page.page));
-    if (lowConfidenceOcrPages.length) {
-      throw new Error("OCR do gabarito abaixo da confiança mínima nas páginas: " + lowConfidenceOcrPages.join(", ") + ".");
-    }
     diagnostic.answerKeyOcrPages = keyExtraction.pages.filter(page => page.ocrUsed).map(page => ({ page: Number(page.page), confidence: Number(page.ocrConfidence) }));
     diagnostic.answerKeyOcrWarnings = keyExtraction.warnings || [];
-    const definitiveText = keyExtraction.pages.map(page => page.text).join("\n");
+    const ocrAnswerKeyText = keyExtraction.pages.map(page => page.text).join("\n");
+    let definitiveText = ocrAnswerKeyText;
+    let answerKeyParseText = ocrAnswerKeyText;
+    let structuredAnswerKey = null;
+    let selectedStructuredAnswerKeySection = null;
+
+    if (lowConfidenceOcrPages.length) {
+      stage = diagnostic.stage = "extract_structured_answer_key_native_pdf_tables";
+      structuredAnswerKey = await extractStructuredAnswerKeyCandidates({
+        pdfPath: keyPath,
+        expectedSha256: keyHash,
+        expectedPageCount: answerKeyPageCount,
+        tempDir,
+        questionFormat
+      });
+      const eligibleSections = structuredAnswerKey.sections.filter(section =>
+        section.eligibleForParsing === true && section.parserText
+      );
+      answerKeyParseText = eligibleSections.map(section => section.parserText).join("\n\n");
+      definitiveText = [
+        structuredAnswerKey.nativeText || "",
+        answerKeyParseText
+      ].filter(Boolean).join("\n");
+      diagnostic.answerKeyExtractionMethod = "native_pdf_text_camelot_tables";
+      diagnostic.answerKeyStructuredExtraction = {
+        extractor: structuredAnswerKey.extractor,
+        sourceSha256: structuredAnswerKey.source.sha256,
+        pageCount: structuredAnswerKey.source.pageCount,
+        nativeTextPages: structuredAnswerKey.diagnostics.nativeTextPages,
+        pagesWithTables: structuredAnswerKey.diagnostics.pagesWithTables,
+        tablesFound: structuredAnswerKey.diagnostics.tablesFound,
+        sectionsFound: structuredAnswerKey.diagnostics.sectionsFound,
+        mappableAnswers: structuredAnswerKey.diagnostics.mappableAnswers,
+        flavorsUsed: structuredAnswerKey.diagnostics.flavorsUsed,
+        ambiguousSections: structuredAnswerKey.diagnostics.ambiguousSections,
+        ocrPagesBelowThreshold: lowConfidenceOcrPages,
+        requiresHumanReview: true
+      };
+    } else {
+      diagnostic.answerKeyExtractionMethod = "tesseract_rendered_image_ocr";
+    }
+
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) {
       throw new Error("O conteúdo do PDF não confirmou o caráter definitivo do gabarito.");
     }
+    if (structuredAnswerKey && !answerKeyParseText.trim()) {
+      throw new Error("A camada textual nativa não forneceu tabelas estruturadas utilizáveis para o gabarito.");
+    }
     stage = diagnostic.stage = "parse_answer_key";
-    const answerKeySections = parseOfficialAnswerKeyVariants(definitiveText, questionFormat);
+    const answerKeySections = parseOfficialAnswerKeyVariants(answerKeyParseText, questionFormat);
     diagnostic.answerKeySections = answerKeySections.map(section => ({ role: section.role, bookletNumber: section.bookletNumber, shift: section.shift, parsedCount: section.parsedCount, sampleLines: section.sampleLines }));
     let parsedKey;
     if (answerKeySections.length) {
@@ -1903,6 +2009,57 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         throw error;
       }
       parsedKey = parseOfficialAnswerKey(definitiveText, questionFormat);
+    }
+    if (structuredAnswerKey) {
+      if (!parsedKey.selectedSection) {
+        throw new Error("A extração tabular do gabarito exige associação inequívoca a cargo/caderno; nenhuma seção única foi selecionada.");
+      }
+      const normalizedRole = normalizeDocumentLabel(parsedKey.selectedSection.role);
+      const matchingStructuredSections = structuredAnswerKey.sections.filter(section =>
+        normalizeDocumentLabel(section.role) === normalizedRole
+        && String(section.bookletNumber) === String(parsedKey.selectedSection.bookletNumber)
+        && String(section.shift || "") === String(parsedKey.selectedSection.shift || "")
+      );
+      if (matchingStructuredSections.length !== 1
+        || matchingStructuredSections[0].eligibleForParsing !== true
+        || matchingStructuredSections[0].ambiguityReasons?.length) {
+        throw new Error("A tabela nativa do gabarito não corresponde a uma única seção sem ambiguidades para o cargo/caderno selecionado.");
+      }
+      selectedStructuredAnswerKeySection = matchingStructuredSections[0];
+      const cellAnswers = new Map(selectedStructuredAnswerKeySection.mappings.map(item => [
+        Number(item.questionNumber),
+        String(item.normalizedAnswer)
+      ]));
+      if (cellAnswers.size !== parsedKey.answers.size
+        || [...parsedKey.answers.entries()].some(([number, answer]) => cellAnswers.get(Number(number)) !== String(answer))) {
+        throw new Error("A reconstrução das células e o parser de gabarito divergiram; respostas mantidas bloqueadas.");
+      }
+      parsedKey.structuredMappings = selectedStructuredAnswerKeySection.mappings;
+      diagnostic.answerKeyStructuredExtraction.selectedSection = {
+        role: selectedStructuredAnswerKeySection.role,
+        bookletNumber: selectedStructuredAnswerKeySection.bookletNumber,
+        shift: selectedStructuredAnswerKeySection.shift,
+        mappingCount: selectedStructuredAnswerKeySection.mappingCount,
+        pageNumbers: selectedStructuredAnswerKeySection.pageNumbers,
+        tableIds: selectedStructuredAnswerKeySection.tableIds
+      };
+      const ocrSections = parseOfficialAnswerKeyVariants(ocrAnswerKeyText, questionFormat);
+      const ocrMatched = ocrSections.filter(section =>
+        normalizeDocumentLabel(section.role) === normalizedRole
+        && String(section.bookletNumber) === String(parsedKey.selectedSection.bookletNumber)
+        && String(section.shift || "") === String(parsedKey.selectedSection.shift || "")
+      );
+      const disagreements = [];
+      for (const ocrSection of ocrMatched) {
+        for (const [number, answer] of ocrSection.answers.entries()) {
+          const structuredAnswer = cellAnswers.get(Number(number));
+          if (structuredAnswer && structuredAnswer !== String(answer)) {
+            disagreements.push({ questionNumber: Number(number), ocrAnswer: String(answer), structuredAnswer });
+          }
+        }
+      }
+      diagnostic.answerKeyStructuredExtraction.ocrDisagreements = disagreements.slice(0, 100);
+      diagnostic.answerKeyStructuredExtraction.ocrDisagreementCount = disagreements.length;
     }
     if (parsedKey.conflicts.length) throw new Error("O gabarito contém respostas conflitantes para questões: " + parsedKey.conflicts.join(", "));
     stage = diagnostic.stage = "validate_question_answer_matching";
@@ -1968,6 +2125,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       if (!numberCoverage.complete) manualReviewReasons.push("numeração do caderno diverge do conjunto do gabarito definitivo");
       if (coverage < MIN_GABARITO_COVERAGE) manualReviewReasons.push("cobertura do gabarito definitivo incompleta");
       if (visualRequiresReview) manualReviewReasons.push("conteúdo visual ou externo exige conferência humana");
+      if (selectedStructuredAnswerKeySection) manualReviewReasons.push("gabarito reconstruído por texto nativo e células de tabela; conferência visual humana obrigatória em cada resposta");
       if (!storeImages || proofPageImages.size !== proofPageCount || questionImagePaths.length !== questionPages.length) {
         manualReviewReasons.push("arquivo visual integral das páginas da prova não foi preservado");
       }
@@ -2012,6 +2170,20 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           answerKeyUrl: answerKeyFile.url,
           answerKeyType: "official_final",
           answerKeySection: parsedKey.selectedSection || null,
+          answerKeyExtraction: {
+            method: selectedStructuredAnswerKeySection ? "native_pdf_text_camelot_tables" : "tesseract_rendered_image_ocr",
+            requiresHumanReview: Boolean(selectedStructuredAnswerKeySection),
+            sourceSha256: keyHash,
+            cellEvidence: selectedStructuredAnswerKeySection
+              ? selectedStructuredAnswerKeySection.mappings.find(mapping => Number(mapping.questionNumber) === Number(question.source_question_number)) || null
+              : null,
+            section: selectedStructuredAnswerKeySection ? {
+              role: selectedStructuredAnswerKeySection.role,
+              bookletNumber: selectedStructuredAnswerKeySection.bookletNumber,
+              shift: selectedStructuredAnswerKeySection.shift,
+              tableIds: selectedStructuredAnswerKeySection.tableIds
+            } : null
+          },
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
           parserOcrConfidence: Number(question.ocr_confidence) || 0,
