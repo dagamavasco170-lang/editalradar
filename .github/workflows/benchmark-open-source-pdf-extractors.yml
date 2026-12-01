@@ -7,6 +7,9 @@ on:
       - "scripts/structured_answer_key_extractor.py"
       - "scripts/test_structured_answer_key_extractor.py"
       - "scripts/requirements-pdf-structure.txt"
+      - "scripts/verify_answer_key_geometry.py"
+      - "scripts/test_verify_answer_key_geometry.py"
+      - "scripts/requirements-pdf-verification.txt"
       - "scripts/pdf-extractor-benchmark-sources.json"
       - "scripts/evaluate-pdf-extractor-benchmark.mjs"
       - "scripts/evaluate-pdf-extractor-benchmark.node-test.mjs"
@@ -190,11 +193,18 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "opendataloader-pdf==2.5.24"
 
+      - name: Install PyMuPDF for full-document cell verification
+        if: matrix.engine == 'camelot'
+        run: |
+          python -m pip install -r scripts/requirements-pdf-verification.txt
+
       - name: Validate answer-key benchmark and fixtures
         run: |
           python -m py_compile scripts/answer_key_extractor_benchmark.py
           python -m py_compile scripts/structured_answer_key_extractor.py
+          python -m py_compile scripts/verify_answer_key_geometry.py
           python -m unittest scripts/test_answer_key_extractor_benchmark.py scripts/test_structured_answer_key_extractor.py
+          python -m unittest scripts/test_verify_answer_key_geometry.py
 
       - name: Run selected pages from the official DATAPREV/FGV answer key
         run: |
@@ -205,6 +215,18 @@ jobs:
             --work-dir .cache/answer-key-benchmark/work \
             --output .cache/answer-key-benchmark/report.json
           cat .cache/answer-key-benchmark/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify every Camelot cell against the entire official PDF
+        if: matrix.engine == 'camelot'
+        run: |
+          python scripts/verify_answer_key_geometry.py \
+            --pdf .cache/answer-key-benchmark/work/official-answer-key.pdf \
+            --report .cache/answer-key-benchmark/report.json \
+            --engine camelot \
+            --expected-questions 70 \
+            --expected-sections 41 \
+            --output .cache/answer-key-benchmark/geometry-verification.json
+          cat .cache/answer-key-benchmark/geometry-verification.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload isolated benchmark results
         if: always()

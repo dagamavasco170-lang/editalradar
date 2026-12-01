@@ -112,3 +112,33 @@ Fontes dos resultados: [primeira matriz completa, run 46565744368](https://githu
 O relatório mede páginas, blocos, tabelas, pares candidatos número→resposta, caracteres, tempo e, para Tesseract, confiança média e quantidade de páginas abaixo de 92%. Esses indicadores medem cobertura e estrutura, não a taxa de acerto de alternativas. O Tesseract do benchmark usa uma referência reproduzível em 360 DPI grayscale com PSM 3/6/11; ela não deve ser confundida com uma repetição byte a byte de todas as etapas de pré-processamento do worker de produção. Para comparar acurácia, o revisor precisa confrontar cada número e token da célula com a página oficial e registrar uma transcrição de referência conferida visualmente.
 
 A melhor ferramenta será escolhida por correspondência exata questão-resposta, cargo/caderno, preservação de anulações e rastreabilidade das coordenadas — não apenas por quantidade de texto extraído ou confiança declarada pelo modelo.
+
+
+## Verificação integral de células — PDF DATAPREV/FGV
+
+PDF oficial: `18.11-gabarito-definitivo_ajustado.pdf`  
+SHA-256: `b9b3cf247dcaab818057d2b80fb5c802acedb9ebd31397cb96cacd87a9eb7bb6`
+
+A auditoria independente com PyMuPDF conferiu as 41 seções completas presentes nas 21 páginas do documento, com 70 questões por seção:
+
+- 41/41 seções com sequência integral 1–70, sem duplicidades ou conflitos;
+- 2.870/2.870 números das questões encontrados dentro das respectivas caixas de célula;
+- 2.870/2.870 tokens de resposta encontrados dentro das respectivas caixas de célula;
+- 5.740 verificações de posição de texto, sem divergência;
+- 30 tokens literais `*` preservados e normalizados separadamente para `ANULADA`;
+- nenhum preenchimento por contexto, OCR ou inferência.
+
+O PDF foi renderizado e as 21 páginas foram inspecionadas visualmente. A conferência geométrica usa as caixas do Camelot, converte as coordenadas PDF bottom-left para a origem top-left do PyMuPDF e verifica os centros das palavras do texto nativo dentro da célula de número e da célula de resposta. O verificador independente está em `scripts/verify_answer_key_geometry.py`; o workflow de PR instala `pymupdf==1.26.7`, executa seus testes e armazena JSON/Markdown de auditoria junto ao artefato do benchmark Camelot.
+
+**Limite:** essa verificação confirma correspondência espacial entre o texto extraído e o texto nativo do PDF, com inspeção visual das páginas. Não é uma atestação humana por alternativa nem autoriza publicação automática. O relatório continua com `publication.allowed=false` e `requiresHumanReview=true`.
+
+## Motores experimentais — estado da última matriz
+
+Na execução do workflow `46567502795`:
+- Camelot: 21 seções completas / 1.470 pares nas 11 páginas selecionadas; a auditoria integral acima conferiu as 41 seções / 2.870 pares em todo o PDF.
+- OpenDataLoader: 19 tabelas detectadas / 19 seções ancoradas / 1.330 pares em 11 páginas; duas das 21 tabelas visíveis não foram detectadas.
+- Tesseract: 2.672 palavras; confiança média de 91,29 nas palavras reconhecidas; 10 páginas abaixo de 92%; nenhum par número→resposta completo.
+- PaddleOCR PP-StructureV3: execução do adaptador terminou com erro `AttributeError: 'int' object has no attribute 'get'`; resultado não é uma medição válida de cobertura.
+- Docling: execução do adaptador terminou com o mesmo erro `AttributeError: 'int' object has no attribute 'get'`; resultado não é uma medição válida de cobertura.
+
+PaddleOCR e Docling ficam **bloqueados como motores experimentais** até correção e nova execução. A rota candidata à produção permanece Camelot + pdfplumber, com revisão humana e todos os gates existentes.
