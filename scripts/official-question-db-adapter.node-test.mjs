@@ -14,12 +14,16 @@ const importReview = {
 };
 const answer = { answer: "a", explanation: "A crase está indicada conforme a regra aplicável." };
 
-test("maps a published, reviewed import with matching provenance into context contract", () => {
+test("maps a published, administratively reviewed import with matching provenance", () => {
   const mapped = mapReviewedOfficialQuestion(question, importReview, answer);
   assert.ok(mapped);
   assert.equal(mapped.rightsReviewed, true);
   assert.equal(mapped.provenanceVerified, true);
   assert.equal(mapped.answer, "a");
+});
+
+test("rejects automatic approval: published status does not replace admin approval", () => {
+  assert.equal(mapReviewedOfficialQuestion({...question, review_status:"auto_approved"}, importReview, answer), null);
 });
 
 test("rejects if review not accepted or publication links differ", () => {
