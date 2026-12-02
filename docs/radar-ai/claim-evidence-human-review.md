@@ -47,8 +47,9 @@ Regras de registro:
 - `rejected`: ao menos uma afirmação foi marcada `contradicted`.
 - `insufficient_evidence`: ao menos uma afirmação não pôde ser sustentada e nenhuma afirmação contradita tem precedência.
 - `specialist_review_required`: ao menos uma afirmação exige especialista e nenhuma decisão de precedência maior foi registrada.
+- `invalidated`: o snapshot atual da questão deixou de corresponder ao snapshot da candidata. A candidata e seus eventos são preservados para auditoria, mas ela sai da fila e nunca pode ser liberada.
 
-A precedência que impede aprovação é: `rejected`, `specialist_review_required`, `insufficient_evidence`, `pending`. Somente a ausência desses estados permite `approved`. O estado agregado nunca substitui as decisões individuais.
+A precedência que impede aprovação entre decisões pedagógicas é: `rejected`, `specialist_review_required`, `insufficient_evidence`, `pending`. Somente a ausência desses estados permite `approved`. `invalidated` é um estado separado de integridade/proveniência, não uma decisão pedagógica. Depois da invalidação, a mesma pessoa pode enviar novamente a mesma dúvida e gerar uma nova candidata vinculada ao snapshot atual; a linha antiga e seus eventos permanecem preservados.
 
 ## Segurança e persistência
 
@@ -57,11 +58,14 @@ A implementação inclui:
 - `radar_ai_tutor_claim_review_events`: eventos append-only por afirmação, com decisão, justificativa, revisor, instante do servidor e versão;
 - função `review_radar_ai_tutor_claim`: valida `auth.uid()`, papel administrativo em `app_metadata`, impede auto-revisão, verifica o índice, valida as evidências quando a decisão exige suporte/contradição e agrega decisões em transação;
 - RLS habilitado e sem privilégios diretos de leitura/escrita para estudantes ou usuários anônimos;
+- `service_role` recebe apenas `SELECT/INSERT` em candidatos, `SELECT` em eventos e `UPDATE` por coluna somente em `status`/`finalized_at`; não pode editar o texto da resposta, o snapshot nem os eventos;
 - triggers que impedem mutação do conteúdo/snapshot e alteração/exclusão de eventos;
 - fila administrativa acessada pela Edge Function após autenticação; a decisão é enviada com JWT do administrador para que o banco derive a identidade real do revisor;
 - o autor do candidato não aparece como revisor elegível;
 - estudante recebe somente estado pendente enquanto a revisão não terminar; respostas e afirmações não são expostas durante a espera;
-- entrega apenas ao mesmo usuário que criou o candidato, para a mesma questão e a mesma mensagem; antes da entrega, o tutor exige igualdade entre o hash do snapshot atual e o snapshot revisado.
+- entrega apenas ao mesmo usuário que criou o candidato, para a mesma questão e a mesma mensagem; antes da entrega, o tutor exige igualdade entre o hash do snapshot atual e o snapshot revisado;
+- se o snapshot mudar, o candidato é marcado `invalidated`, a entrega é bloqueada e a chave parcial de solicitação pendente é liberada para uma nova análise do mesmo pedido com conteúdo atualizado;
+- se publicação, licença ou proveniência deixar de ser confirmável, a rechecagem encerra o card pendente sem entregar a explicação.
 
 O endpoint do tutor usa `service_role` para consultar dados. Por isso, ele repete explicitamente o filtro de elegibilidade pública da tabela `study_questions`: licença/autorização, origem, publicação e situação de revisão. Questões importadas ainda passam pelo adaptador de proveniência oficial, comparação literal do enunciado/alternativas/gabarito, direitos e evidências da execução de publicação.
 
