@@ -204,10 +204,10 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.4.0
-      - name: Publicar tutor fundamentado
-        run: supabase functions deploy radar-ai-tutor --project-ref="$SUPABASE_PROJECT_REF"
       - name: Publicar revisão humana de afirmações
         run: supabase functions deploy radar-ai-claim-review --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Publicar tutor fundamentado
+        run: supabase functions deploy radar-ai-tutor --project-ref="$SUPABASE_PROJECT_REF"
 
   deploy:
     name: Publicar no GitHub Pages
