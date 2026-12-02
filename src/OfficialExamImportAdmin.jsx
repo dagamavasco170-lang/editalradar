@@ -186,6 +186,11 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  };
 
  const publish=async question=>{
+  if(question.status==="quarantined"){
+   setMessage("Esta questão permanece em quarentena. O fluxo atual criaria uma nova linha e colidiria com a fingerprint/hash/página/número já vinculados ao registro preservado. É necessária uma remediação histórica específica, com snapshot imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.");
+   setKind("error");
+   return;
+  }
   const questionId=String(question.id);
   const answer=answers[questionId]||"";
   const prompt=editedPrompts[questionId]??String(question.prompt??"");
@@ -219,7 +224,6 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    const reviewNotes=String(notes[String(question.id)]||"").trim().slice(0,3800)+"\n[FIDELITY_SHA256:"+fidelityHash+"]";
    const now=new Date().toISOString();
    const {data:updatedRows,error}=await authClient.from("study_exam_question_imports").update({
-    status:"pending",
     rights_review_status:"accepted",
     prompt,
     options,
@@ -229,7 +233,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     reviewed_at:now,
     review_notes:reviewNotes,
     updated_at:now
-   }).eq("id",question.id).in("status",["pending","quarantined"]).select("id");
+   }).eq("id",question.id).eq("status","pending").select("id");
    if(error)throw error;
    if(!Array.isArray(updatedRows)||updatedRows.length!==1)throw new Error("A revisão não foi persistida. Verifique a permissão administrativa e o estado da importação.");
    setRows(old=>old.filter(item=>String(item.id)!==String(question.id)));
@@ -289,7 +293,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      <div className="official-exam-meta"><span>{question.discipline}</span><span>{question.topic}</span><span>{rightsLabel(question.rights_basis)}</span></div>
      {question.status==="quarantined"&&<div className="official-exam-quality-review warning" role="alert">
       <strong>Quarentena ativa — questão fora do catálogo publicado</strong>
-      <span>O item só pode voltar ao fluxo após conferência literal por administrador, com todas as imagens originais das páginas e o gabarito definitivo arquivados.</span>
+      <span>A republicação nesta fila está bloqueada: o registro anterior e sua fingerprint continuam preservados. A remediação exige trilha imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.</span>
      </div>}
      {question.status==="quarantined"&&question.source_page_images_complete!==true&&<div className="auth-message error" role="status">As imagens originais desta questão ainda não estão arquivadas. A liberação permanece bloqueada; não corrija o texto por suposição.</div>}
      {question.quality_review&&<div className={"official-exam-quality-review "+(question.quality_review.status==="attention_required"?"warning":"success")} role="status">
@@ -324,7 +328,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <span>Comparei diretamente com o PDF oficial e conferi integralmente a redação do enunciado, cada alternativa na ordem original, pontuação, acentuação, símbolos, tabelas e imagens da página, além da fonte do gabarito e dos direitos de reutilização. Não usei OCR ou IA como substitutos dessa conferência.</span>
      </label>
      <div className="question-ai-review-actions">
-      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]||question.source_page_images_complete!==true} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":question.status==="quarantined"?"Registrar revisão humana e reabrir processamento":"Registrar conferência e liberar publicação"}</button>
+      <button type="button" className="primary-btn" disabled={question.status==="quarantined"||busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]||question.source_page_images_complete!==true} onClick={()=>publish(question)}>{question.status==="quarantined"?"Quarentena — remediação histórica pendente":busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
      </div>
     </article>;
