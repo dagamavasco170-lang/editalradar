@@ -57,9 +57,8 @@ alter table public.radar_ai_tutor_claim_review_events enable row level security;
 
 revoke all on public.radar_ai_tutor_candidates from anon, authenticated;
 revoke all on public.radar_ai_tutor_claim_review_events from anon, authenticated;
-grant select, insert, update on public.radar_ai_tutor_candidates to service_role;
-grant select, insert on public.radar_ai_tutor_claim_review_events to service_role;
-grant usage, select on sequence public.radar_ai_tutor_claim_review_events_id_seq to service_role;
+grant select, insert on public.radar_ai_tutor_candidates to service_role;
+grant select on public.radar_ai_tutor_claim_review_events to service_role;
 
 
 -- Protect the source and candidate payload from mutation after generation.
