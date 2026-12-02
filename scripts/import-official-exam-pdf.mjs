@@ -290,6 +290,51 @@ export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
   return { text, split: true, boundary, votes: distinctLines.size };
 }
 
+/**
+ * Removes oversized section-title lines (for example "Legislação Acerca de ...")
+ * from a Tesseract TSV. In a column crop the page header is cut away, so a title
+ * printed at the top of the next column would otherwise be appended to the last
+ * alternative of the previous question. Lines are compared with the page's own
+ * median line height; the removed text is returned so it stays auditable.
+ */
+export function filterOversizedHeadingLines(tsv, minRatio = 1.4) {
+  const rows = String(tsv || "").split(/\r?\n/);
+  const header = rows[0];
+  const lineHeights = new Map();
+  const parsedRows = rows.slice(1).map(rawLine => {
+    const columns = rawLine.split("\t");
+    if (columns.length < 12 || columns[0] !== "5" || !String(columns.slice(11).join("\t")).trim()) return { rawLine, key: null };
+    const height = Number(columns[9]);
+    const key = [columns[2], columns[3], columns[4]].join(":");
+    if (Number.isFinite(height) && height > 0) {
+      if (!lineHeights.has(key)) lineHeights.set(key, []);
+      lineHeights.get(key).push(height);
+    }
+    return { rawLine, key, word: String(columns.slice(11).join("\t")).trim() };
+  });
+  const median = values => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  };
+  const medians = new Map([...lineHeights.entries()].map(([key, values]) => [key, median(values)]));
+  if (medians.size < 8) return { tsv, removedLines: [] };
+  const bodyHeight = median([...medians.values()]);
+  const heading = new Set([...medians.entries()].filter(([, value]) => value >= bodyHeight * minRatio).map(([key]) => key));
+  if (!heading.size || heading.size > Math.max(3, Math.floor(medians.size * 0.1))) return { tsv, removedLines: [] };
+  const removed = new Map();
+  const kept = parsedRows.filter(row => {
+    if (!row.key || !heading.has(row.key)) return true;
+    if (!removed.has(row.key)) removed.set(row.key, []);
+    removed.get(row.key).push(row.word);
+    return false;
+  });
+  return {
+    tsv: [header, ...kept.map(row => row.rawLine)].join("\n"),
+    removedLines: [...removed.values()].map(words => words.join(" "))
+  };
+}
+
 export function parseTesseractTsv(tsv) {
   const lines = new Map();
   const confidences = [];
@@ -749,7 +794,8 @@ export function parseExamPages(pages, documentSha256, {
           ocr_word_count: Number(current.ocrWordCount) || 0,
           ocr_pages: [...new Set(current.ocrPages || [Number(current.page)])],
           ocr_failed: Boolean(current.ocrFailed),
-          review_notes: issues.join(" ") || "Extração automática estruturada; gabarito deve corresponder à publicação definitiva."
+          review_notes: (issues.join(" ") || "Extração automática estruturada; gabarito deve corresponder à publicação definitiva.")
+            + (current.ocrRecovered ? " Estrutura recuperada por OCR de colunas recortadas; conferir enunciado e alternativas com o PDF oficial." : "")
         });
         seenFingerprints.add(fingerprint);
         seenQuestionNumbers.add(sourceItemKey);
@@ -830,6 +876,8 @@ export function parseExamPages(pages, documentSha256, {
           ocrConfidence: Number(page.ocrConfidence) || 0,
           ocrWordCount: Number(page.ocrWordCount) || 0,
           ocrFailed: Boolean(page.ocrFailed || Number(page.ocrConfidence) < 92),
+          ocrRecovered: page.ocrRecovery?.applied === true
+            && (page.ocrRecovery.newlyRecoveredQuestionNumbers || []).includes(Number(start.number)),
           ocrPages: [pageNumber],
           englishContext: isLikelyEnglishSpacingText(page.text),
           promptLines: questionFormat === "true_false" && start.style === "numbered_item"
@@ -1018,7 +1066,73 @@ export function ocrPreservesQuestionStructure(
   );
 }
 
+const STRUCTURAL_RECOVERY_REASONS = new Set([
+  "no_following_option_sequence",
+  "option_count_out_of_range",
+  "duplicate_option_ids",
+  "invalid_option_sequence"
+]);
+const MAX_COLUMN_RECOVERY_PAGES = 8;
+const COLUMN_RECOVERY_TOP_RATIO = 0.06;
+const COLUMN_RECOVERY_BOTTOM_RATIO = 0.93;
+
+function parsePageForRecovery(text, parseOptions = {}) {
+  const diagnostics = [];
+  const questions = parseExamPages(
+    [{ page: 1, text: String(text || "") }],
+    "0".repeat(64),
+    { ...parseOptions, diagnostics }
+  );
+  return { questions, diagnostics };
+}
+
+/**
+ * A page needs column recovery only when the parser rejected a question for a
+ * structural reason (option sequence/count/duplication). Spacing-only rejections
+ * are not recoverable by re-reading the layout and stay quarantined.
+ */
+export function pageNeedsStructuralRecovery(text, parseOptions = {}) {
+  const { diagnostics } = parsePageForRecovery(text, parseOptions);
+  return diagnostics.some(entry => entry.accepted !== true
+    && Array.isArray(entry.rejectionReasons)
+    && entry.rejectionReasons.some(reason => STRUCTURAL_RECOVERY_REASONS.has(reason)));
+}
+
+/**
+ * Decides whether a recovered page reading may replace the original one.
+ * It must recover strictly more questions and must not change the exact text of
+ * any question the original reading already accepted (no silent rewrites).
+ */
+export function reconcileColumnRecovery(originalText, recoveredText, parseOptions = {}) {
+  const original = parsePageForRecovery(originalText, parseOptions);
+  const recovered = parsePageForRecovery(recoveredText, parseOptions);
+  const numbersOf = questions => questions.map(question => Number(question.source_question_number));
+  const base = {
+    originalQuestionNumbers: numbersOf(original.questions),
+    recoveredQuestionNumbers: numbersOf(recovered.questions)
+  };
+  if (recovered.questions.length <= original.questions.length) {
+    return { ...base, applied: false, reason: "no_additional_questions_recovered" };
+  }
+  const signature = question => JSON.stringify([question.prompt, question.options.map(option => [option.id, option.text])]);
+  const recoveredByNumber = new Map(recovered.questions.map(question => [Number(question.source_question_number), question]));
+  for (const question of original.questions) {
+    const match = recoveredByNumber.get(Number(question.source_question_number));
+    if (!match || signature(match) !== signature(question)) {
+      return { ...base, applied: false, reason: "recovery_would_change_accepted_question_" + question.source_question_number };
+    }
+  }
+  const originalSet = new Set(base.originalQuestionNumbers);
+  return {
+    ...base,
+    applied: true,
+    reason: "additional_questions_recovered",
+    newlyRecoveredQuestionNumbers: base.recoveredQuestionNumbers.filter(number => !originalSet.has(number))
+  };
+}
+
 export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
+  const recoveryParseOptions = { questionFormat, allowNumberedMultipleChoice, allowBareOptions };
   // O PDF é usado apenas como origem para renderização. Todas as imagens são
   // criadas antes de qualquer OCR; a transcrição vem exclusivamente dessas imagens.
   const info = command("pdfinfo", [pdfPath]);
@@ -1047,6 +1161,51 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
     }
 
     // Fase 2: somente depois de todas as páginas renderizadas, executar OCR nas imagens.
+    let columnRecoveryPages = 0;
+    const recoverPageByColumns = pageNumber => {
+      const dpi = 240;
+      const info = command("pdfinfo", ["-f", String(pageNumber), "-l", String(pageNumber), pdfPath]);
+      const size = info.match(new RegExp("Page\\s+" + pageNumber + "\\s+size:\\s+([0-9.]+)\\s+x\\s+([0-9.]+)\\s+pts"));
+      if (!size) return [];
+      const width = Math.ceil(Number(size[1]) * dpi / 72);
+      const height = Math.ceil(Number(size[2]) * dpi / 72);
+      const middle = Math.floor(width / 2);
+      const top = Math.floor(height * COLUMN_RECOVERY_TOP_RATIO);
+      const cropHeight = Math.floor(height * COLUMN_RECOVERY_BOTTOM_RATIO) - top;
+      const columns = [{ x: 0, width: middle }, { x: middle, width: width - middle }];
+      const cropImages = columns.map((column, index) => {
+        const prefix = path.join(tempDir, "col-" + String(pageNumber).padStart(4, "0") + "-" + index);
+        command("pdftoppm", [
+          "-f", String(pageNumber), "-l", String(pageNumber), "-r", String(dpi),
+          "-x", String(column.x), "-y", String(top), "-W", String(column.width), "-H", String(cropHeight),
+          "-singlefile", "-png", pdfPath, prefix
+        ], { timeout: 45000 });
+        return prefix + ".png";
+      });
+      const candidates = [];
+      for (const psm of [6, 4]) {
+        try {
+          const removedHeadingLines = [];
+          const parts = cropImages.map(image => {
+            const filtered = filterOversizedHeadingLines(
+              command("tesseract", [image, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 })
+            );
+            removedHeadingLines.push(...filtered.removedLines);
+            return parseTesseractTsv(filtered.tsv);
+          });
+          candidates.push({
+            removedHeadingLines,
+            text: parts.map(part => part.text).join("\n\n"),
+            meanConfidence: Math.min(...parts.map(part => part.meanConfidence)),
+            words: parts.reduce((sum, part) => sum + part.words, 0),
+            psm
+          });
+        } catch {
+          // Uma passagem de recuperação que falha não invalida as demais evidências.
+        }
+      }
+      return candidates;
+    };
     for (const rendered of renderedImages) {
       if (!rendered.imagePath) {
         pages.push({ page: rendered.page, text: "", extractionMode: "rendered_page_image_ocr", ocrUsed: true, ocrConfidence: 0, ocrWordCount: 0, ocrFailed: true, columnsSplit: false });
@@ -1077,9 +1236,49 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           for (const psm of [4, 12]) runOcrPass(psm);
           ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
         }
+        // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
+        // original nunca é descartado; ambos ficam registrados como evidência.
+        let ocrRecovery = null;
+        if (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES && ocr.text
+          && pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)) {
+          columnRecoveryPages += 1;
+          try {
+            const cropCandidates = recoverPageByColumns(rendered.page);
+            const bestCrop = cropCandidates.length ? selectBestImageOcrPass(cropCandidates, questionFormat) : null;
+            if (bestCrop?.text) {
+              const reconciliation = reconcileColumnRecovery(ocr.text, bestCrop.text, recoveryParseOptions);
+              ocrRecovery = {
+                attempted: true,
+                method: "column_crop_ocr",
+                applied: reconciliation.applied,
+                reason: reconciliation.reason,
+                originalQuestionNumbers: reconciliation.originalQuestionNumbers,
+                recoveredQuestionNumbers: reconciliation.recoveredQuestionNumbers,
+                newlyRecoveredQuestionNumbers: reconciliation.newlyRecoveredQuestionNumbers || [],
+                originalPsm: ocr.psm,
+                recoveredPsm: bestCrop.psm,
+                originalConfidence: ocr.meanConfidence,
+                recoveredConfidence: bestCrop.meanConfidence,
+                originalText: ocr.text,
+                recoveredText: bestCrop.text,
+                removedHeadingLines: bestCrop.removedHeadingLines || []
+              };
+              if (reconciliation.applied) {
+                ocr = { ...ocr, text: bestCrop.text, meanConfidence: bestCrop.meanConfidence, words: bestCrop.words, psm: bestCrop.psm, layoutSplit: false };
+                warnings.push("Página " + rendered.page + ": estrutura recuperada por OCR de colunas recortadas (questões "
+                  + ocrRecovery.newlyRecoveredQuestionNumbers.join(", ") + "); OCR original preservado; revisão humana obrigatória.");
+              }
+            } else {
+              ocrRecovery = { attempted: true, method: "column_crop_ocr", applied: false, reason: "no_recovery_candidates" };
+            }
+          } catch (error) {
+            ocrRecovery = { attempted: true, method: "column_crop_ocr", applied: false, reason: "recovery_error", error: String(error?.message || error).slice(0, 180) };
+          }
+        }
         const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
         pages.push({
           page: rendered.page,
+          ...(ocrRecovery ? { ocrRecovery } : {}),
           text: ocr.text,
           extractionMode: "rendered_page_image_ocr",
           ocrUsed: true,
