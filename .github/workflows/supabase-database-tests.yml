@@ -5,6 +5,9 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
+      - "scripts/radar-ai-review-homologation.node-test.mjs"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/supabase-database-tests.yml"
   workflow_dispatch:
 
@@ -23,6 +26,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install integration test dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v3
