@@ -65,9 +65,9 @@ select is(
 );
 reset role;
 
-set local role service_role;
+reset role;
 select throws_ok(
-  $$update public.radar_ai_tutor_claim_review_events set rationale='tampered'$$,
+  $update public.radar_ai_tutor_claim_review_events set rationale='tampered'$$,
   '55000',
   'Eventos de revisão são append-only e não podem ser alterados ou excluídos.',
   'review events cannot be updated'
