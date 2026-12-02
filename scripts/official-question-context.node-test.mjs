@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildOfficialQuestionContext, buildOfficialQuestionTutorInstructions, isEligibleOfficialQuestion } from "../src/radar-ai/official-question-context.js";
+import { validateTutorCandidate } from "../supabase/functions/radar-ai-tutor/validation.js";
 
 const verified = {
   id: "official-42", origin: "exam_import", questionVerified: true, provenanceVerified: true, rightsReviewed: true,
@@ -52,4 +53,53 @@ test("preserves the official statement and option text byte-for-byte", () => {
   assert.equal(result.items[0].statement, source.prompt);
   assert.deepEqual(result.items[0].options, source.options);
   assert.equal(result.items[0].answer, source.options[0]);
+});
+
+
+test("literal citation match does not approve semantic entailment; every claim remains pending human review", () => {
+  const source = {
+    id: "question:77",
+    url: "https://banca.example.gov.br/prova.pdf",
+    text: "O enunciado pergunta sobre concordância verbal. A alternativa A está correta."
+  };
+  const candidate = {
+    text: "A regra determina prazo de 30 dias.",
+    claims: [{
+      text: "A regra determina prazo de 30 dias.",
+      evidence: [{ sourceId: source.id, quote: "O enunciado pergunta sobre concordância verbal." }]
+    }],
+    references: [{ sourceId: source.id, url: source.url }],
+    pedagogy: {
+      steps: ["Identifique o sujeito.", "Localize o verbo."],
+      alternatives: [{ option: "A", analysis: "Análise da alternativa A." }, { option: "B", analysis: "Análise da alternativa B." }],
+      takeaway: "Observe a concordância entre sujeito e verbo.",
+      nextStep: "Resolva outra questão."
+    }
+  };
+  const result = validateTutorCandidate(candidate, source);
+  assert.equal(result.passed, true, "structural/literal validation may pass");
+  assert.equal(result.claimEvidenceReview.status, "pending");
+  assert.equal(result.claimEvidenceReview.required, true);
+  assert.equal(result.claimEvidenceReview.assessment, "literal-match-only; semantic-entailment-not-evaluated");
+  assert.equal(result.claimEvidenceReview.items[0].decision, "pending");
+  assert.equal(result.claimEvidenceReview.items[0].evidence[0].quote, "O enunciado pergunta sobre concordância verbal.");
+});
+
+test("claims without a source-matched literal quote fail structural validation and remain pending", () => {
+  const source = { id: "question:78", url: "https://banca.example.gov.br/prova.pdf", text: "Texto oficial da questão." };
+  const candidate = {
+    text: "Resposta.",
+    claims: [{ text: "Afirmação sem prova.", evidence: [] }],
+    references: [{ sourceId: source.id, url: source.url }],
+    pedagogy: {
+      steps: ["Passo um.", "Passo dois."],
+      alternatives: [{ option: "A", analysis: "Análise A." }, { option: "B", analysis: "Análise B." }],
+      takeaway: "Resumo pedagógico suficiente.",
+      nextStep: "Pratique outra questão."
+    }
+  };
+  const result = validateTutorCandidate(candidate, source);
+  assert.equal(result.passed, false);
+  assert.equal(result.claimEvidenceReview.status, "pending");
+  assert.equal(result.claimEvidenceReview.items[0].evidence.length, 0);
 });
