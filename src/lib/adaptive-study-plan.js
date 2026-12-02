@@ -1,18 +1,36 @@
-const normalize=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const normalize=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim();
 const matchKey=(target,candidates)=>{
  const key=normalize(target);if(!key)return null;
  return candidates.includes(key)?key:null;
 };
+function buildCanonicalSubjectStats(topics=[]){
+ const stats=new Map();
+ for(const topic of topics){
+  const subject=normalize(topic?.subject);
+  const attempts=Number(topic?.totalAttempts);
+  const accuracy=Number(topic?.weightedAccuracy);
+  if(!subject||!Number.isFinite(attempts)||attempts<=0||!Number.isFinite(accuracy))continue;
+  const row=stats.get(subject)||{attempts:0,correct:0,wrong:0};
+  row.attempts+=attempts;
+  row.correct+=attempts*Math.max(0,Math.min(1,accuracy));
+  row.wrong+=attempts*(1-Math.max(0,Math.min(1,accuracy)));
+  stats.set(subject,row);
+ }
+ return stats;
+}
 export function buildAdaptiveStudySessions({subjects=[],questions=[],attempts=[],mastery=[],hours=10,days=[],learningProfile={}}={}){
  const chosen=days.filter(day=>["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].includes(day));
  if(!chosen.length||!subjects.length)return [];
- const questionMap=new Map(questions.map(q=>[String(q.id),q]));
- const latest=new Map();
- for(const attempt of attempts){if(!attempt?.questionId)continue;const key=String(attempt.questionId),previous=latest.get(key);const at=Date.parse(attempt.at||attempt.timestamp||""),old=Date.parse(previous?.at||previous?.timestamp||"");if(!previous||(!Number.isNaN(at)&&(Number.isNaN(old)||at>=old)))latest.set(key,attempt);}
- const stats=new Map();
- for(const attempt of latest.values()){
-  const question=questionMap.get(String(attempt.questionId));const subject=question?.discipline||question?.subject||attempt.discipline||attempt.subject;if(!subject)continue;
-  const key=normalize(subject),row=stats.get(key)||{attempts:0,correct:0,wrong:0};row.attempts++;if(attempt.correct===true)row.correct++;else row.wrong++;stats.set(key,row);
+ const hasCanonicalProfile=Array.isArray(learningProfile?.topics);
+ const stats=hasCanonicalProfile?buildCanonicalSubjectStats(learningProfile.topics):new Map();
+ if(!hasCanonicalProfile){
+  const questionMap=new Map(questions.map(q=>[String(q.id),q]));
+  const latest=new Map();
+  for(const attempt of attempts){if(!attempt?.questionId)continue;const key=String(attempt.questionId),previous=latest.get(key);const at=Date.parse(attempt.at||attempt.timestamp||""),old=Date.parse(previous?.at||previous?.timestamp||"");if(!previous||(!Number.isNaN(at)&&(Number.isNaN(old)||at>=old)))latest.set(key,attempt);}
+  for(const attempt of latest.values()){
+   const question=questionMap.get(String(attempt.questionId));const subject=question?.discipline||question?.subject||attempt.discipline||attempt.subject;if(!subject)continue;
+   const key=normalize(subject),row=stats.get(key)||{attempts:0,correct:0,wrong:0};row.attempts++;if(attempt.correct===true)row.correct++;else row.wrong++;stats.set(key,row);
+  }
  }
  const radarPriorityBySubject=new Map();
  for(const recommendation of learningProfile?.recommendations||[]){const key=normalize(recommendation.subject);if(!key)continue;const value=Math.max(0,Math.min(2,Number(recommendation.priority)||0));radarPriorityBySubject.set(key,Math.max(radarPriorityBySubject.get(key)||0,value));}
