@@ -962,7 +962,7 @@ export function parseExamPages(pages, documentSha256, {
         const nextPrompt = markerIndex >= 0 ? option.text.slice(markerIndex + marker[1].length).trim() : "";
         const previousText = markerIndex >= 0 ? option.text.slice(0, markerIndex).trim() : "";
         if (marker && nextNumber === Number(current.number) + 1
-          && previousText.length >= 3 && /[.!?)]$/u.test(previousText)
+          && previousText.length >= 3 && /[.!?)]/u.test(previousText.slice(0, 16))
           && nextPrompt.length >= 20) {
           current.inlineBoundaryRecovered = true;
           option.text = previousText;
