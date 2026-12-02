@@ -233,7 +233,10 @@ Deno.serve(async (req: Request) => {
     if (existingCandidateError) throw existingCandidateError;
     if (existingCandidate) {
       if (existingCandidate.source_snapshot_sha256 !== sourceSnapshotSha256) {
-        return json({ error: "A fonte ou o conteúdo da questão mudou desde a geração desta candidata. A resposta anterior não será liberada." }, 409);
+        return json({
+          status: "invalidated",
+          error: "A fonte ou o conteúdo da questão mudou desde a geração desta candidata. A resposta anterior não será liberada.",
+        }, 409);
       }
       if (existingCandidate.status === "approved") {
         return json({
