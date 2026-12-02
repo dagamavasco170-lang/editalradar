@@ -1,7 +1,7 @@
 -- Human claim/evidence review authorization, decision semantics, aggregation and immutability.
 -- Local Supabase database test only; fixture rows are rolled back.
 begin;
-select plan(23);
+select plan(25);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -23,16 +23,19 @@ select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_candida
 select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_claim_review_events','INSERT'),'authenticated clients cannot insert review events directly');
 select ok(
   not has_table_privilege('service_role','public.radar_ai_tutor_candidates','UPDATE')
-  and has_column_privilege('service_role','public.radar_ai_tutor_candidates','status','UPDATE')
-  and has_column_privilege('service_role','public.radar_ai_tutor_candidates','finalized_at','UPDATE')
+  and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','status','UPDATE')
+  and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','finalized_at','UPDATE')
   and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','answer','UPDATE')
   and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','source_snapshot','UPDATE')
   and not has_table_privilege('service_role','public.radar_ai_tutor_candidates','DELETE')
   and not has_table_privilege('service_role','public.radar_ai_tutor_candidates','TRUNCATE')
   and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','INSERT')
   and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','UPDATE')
-  and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','DELETE'),
-  'service_role can update only candidate lifecycle columns and cannot alter review events'
+  and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','DELETE')
+  and has_function_privilege('service_role','public.invalidate_radar_ai_tutor_candidate(uuid)','EXECUTE')
+  and not has_function_privilege('anon','public.invalidate_radar_ai_tutor_candidate(uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.invalidate_radar_ai_tutor_candidate(uuid)','EXECUTE'),
+  'service_role cannot directly change lifecycle status and can only call the invalidation-only RPC'
 );
 
 set local role service_role;
@@ -161,9 +164,20 @@ select is(
 );
 reset role;
 set local role service_role;
-update public.radar_ai_tutor_candidates
-   set status = 'invalidated', finalized_at = now()
- where id = '55555555-5555-5555-5555-555555555555';
+select throws_ok(
+  'update public.radar_ai_tutor_candidates
+      set status = ''approved'', finalized_at = now()
+    where id = ''88888888-8888-8888-8888-888888888888''',
+  '42501',
+  'permission denied for table radar_ai_tutor_candidates',
+  'service_role cannot approve a candidate by directly changing lifecycle status'
+);
+set local request.jwt.claims = '{"role":"service_role"}';
+select is(
+  (select public.invalidate_radar_ai_tutor_candidate('55555555-5555-5555-5555-555555555555')),
+  true,
+  'service_role can invalidate a stale candidate only through the guarded RPC'
+);
 
 insert into public.radar_ai_tutor_candidates
   (id,question_id,created_by,request_sha256,answer,source_snapshot,source_snapshot_sha256)
