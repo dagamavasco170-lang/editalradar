@@ -61,9 +61,9 @@ test("a page that parses cleanly does not trigger column recovery", () => {
   assert.equal(pageNeedsStructuralRecovery([...Q35, ...Q36_LABELS_OK].join("\n"), FGV), false);
 });
 
-test("spacing-only rejections stay quarantined and never trigger column recovery", () => {
-  // Q28-like: structurally valid, rejected only for suspicious spacing. Re-reading
-  // the layout cannot fix that, and the symbols still need visual human review.
+test("spacing and possible logical-symbol corruption stay quarantined without column recovery", () => {
+  // Q28-like: structurally valid, but OCR may have replaced logical glyphs.
+  // Re-reading the layout cannot validate those symbols; human visual review remains required.
   const text = [
     "28",
     "Considere as proposicoes a seguir, onde p:osensor A detecta uma anomalia e q:osensor B detecta uma anomalia.",
@@ -77,7 +77,11 @@ test("spacing-only rejections stay quarantined and never trigger column recovery
   const diagnostics = [];
   const parsed = parseExamPages([{ page: 1, text }], "0".repeat(64), { ...FGV, diagnostics });
   assert.equal(parsed.length, 0);
-  assert.deepEqual(diagnostics[0].rejectionReasons, ["suspicious_word_spacing"]);
+  assert.deepEqual(diagnostics[0].rejectionReasons, [
+    "possible_logical_symbol_corruption",
+    "suspicious_word_spacing"
+  ]);
+  assert.equal(diagnostics[0].extraction_status, "needs_review");
   assert.equal(pageNeedsStructuralRecovery(text, FGV), false);
 });
 
