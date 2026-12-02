@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { runHumanReviewedTutorBenchmark } from "./human-reviewed-tutor-benchmark.js";
+import { hashTutorResponse, runHumanReviewedTutorBenchmark } from "./human-reviewed-tutor-benchmark.js";
 
-const responseHash = "c".repeat(64);
+const tutorResponse = {
+  text: "Explicação sintética do professor, com raciocínio e análise dos distratores.",
+};
+const responseHash = hashTutorResponse(tutorResponse);
 const validCase = {
   id: "synthetic-case-001",
   source: {
@@ -28,9 +31,7 @@ const validCase = {
     sourceUrl: "https://example.invalid/synthetic-answer-key.pdf",
     documentSha256: "b".repeat(64),
   },
-  tutorResponse: {
-    text: "Explicação sintética do professor, com raciocínio e análise dos distratores.",
-  },
+  tutorResponse,
   tutorResponseMetadata: {
     model: "fixture-model",
     promptVersion: "fixture-prompt-v1",
@@ -100,6 +101,15 @@ describe("human-reviewed tutor benchmark", () => {
     }]);
     expect(result.passed).toBe(false);
     expect(result.rejectedCases[0].errors).toContain("reviewed-response-hash-mismatch-pedagogical-reviewer");
+  });
+
+  it("rejects a tutor response whose content no longer matches its stored hash", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      tutorResponse: { ...validCase.tutorResponse, text: "Resposta alterada depois da revisão." },
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("tutor-response-sha256-mismatch");
   });
 
   it("requires an approved official answer-key source", () => {
