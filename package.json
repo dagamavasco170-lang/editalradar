@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:official-context",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "monitor:sources": "node scripts/monitor-sources.mjs",
@@ -15,7 +15,8 @@
     "publish:discoveries": "node scripts/publish-discoveries.mjs",
     "auto:resolve": "node scripts/auto-resolve-discoveries.mjs",
     "import:official-exam-pdf": "node scripts/import-official-exam-pdf.mjs",
-    "ingest:official-exams": "node scripts/automatic-official-exam-ingestion.mjs"
+    "ingest:official-exams": "node scripts/automatic-official-exam-ingestion.mjs",
+    "test:official-context": "node --test scripts/official-question-context.node-test.mjs scripts/official-question-db-adapter.node-test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.3.0",
