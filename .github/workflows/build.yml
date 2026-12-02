@@ -181,10 +181,38 @@ jobs:
           supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD"
           supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD"
 
+  supabase-functions:
+    name: Publicar Edge Functions no Supabase
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build, supabase-migrations]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: xrdtqbatynoofkjtjgeq
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validar credencial do Supabase
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Configure o secret SUPABASE_ACCESS_TOKEN no GitHub."; exit 1; }
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.4.0
+      - name: Publicar tutor fundamentado
+        run: supabase functions deploy radar-ai-tutor --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Publicar revisão humana de afirmações
+        run: supabase functions deploy radar-ai-claim-review --project-ref="$SUPABASE_PROJECT_REF"
+
   deploy:
     name: Publicar no GitHub Pages
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [build, supabase-migrations]
+    needs: [build, supabase-migrations, supabase-functions]
     permissions:
       contents: read
       pages: write
