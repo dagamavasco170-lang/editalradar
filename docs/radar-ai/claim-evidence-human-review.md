@@ -71,7 +71,7 @@ O endpoint do tutor usa `service_role` para consultar dados. Por isso, ele repet
 
 ## Homologação automatizada em duas contas (ambiente local descartável)
 
-O workflow `.github/workflows/supabase-database-tests.yml` agora inicia as duas Edge Functions no Supabase local, não vinculado a nenhum projeto hospedado, e executa `scripts/radar-ai-review-homologation.node-test.mjs`. O teste recusa qualquer URL fora de `127.0.0.1`, `localhost` ou `::1`.
+O workflow `.github/workflows/supabase-database-tests.yml` agora inicia as duas Edge Functions no Supabase local, não vinculado a nenhum projeto hospedado, e executa `scripts/radar-ai-review-homologation.mjs`. O teste recusa qualquer URL fora de `127.0.0.1`, `localhost` ou `::1`.
 
 O cenário cria três identidades temporárias no Auth local: um estudante solicitante, outro estudante e um administrador. Em seguida:
 1. Cria uma questão sintética, publicada e elegível no banco descartável e registra uma tentativa somente para o estudante solicitante.
