@@ -8,7 +8,7 @@ select throws_ok(
     (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,origin,review_status)
     values (''Segurança'',''Fidelidade PDF'',''Fácil'',''Fixture'',''ER AI fidelity policy generated'',
       2026,''Enunciado de fixture suficientemente longo para validar o bloqueio.'',
-      ''[""A"",""B""]''::jsonb,''Fixture explanation'',''https://example.com/fixture'',
+      ''["A","B"]''::jsonb,''Fixture explanation'',''https://example.com/fixture'',
       ''Fixture'',''original_content'',true,''ai_generated'',''auto_approved'')',
   '23514',
   'new row for relation "study_questions" violates check constraint "study_questions_ai_generated_unpublished_check"',
@@ -20,7 +20,7 @@ select lives_ok(
     (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,origin,review_status)
     values (''Segurança'',''Fidelidade PDF'',''Fácil'',''Fixture'',''ER AI fidelity policy generated'',
       2026,''Enunciado de fixture suficientemente longo para validar o bloqueio.'',
-      ''[""A"",""B""]''::jsonb,''Fixture explanation'',''https://example.com/fixture'',
+      ''["A","B"]''::jsonb,''Fixture explanation'',''https://example.com/fixture'',
       ''Fixture'',''original_content'',false,''ai_generated'',''manual_review'')',
   'unpublished AI-generated candidates remain storable for internal review'
 );
@@ -37,7 +37,7 @@ select lives_ok(
     (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,origin,review_status,rights_basis,source_document_sha256,source_page,source_question_number,source_fingerprint)
     values (''Segurança'',''Prova oficial'',''Fácil'',''Fixture'',''ER official PDF fidelity policy'',
       2026,''Enunciado de prova oficial suficientemente longo para validar o fluxo.'',
-      ''[""A"",""B""]''::jsonb,''Gabarito na publicação oficial'',''https://example.com/official.pdf'',
+      ''["A","B"]''::jsonb,''Gabarito na publicação oficial'',''https://example.com/official.pdf'',
       ''Banca oficial'',''official_publication'',true,''exam_import'',''auto_approved'',
       ''official_publication'',
       ''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'',
