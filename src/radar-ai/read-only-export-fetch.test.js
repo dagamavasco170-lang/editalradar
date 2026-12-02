@@ -16,17 +16,17 @@ describe("read-only benchmark export fetch", () => {
     const fetchImplementation = vi.fn();
     const guardedFetch = createReadOnlyExportFetch(PROJECT_URL, fetchImplementation);
     const request = new Request(`${PROJECT_URL}/rest/v1/study_exam_question_imports`, { method: "POST" });
-    await expect(guardedFetch(request)).rejects.toThrow(/bloqueou método HTTP POST/);
-    await expect(guardedFetch(`${PROJECT_URL}/rest/v1/study_exam_question_imports`, { method: "DELETE" }))
-      .rejects.toThrow(/bloqueou método HTTP DELETE/);
+    expect(() => guardedFetch(request)).toThrow(/bloqueou método HTTP POST/);
+    expect(() => guardedFetch(`${PROJECT_URL}/rest/v1/study_exam_question_imports`, { method: "DELETE" }))
+      .toThrow(/bloqueou método HTTP DELETE/);
     expect(fetchImplementation).not.toHaveBeenCalled();
   });
 
   it("blocks every table outside the explicit allowlist", async () => {
     const fetchImplementation = vi.fn();
     const guardedFetch = createReadOnlyExportFetch(PROJECT_URL, fetchImplementation);
-    await expect(guardedFetch(`${PROJECT_URL}/rest/v1/user_data?select=*`)).rejects.toThrow(/duas tabelas autorizadas/);
-    await expect(guardedFetch("https://attacker.example/rest/v1/study_exam_question_imports")).rejects.toThrow(/duas tabelas autorizadas/);
+    expect(() => guardedFetch(`${PROJECT_URL}/rest/v1/user_data?select=*`)).toThrow(/duas tabelas autorizadas/);
+    expect(() => guardedFetch("https://attacker.example/rest/v1/study_exam_question_imports")).toThrow(/duas tabelas autorizadas/);
     expect(fetchImplementation).not.toHaveBeenCalled();
   });
 });
