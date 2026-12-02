@@ -45,8 +45,18 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
         body: { questionId: Number(question.databaseId), message, history },
       });
       if (invokeError) throw invokeError;
-      if (data?.status !== "ready-for-review" || !data?.answer) {
-        throw new Error(data?.error || "A resposta não passou pela validação de evidências.");
+      if (data?.status === "pending-human-review") {
+        setMessages(current => [...current, {
+          role: "assistant",
+          content: data.message || "Sua explicação está aguardando revisão humana. Ela só será exibida após a aprovação de todas as afirmações.",
+          pendingReview: true,
+          source: data.source,
+          limitations: data.limitations || [],
+        }]);
+        return;
+      }
+      if (data?.status !== "approved" || !data?.answer) {
+        throw new Error(data?.error || "A resposta ainda não foi aprovada para entrega.");
       }
       setMessages(current => [...current, {
         role: "assistant",
@@ -84,7 +94,7 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       {question && !question.databaseId && <p className="radar-tutor-notice" role="status">O tutor fundamentado está disponível para questões publicadas no banco licenciado ou importadas com registro de fonte. Questões locais de demonstração não são enviadas ao modelo.</p>}
       {question?.databaseId && !hasAttempt && <p className="radar-tutor-notice" role="status">Responda e confira esta questão na seção Questões antes de pedir a explicação. Assim, o Professor IA não revela o gabarito antes da sua tentativa.</p>}
       <div className="radar-tutor-messages" aria-live="polite" aria-label="Conversa com o Professor IA">
-        {messages.length === 0 && <p className="radar-tutor-empty">Pergunte por que uma alternativa está correta, qual conceito está sendo cobrado ou como evitar a pegadinha. O tutor só responde quando consegue vincular as afirmações a trechos do registro da questão.</p>}
+        {messages.length === 0 && <p className="radar-tutor-empty">Pergunte por que uma alternativa está correta, qual conceito está sendo cobrado ou como evitar a pegadinha. O tutor só entrega a explicação depois que um administrador confirma que todas as afirmações são sustentadas pelas fontes.</p>}
         {messages.map((message, index) => (
           <article className={"radar-tutor-message " + message.role} key={index}>
             <strong>{message.role === "user" ? "Você" : "Professor IA"}</strong>
@@ -122,7 +132,7 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
             )}
           </article>
         ))}
-        {pending && <p className="radar-tutor-pending" role="status">Analisando a questão e verificando as evidências…</p>}
+        {pending && <p className="radar-tutor-pending" role="status">Analisando a questão e registrando para revisão humana…</p>}
       </div>
       {error && <p className="radar-tutor-error" role="alert">{error}</p>}
       <form className="radar-tutor-form" onSubmit={send}>
@@ -132,7 +142,7 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
           placeholder="Ex.: explique por que a alternativa correta se aplica ao caso..."
           disabled={!userId || !question?.databaseId || !hasAttempt || pending}/>
         <div className="radar-tutor-form-actions">
-          <small>{draft.length}/1500 · A conversa não é salva pelo tutor.</small>
+          <small>{draft.length}/1500 · O histórico não é salvo; uma resposta candidata fica retida até revisão humana.</small>
           <button className="primary-btn" type="submit" disabled={!draft.trim() || !userId || !question?.databaseId || !hasAttempt || pending}>
             {pending ? "Aguarde…" : "Perguntar ao professor"}
           </button>
