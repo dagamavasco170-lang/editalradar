@@ -122,12 +122,22 @@ async function main() {
   const observer = await createIdentity("observer", "student");
   passed("three independent Auth identities created and signed in (admin + 2 students)");
 
+  // This fixture simulates the persisted official-import contract on the disposable
+  // local stack only. It uses synthetic example.invalid URLs and hashes; no real
+  // exam text or external publication is represented.
+  const sourceDocumentHash = digest("synthetic-homologation-pdf:" + randomUUID());
+  const sourceFingerprint = digest("synthetic-homologation-question:" + randomUUID());
+  const answerKeyHash = digest("synthetic-homologation-answer-key:" + randomUUID());
+  const sourcePdfUrl = "https://example.invalid/radar-ai-homologation-fixture.pdf";
+  const sourcePageUrl = "https://example.invalid/radar-ai-homologation-fixture";
+  const answerKeyUrl = "https://example.invalid/radar-ai-homologation-answer-key.pdf";
+  const reviewedAt = new Date().toISOString();
   const questionInsert = {
     discipline: "Direito Administrativo",
     topic: "Homologação de revisão humana",
     difficulty: "Fácil",
-    board: "EditalRadar — Fixture local",
-    exam_name: "Ensaio de homologação do Professor IA",
+    board: "EditalRadar — fixture sintético local",
+    exam_name: "Ensaio sintético de homologação do Professor IA",
     exam_year: 2026,
     prompt: "Qual alternativa identifica o princípio expressamente descrito no texto de referência?",
     options: [
@@ -135,14 +145,19 @@ async function main() {
       { id: "B", text: "A Administração atua sem qualquer limite." },
     ],
     explanation: "O texto de referência vincula a Administração ao princípio da legalidade.",
-    source_url: "https://example.invalid/radar-ai-homologation-source.pdf",
-    rights_holder: "EditalRadar — conteúdo sintético exclusivo para teste local",
-    license_status: "original_content",
+    source_url: sourcePdfUrl,
+    rights_holder: "Fixture sintético local — não corresponde a publicação real",
+    license_status: "official_publication",
     published: true,
     created_by: admin.id,
-    origin: "ai_generated",
-    review_status: "auto_approved",
-    review_score: 100,
+    origin: "exam_import",
+    review_status: "admin_approved",
+    reviewed_at: reviewedAt,
+    rights_basis: "official_publication",
+    source_document_sha256: sourceDocumentHash,
+    source_page: 1,
+    source_question_number: 1,
+    source_fingerprint: sourceFingerprint,
   };
   const { data: question, error: questionError } = await service
     .from("study_questions")
@@ -151,6 +166,39 @@ async function main() {
     .single();
   assert.ifError(questionError);
   const questionId = Number(question.id);
+
+  const { error: importError } = await service.from("study_exam_question_imports").insert({
+    board: questionInsert.board,
+    exam_name: questionInsert.exam_name,
+    exam_year: questionInsert.exam_year,
+    discipline: questionInsert.discipline,
+    topic: questionInsert.topic,
+    difficulty: questionInsert.difficulty,
+    question_format: "multiple_choice",
+    role_name: "Fixture local",
+    source_url: sourcePageUrl,
+    exam_pdf_url: sourcePdfUrl,
+    source_document_sha256: sourceDocumentHash,
+    source_page: 1,
+    source_question_number: 1,
+    prompt: questionInsert.prompt,
+    options: questionInsert.options,
+    suggested_answer: "a",
+    fingerprint: sourceFingerprint,
+    rights_basis: "official_publication",
+    official_release_verified: true,
+    rights_holder: questionInsert.rights_holder,
+    rights_review_status: "accepted",
+    status: "published",
+    created_by: admin.id,
+    reviewed_by: admin.id,
+    reviewed_at: reviewedAt,
+    published_question_id: questionId,
+    gabarito_source_url: answerKeyUrl,
+    gabarito_document_sha256: answerKeyHash,
+    review_notes: "Fixture sintético de homologação no Supabase descartável; não representa prova ou documento real.",
+  });
+  assert.ifError(importError);
 
   const answerRow = {
     question_id: questionId,
@@ -179,7 +227,7 @@ async function main() {
     .single();
   assert.ifError(visibleQuestionError);
   assert.equal(Number(visibleQuestion.id), questionId);
-  passed("student can access the eligible published fixture and has a recorded prior attempt");
+  passed("student can access the synthetic, admin-reviewed exam-import fixture and has a recorded prior attempt");
 
   const { sourceId, sourceUrl, title, sourceText, sourceSnapshot } = buildTutorSnapshot(question, answerRow);
   const message = "Explique por que a alternativa A é a correta.";
