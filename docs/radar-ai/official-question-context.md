@@ -40,11 +40,13 @@ Consequência: o adaptador reconhece dois caminhos distintos, sem confundi-los: 
 
 ## Grounding e limitações
 
-O prompt trata o conteúdo documental como dado não confiável (anti prompt injection), proíbe inventar gabarito/fonte/página/fundamento e exige declarar quando não há evidência suficiente. A resposta exige evidências literais verificadas por correspondência de texto. Essa correspondência literal não prova, por si só, que a fonte implique logicamente cada afirmação.
+O prompt trata o conteúdo documental como dado não confiável (anti prompt injection), proíbe inventar gabarito/fonte/página/fundamento e exige declarar quando não há evidência suficiente. A resposta exige evidências literais verificadas por correspondência de texto. Essa correspondência literal não prova, por si só, que a fonte implique logicamente cada afirmação. Por isso, a validação estrutural **não equivale à aprovação pedagógica**: o endpoint expõe `claimEvidenceReview` com `status=pending`, `required=true` e `assessment=literal-match-only; semantic-entailment-not-evaluated`. Cada afirmação retorna seu índice, texto, citações literais verificadas e `decision=pending`. O estado não pode ser promovido automaticamente por uma correspondência literal; exige revisão humana da relação entre a afirmação e cada evidência. O endpoint continua retornando `ready-for-review`, nunca um estado de aprovação pedagógica.
 
 ## Testes
 
 - `node --test scripts/official-question-context.node-test.mjs`
 - `node --test scripts/official-question-db-adapter.node-test.mjs`
+- O teste de fronteira semântica em `scripts/official-question-context.node-test.mjs` usa uma afirmação incompatível com uma citação literal existente para demonstrar que a validação textual pode passar, mas a decisão pedagógica permanece pendente.
+- O contrato atual não inclui classificador de entailment nem substitui revisão humana; não há benchmark de precisão semântica concluído e nenhum score semântico é alegado.
 
 Nenhuma publicação automática deve ser adicionada. A ativação operacional ainda depende de fluxo administrativo explícito para revisar e aprovar as questões que devam alimentar o tutor.
