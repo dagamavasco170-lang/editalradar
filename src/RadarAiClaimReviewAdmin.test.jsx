@@ -45,14 +45,14 @@ describe("Radar AI claim review admin", () => {
       decision: "supported",
       rationale: "",
     });
-    expect(screen.queryByText(candidate.answer.text)).toBeNull();
+    expect(screen.queryAllByText(candidate.answer.text)).toHaveLength(0);
   });
 
   it("requires a meaningful rationale for negative or inconclusive decisions", async () => {
     const invoke = vi.fn().mockResolvedValueOnce({ data: { candidates: [candidate], reviewEvents: [] }, error: null });
     render(<RadarAiClaimReviewAdmin authClient={{ functions: { invoke } }} userId="admin-1" />);
 
-    await screen.findByText(candidate.answer.text);
+    await screen.findAllByText(candidate.answer.text);
     fireEvent.change(screen.getByLabelText("Decisão humana"), { target: { value: "contradicted" } });
     fireEvent.change(screen.getByLabelText(/Justificativa/), { target: { value: "curta demais" } });
     fireEvent.click(screen.getByRole("button", { name: "Registrar decisão" }));
@@ -69,7 +69,7 @@ describe("Radar AI claim review admin", () => {
     const invoke = vi.fn().mockResolvedValueOnce({ data: { candidates: [unsafeCandidate], reviewEvents: [] }, error: null });
     render(<RadarAiClaimReviewAdmin authClient={{ functions: { invoke } }} userId="admin-1" />);
 
-    expect(await screen.findByText(unsafeCandidate.answer.text)).toBeTruthy();
+    expect((await screen.findAllByText(unsafeCandidate.answer.text)).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: /Abrir fonte original/ })).toBeNull();
     expect(screen.getByText(/sem URL HTTPS válida/)).toBeTruthy();
   });
