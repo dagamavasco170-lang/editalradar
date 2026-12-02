@@ -103,3 +103,29 @@ test("claims without a source-matched literal quote fail structural validation a
   assert.equal(result.claimEvidenceReview.status, "pending");
   assert.equal(result.claimEvidenceReview.items[0].evidence.length, 0);
 });
+
+test("rejects normalized-but-not-exact evidence quotes before human review persistence", () => {
+  const source = {
+    id: "question:79",
+    url: "https://banca.example.gov.br/prova.pdf",
+    text: "O prazo é de 10 dias."
+  };
+  const candidate = {
+    text: "O prazo é de dez dias.",
+    claims: [{
+      text: "O prazo é de dez dias.",
+      evidence: [{ sourceId: source.id, quote: "O prazo   é de 10 dias." }]
+    }],
+    references: [{ sourceId: source.id, url: source.url }],
+    pedagogy: {
+      steps: ["Leia o enunciado.", "Confira o prazo."],
+      alternatives: [{ option: "A", analysis: "Análise A." }, { option: "B", analysis: "Análise B." }],
+      takeaway: "Confira o prazo literalmente.",
+      nextStep: "Resolva outra questão."
+    }
+  };
+  const result = validateTutorCandidate(candidate, source);
+  assert.equal(result.passed, false);
+  assert.equal(result.claimEvidenceReview.items[0].evidence.length, 0);
+  assert.equal(result.claimEvidenceReview.items[0].decision, "pending");
+});
