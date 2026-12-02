@@ -17,8 +17,10 @@ create table if not exists public.radar_ai_tutor_candidates (
   finalized_at timestamptz,
   constraint radar_ai_tutor_candidates_claims_check
     check (
-      jsonb_typeof(answer->'claims') = 'array'
-      and jsonb_array_length(answer->'claims') between 1 and 40
+      case when jsonb_typeof(answer->'claims') = 'array'
+        then jsonb_array_length(answer->'claims') between 1 and 40
+        else false
+      end
     ),
   constraint radar_ai_tutor_candidates_source_text_check
     check (char_length(coalesce(source_snapshot->>'text','')) between 1 and 12000)
@@ -51,6 +53,47 @@ revoke all on public.radar_ai_tutor_claim_review_events from anon, authenticated
 grant select, insert, update on public.radar_ai_tutor_candidates to service_role;
 grant select, insert on public.radar_ai_tutor_claim_review_events to service_role;
 grant usage, select on sequence public.radar_ai_tutor_claim_review_events_id_seq to service_role;
+
+
+-- Protect the source and candidate payload from mutation after generation.
+create or replace function public.prevent_radar_ai_tutor_candidate_source_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $
+begin
+  if new.question_id is distinct from old.question_id
+     or new.created_by is distinct from old.created_by
+     or new.answer is distinct from old.answer
+     or new.source_snapshot is distinct from old.source_snapshot
+     or new.source_snapshot_sha256 is distinct from old.source_snapshot_sha256
+     or new.validator_assessment is distinct from old.validator_assessment
+     or new.created_at is distinct from old.created_at then
+    raise exception 'O conteúdo e a fonte do candidato são imutáveis; gere uma nova versão.'
+      using errcode = '55000';
+  end if;
+  return new;
+end;
+$;
+
+create trigger radar_ai_tutor_candidate_source_immutable
+before update on public.radar_ai_tutor_candidates
+for each row execute function public.prevent_radar_ai_tutor_candidate_source_mutation();
+
+create or replace function public.prevent_radar_ai_tutor_review_event_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $
+begin
+  raise exception 'Eventos de revisão são append-only e não podem ser alterados ou excluídos.'
+    using errcode = '55000';
+end;
+$;
+
+create trigger radar_ai_tutor_review_events_append_only
+before update or delete on public.radar_ai_tutor_claim_review_events
+for each row execute function public.prevent_radar_ai_tutor_review_event_mutation();
 
 create or replace function public.review_radar_ai_tutor_claim(
   p_candidate_id uuid,
@@ -114,15 +157,17 @@ begin
 
   v_claim := v_candidate.answer->'claims'->p_claim_index;
   v_source_text := v_candidate.source_snapshot->>'text';
-  if jsonb_typeof(v_claim->'evidence') <> 'array'
-     or jsonb_array_length(v_claim->'evidence') = 0
-     or exists (
+  if case when jsonb_typeof(v_claim->'evidence') = 'array'
+       then jsonb_array_length(v_claim->'evidence') = 0
+         or exists (
        select 1
          from jsonb_array_elements(v_claim->'evidence') evidence
         where coalesce(evidence->>'sourceId','') <> coalesce(v_candidate.source_snapshot->>'id','')
            or char_length(coalesce(evidence->>'quote','')) < 8
            or position(evidence->>'quote' in v_source_text) = 0
-     ) then
+         )
+       else true
+     end then
     raise exception 'A evidência da afirmação não corresponde literalmente ao snapshot imutável.'
       using errcode = '22023';
   end if;
