@@ -5,7 +5,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
-      - "scripts/radar-ai-review-homologation.node-test.mjs"
+      - "scripts/radar-ai-review-homologation.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/supabase-database-tests.yml"
@@ -108,7 +108,7 @@ jobs:
           RADAR_HOMOLOGATION_SUPABASE_URL="$api_url" \
           RADAR_HOMOLOGATION_PUBLISHABLE_KEY="$publishable_key" \
           RADAR_HOMOLOGATION_SECRET_KEY="$secret_key" \
-            node scripts/radar-ai-review-homologation.node-test.mjs
+            node scripts/radar-ai-review-homologation.mjs
 
       - name: Stop disposable local Supabase
         if: always()
