@@ -1958,37 +1958,16 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.spacingQuarantined = [];
     // Candidate text is never copied into CI logs or persisted in the run report.
     diagnostic.questionParsingDiagnostics = parsingDiagnostics.map(({ repairCandidate, ...entry }) => entry);
-    if (mode === "publish" && spacingQuarantineCandidates.length) {
-      stage = diagnostic.stage = "quarantine_suspicious_spacing";
-      for (const candidate of spacingQuarantineCandidates) {
-        const questionId = await supabaseRest("rpc/quarantine_study_exam_question_import_automated", {
-          method: "POST",
-          body: JSON.stringify({
-            p_source_document_sha256: proofHash,
-            p_source_page: candidate.page,
-            p_source_question_number: candidate.questionNumber,
-            p_reason: "Texto com espaçamento entre palavras suspeito na extração do PDF. Item retirado do catálogo até reextração confiável ou revisão visual.",
-            p_run_id: runId
-          })
-        });
-        const quarantined = Number.isSafeInteger(Number(questionId)) && Number(questionId) > 0;
-        diagnostic.spacingQuarantined.push({
-          page: candidate.page,
-          questionNumber: candidate.questionNumber,
-          quarantined,
-          questionId: quarantined ? Number(questionId) : null
-        });
-        if (quarantined) {
-          report.quarantined += 1;
-          report.quarantineReasons.push({
-            booklet: examLink.url,
-            page: candidate.page,
-            question: candidate.questionNumber,
-            reasons: ["suspicious_word_spacing"],
-            action: "existing_published_question_unpublished_for_review"
-          });
-        }
-      }
+    if (spacingQuarantineCandidates.length) {
+      // Espaçamento suspeito é sinal de revisão. Não despublicar registros
+      // existentes nem descartar a extração: preserve o candidato pendente.
+      diagnostic.spacingQuarantined = spacingQuarantineCandidates.map(candidate => ({
+        page: candidate.page,
+        questionNumber: candidate.questionNumber,
+        quarantined: false,
+        action: "preserved_for_human_review",
+        reasons: ["suspicious_word_spacing"]
+      }));
     }
     stage = diagnostic.stage = "extract_answer_key";
     const keyExtraction = answerKeyOcrExtraction;
