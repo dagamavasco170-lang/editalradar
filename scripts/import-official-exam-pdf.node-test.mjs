@@ -1134,3 +1134,25 @@ test("recuperação localizada Q36: aceita somente sequência completa A–E ap�
   assert.deepEqual(rows.map(item => item.source_question_number), [36]);
   assert.deepEqual(rows[0].options.map(item => item.id), ["a", "b", "c", "d", "e"]);
 });
+
+test("preserva candidato parcial quando a validação estrutural falha", () => {
+  const diagnostics = [];
+  const candidates = parseExamPages([{
+    page: 8,
+    text: [
+      "QUESTÃO 28",
+      "Analise a expressão lógica apresentada no enunciado e assinale a alternativa correta.",
+      "(A) A primeira alternativa foi reconhecida pelo OCR."
+    ].join("\\n"),
+    ocrUsed: true,
+    ocrConfidence: 77,
+    ocrFailed: true
+  }], documentHash, { diagnostics, preserveRejectedCandidates: true });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].source_question_number, 28);
+  assert.equal(candidates[0].options.length, 1);
+  assert.equal(candidates[0].extraction_status, "needs_review");
+  assert.ok(candidates[0].extraction_flags.includes("option_count_out_of_range"));
+  assert.ok(candidates[0].extraction_flags.includes("low_ocr_confidence"));
+  assert.equal(diagnostics[0].accepted, false);
+});
