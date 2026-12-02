@@ -8,6 +8,14 @@ const DECISIONS = [
 ];
 
 const decisionLabel = value => DECISIONS.find(item => item.value === value)?.label || value;
+const safeHttpsUrl = value => {
+  try {
+    const url = new URL(String(value ?? ""));
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
+  } catch {
+    return "";
+  }
+};
 
 export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
   const [candidates, setCandidates] = useState([]);
@@ -18,6 +26,7 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadedForUser, setLoadedForUser] = useState("");
 
   const refresh = useCallback(async () => {
     if (!authClient || !userId) return;
@@ -31,14 +40,25 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
       if (data?.error) throw new Error(data.error);
       setCandidates(Array.isArray(data?.candidates) ? data.candidates : []);
       setEvents(Array.isArray(data?.reviewEvents) ? data.reviewEvents : []);
+      setLoadedForUser(String(userId));
     } catch (err) {
+      setCandidates([]);
+      setEvents([]);
+      setLoadedForUser(String(userId));
       setError(err?.message || "Não foi possível carregar a fila de revisão do Professor IA.");
     } finally {
       setLoading(false);
     }
   }, [authClient, userId]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    setCandidates([]);
+    setEvents([]);
+    setChoices({});
+    setRationales({});
+    setLoadedForUser("");
+    void refresh();
+  }, [refresh]);
 
   const latestEvents = useMemo(() => {
     const map = new Map();
@@ -86,6 +106,8 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
     }
   };
 
+  const visibleCandidates = loadedForUser === String(userId || "") && userId ? candidates : [];
+
   return (
     <section className="panel admin-panel radar-ai-claim-review" aria-label="Revisão humana das afirmações do Professor IA">
       <div className="admin-panel-heading">
@@ -93,7 +115,7 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
           <strong>Revisão de evidências do Professor IA</strong>
           <small>Analise cada afirmação contra a fonte original. Correspondência literal não equivale a sustentação semântica.</small>
         </div>
-        <span className="discovery-status-pill">{candidates.length} pendente(s)</span>
+        <span className="discovery-status-pill">{visibleCandidates.length} pendente(s)</span>
       </div>
       <div className="question-ai-form-footer">
         <small>Somente administradores autorizados podem registrar decisões. O autor da resposta não pode revisar o próprio candidato.</small>
@@ -103,10 +125,11 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
       </div>
       {error && <p className="auth-message error" role="alert">{error}</p>}
       {notice && <p className="auth-message success" role="status">{notice}</p>}
-      {!loading && candidates.length === 0 && !error && <p className="muted">Nenhuma resposta aguardando revisão humana.</p>}
-      {candidates.map(candidate => {
+      {!loading && visibleCandidates.length === 0 && !error && <p className="muted">Nenhuma resposta aguardando revisão humana.</p>}
+      {visibleCandidates.map(candidate => {
         const claims = Array.isArray(candidate.answer?.claims) ? candidate.answer.claims : [];
         const source = candidate.source_snapshot || {};
+        const sourceUrl = safeHttpsUrl(source.url);
         return (
           <article className="question-ai-review-item" key={candidate.id}>
             <div className="question-ai-review-head">
@@ -115,7 +138,9 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
             </div>
             <p>{candidate.answer?.text || "Texto da resposta indisponível."}</p>
             <p>
-              <a href={source.url} target="_blank" rel="noopener noreferrer">Abrir fonte original ↗</a>
+              {sourceUrl
+                ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Abrir fonte original ↗</a>
+                : <span>Fonte original sem URL HTTPS válida.</span>}
               {" · "}SHA-256 do snapshot: <code>{candidate.source_snapshot_sha256}</code>
             </p>
             <details>
@@ -133,6 +158,14 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
                     <strong>Afirmação {index + 1}</strong>
                     <span>{previous ? "Última decisão: " + decisionLabel(previous.decision) : "Aguardando decisão"}</span>
                   </div>
+                  {previous && (
+                    <div className="question-ai-review-history">
+                      <small>
+                        Revisão {previous.decision_version} · {previous.reviewed_at ? new Date(previous.reviewed_at).toLocaleString("pt-BR") : "data não informada"} · revisor autenticado
+                      </small>
+                      {previous.rationale && <p>Justificativa registrada: {previous.rationale}</p>}
+                    </div>
+                  )}
                   <p>{claim?.text || "Afirmação sem texto."}</p>
                   <strong>Evidências literais apresentadas</strong>
                   {evidence.length ? evidence.map((item, evidenceIndex) => (
