@@ -1179,7 +1179,7 @@ test("preserva candidato duplicado com sinalizador em vez de descartá-lo", () =
     "Enunciado suficientemente completo para identificar esta questão duplicada.",
     "(A) Primeira alternativa com conteúdo reconhecível.",
     "(B) Segunda alternativa com conteúdo reconhecível."
-  ].join("\\n");
+  ].join("\n");
   const candidates = parseExamPages([
     { page: 10, text },
     { page: 10, text }
