@@ -8,15 +8,16 @@ A fundação determinística em `src/radar-ai/official-question-context.js` est�
 
 Cada item só entra no contexto quando o adaptador confirma:
 - `origin=exam_import`
-- `published=true` e `review_status=admin_approved`
+- `published=true` e uma das duas trilhas independentes de aprovação: (a) `review_status=admin_approved`, com revisor/data registrados e conteúdo publicado idêntico ao revisado; ou (b) `review_status=auto_approved`, com execução de ingestão `publish` concluída e contrato integral de evidências automáticas validado
 - importação vinculada por `published_question_id`, com `status=published`
 - `rights_review_status=accepted` e base jurídica permitida
 - confirmação de divulgação oficial quando `rights_basis=official_publication`
 - igualdade de hash SHA-256, página, número da questão e URL entre questão e importação
 - gabarito cadastrado e conteúdo compatível com as alternativas
+- na trilha automática: score 100, `answerKeyType=official_final`, host/URLs/hashes correspondentes, cobertura integral e checks `completePrompt`, `optionsValid`, `answerKeyMatches`, `parserTextOnly`, `textSpacingValid` e `noVisualDependency` verdadeiros
 - URL HTTPS, hash SHA-256 de 64 caracteres, página e número positivos
 
-O gate é fail-closed: qualquer evidência ausente ou divergente rejeita o item. Aprovação automatizada (`auto_approved`) não é tratada como aprovação administrativa (`admin_approved`).
+O gate é fail-closed: qualquer evidência ausente ou divergente rejeita o item. Aprovação automatizada (`auto_approved`) é validada exclusivamente pela trilha de evidências da execução `publish`; ela não é convertida nem tratada como aprovação administrativa (`admin_approved`).
 
 ## Contrato e limites do contexto
 
