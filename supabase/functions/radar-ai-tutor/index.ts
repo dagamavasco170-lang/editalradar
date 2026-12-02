@@ -125,42 +125,6 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Responda e confira esta questão antes de pedir uma explicação ao Professor IA." }, 403);
     }
 
-    const requestSha256 = await sha256(JSON.stringify({ questionId, message }));
-    const { data: existingCandidate, error: existingCandidateError } = await actor.service
-      .from("radar_ai_tutor_candidates")
-      .select("id,status,answer,source_snapshot")
-      .eq("created_by", actor.userId)
-      .eq("question_id", questionId)
-      .eq("request_sha256", requestSha256)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (existingCandidateError) throw existingCandidateError;
-    if (existingCandidate) {
-      if (existingCandidate.status === "approved") {
-        return json({
-          status: "approved",
-          answer: existingCandidate.answer,
-          source: {
-            id: existingCandidate.source_snapshot?.id,
-            title: existingCandidate.source_snapshot?.title,
-            url: existingCandidate.source_snapshot?.url,
-          },
-          limitations: ["Esta resposta foi liberada após revisão humana explícita de todas as afirmações e evidências."],
-        });
-      }
-      if (existingCandidate.status === "pending") {
-        return json({
-          status: "pending-human-review",
-          message: "Sua explicação está aguardando revisão humana. Ela será disponibilizada somente se todas as afirmações forem aprovadas.",
-        });
-      }
-      return json({
-        status: existingCandidate.status,
-        error: "Esta solicitação não foi aprovada para entrega. Reformule sua dúvida para gerar uma nova candidata.",
-      }, 409);
-    }
-
     const { data: question, error: questionError } = await actor.service
       .from("study_questions")
       .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published,origin,review_status,rights_basis,source_document_sha256,source_page,source_question_number,source_fingerprint")
@@ -248,6 +212,43 @@ Deno.serve(async (req: Request) => {
     ].join("\n");
     if (sourceText.length > 12000) return json({ error: "O contexto desta questão excede o limite permitido." }, 413);
 
+    const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText };
+    const sourceSnapshotSha256 = await sha256(JSON.stringify(sourceSnapshot));
+    const requestSha256 = await sha256(JSON.stringify({ questionId, message }));
+    const { data: existingCandidate, error: existingCandidateError } = await actor.service
+      .from("radar_ai_tutor_candidates")
+      .select("id,status,answer,source_snapshot,source_snapshot_sha256")
+      .eq("created_by", actor.userId)
+      .eq("question_id", questionId)
+      .eq("request_sha256", requestSha256)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existingCandidateError) throw existingCandidateError;
+    if (existingCandidate) {
+      if (existingCandidate.source_snapshot_sha256 !== sourceSnapshotSha256) {
+        return json({ error: "A fonte ou o conteúdo da questão mudou desde a geração desta candidata. A resposta anterior não será liberada." }, 409);
+      }
+      if (existingCandidate.status === "approved") {
+        return json({
+          status: "approved",
+          answer: existingCandidate.answer,
+          source: { id: sourceSnapshot.id, title: sourceSnapshot.title, url: sourceSnapshot.url },
+          limitations: ["Esta resposta foi liberada após revisão humana explícita de todas as afirmações e evidências."],
+        });
+      }
+      if (existingCandidate.status === "pending") {
+        return json({
+          status: "pending-human-review",
+          message: "Sua explicação está aguardando revisão humana. Ela será disponibilizada somente se todas as afirmações forem aprovadas.",
+        });
+      }
+      return json({
+        status: existingCandidate.status,
+        error: "Esta solicitação não foi aprovada para entrega. Reformule sua dúvida para gerar uma nova candidata.",
+      }, 409);
+    }
+
     const history = normalizeHistory(body?.history);
     const systemPrompt = [
       "Você é o Professor IA do EditalRadar, tutor especializado em concursos públicos brasileiros.",
@@ -312,8 +313,6 @@ Deno.serve(async (req: Request) => {
       }, 422);
     }
 
-    const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText };
-    const sourceSnapshotSha256 = await sha256(JSON.stringify(sourceSnapshot));
     const { data: reviewCandidate, error: candidateError } = await actor.service
       .from("radar_ai_tutor_candidates")
       .insert({
