@@ -46,6 +46,7 @@ const validCase = {
       reviewedAt: "2026-12-01T10:00:00.000Z",
       reviewedResponseSha256: responseHash,
       assessment: {
+        transcriptionFaithful: true,
         answerKeyCorrect: true,
         explanationFaithful: true,
         classificationCorrect: true,
@@ -134,6 +135,18 @@ describe("human-reviewed tutor benchmark", () => {
     }]);
     expect(result.passed).toBe(false);
     expect(result.metrics.byCriterion.explanationFaithful.failed).toBe(1);
+  });
+
+  it("fails a case when the subject-matter reviewer finds a transcription mismatch with the official PDF", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      reviewers: [{
+        ...validCase.reviewers[0],
+        assessment: { ...validCase.reviewers[0].assessment, transcriptionFaithful: false },
+      }, validCase.reviewers[1]],
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.metrics.byCriterion.transcriptionFaithful.failed).toBe(1);
   });
 
   it("fails a case when the subject-matter reviewer rejects the answer key", () => {
