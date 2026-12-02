@@ -118,6 +118,8 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.4.0
+      - name: Inicializar configuração do Supabase
+        run: supabase init
       - name: Validar versões atuais do histórico remoto (somente leitura)
         run: |
           migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD")"
