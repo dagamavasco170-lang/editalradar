@@ -9,6 +9,7 @@ const terminalReviewMessages = {
   rejected: "A revisão encontrou uma afirmação contradita pela fonte. A explicação não foi liberada. Envie uma nova dúvida para solicitar outra análise.",
   insufficient_evidence: "As fontes disponíveis não foram suficientes para sustentar todas as afirmações. A explicação não foi liberada.",
   specialist_review_required: "Esta explicação exige revisão especializada. Ela permanece indisponível até que a análise adequada seja concluída.",
+  invalidated: "A fonte ou o conteúdo da questão mudou desde a revisão. Esta resposta foi invalidada e não será exibida. Envie uma nova dúvida para iniciar outra análise.",
 };
 
 async function invokeTutor(authClient, body) {
@@ -156,8 +157,8 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       throw new Error(data?.error || "A solicitação não foi aprovada para entrega.");
     } catch (cause) {
       if (contextRef.current.version !== contextVersion) return;
-      if (cause?.httpStatus === 409) {
-        retirePending("A fonte ou o conteúdo da questão mudou desde a revisão. Esta resposta foi invalidada e não será exibida. Envie uma nova dúvida para iniciar outra análise.", "invalidated");
+      if ([404, 409].includes(cause?.httpStatus)) {
+        retirePending("A publicação, os direitos ou a proveniência da questão não puderam mais ser confirmados. Esta explicação foi bloqueada e não será exibida.", "unavailable");
         return;
       }
       setError(cause?.message || "Não foi possível verificar a revisão.");
