@@ -122,7 +122,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: question, error: questionError } = await actor.service
       .from("study_questions")
-      .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published,origin,review_status,rights_basis,source_document_sha256,source_page,source_question_number")
+      .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published,origin,review_status,rights_basis,source_document_sha256,source_page,source_question_number,source_fingerprint")
       .eq("id", questionId)
       .eq("published", true)
       .maybeSingle();
