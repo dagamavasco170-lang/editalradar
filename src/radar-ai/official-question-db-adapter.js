@@ -72,9 +72,11 @@ export function mapReviewedOfficialQuestion(question, importReview, answerRecord
   const provenance = hasMatchingProvenance(question, importReview);
   const contentMatches = question.prompt === importReview.prompt
     && sameOptions(question.options, importReview.options);
+  const answerMatchesReview = String(answerRecord.answer ?? "").trim().toLowerCase()
+    === String(importReview.suggested_answer ?? "").trim().toLowerCase();
   const adminApproved = linkedPublishedImport && question.review_status === "admin_approved"
     && importReview.reviewed_by != null && importReview.reviewed_at != null
-    && contentMatches;
+    && contentMatches && answerMatchesReview;
   const machineApproved = linkedPublishedImport
     && hasMachineApproval(question, importReview, answerRecord, automationRun);
   const questionVerified = adminApproved || machineApproved;
@@ -94,7 +96,7 @@ export function mapReviewedOfficialQuestion(question, importReview, answerRecord
     examName: question.exam_name,
     examYear: question.exam_year,
     prompt: question.prompt,
-    options: Array.isArray(question.options) ? question.options.map(option => option?.text).filter(Boolean) : [],
+    options: Array.isArray(question.options) ? question.options.map(option => option?.text ?? "") : [],
     answer: answerRecord.answer,
     explanation: answerRecord.explanation || question.explanation,
   };
