@@ -121,6 +121,7 @@ export default function RadarAiClaimReviewAdmin({ authClient, userId }) {
             <details>
               <summary>Consultar snapshot integral da fonte</summary>
               <pre className="question-ai-source-snapshot">{source.text || "Snapshot indisponível."}</pre>
+              {source.officialContext && <><strong>Proveniência oficial verificada</strong><pre className="question-ai-source-snapshot">{source.officialContext}</pre></>}
             </details>
             {claims.map((claim, index) => {
               const key = String(candidate.id) + ":" + index;
