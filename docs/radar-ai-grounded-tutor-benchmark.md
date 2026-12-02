@@ -34,6 +34,10 @@ O benchmark não chama modelo, não mede acurácia factual, não verifica entail
 
 A próxima etapa de avaliação substantiva exige conjunto de questões e gabaritos oficiais com proveniência e permissões verificadas, revisão por especialistas, rubrica de correção, divisão documentada entre desenvolvimento e teste e avaliação cega das explicações. Reportar resultados por disciplina, assunto, dificuldade e banca somente quando houver volume adequado; amostras pequenas devem ser identificadas explicitamente.
 
+## Benchmark adjudicado por revisores
+
+O contrato complementar `runHumanReviewedTutorBenchmark` e seus requisitos de proveniência, revisão independente e métricas por critério estão documentados em [Benchmark pedagógico revisado por humanos](./radar-ai-human-reviewed-benchmark.md). Ele não substitui o benchmark estrutural nem transforma fixtures sintéticas em evidência de precisão real.
+
 ## Compatibilidade e ativação
 
 As funções existentes `evaluateAnswer` e `evaluateQuestion` permanecem compatíveis. O contrato é provider-neutral; a integração no adaptador de modelo e na interface do Professor IA deve ocorrer quando esse adaptador estiver definido, sem alegar que esta mudança ativa geração por IA em produção.
