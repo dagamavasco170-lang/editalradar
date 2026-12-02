@@ -199,7 +199,7 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
     rejectedCases,
     limitations: [
       "Only cases with separate subject-matter and pedagogical reviewer attestations are scored; reviewer identity is not independently verified by this function.",
-      "Both reviewers must attest to the SHA-256 of the exact same immutable tutor response; this function checks the recorded hashes but does not calculate or authenticate the response digest.",
+      "Both reviewers must attest to the SHA-256 of the exact same immutable tutor response; this function recalculates the response digest and checks the recorded hashes, but cannot authenticate the response origin or reviewer identity.",
       "The explanation criterion must be approved independently by both reviewer roles.",
       "Source URL, PDF hash, page and question number provide traceability metadata; they do not prove that the PDF transcription or answer key is correct.",
       "The benchmark measures human-adjudicated cases in the supplied sample. It is not representative without a documented sampling plan and adequate coverage.",
