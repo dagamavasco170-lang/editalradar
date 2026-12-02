@@ -1,21 +1,51 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 const toHistory = messages => messages.slice(-6).map(message => ({
   role: message.role,
   content: message.content,
 }));
 
+const terminalReviewMessages = {
+  rejected: "A revisão encontrou uma afirmação contradita pela fonte. A explicação não foi liberada. Envie uma nova dúvida para solicitar outra análise.",
+  insufficient_evidence: "As fontes disponíveis não foram suficientes para sustentar todas as afirmações. A explicação não foi liberada.",
+  specialist_review_required: "Esta explicação exige revisão especializada. Ela permanece indisponível até que a análise adequada seja concluída.",
+};
+
+async function invokeTutor(authClient, body) {
+  const { data, error } = await authClient.functions.invoke("radar-ai-tutor", { body });
+  if (!error) return data;
+
+  const response = error.context;
+  let payload = null;
+  if (response && typeof response.clone === "function") {
+    try { payload = await response.clone().json(); } catch { /* Non-JSON error response. */ }
+  }
+  if (payload && typeof payload === "object") {
+    return { ...payload, httpStatus: Number(response.status || 0) };
+  }
+  const cause = new Error(error.message || "Não foi possível consultar o Professor IA.");
+  cause.httpStatus = Number(response?.status || 0);
+  throw cause;
+}
+
 export default function TutorPanel({ authClient, userId, question, hasAttempt = false }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const pendingReviewIdRef = useRef(0);
+  const contextKey = String(userId || "") + ":" + String(question?.databaseId ?? "");
+  const contextRef = useRef({ key: contextKey, version: 0 });
+  if (contextRef.current.key !== contextKey) {
+    contextRef.current = { key: contextKey, version: contextRef.current.version + 1 };
+  }
 
   useEffect(() => {
     setMessages([]);
     setDraft("");
     setError("");
-  }, [question?.databaseId]);
+    setPending(false);
+  }, [question?.databaseId, userId]);
 
   const send = async event => {
     event.preventDefault();
@@ -30,10 +60,11 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       return;
     }
     if (!hasAttempt) {
-      setError("Responda e confira esta questão antes de pedir a explicação ao Professor IA.");
+      setError("Responda e confira esta questão antes de pedir uma explicação ao Professor IA.");
       return;
     }
 
+    const contextVersion = contextRef.current.version;
     const history = toHistory(messages);
     setMessages(current => [...current, { role: "user", content: message }]);
     setDraft("");
@@ -41,16 +72,19 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
     setError("");
 
     try {
-      const { data, error: invokeError } = await authClient.functions.invoke("radar-ai-tutor", {
-        body: { questionId: Number(question.databaseId), message, history },
+      const data = await invokeTutor(authClient, {
+        questionId: Number(question.databaseId),
+        message,
+        history,
       });
-      if (invokeError) throw invokeError;
+      if (contextRef.current.version !== contextVersion) return;
       if (data?.status === "pending-human-review") {
         setMessages(current => [...current, {
           role: "assistant",
           content: data.message || "Sua explicação está aguardando revisão humana. Ela só será exibida após a aprovação de todas as afirmações.",
           pendingReview: true,
           pendingQuestion: message,
+          pendingReviewId: ++pendingReviewIdRef.current,
           source: data.source,
           limitations: data.limitations || [],
         }]);
@@ -67,40 +101,64 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
         limitations: data.limitations || [],
       }]);
     } catch (cause) {
+      if (contextRef.current.version !== contextVersion) return;
       setError(cause?.message || "Não foi possível consultar o Professor IA.");
     } finally {
-      setPending(false);
+      if (contextRef.current.version === contextVersion) setPending(false);
     }
   };
 
-  const checkPending = async pendingQuestion => {
+  const checkPending = async (pendingQuestion, pendingReviewId) => {
     if (!authClient || !userId || pending) return;
+    const contextVersion = contextRef.current.version;
+    const retirePending = (content, reviewStatus) => {
+      setMessages(current => current.map(item => item.pendingReviewId === pendingReviewId
+        ? { ...item, content, pendingReview: false, reviewStatus }
+        : item));
+    };
+
     setPending(true);
     setError("");
     try {
-      const { data, error: invokeError } = await authClient.functions.invoke("radar-ai-tutor", {
-        body: { questionId: Number(question.databaseId), message: pendingQuestion, history: toHistory(messages) },
+      const data = await invokeTutor(authClient, {
+        questionId: Number(question.databaseId),
+        message: pendingQuestion,
+        history: toHistory(messages),
       });
-      if (invokeError) throw invokeError;
+      if (contextRef.current.version !== contextVersion) return;
       if (data?.status === "approved" && data?.answer) {
-        setMessages(current => [...current, {
-          role: "assistant",
-          content: data.answer.text,
-          answer: data.answer,
-          source: data.source,
-          limitations: data.limitations || [],
-        }]);
+        setMessages(current => current.map(item => item.pendingReviewId === pendingReviewId
+          ? {
+            ...item,
+            content: data.answer.text,
+            pendingReview: false,
+            pendingQuestion: undefined,
+            pendingReviewId: undefined,
+            answer: data.answer,
+            source: data.source,
+            limitations: data.limitations || [],
+          }
+          : item));
         return;
       }
       if (data?.status === "pending-human-review") {
         setError("A explicação ainda está aguardando revisão humana.");
         return;
       }
+      if (terminalReviewMessages[data?.status]) {
+        retirePending(terminalReviewMessages[data.status], data.status);
+        return;
+      }
       throw new Error(data?.error || "A solicitação não foi aprovada para entrega.");
     } catch (cause) {
+      if (contextRef.current.version !== contextVersion) return;
+      if (cause?.httpStatus === 409) {
+        retirePending("A fonte ou o conteúdo da questão mudou desde a revisão. Esta resposta foi invalidada e não será exibida. Envie uma nova dúvida para iniciar outra análise.", "invalidated");
+        return;
+      }
       setError(cause?.message || "Não foi possível verificar a revisão.");
     } finally {
-      setPending(false);
+      if (contextRef.current.version === contextVersion) setPending(false);
     }
   };
 
@@ -128,14 +186,15 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       <div className="radar-tutor-messages" aria-live="polite" aria-label="Conversa com o Professor IA">
         {messages.length === 0 && <p className="radar-tutor-empty">Pergunte por que uma alternativa está correta, qual conceito está sendo cobrado ou como evitar a pegadinha. O tutor só entrega a explicação depois que um administrador confirma que todas as afirmações são sustentadas pelas fontes.</p>}
         {messages.map((message, index) => (
-          <article className={"radar-tutor-message " + message.role} key={index}>
+          <article className={"radar-tutor-message " + message.role} key={message.pendingReviewId || index}>
             <strong>{message.role === "user" ? "Você" : "Professor IA"}</strong>
             <p>{message.content}</p>
             {message.pendingReview && (
-              <button type="button" className="detail-btn" disabled={pending} onClick={() => void checkPending(message.pendingQuestion)}>
+              <button type="button" className="detail-btn" disabled={pending} onClick={() => void checkPending(message.pendingQuestion, message.pendingReviewId)}>
                 {pending ? "Verificando…" : "Verificar se a explicação foi aprovada"}
               </button>
             )}
+            {message.reviewStatus && <small className="radar-tutor-limitation">Estado da revisão: {message.reviewStatus === "invalidated" ? "invalidada por alteração da fonte" : message.reviewStatus}.</small>}
             {message.answer && (
               <>
                 {message.answer.pedagogy?.steps?.length > 0 && (
