@@ -26,8 +26,13 @@ select ok(
   and has_column_privilege('service_role','public.radar_ai_tutor_candidates','status','UPDATE')
   and has_column_privilege('service_role','public.radar_ai_tutor_candidates','finalized_at','UPDATE')
   and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','answer','UPDATE')
-  and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','source_snapshot','UPDATE'),
-  'service_role can update only candidate lifecycle columns, never answer or source content'
+  and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','source_snapshot','UPDATE')
+  and not has_table_privilege('service_role','public.radar_ai_tutor_candidates','DELETE')
+  and not has_table_privilege('service_role','public.radar_ai_tutor_candidates','TRUNCATE')
+  and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','INSERT')
+  and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','UPDATE')
+  and not has_table_privilege('service_role','public.radar_ai_tutor_claim_review_events','DELETE'),
+  'service_role can update only candidate lifecycle columns and cannot alter review events'
 );
 
 set local role service_role;
