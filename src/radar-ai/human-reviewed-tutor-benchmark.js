@@ -21,6 +21,35 @@ function validateCase(testCase) {
   if (!SHA256.test(String(source.documentSha256 ?? ""))) errors.push("invalid-source-document-sha256");
   if (!Number.isInteger(source.page) || source.page < 1) errors.push("invalid-source-page");
   if (!Number.isInteger(source.questionNumber) || source.questionNumber < 1) errors.push("invalid-source-question-number");
+  if (!isNonEmpty(source.answerKeyUrl) || !/^https:\/\//i.test(source.answerKeyUrl)) errors.push("invalid-answer-key-url");
+  if (!SHA256.test(String(source.answerKeySha256 ?? ""))) errors.push("invalid-answer-key-sha256");
+  if (source.rightsBasis !== "official_publication") errors.push("source-rights-basis-not-accepted");
+  if (source.rightsReviewStatus !== "accepted") errors.push("source-rights-review-not-accepted");
+  if (source.officialReleaseVerified !== true) errors.push("official-release-not-verified");
+
+  const question = testCase?.question ?? {};
+  if (!isNonEmpty(question.prompt)) errors.push("missing-official-question-prompt");
+  if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 6
+      || !question.options.every(option => isNonEmpty(option?.id) && isNonEmpty(option?.text))) {
+    errors.push("invalid-official-question-options");
+  }
+  const goldAnswer = testCase?.goldAnswerKey ?? {};
+  if (!/^[a-f]$/i.test(String(goldAnswer.answer ?? ""))) errors.push("invalid-gold-answer-key");
+  if (goldAnswer.sourceUrl !== source.answerKeyUrl
+      || String(goldAnswer.documentSha256 ?? "").toLowerCase() !== String(source.answerKeySha256 ?? "").toLowerCase()) {
+    errors.push("gold-answer-key-provenance-mismatch");
+  }
+
+  const response = testCase?.tutorResponse;
+  if (!response || typeof response !== "object" || !isNonEmpty(response.text)) {
+    errors.push("missing-tutor-response");
+  }
+  const responseMetadata = testCase?.tutorResponseMetadata ?? {};
+  if (!isNonEmpty(responseMetadata.model)) errors.push("missing-tutor-model");
+  if (!isNonEmpty(responseMetadata.promptVersion)) errors.push("missing-tutor-prompt-version");
+  if (!isValidTimestamp(responseMetadata.generatedAt)) errors.push("invalid-tutor-generated-at");
+  if (!SHA256.test(String(responseMetadata.responseSha256 ?? ""))) errors.push("invalid-tutor-response-sha256");
+  if (!SHA256.test(String(responseMetadata.sourceSnapshotSha256 ?? ""))) errors.push("invalid-tutor-source-snapshot-sha256");
 
   const reviewers = Array.isArray(testCase?.reviewers) ? testCase.reviewers : [];
   const selected = {};
@@ -29,6 +58,10 @@ function validateCase(testCase) {
     if (!reviewer || !isNonEmpty(reviewer.reviewerId) || !isValidTimestamp(reviewer.reviewedAt)) {
       errors.push(`missing-valid-${role}-review`);
       continue;
+    }
+    if (!SHA256.test(String(reviewer.reviewedResponseSha256 ?? ""))
+        || reviewer.reviewedResponseSha256.toLowerCase() !== String(responseMetadata.responseSha256 ?? "").toLowerCase()) {
+      errors.push(`reviewed-response-hash-mismatch-${role}`);
     }
     selected[role] = reviewer;
   }
@@ -77,8 +110,8 @@ function groupResults(results, dimension) {
 }
 
 /**
- * Scores only cases carrying independent subject-matter and pedagogical reviews.
- * Each criterion is attributed to the reviewer role responsible for it.
+ * Scores only real tutor responses carrying immutable response provenance and
+ * independent subject-matter and pedagogical reviews of the exact same response.
  * Reviewer identity is recorded as an attestation; this function cannot verify it.
  */
 export function runHumanReviewedTutorBenchmark(cases = []) {
@@ -109,6 +142,12 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
         subjectMatter: validation.reviewers["subject-matter-expert"].reviewerId,
         pedagogy: validation.reviewers["pedagogical-reviewer"].reviewerId,
       },
+      response: {
+        model: testCase.tutorResponseMetadata.model,
+        promptVersion: testCase.tutorResponseMetadata.promptVersion,
+        generatedAt: testCase.tutorResponseMetadata.generatedAt,
+        responseSha256: testCase.tutorResponseMetadata.responseSha256.toLowerCase(),
+      },
       dimensions: Object.fromEntries(
         DIMENSIONS.map(dimension => {
           const value = String(testCase.metadata?.[dimension] ?? "").trim();
@@ -118,6 +157,8 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
       provenance: {
         sourceUrl: testCase.source.url,
         documentSha256: testCase.source.documentSha256.toLowerCase(),
+        answerKeyUrl: testCase.source.answerKeyUrl,
+        answerKeySha256: testCase.source.answerKeySha256.toLowerCase(),
         page: testCase.source.page,
         questionNumber: testCase.source.questionNumber,
       },
@@ -148,6 +189,7 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
     rejectedCases,
     limitations: [
       "Only cases with separate subject-matter and pedagogical reviewer attestations are scored; reviewer identity is not independently verified by this function.",
+      "Both reviewers must attest to the SHA-256 of the exact same immutable tutor response; this function checks the recorded hashes but does not calculate or authenticate the response digest.",
       "The explanation criterion must be approved independently by both reviewer roles.",
       "Source URL, PDF hash, page and question number provide traceability metadata; they do not prove that the PDF transcription or answer key is correct.",
       "The benchmark measures human-adjudicated cases in the supplied sample. It is not representative without a documented sampling plan and adequate coverage.",
