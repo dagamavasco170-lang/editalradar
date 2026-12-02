@@ -4,6 +4,41 @@ const normalize = value => String(value ?? "")
   .trim()
   .toLocaleLowerCase("pt-BR");
 
+const isHttpsUrl = value => {
+  try {
+    const url = new URL(String(value ?? ""));
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Mirrors the public study_questions SELECT eligibility rules because the tutor
+ * reads with service_role and therefore does not inherit the student's RLS filter.
+ * Official imports still pass through the stricter provenance adapter afterward.
+ */
+export function isTutorQuestionEligibleByRights(question) {
+  if (!question || question.published !== true) return false;
+  const license = String(question.license_status ?? "");
+  const origin = String(question.origin ?? "");
+  const reviewed = ["auto_approved", "admin_approved"].includes(String(question.review_status ?? ""));
+
+  if (license === "original_content") {
+    return origin === "ai_generated" && reviewed;
+  }
+  if (license === "official_publication") {
+    return origin === "exam_import"
+      && question.rights_basis === "official_publication"
+      && reviewed;
+  }
+  if (license === "public_domain") return true;
+  if (["permission_granted", "cc_by", "cc_by_sa"].includes(license)) {
+    return isHttpsUrl(question.license_proof_url);
+  }
+  return false;
+}
+
 export function validateTutorCandidate(candidate, source) {
   const issues = [];
   const sourceId = String(source?.id ?? "");
