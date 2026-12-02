@@ -207,9 +207,9 @@ jobs:
         with:
           version: 3.4.0
       - name: Publicar revisão humana de afirmações
-        run: supabase functions deploy radar-ai-claim-review --use-api --project-ref="$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy radar-ai-claim-review --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
       - name: Publicar tutor fundamentado
-        run: supabase functions deploy radar-ai-tutor --use-api --project-ref="$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy radar-ai-tutor --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
 
   deploy:
     name: Publicar no GitHub Pages
