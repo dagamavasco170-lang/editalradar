@@ -56,7 +56,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   try{
    const {data,error}=await authClient.from("study_exam_question_imports")
     .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,auto_validation_evidence,status,review_notes,created_at")
-    .eq("status","pending").is("reviewed_by",null).order("created_at",{ascending:false}).limit(100);
+    .in("status",["pending","quarantined"]).is("reviewed_by",null).order("created_at",{ascending:false}).limit(500);
    if(error)throw error;
    const hydrated=await Promise.all((data||[]).map(async row=>{
     const evidencePaths=Array.isArray(row.auto_validation_evidence?.proofQuestionPageImagePaths)
@@ -199,6 +199,11 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  };
 
  const publish=async question=>{
+  if(question.status==="quarantined"){
+   setMessage("Esta questão permanece em quarentena. A republicação exige remediação histórica com snapshot imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.");
+   setKind("error");
+   return;
+  }
   const questionId=String(question.id);
   const answer=answers[questionId]||"";
   const prompt=editedPrompts[questionId]??String(question.prompt??"");
@@ -346,14 +351,15 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <input type="checkbox" checked={!!confirmed[String(question.id)]} onChange={event=>setConfirmed(old=>({...old,[String(question.id)]:event.target.checked}))}/>
       <span>Comparei diretamente com os PDFs oficiais e conferi integralmente a redação do enunciado, cada alternativa na ordem original, pontuação, acentuação, símbolos, tabelas e imagens. Quando houver extração estrutural, também conferi visualmente a célula do gabarito indicada, incluindo página, número da questão, resposta, coordenadas e símbolo original. Confirmei a fonte do gabarito e os direitos de reutilização; não usei OCR ou IA como substitutos dessa conferência.</span>
      </label>
+     {question.status==="quarantined"&&<div className="official-exam-quality-review warning" role="alert"><strong>Quarentena ativa — questão fora do catálogo publicado</strong><span>A liberação permanece bloqueada até remediação histórica auditável.</span></div>}
      <div className="question-ai-review-actions">
-      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
+      <button type="button" className="primary-btn" disabled={question.status==="quarantined"||busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
      </div>
     </article>;
    })}
   </div>}
-  {!rows.length&&tableReady&&<p className="muted">Nenhuma questão aguardando revisão.</p>}
+  {!rows.length&&tableReady&&<p className="muted">Nenhuma questão pendente ou em quarentena para revisão.</p>}
   {message&&<p className={"auth-message "+kind} role="status">{message}</p>}
   <p className="study-disclaimer">O gabarito não é inferido pelo OCR. Questões com elementos visuais exigem inspeção do PDF. A publicação automática é o padrão para itens sem divergências. A fila manual recebe apenas exceções; após correção e conferência humana, o worker publica somente se os hashes da fonte, do conteúdo e do gabarito continuarem válidos.</p>
  </section>;

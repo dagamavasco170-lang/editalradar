@@ -1389,12 +1389,15 @@ async function analyzeQuestionVisualPages(questions, renderedPages, ocrPages, di
 
 async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
   const configuredSources = JSON.parse(await readFile(new URL("./official-exam-sources.json", import.meta.url), "utf8"));
-  const discoveredCatalogRows = await discoverOfficialCatalogSources(fetchImpl);
-  const staticRows = [
+  const localRows = [
     ...(Array.isArray(configuredSources) ? configuredSources : []),
-    ...contestContexts(),
-    ...discoveredCatalogRows
+    ...contestContexts()
   ];
+  const explicitFilter = process.env.EXAM_IMPORT_SOURCE_FILTER || "";
+  const discoveredCatalogRows = shouldDiscoverOfficialCatalogSources(localRows, explicitFilter)
+    ? await discoverOfficialCatalogSources(fetchImpl)
+    : [];
+  const staticRows = [...localRows, ...discoveredCatalogRows];
   const query = new URLSearchParams({
     select: "id,board,exam_name,exam_year,discipline,role_name,source_url,exam_url,answer_key_url,notes,published,question_reuse_status,question_reuse_basis,question_reuse_proof_url,question_reuse_terms_url,question_reuse_rights_holder,question_reuse_restrictions,question_reuse_review_notes,question_reuse_reviewed_by,question_reuse_reviewed_at,last_ingested_at",
     published: "eq.true",
@@ -1435,6 +1438,20 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     process.env.EXAM_IMPORT_SOURCE_FILTER || ""
   );
   return explicitFilter.slice(0, MAX_SOURCE_PAGES);
+}
+
+export function shouldDiscoverOfficialCatalogSources(rows, filterValue = "") {
+  const allowed = [...new Set(
+    String(filterValue || "")
+      .split(/[;,\\r\\n]+/)
+      .map(value => safeOfficialUrl(value.trim()))
+      .filter(Boolean)
+  )];
+  if (!allowed.length) return true;
+  const localUrls = new Set((Array.isArray(rows) ? rows : [])
+    .map(row => safeOfficialUrl(row?.source_url))
+    .filter(Boolean));
+  return !allowed.every(url => localUrls.has(url));
 }
 
 export function filterSourcesByConfiguredUrls(rows, filterValue = "") {

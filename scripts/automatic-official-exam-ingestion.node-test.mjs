@@ -32,6 +32,7 @@ import {
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
+  shouldDiscoverOfficialCatalogSources,
   inferBoard,
   variantIdentity,
   extractExamVariantFromText,
@@ -1344,4 +1345,23 @@ test("OCR de alta confiança ainda executa todas as segmentações", async () =>
   );
   assert.equal(result.pages[0].ocrConfidence, 98);
   assert.deepEqual(calls, ["3", "4", "6", "11"]);
+});
+
+test("evita descoberta ampla quando o filtro explícito já está coberto por fontes oficiais locais", () => {
+  const localRows = [
+    { source_url: "https://conhecimento.fgv.br/cpnu2" },
+    { source_url: "https://conhecimento.fgv.br/concursos/dataprev26" },
+    { source_url: "https://conhecimento.fgv.br/concursos/tcepe" }
+  ];
+  const explicit = [
+    "https://conhecimento.fgv.br/concursos/dataprev26",
+    "https://conhecimento.fgv.br/concursos/tcepe",
+    "https://conhecimento.fgv.br/cpnu2"
+  ].join(";");
+  assert.equal(shouldDiscoverOfficialCatalogSources(localRows, explicit), false);
+  assert.equal(shouldDiscoverOfficialCatalogSources(localRows, ""), true);
+  assert.equal(
+    shouldDiscoverOfficialCatalogSources(localRows, explicit + ";https://conhecimento.fgv.br/concursos/nao-cadastrado"),
+    true
+  );
 });
