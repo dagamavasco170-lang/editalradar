@@ -231,8 +231,16 @@ Deno.serve(async (req: Request) => {
       .limit(1)
       .maybeSingle();
     if (existingCandidateError) throw existingCandidateError;
-    if (existingCandidate) {
+    if (existingCandidate && existingCandidate.status !== "invalidated") {
       if (existingCandidate.source_snapshot_sha256 !== sourceSnapshotSha256) {
+        const { data: invalidatedCandidate, error: invalidateError } = await actor.service
+          .from("radar_ai_tutor_candidates")
+          .update({ status: "invalidated", finalized_at: new Date().toISOString() })
+          .eq("id", existingCandidate.id)
+          .select("id")
+          .maybeSingle();
+        if (invalidateError) throw invalidateError;
+        if (!invalidatedCandidate) throw new Error("Não foi possível invalidar a candidata baseada em uma fonte desatualizada.");
         return json({
           status: "invalidated",
           error: "A fonte ou o conteúdo da questão mudou desde a geração desta candidata. A resposta anterior não será liberada.",
@@ -257,6 +265,11 @@ Deno.serve(async (req: Request) => {
         error: "Esta solicitação não foi aprovada para entrega. Reformule sua dúvida para gerar uma nova candidata.",
       }, 409);
     }
+    // Invalidated snapshots are immutable audit records, not reusable candidates.
+    // A new candidate may be created for the same user/question/message hash using
+    // the current snapshot; the partial unique index no longer treats the old row
+    // as pending once its status is invalidated.
+
 
     const history = normalizeHistory(body?.history);
     const systemPrompt = [
