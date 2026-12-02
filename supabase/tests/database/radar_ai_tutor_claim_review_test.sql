@@ -25,7 +25,7 @@ select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_claim_r
 set local role service_role;
 insert into public.radar_ai_tutor_candidates
   (id,question_id,created_by,answer,source_snapshot,source_snapshot_sha256)
-select '55555555-5555-5555-5555-555555555555','33333333-3333-3333-3333-333333333333'::uuid,'33333333-3333-3333-3333-333333333333',
+select '55555555-5555-5555-5555-555555555555'::uuid,id,'33333333-3333-3333-3333-333333333333'::uuid,
   '{"text":"A afirmação é que a alternativa A está indicada.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada."}]}]}'::jsonb,
   '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada."}'::jsonb,
   repeat('a',64)
