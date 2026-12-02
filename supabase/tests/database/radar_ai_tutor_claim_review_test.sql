@@ -1,7 +1,7 @@
 -- Human claim/evidence review authorization, decision semantics, aggregation and immutability.
 -- Local Supabase database test only; fixture rows are rolled back.
 begin;
-select plan(20);
+select plan(22);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -147,6 +147,33 @@ select is(
   'all claims explicitly supported yields approved aggregate state'
 );
 reset role;
+set local role service_role;
+update public.radar_ai_tutor_candidates
+   set status = 'invalidated', finalized_at = now()
+ where id = '55555555-5555-5555-5555-555555555555';
+
+insert into public.radar_ai_tutor_candidates
+  (id,question_id,created_by,request_sha256,answer,source_snapshot,source_snapshot_sha256)
+select '99999999-9999-9999-9999-999999999999'::uuid,id,'33333333-3333-3333-3333-333333333333'::uuid,repeat('b',64),
+  '{"text":"Nova candidata após atualização da fonte.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada como correta."}]}]}'::jsonb,
+  '{"id":"question:fixture","title":"Fixture atualizada","url":"https://example.com/claim-review","text":"A alternativa A está indicada como correta."}'::jsonb,
+  repeat('f',64)
+from public.study_questions where exam_name='ER claim review fixture';
+reset role;
+
+select is(
+  (select status from public.radar_ai_tutor_candidates where id='55555555-5555-5555-5555-555555555555'),
+  'invalidated',
+  'stale candidate is retained as an immutable audit record with invalidated state'
+);
+select is(
+  (select count(*) from public.radar_ai_tutor_candidates
+    where created_by='33333333-3333-3333-3333-333333333333'
+      and question_id=(select id from public.study_questions where exam_name='ER claim review fixture')
+      and request_sha256=repeat('b',64) and status='pending'),
+  1::bigint,
+  'same request can create a fresh pending candidate after prior snapshot is invalidated'
+);
 
 select throws_ok(
   $$update public.radar_ai_tutor_claim_review_events set rationale='tampered'$$,
