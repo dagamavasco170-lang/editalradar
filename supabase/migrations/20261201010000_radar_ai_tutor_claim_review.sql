@@ -13,7 +13,7 @@ create table if not exists public.radar_ai_tutor_candidates (
   validator_assessment text not null default 'literal-match-only; semantic-entailment-not-evaluated'
     check (validator_assessment = 'literal-match-only; semantic-entailment-not-evaluated'),
   status text not null default 'pending'
-    check (status in ('pending','approved','rejected','insufficient_evidence','specialist_review_required')),
+    check (status in ('pending','approved','rejected','insufficient_evidence','specialist_review_required','invalidated')),
   created_at timestamptz not null default now(),
   finalized_at timestamptz,
   constraint radar_ai_tutor_candidates_claims_check
@@ -58,7 +58,7 @@ alter table public.radar_ai_tutor_claim_review_events enable row level security;
 
 revoke all on public.radar_ai_tutor_candidates from anon, authenticated;
 revoke all on public.radar_ai_tutor_claim_review_events from anon, authenticated;
-grant select, insert on public.radar_ai_tutor_candidates to service_role;
+grant select, insert, update on public.radar_ai_tutor_candidates to service_role;
 grant select on public.radar_ai_tutor_claim_review_events to service_role;
 
 -- Protect the source and candidate payload from mutation after generation.
