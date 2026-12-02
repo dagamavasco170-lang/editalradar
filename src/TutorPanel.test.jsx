@@ -116,6 +116,24 @@ describe("Professor IA panel", () => {
     }
   });
 
+  it("retires a pending card when the reviewed source snapshot has changed", async () => {
+    const conflictResponse = {
+      status: 409,
+      clone: () => ({ json: async () => ({ error: "A fonte ou o conteúdo da questão mudou." }) }),
+    };
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: pending, error: null })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: "Function returned non-2xx status code", context: conflictResponse },
+      });
+    submitQuestion(invoke);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Verificar se a explicação foi aprovada/ }));
+    expect(await screen.findByText(/A fonte ou o conteúdo da questão mudou desde a revisão/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeNull();
+  });
+
   it("does not render an unvalidated response", async () => {
     const invoke = vi.fn().mockResolvedValue({
       data: { status: "blocked", error: "A resposta foi descartada." },
