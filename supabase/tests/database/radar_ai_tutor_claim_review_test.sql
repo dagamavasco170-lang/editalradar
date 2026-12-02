@@ -165,9 +165,9 @@ select is(
 reset role;
 set local role service_role;
 select throws_ok(
-  $update public.radar_ai_tutor_candidates
-       set status = 'approved', finalized_at = now()
-     where id = '88888888-8888-8888-8888-888888888888'$,
+  'update public.radar_ai_tutor_candidates
+      set status = ''approved'', finalized_at = now()
+    where id = ''88888888-8888-8888-8888-888888888888''',
   '42501',
   'permission denied for table radar_ai_tutor_candidates',
   'service_role cannot approve a candidate by directly changing lifecycle status'
