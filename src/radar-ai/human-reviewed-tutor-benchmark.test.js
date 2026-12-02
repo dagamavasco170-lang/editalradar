@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runHumanReviewedTutorBenchmark } from "./human-reviewed-tutor-benchmark.js";
 
+const responseHash = "c".repeat(64);
 const validCase = {
   id: "synthetic-case-001",
   source: {
@@ -9,12 +10,40 @@ const validCase = {
     documentSha256: "a".repeat(64),
     page: 3,
     questionNumber: 12,
+    answerKeyUrl: "https://example.invalid/synthetic-answer-key.pdf",
+    answerKeySha256: "b".repeat(64),
+    rightsBasis: "official_publication",
+    rightsReviewStatus: "accepted",
+    officialReleaseVerified: true,
+  },
+  question: {
+    prompt: "Enunciado sintético completo para avaliação do professor.",
+    options: [
+      { id: "a", text: "Alternativa A." },
+      { id: "b", text: "Alternativa B." },
+    ],
+  },
+  goldAnswerKey: {
+    answer: "b",
+    sourceUrl: "https://example.invalid/synthetic-answer-key.pdf",
+    documentSha256: "b".repeat(64),
+  },
+  tutorResponse: {
+    text: "Explicação sintética do professor, com raciocínio e análise dos distratores.",
+  },
+  tutorResponseMetadata: {
+    model: "fixture-model",
+    promptVersion: "fixture-prompt-v1",
+    generatedAt: "2026-12-01T09:00:00.000Z",
+    responseSha256: responseHash,
+    sourceSnapshotSha256: "d".repeat(64),
   },
   reviewers: [
     {
       role: "subject-matter-expert",
       reviewerId: "reviewer-law-01",
       reviewedAt: "2026-12-01T10:00:00.000Z",
+      reviewedResponseSha256: responseHash,
       assessment: {
         answerKeyCorrect: true,
         explanationFaithful: true,
@@ -25,6 +54,7 @@ const validCase = {
       role: "pedagogical-reviewer",
       reviewerId: "reviewer-ped-01",
       reviewedAt: "2026-12-01T11:00:00.000Z",
+      reviewedResponseSha256: responseHash,
       assessment: {
         explanationFaithful: true,
         distractorsValid: true,
@@ -40,12 +70,45 @@ const validCase = {
 };
 
 describe("human-reviewed tutor benchmark", () => {
-  it("scores a case with independent and criterion-attributed reviews", () => {
+  it("scores a real tutor response with independent and criterion-attributed reviews", () => {
     const result = runHumanReviewedTutorBenchmark([validCase]);
     expect(result.passed).toBe(true);
     expect(result.metrics.cases).toBe(1);
     expect(result.metrics.byCriterion.explanationFaithful.passRate).toBe(1);
     expect(result.metrics.byDimension.discipline["Direito Constitucional"].cases).toBe(1);
+    expect(result.results[0].response.responseSha256).toBe(responseHash);
+  });
+
+  it("excludes a case when no actual tutor response was generated", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      tutorResponse: null,
+      tutorResponseMetadata: null,
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.metrics.cases).toBe(0);
+    expect(result.rejectedCases[0].errors).toContain("missing-tutor-response");
+  });
+
+  it("requires both reviewers to attest to the same immutable response hash", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      reviewers: [
+        validCase.reviewers[0],
+        { ...validCase.reviewers[1], reviewedResponseSha256: "e".repeat(64) },
+      ],
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("reviewed-response-hash-mismatch-pedagogical-reviewer");
+  });
+
+  it("requires an approved official answer-key source", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      source: { ...validCase.source, rightsReviewStatus: "not_reviewed" },
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("source-rights-review-not-accepted");
   });
 
   it("requires both reviewers to approve explanation fidelity", () => {
