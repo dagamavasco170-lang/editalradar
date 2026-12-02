@@ -212,7 +212,7 @@ Deno.serve(async (req: Request) => {
     ].join("\n");
     if (sourceText.length > 12000) return json({ error: "O contexto desta questão excede o limite permitido." }, 413);
 
-    const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText };
+    const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText, officialContext };
     const sourceSnapshotSha256 = await sha256(JSON.stringify(sourceSnapshot));
     const requestSha256 = await sha256(JSON.stringify({ questionId, message }));
     const { data: existingCandidate, error: existingCandidateError } = await actor.service
