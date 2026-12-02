@@ -39,7 +39,7 @@ function isEligible(row) {
 }
 
 function stableRank(seed, row) {
-  return createHash("sha256").update(`${seed}: ${row.id}:${row.source_document_sha256}:${row.source_question_number}`).digest("hex");
+  return createHash("sha256").update(`${seed}:${row.id}:${row.source_document_sha256}:${row.source_question_number}`).digest("hex");
 }
 
 /** Selects a reproducible, exam-balanced holdout sample without mutating source text. */
@@ -137,6 +137,7 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
         role: "subject-matter-expert",
         reviewerId: null,
         reviewedAt: null,
+        reviewedResponseSha256: null,
         assessment: {
           answerKeyCorrect: null,
           explanationFaithful: null,
@@ -147,6 +148,7 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
         role: "pedagogical-reviewer",
         reviewerId: null,
         reviewedAt: null,
+        reviewedResponseSha256: null,
         assessment: {
           explanationFaithful: null,
           distractorsValid: null,
