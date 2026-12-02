@@ -6,7 +6,7 @@ function sameOptions(left, right) {
   if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
   return left.every((option, index) =>
     String(option?.id ?? "").trim().toLowerCase() === String(right[index]?.id ?? "").trim().toLowerCase()
-    && String(option?.text ?? "").trim() === String(right[index]?.text ?? "").trim()
+    && String(option?.text ?? "") === String(right[index]?.text ?? "")
   );
 }
 
