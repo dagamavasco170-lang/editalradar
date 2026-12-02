@@ -166,7 +166,9 @@ Deno.serve(async (req: Request) => {
       .eq("question_id", questionId)
       .maybeSingle();
     if (answerError) throw answerError;
-    const explanation = String(answer?.explanation || question.explanation || "").trim();
+    const isOfficialImport = question.origin === "exam_import";
+    const explanationValue = answer?.explanation || question.explanation || "";
+    const explanation = isOfficialImport ? String(explanationValue) : String(explanationValue).trim();
     if (!answer?.answer || !explanation) {
       return json({ error: "Esta questão ainda não possui gabarito e justificativa cadastrados para uma explicação fundamentada." }, 409);
     }
@@ -180,7 +182,12 @@ Deno.serve(async (req: Request) => {
       return json({ error: "A questão não possui uma fonte HTTPS rastreável." }, 409);
     }
 
-    const options = normalizeOptions(question.options);
+    const options = isOfficialImport
+      ? (Array.isArray(question.options) ? question.options.slice(0, 8).map((option: any, index) => ({
+        id: String(option?.id ?? option?.label ?? String.fromCharCode(65 + index)),
+        text: String(option?.text ?? option?.label ?? option?.value ?? ""),
+      })) : [])
+      : normalizeOptions(question.options);
     if (options.length < 2) return json({ error: "A questão não possui alternativas suficientes para análise." }, 409);
     const answerLabel = String(answer.answer).trim().toUpperCase();
     const correctOption = options.find(option => option.id.toUpperCase() === answerLabel);
