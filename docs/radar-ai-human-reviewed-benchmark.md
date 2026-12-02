@@ -11,16 +11,16 @@ Este segundo contrato mede casos adjudicados por revisores, mantendo a avaliaç�
 Cada caso precisa conter:
 
 - **Origem:** confirmação de PDF oficial, URL HTTPS, SHA-256 do documento, página e número da questão.
-- **Revisão de conteúdo:** um revisor com papel `subject-matter-expert`.
-- **Revisão pedagógica:** outro revisor, independente, com papel `pedagogical-reviewer`.
+- **Revisão de conteúdo:** um revisor com papel `subject-matter-expert`, responsável pelo gabarito, fidelidade da explicação e classificação.
+- **Revisão pedagógica:** outro revisor, independente, responsável pela fidelidade da explicação e validade pedagógica dos distratores.
 - **Data:** timestamp válido para cada revisão.
-- **Avaliação humana:** quatro decisões booleanas, sem valores ausentes:
-  - `answerKeyCorrect`: o gabarito avaliado está correto perante a fonte oficial;
-  - `explanationFaithful`: a explicação está fiel à fonte e não acrescenta afirmações sem fundamento;
-  - `distractorsValid`: a análise dos distratores é correta e pedagogicamente útil;
-  - `classificationCorrect`: disciplina, assunto, dificuldade e banca estão classificados corretamente.
+- **Avaliação humana:** quatro decisões booleanas, registradas dentro da revisão responsável:
+  - `answerKeyCorrect`: o gabarito avaliado está correto perante a fonte oficial (especialista no assunto);
+  - `explanationFaithful`: a explicação está fiel à fonte e não acrescenta afirmações sem fundamento (aprovação independente dos dois revisores);
+  - `distractorsValid`: a análise dos distratores é correta e pedagogicamente útil (revisor pedagógico);
+  - `classificationCorrect`: disciplina, assunto, dificuldade e banca estão classificados corretamente (especialista no assunto).
 
-Casos sem todos os metadados ou revisões independentes são excluídos e listados em `rejectedCases`; nunca entram no denominador como aprovação.
+Casos sem todos os metadados ou revisões independentes são excluídos e listados em `rejectedCases`; nunca entram no denominador como aprovação. A explicação só recebe aprovação quando ambos os revisores concordam.
 
 ## Métricas
 
@@ -30,7 +30,7 @@ Casos sem todos os metadados ou revisões independentes são excluídos e listad
 - taxa geral de aprovação;
 - taxa por critério de qualidade;
 - estratificação por disciplina, assunto, dificuldade e banca;
-- proveniência resumida de cada caso e motivos de exclusão.
+- proveniência resumida e IDs dos revisores por caso, além dos motivos de exclusão.
 
 Um caso só é aprovado se os quatro critérios humanos forem verdadeiros.
 
