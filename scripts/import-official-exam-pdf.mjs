@@ -687,6 +687,15 @@ export function parseExamPages(pages, documentSha256, {
 
     const issues = [];
     const rejectionReasons = [];
+    if (current.inlineBoundaryRecovered) {
+      issues.push("Limite entre questões recuperado dentro de uma linha OCR; conferir a divisão e o rodapé no PDF.");
+      rejectionReasons.push("inline_question_boundary_recovered");
+    }
+    if (/proposi[cç][õo]es|proposicional|l[oó]gica/i.test(prompt)
+      && /(?:\\bp\\s*[VA]\\s*q\\b|\\bq\\s*[VA]\\s*r\\b|-=\\s*r)/i.test([prompt, ...options.map(item => item.text)].join(" "))) {
+      issues.push("Possível corrupção OCR de conectivos ou símbolos lógicos; conferir glifos no PDF.");
+      rejectionReasons.push("possible_logical_symbol_corruption");
+    }
     const spacingSegments = [prompt, ...options.map(item => item.text)];
     const spacingText = spacingSegments.join(" ");
     // Avalia cada enunciado/alternativa isoladamente: texto correto nas opções
@@ -745,7 +754,9 @@ export function parseExamPages(pages, documentSha256, {
       && options.length >= 2 && options.length <= 6
       && uniqueOptionIds.size === options.length
       && (validMultipleChoiceIds || validTrueFalseIds)
-      && !suspiciousWordSpacing;
+      && !suspiciousWordSpacing
+      && !current.inlineBoundaryRecovered
+      && !rejectionReasons.includes("possible_logical_symbol_corruption");
 
     const canAttemptSpacingRepair = suspiciousWordSpacing
       && prompt.length >= 20 && prompt.length <= 5000
@@ -939,6 +950,43 @@ export function parseExamPages(pages, documentSha256, {
       }
 
       let option = parseOption(line);
+      if (option && current.kind !== "true_false" && current.options.length === 4) {
+        // OCR can concatenate the end of alternative E, a page footer and
+        // the next numbered FGV question into one line. Recover only a
+        // strictly sequential marker with a substantial following prompt;
+        // preserve both sides as needs_review rather than treating the split
+        // as a verified transcription.
+        const marker = option.text.match(/(?:^|\\s)(0*\\d{1,3})\\s+(?=[A-ZÀ-Ý])/u);
+        const markerIndex = marker ? marker.index + marker[0].lastIndexOf(marker[1]) : -1;
+        const nextNumber = marker ? Number(marker[1]) : 0;
+        const nextPrompt = markerIndex >= 0 ? option.text.slice(markerIndex + marker[1].length).trim() : "";
+        const previousText = markerIndex >= 0 ? option.text.slice(0, markerIndex).trim() : "";
+        if (marker && nextNumber === Number(current.number) + 1
+          && previousText.length >= 3 && /[.!?)]$/u.test(previousText)
+          && nextPrompt.length >= 20) {
+          current.inlineBoundaryRecovered = true;
+          option.text = previousText;
+          current.options.push(option);
+          flush();
+          current = {
+            number: nextNumber,
+            kind: "multiple_choice",
+            startStyle: "inline_recovered",
+            page: pageNumber,
+            ocrUsed: Boolean(page.ocrUsed),
+            ocrConfidence: Number(page.ocrConfidence) || 0,
+            ocrWordCount: Number(page.ocrWordCount) || 0,
+            ocrFailed: Boolean(page.ocrFailed || Number(page.ocrConfidence) < 92),
+            ocrRecovered: false,
+            ocrPages: [pageNumber],
+            englishContext: isLikelyEnglishSpacingText(page.text),
+            promptLines: [nextPrompt],
+            options: [],
+            inlineBoundaryRecovered: true
+          };
+          continue;
+        }
+      }
       if (!option && current.kind !== "true_false") {
         const bareOption = allowBareOptions ? parseBareOption(line) : null;
         const expectedId = String.fromCharCode(97 + current.options.length);
