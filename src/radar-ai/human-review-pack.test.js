@@ -61,12 +61,13 @@ describe("human review pack", () => {
       { ...row(4), source_document_sha256: "bad" },
       { ...row(5), suggested_answer: null },
       { ...row(6), prompt: "curto" },
+      { ...row(7), gabarito_document_sha256: "bad" },
     ];
     expect(selectHumanReviewCandidates(bad)).toHaveLength(0);
   });
 
   it("deduplicates by source document, page, and original question number", () => {
-    const duplicate = { ...row(2), id: 9, published_question_id: 9 };
+    const duplicate = { ...row(2), id: 9, published_question_id: 9, source_page: row(1).source_page, source_question_number: row(1).source_question_number };
     expect(selectHumanReviewCandidates([row(1), duplicate], [], { limit: 10 })).toHaveLength(1);
   });
 
