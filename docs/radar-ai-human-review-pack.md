@@ -43,3 +43,11 @@ Os campos `reviewerId`, `reviewedAt`, `reviewedResponseSha256`, avaliações e r
 ## Separação de treinamento e teste
 
 O pacote é exclusivamente holdout de avaliação. Não importar estes casos para `radar_ai_training_examples`, SFT, DPO ou ajuste de pesos. A consulta de exclusão por `source_question_id` evita sobreposição conhecida com exemplos já cadastrados; o seed e o arquivo exportado devem ser preservados para reproduzir o mesmo conjunto.
+
+## Geração cega de respostas
+
+O gerador `npm run generate:radar-ai-blind-benchmark -- --limit 30` cria respostas de benchmark em fluxo separado da Edge Function de produção. Ele envia ao Gemini somente enunciado e alternativas, sem gabarito, justificativa, URL, metadados de classificação ou dados de estudante. Usa o identificador de modelo `gemini-3.1-flash-lite`, atualmente configurado também na Edge Function, mas não executa o pipeline de produção nem afirma equivalência entre os dois fluxos.
+
+Configure `GEMINI_API_KEY` somente no ambiente local. A saída é gravada em `.cache/radar-ai-blind-responses.json`, sem sobrescrita. Cada registro inclui versão do prompt, timestamp, hash do snapshot da questão e hash da resposta. Nenhum dado é gravado no Supabase. O gerador interrompe no primeiro erro e não grava pacote parcial.
+
+A resposta cega deve ser congelada antes de o especialista consultar o gabarito. O revisor pedagógico não deve receber a folha de gabarito. A geração não representa avaliação humana e não autoriza divulgar métricas de qualidade. Consulte [o protocolo específico](./radar-ai-blind-benchmark.md).
