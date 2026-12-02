@@ -133,7 +133,7 @@ Deno.serve(async (req: Request) => {
     if (question.origin === "exam_import") {
       const { data: importReview, error: importReviewError } = await actor.service
         .from("study_exam_question_imports")
-        .select("status,rights_review_status,rights_basis,official_release_verified,published_question_id,source_document_sha256,source_page,source_question_number,exam_pdf_url")
+        .select("status,rights_review_status,rights_basis,official_release_verified,published_question_id,source_document_sha256,source_page,source_question_number,source_url,exam_pdf_url,source_fingerprint,prompt,options,suggested_answer,reviewed_by,reviewed_at,auto_reviewed_at,auto_validation_score,auto_validation_evidence,automation_run_id,gabarito_source_url,gabarito_document_sha256")
         .eq("published_question_id", questionId)
         .maybeSingle();
       if (importReviewError) throw importReviewError;
@@ -143,7 +143,17 @@ Deno.serve(async (req: Request) => {
         .eq("question_id", questionId)
         .maybeSingle();
       if (officialAnswerError) throw officialAnswerError;
-      const mapped = mapReviewedOfficialQuestion(question, importReview, officialAnswer);
+      let automationRun = null;
+      if (question.review_status === "auto_approved" && importReview?.automation_run_id) {
+        const { data: run, error: runError } = await actor.service
+          .from("study_exam_ingestion_runs")
+          .select("id,mode,status")
+          .eq("id", importReview.automation_run_id)
+          .maybeSingle();
+        if (runError) throw runError;
+        automationRun = run;
+      }
+      const mapped = mapReviewedOfficialQuestion(question, importReview, officialAnswer, automationRun);
       if (!mapped) return json({ error: "Questão oficial sem revisão, direitos ou proveniência suficientes para tutor fundamentado." }, 409);
       const grounded = buildOfficialQuestionContext([mapped]);
       if (grounded.totalSelected !== 1) return json({ error: "Não foi possível montar contexto oficial verificável." }, 409);
