@@ -150,8 +150,8 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
         retirePending(terminalReviewMessages[data.status], data.status);
         return;
       }
-      if (data?.httpStatus === 409 && !data?.status) {
-        retirePending("A fonte ou o conteúdo da questão mudou desde a revisão. Esta resposta foi invalidada e não será exibida. Envie uma nova dúvida para iniciar outra análise.", "invalidated");
+      if ([404, 409].includes(data?.httpStatus)) {
+        retirePending("A publicação, os direitos ou a proveniência da questão não puderam mais ser confirmados. Esta explicação foi bloqueada e não será exibida.", "unavailable");
         return;
       }
       throw new Error(data?.error || "A solicitação não foi aprovada para entrega.");
