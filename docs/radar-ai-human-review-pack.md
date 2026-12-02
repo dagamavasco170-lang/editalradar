@@ -15,7 +15,7 @@ Há também 629 registros de questões importadas ainda não publicadas/sem libe
 - Consulta apenas `study_exam_question_imports` e `radar_ai_training_examples`.
 - Não grava no Supabase, não publica itens e não altera transcrições.
 - Exige `status=published`, `rights_review_status=accepted`, `rights_basis=official_publication` e `official_release_verified=true`.
-- Exige URL HTTPS, hash SHA-256, página, número original, enunciado, alternativas e gabarito.
+- Exige URL HTTPS, hash SHA-256 do caderno e do gabarito definitivo, página, número original, enunciado, alternativas e resposta oficial.
 - Exclui questões já usadas em qualquer exemplo de treinamento.
 - Seleciona deterministicamente e distribui a amostra entre provas, com seed versionada.
 - Preserva literalmente enunciado e alternativas do registro oficial; não corrige OCR nem normaliza pontuação.
