@@ -26,6 +26,11 @@ const MAX_REQUESTS_PER_MINUTE = 8;
 const MAX_BODY_CHARS = 16000;
 const MAX_MESSAGE_CHARS = 1500;
 
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function takeRateLimit(userId: string) {
   const now = Date.now();
   const recent = (requestWindows.get(userId) || []).filter(timestamp => now - timestamp < 60_000);
@@ -271,16 +276,37 @@ Deno.serve(async (req: Request) => {
       }, 422);
     }
 
+    const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText };
+    const sourceSnapshotSha256 = await sha256(JSON.stringify(sourceSnapshot));
+    const { data: reviewCandidate, error: candidateError } = await actor.service
+      .from("radar_ai_tutor_candidates")
+      .insert({
+        question_id: questionId,
+        created_by: actor.userId,
+        answer: result,
+        source_snapshot: sourceSnapshot,
+        source_snapshot_sha256: sourceSnapshotSha256,
+        validator_assessment: validation.claimEvidenceReview.assessment,
+      })
+      .select("id")
+      .single();
+    if (candidateError || !reviewCandidate?.id) {
+      console.error("Could not persist tutor review candidate:", candidateError);
+      return json({ error: "Não foi possível registrar a resposta na fila de revisão humana." }, 503);
+    }
+
     return json({
       status: "ready-for-review",
+      candidateId: reviewCandidate.id,
       answer: result,
       source: { id: sourceId, title, url: sourceUrl },
+      sourceSnapshotSha256,
       validation: validation.metrics,
       claimEvidenceReview: validation.claimEvidenceReview,
       limitations: [
         "As citações são verificadas por correspondência literal; isso não prova que a fonte implique logicamente cada afirmação.",
         "A justificativa do banco é a base disponível; a resposta não substitui a conferência da prova e da fonte oficial.",
-        "A conversa não é armazenada por esta função.",
+        "O histórico da conversa não é persistido; somente a resposta candidata e o snapshot da fonte são armazenados para revisão humana.",
       ],
     });
   } catch {
