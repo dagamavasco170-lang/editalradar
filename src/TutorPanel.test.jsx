@@ -29,7 +29,7 @@ describe("Professor IA panel", () => {
   it("invokes the authenticated tutor endpoint with question id and message", async () => {
     const invoke = vi.fn().mockResolvedValue({
       data: {
-        status: "ready-for-review",
+        status: "approved",
         answer: { text: "A legalidade vincula a Administração." },
         source: { title: "Prova de teste", url: "https://example.com/prova.pdf" },
       },
@@ -45,6 +45,23 @@ describe("Professor IA panel", () => {
       body: { questionId: 42, message: "Explique o fundamento.", history: [] },
     });
     expect(await screen.findByText("A legalidade vincula a Administração.")).toBeTruthy();
+  });
+
+
+  it("withholds the answer while the candidate is awaiting human review", async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      data: {
+        status: "pending-human-review",
+        message: "Sua explicação está aguardando revisão humana.",
+        answer: { text: "Esta resposta não pode ser exibida." },
+      },
+      error: null,
+    });
+    render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt />);
+    fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique." } });
+    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+    expect(await screen.findByText("Sua explicação está aguardando revisão humana.")).toBeTruthy();
+    expect(screen.queryByText("Esta resposta não pode ser exibida.")).toBeNull();
   });
 
   it("does not render an unvalidated response", async () => {
