@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 const REQUIRED_SOURCE_FIELDS = [
   "id", "published_question_id", "board", "exam_name", "exam_year",
   "discipline", "source_url", "exam_pdf_url", "gabarito_source_url",
-  "source_document_sha256", "source_page", "source_question_number",
+  "source_document_sha256", "gabarito_document_sha256", "source_page", "source_question_number",
   "prompt", "options", "suggested_answer", "rights_basis",
   "official_release_verified", "rights_review_status", "status",
 ];
@@ -27,6 +27,7 @@ function isEligible(row) {
     && Number.isInteger(row.source_page) && row.source_page > 0
     && Number.isInteger(row.source_question_number) && row.source_question_number > 0
     && /^[a-f0-9]{64}$/i.test(row.source_document_sha256)
+    && /^[a-f0-9]{64}$/i.test(row.gabarito_document_sha256)
     && validHttps(row.source_url)
     && validHttps(row.exam_pdf_url)
     && validHttps(row.gabarito_source_url)
