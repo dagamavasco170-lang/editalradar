@@ -139,6 +139,7 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
         reviewedAt: null,
         reviewedResponseSha256: null,
         assessment: {
+          transcriptionFaithful: null,
           answerKeyCorrect: null,
           explanationFaithful: null,
           classificationCorrect: null,
