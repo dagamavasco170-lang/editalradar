@@ -1,111 +1,88 @@
 # Revisão humana da relação afirmação–evidência do Professor IA
 
-## Estado atual
+## Estado da implementação na PR #382
 
-O endpoint `radar-ai-tutor` retorna `claimEvidenceReview` com `status=pending` e `required=true`. A validação existente confirma apenas correspondência literal da citação com o texto-fonte. Ela **não** avalia implicação semântica, não atribui decisão pedagógica e não constitui aprovação administrativa.
+O fluxo de revisão humana foi implementado na branch `ai/official-corpus-grounded-tutor`. A PR continua em Draft; a implementação ainda não foi publicada nem aplicada ao Supabase de produção.
 
-Até que o fluxo descrito abaixo esteja implementado e autorizado, respostas com esse contrato devem ser tratadas como material de revisão, não como conteúdo pedagogicamente aprovado. Nenhuma decisão pode ser inferida do campo `validation.passed`.
+O validador automático confirma apenas estrutura e correspondência literal exata entre cada citação e o snapshot da fonte. Ele **não** avalia implicação semântica, não atribui decisão pedagógica e não constitui aprovação administrativa. O campo `validation.passed` nunca substitui uma decisão humana.
 
 ## Unidade de revisão
 
 A unidade mínima é uma afirmação individual, vinculada a:
-- identificador da resposta/candidato e identificador estável da afirmação;
+- identificador do candidato e índice estável da afirmação;
 - texto integral da afirmação, sem reescrita;
-- cada evidência citada: `sourceId`, citação literal, URL, hash SHA-256, página e número da questão quando disponíveis;
-- versão do texto-fonte e versão do contrato/validador;
-- resultado estrutural separado da decisão humana.
+- cada evidência citada: `sourceId` e citação literal;
+- snapshot imutável da fonte, URL e hash SHA-256;
+- versão incremental da decisão humana e identidade do revisor.
 
-A revisão deve preservar a redação original da afirmação, a citação e os metadados. Correções devem gerar nova versão/candidato, nunca sobrescrever silenciosamente a evidência revisada.
+A redação original da afirmação, a citação e o snapshot são imutáveis. Uma nova decisão gera outro evento com versão crescente; não sobrescreve o evento anterior.
 
-## Decisões humanas permitidas
+## Decisões humanas
 
-Cada afirmação deve receber exatamente uma decisão explícita:
+Cada afirmação pode receber uma das quatro decisões:
 - `supported`: a evidência citada sustenta a afirmação no escopo e contexto apresentados;
-- `contradicted`: a evidência contradiz a afirmação;
-- `insufficient_evidence`: a evidência é irrelevante, ambígua, incompleta ou não permite concluir;
+- `contradicted`: a evidência citada contradiz a afirmação;
+- `insufficient_evidence`: a evidência é ausente, irrelevante, ambígua, incompleta ou não permite concluir;
 - `needs_specialist_review`: exige interpretação jurídica, normativa, técnica ou pedagógica que excede a competência declarada do revisor.
 
-Não existe aprovação automática. Correspondência literal, score do modelo, confiança declarada ou aprovação de outras afirmações não podem preencher essa decisão.
+Regras de registro:
+- `supported` e `contradicted` exigem pelo menos uma citação literal de oito ou mais caracteres, com `sourceId` correspondente e trecho presente exatamente no snapshot imutável.
+- `insufficient_evidence` e `needs_specialist_review` podem ser registrados mesmo quando a evidência estiver ausente ou inválida; isso permite encerrar corretamente casos que não podem ser sustentados.
+- Decisões diferentes de `supported` exigem justificativa de pelo menos 20 caracteres. Todas as justificativas têm limite de 2.000 caracteres.
+- Uma decisão posterior do mesmo revisor ou de outro administrador cria uma nova versão do evento enquanto o candidato ainda estiver pendente.
 
 ## Procedimento do revisor
 
-1. Abrir a fonte original e confirmar URL, hash, página e trecho. Se a fonte não puder ser acessada ou sua integridade não puder ser confirmada, usar `insufficient_evidence`.
-2. Ler a afirmação completa no contexto da resposta e da questão oficial, sem se limitar à frase citada.
-3. Conferir se a citação realmente implica, delimita ou contextualiza a afirmação. Uma citação verdadeira, mas sobre assunto diferente, não sustenta a afirmação.
+1. Abrir a fonte original e confirmar URL, hash, página e trecho quando disponíveis. Se a fonte não puder ser acessada ou sua integridade não puder ser confirmada, usar `insufficient_evidence`.
+2. Ler a afirmação completa no contexto da resposta e da questão, sem se limitar à frase citada.
+3. Conferir se a citação realmente implica, delimita ou contextualiza a afirmação. Uma citação literal verdadeira, mas sobre assunto diferente, não sustenta a afirmação.
 4. Conferir qualificadores, exceções, datas, números, negações e o alcance da conclusão. Não completar lacunas com conhecimento presumido.
-5. Registrar decisão e justificativa objetiva. Para `contradicted`, `insufficient_evidence` e `needs_specialist_review`, a justificativa é obrigatória.
-6. Revisar todas as afirmações. Uma resposta só pode receber estado agregado `approved` quando todas as afirmações estiverem `supported`, todas as fontes estiverem íntegras e não houver pendências.
+5. Registrar decisão e justificativa objetiva. Não marcar como sustentada apenas porque o trecho existe literalmente na fonte.
+6. Revisar todas as afirmações. Uma resposta só recebe estado agregado `approved` quando todas as afirmações tiverem decisão humana `supported`.
 
 ## Estados agregados
 
 - `pending`: ainda há afirmação sem decisão humana.
 - `approved`: todas as afirmações foram explicitamente marcadas `supported` por revisor autorizado.
 - `rejected`: ao menos uma afirmação foi marcada `contradicted`.
-- `insufficient_evidence`: ao menos uma afirmação não pôde ser sustentada.
-- `specialist_review_required`: ao menos uma afirmação exige especialista.
+- `insufficient_evidence`: ao menos uma afirmação não pôde ser sustentada e nenhuma afirmação contradita tem precedência.
+- `specialist_review_required`: ao menos uma afirmação exige especialista e nenhuma decisão de precedência maior foi registrada.
 
-A precedência para impedir aprovação é: `rejected`, `specialist_review_required`, `insufficient_evidence`, `pending`; somente a ausência desses estados permite `approved`. O estado agregado nunca substitui as decisões individuais.
+A precedência que impede aprovação é: `rejected`, `specialist_review_required`, `insufficient_evidence`, `pending`. Somente a ausência desses estados permite `approved`. O estado agregado nunca substitui as decisões individuais.
 
-## Requisitos de segurança para implementação
+## Segurança e persistência
 
-A implementação futura deve:
-- exigir sessão autenticada e autorização administrativa validada no servidor; ocultar controles na interface não é controle de acesso;
-- gravar revisor, instante do servidor, decisão, justificativa e versão do candidato em trilha append-only;
-- impedir que o autor do candidato aprove a própria resposta, quando houver identidade do autor;
-- impedir alteração ou exclusão de decisões já registradas; correções devem gerar evento de revisão posterior;
-- validar no servidor que cada `sourceId` pertence ao candidato e que as citações continuam presentes na versão imutável da fonte;
-- usar transação/controle de concorrência para evitar duas decisões conflitantes sobre a mesma afirmação;
-- manter RLS negando leitura e escrita a estudantes e usuários anônimos; nunca confiar em `userId` enviado pelo cliente;
-- não expor respostas pendentes como aprovadas nem usá-las em treinamento/exportação;
-- exigir nova revisão quando afirmação, citação, fonte, hash ou versão do candidato mudar;
-- registrar auditoria de acesso e decisão sem armazenar tokens, segredos ou dados pessoais desnecessários.
+A implementação inclui:
+- `radar_ai_tutor_candidates`: resposta candidata, hash da solicitação, snapshot da fonte, hash do snapshot e estado agregado;
+- `radar_ai_tutor_claim_review_events`: eventos append-only por afirmação, com decisão, justificativa, revisor, instante do servidor e versão;
+- função `review_radar_ai_tutor_claim`: valida `auth.uid()`, papel administrativo em `app_metadata`, impede auto-revisão, verifica o índice, valida as evidências quando a decisão exige suporte/contradição e agrega decisões em transação;
+- RLS habilitado e sem privilégios diretos de leitura/escrita para estudantes ou usuários anônimos;
+- triggers que impedem mutação do conteúdo/snapshot e alteração/exclusão de eventos;
+- fila administrativa acessada pela Edge Function após autenticação; a decisão é enviada com JWT do administrador para que o banco derive a identidade real do revisor;
+- o autor do candidato não aparece como revisor elegível;
+- estudante recebe somente estado pendente enquanto a revisão não terminar; respostas e afirmações não são expostas durante a espera;
+- entrega apenas ao mesmo usuário que criou o candidato, para a mesma questão e a mesma mensagem; antes da entrega, o tutor exige igualdade entre o hash do snapshot atual e o snapshot revisado.
 
-## Contrato de dados proposto (não é schema implantado)
+O endpoint do tutor usa `service_role` para consultar dados. Por isso, ele repete explicitamente o filtro de elegibilidade pública da tabela `study_questions`: licença/autorização, origem, publicação e situação de revisão. Questões importadas ainda passam pelo adaptador de proveniência oficial, comparação literal do enunciado/alternativas/gabarito, direitos e evidências da execução de publicação.
 
-Uma futura tabela de revisões deve representar, no mínimo:
-- `candidate_id`, `claim_id`, `candidate_version`;
-- `decision` com enum/check restrito aos quatro valores acima;
-- `rationale` com limite de tamanho e obrigatoriedade condicional;
-- `reviewer_id` derivado da sessão no servidor e `reviewed_at` gerado pelo banco;
-- `source_snapshot_hash` e versão do validador;
-- identificador do evento anterior quando uma decisão for substituída por nova revisão.
+## Testes
 
-A persistência deve ser append-only e protegida por políticas RLS e função/endpoint administrativo. Não criar tabela, aplicar migration ou habilitar gravação em produção como parte desta especificação.
+A cobertura automatizada da PR inclui:
+- autorização administrativa e bloqueio de auto-revisão;
+- negação a usuário não administrador e ausência de leitura/escrita direta;
+- impossibilidade de marcar afirmação sem citação válida como `supported`;
+- registro de `insufficient_evidence` e `needs_specialist_review` quando a citação está ausente;
+- exigência de justificativa para decisões não sustentadas;
+- novas versões append-only e precedência de decisão contraditória;
+- aprovação somente depois que todas as afirmações forem sustentadas;
+- proteção contra alteração/exclusão dos eventos e mutação do snapshot;
+- interface do estudante para pendente, aprovado, rejeitado, insuficiência, revisão especializada, invalidação por mudança da fonte, troca de conta e resposta atrasada de outra questão;
+- isolamento da fila administrativa por usuário e sanitização dos links de fonte.
 
-## Critérios de aceite
+## Limitações e critérios ainda pendentes
 
-- Uma citação literal irrelevante nunca resulta em `supported` sem decisão humana.
-- Uma afirmação sem evidência fica bloqueada.
-- Uma única afirmação pendente impede aprovação agregada.
-- Uma única afirmação contradita impede aprovação e marca a resposta como rejeitada.
-- Alteração de qualquer conteúdo ou fonte invalida a revisão anterior.
-- Usuário sem papel administrativo não consegue listar candidatos nem registrar decisões, mesmo chamando o endpoint diretamente.
-- Tentativas concorrentes não conseguem sobrescrever decisões.
-- Testes cobrem autorização, RLS, imutabilidade, concorrência, mudança de hash/versão, decisões individuais e agregação.
-- O endpoint público continua fail-closed enquanto não existir fluxo administrativo completo e validado.
-
-## Limites desta entrega
-
-Este documento especifica o fluxo e os critérios de aceite. Não implementa tela, endpoint de decisão, tabela, migration, política RLS, aprovação automática ou alteração do comportamento público do tutor.
-
-
-## Implementação inicial na PR #382
-
-A implementação inicial foi adicionada à branch da PR, ainda sem deploy ou migration aplicada:
-
-- `radar_ai_tutor_candidates` armazena a resposta candidata, snapshot da fonte, hash do snapshot, hash da solicitação e estado agregado.
-- `radar_ai_tutor_claim_review_events` registra decisões individuais com versão crescente por afirmação.
-- O RPC `review_radar_ai_tutor_claim` valida papel administrativo, impede auto-revisão, exige justificativa para decisões negativas/inconclusivas, confere novamente a correspondência literal das evidências e calcula o estado agregado.
-- RLS fica habilitado sem políticas de acesso direto para `anon` ou `authenticated`; a fila é lida pela Edge Function com service role após autenticação administrativa. A decisão passa pelo RPC, que deriva o revisor de `auth.uid()`.
-- Triggers impedem mutação do conteúdo/snapshot e alteração/exclusão de eventos de revisão.
-- A tela administrativa `RadarAiClaimReviewAdmin` apresenta cada afirmação, citações e snapshot para revisão individual.
-- O tutor retém a resposta enquanto estiver pendente. A resposta só é entregue ao mesmo usuário depois de todas as afirmações receberem decisão `supported`; estados reprovados ou inconclusivos não liberam o texto.
-- Para localizar a solicitação sem persistir a pergunta do estudante, é armazenado somente SHA-256 de `questionId + mensagem`. O histórico da conversa não é persistido.
-- Antes de liberar uma resposta aprovada, o tutor recalcula o hash do snapshot atual e exige igualdade com o snapshot revisado.
-
-### Limitações que ainda exigem validação
-
-- A migration e os testes pgTAP foram adicionados ao repositório, mas precisam ser executados no CI/local Supabase antes de qualquer aplicação.
-- A Edge Function e a interface precisam passar por lint/build, testes de autorização e teste manual integrado com contas separadas (estudante, administrador e autor).
-- O fluxo é uma revisão humana assistida; não existe avaliação automática de implicação semântica.
-- Nenhuma migration foi aplicada em produção e nenhuma Edge Function foi publicada.
+- A revisão humana avalia a relação entre afirmação e evidência; não existe classificador semântico automático confiável nesta implementação.
+- A tela apresenta a fonte e o snapshot para conferência, mas a responsabilidade pela leitura contextual permanece com o revisor.
+- CI/local Supabase não substitui um ensaio manual com duas contas distintas (estudante e administrador) no ambiente de homologação.
+- Antes de qualquer publicação, o fluxo deve ser testado com uma conta estudante e uma conta administradora separadas, conferindo todos os estados e a entrega da resposta aprovada ao solicitante original.
+- Nenhuma migration foi aplicada em produção e nenhuma Edge Function foi publicada como parte desta revisão.
