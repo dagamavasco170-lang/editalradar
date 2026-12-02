@@ -1,7 +1,7 @@
 -- Human claim/evidence review authorization, decision semantics, aggregation and immutability.
 -- Local Supabase database test only; fixture rows are rolled back.
 begin;
-select plan(19);
+select plan(20);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -83,10 +83,16 @@ set local request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","r
 set local request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
 
 select throws_ok(
-  $$select public.review_radar_ai_tutor_claim('77777777-7777-7777-7777-777777777777',0,'supported','')$$,
+  $select public.review_radar_ai_tutor_claim('77777777-7777-7777-7777-777777777777',0,'supported','')$,
   '22023',
   'A evidência da afirmação não corresponde literalmente ao snapshot imutável.',
   'a claim without literal evidence cannot be marked supported'
+);
+select throws_ok(
+  $select public.review_radar_ai_tutor_claim('55555555-5555-5555-5555-555555555555',null,'supported','')$,
+  '22023',
+  'Índice de afirmação inválido.',
+  'null claim index is rejected as invalid input'
 );
 select is(
   (select public.review_radar_ai_tutor_claim(
