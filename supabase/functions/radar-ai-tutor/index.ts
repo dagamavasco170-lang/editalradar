@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { hasQuestionAttempt, validateTutorCandidate } from "./validation.js";
+import { hasQuestionAttempt, isTutorQuestionEligibleByRights, validateTutorCandidate } from "./validation.js";
 import { mapReviewedOfficialQuestion } from "../../../src/radar-ai/official-question-db-adapter.js";
 import { buildOfficialQuestionContext, buildOfficialQuestionTutorInstructions } from "../../../src/radar-ai/official-question-context.js";
 
@@ -127,12 +127,18 @@ Deno.serve(async (req: Request) => {
 
     const { data: question, error: questionError } = await actor.service
       .from("study_questions")
-      .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published,origin,review_status,rights_basis,source_document_sha256,source_page,source_question_number,source_fingerprint")
+      .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published,origin,review_status,license_status,license_proof_url,rights_basis,source_document_sha256,source_page,source_question_number,source_fingerprint")
       .eq("id", questionId)
       .eq("published", true)
       .maybeSingle();
     if (questionError) throw questionError;
     if (!question) return json({ error: "Questão não encontrada ou não publicada." }, 404);
+
+    // This endpoint reads through service_role, so repeat the public question-read
+    // license/review gate explicitly instead of relying on RLS to filter rows.
+    if (!isTutorQuestionEligibleByRights(question)) {
+      return json({ error: "Questão sem licença, autorização ou revisão suficiente para uma explicação fundamentada." }, 409);
+    }
 
     let officialContext: string | null = null;
     if (question.origin === "exam_import") {
