@@ -19,13 +19,23 @@ export function validateTutorCandidate(candidate, source) {
   if (!claims.length) issues.push("missing-auditable-claims");
 
   let supportedClaims = 0;
-  for (const claim of claims) {
+  const claimEvidenceReview = claims.map((claim, index) => {
     const evidence = Array.isArray(claim?.evidence) ? claim.evidence : [];
-    const supported = typeof claim?.text === "string" && claim.text.trim() && evidence.some(item =>
+    const verifiedQuotes = evidence.filter(item =>
       String(item?.sourceId ?? "") === sourceId
       && normalize(item?.quote).length >= 8
       && sourceText.includes(normalize(item.quote))
-    );
+    ).map(item => ({ sourceId, quote: String(item.quote) }));
+    return {
+      claimIndex: index,
+      claim: typeof claim?.text === "string" ? claim.text : "",
+      evidence: verifiedQuotes,
+      decision: "pending",
+    };
+  });
+  for (const [index, claim] of claims.entries()) {
+    const evidence = Array.isArray(claim?.evidence) ? claim.evidence : [];
+    const supported = typeof claim?.text === "string" && claim.text.trim() && claimEvidenceReview[index].evidence.length > 0;
     if (supported) supportedClaims += 1;
     else issues.push("unsupported-or-untraceable-claims");
   }
@@ -44,6 +54,12 @@ export function validateTutorCandidate(candidate, source) {
   return {
     passed: issues.length === 0,
     issues: [...new Set(issues)],
+    claimEvidenceReview: {
+      status: "pending",
+      required: true,
+      assessment: "literal-match-only; semantic-entailment-not-evaluated",
+      items: claimEvidenceReview,
+    },
     metrics: {
       claimCount: claims.length,
       supportedClaimCount: supportedClaims,
