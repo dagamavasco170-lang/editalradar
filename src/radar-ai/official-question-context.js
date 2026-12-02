@@ -3,6 +3,7 @@
  * No model calls, retrieval, mutations, or publishing are performed here.
  */
 const clean = value => typeof value === "string" ? value.trim() : "";
+const literalText = value => typeof value === "string" ? value : "";
 const eligibleOrigin = value => ["exam_import", "official_exam", "official"].includes(clean(value).toLowerCase());
 const DEFAULT_LIMIT = 8;
 const MAX_CONTEXT_CHARS = 16000;
@@ -24,7 +25,7 @@ export function isEligibleOfficialQuestion(record) {
 
 function toContextItem(record) {
   const options = Array.isArray(record.options)
-    ? record.options.map(option => typeof option === "string" ? option.trim() : clean(option?.text || option?.label)).filter(Boolean)
+    ? record.options.map(option => typeof option === "string" ? option : literalText(option?.text ?? option?.label))
     : [];
   const rawAnswer = clean(record.answer);
   const answerIndex = /^[A-F]$/i.test(rawAnswer) ? rawAnswer.toUpperCase().charCodeAt(0) - 65 : -1;
@@ -36,10 +37,10 @@ function toContextItem(record) {
     exam: clean(record.exam_name || record.examName),
     board: clean(record.board),
     year: Number(record.exam_year || record.examYear) || null,
-    statement: clean(record.prompt || record.statement),
+    statement: literalText(record.prompt ?? record.statement),
     options,
     answer,
-    explanation: clean(record.explanation),
+    explanation: literalText(record.explanation),
     provenance: {
       sourceUrl: clean(record.sourceUrl || record.source_url),
       documentSha256: clean(record.sourceDocumentHash || record.source_document_sha256),
@@ -62,7 +63,8 @@ export function buildOfficialQuestionContext(records = [], { limit = DEFAULT_LIM
       continue;
     }
     const item = toContextItem(record);
-    if (!item.id || !item.statement || item.options.length < 2 || !item.answer || !item.options.includes(item.answer)) {
+    if (!item.id || !item.statement.trim() || item.options.length < 2
+      || item.options.some(option => !option.trim()) || !item.answer || !item.options.includes(item.answer)) {
       rejected.push({ id: item.id || null, reason: "question-content-incomplete-or-answer-not-in-options" });
       continue;
     }
