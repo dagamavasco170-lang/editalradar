@@ -9,6 +9,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/supabase-database-tests.yml"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 permissions:
