@@ -43,3 +43,13 @@ test("tutor instruction text establishes untrusted-content boundary and no hallu
   assert.match(prompt, /Não invente gabaritos/);
   assert.match(prompt, /não há evidência suficiente/);
 });
+
+
+test("preserves the official statement and option text byte-for-byte", () => {
+  const source = { ...verified, prompt: "  Enunciado oficial.\\nLinha seguinte  ", options: ["  Opção A.  ", "Opção B.\\n"], answer: "A" };
+  const result = buildOfficialQuestionContext([source]);
+  assert.equal(result.totalSelected, 1);
+  assert.equal(result.items[0].statement, source.prompt);
+  assert.deepEqual(result.items[0].options, source.options);
+  assert.equal(result.items[0].answer, source.options[0]);
+});
