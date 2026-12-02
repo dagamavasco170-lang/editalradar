@@ -1,0 +1,84 @@
+-- Human claim/evidence review authorization, aggregation and immutability.
+-- Local Supabase database test only; fixture rows are rolled back.
+begin;
+select plan(10);
+
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values
+ ('33333333-3333-3333-3333-333333333333','authenticated','authenticated','radar-claim-author@example.test','',now(),'{}'::jsonb,'{}'::jsonb,now(),now()),
+ ('44444444-4444-4444-4444-444444444444','authenticated','authenticated','radar-claim-reviewer@example.test','',now(),'{}'::jsonb,'{}'::jsonb,now(),now());
+
+insert into public.study_questions
+  (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,origin,review_status,created_by)
+values
+  ('Português','Claim review','Fácil','Fixture','ER claim review fixture',2026,
+   'Enunciado de fixture para revisão humana','["A","B"]'::jsonb,'Explicação de fixture',
+   'https://example.com/claim-review','Fixture','public_domain',true,'manual','not_required',
+   '33333333-3333-3333-3333-333333333333');
+
+select has_table('public','radar_ai_tutor_candidates','candidate table exists');
+select has_table('public','radar_ai_tutor_claim_review_events','append-only review event table exists');
+select has_function('public','review_radar_ai_tutor_claim',array['uuid','integer','text','text'],'guarded claim review RPC exists');
+select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_candidates','SELECT'),'authenticated clients cannot read candidate table directly');
+select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_claim_review_events','INSERT'),'authenticated clients cannot insert review events directly');
+
+set local role service_role;
+insert into public.radar_ai_tutor_candidates
+  (question_id,created_by,answer,source_snapshot,source_snapshot_sha256)
+select id,'33333333-3333-3333-3333-333333333333',
+  '{"text":"A afirmação é que a alternativa A está indicada.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada."}]}]}'::jsonb,
+  '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada."}'::jsonb,
+  repeat('a',64)
+from public.study_questions where exam_name='ER claim review fixture';
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}';
+set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+select throws_ok(
+  $$select public.review_radar_ai_tutor_claim(id,0,'supported','') from public.radar_ai_tutor_candidates$$,
+  '42501',
+  'O autor da resposta não pode revisar a própria resposta.',
+  'candidate author cannot review their own answer'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated","app_metadata":{"role":"student"}}';
+set local request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+select throws_ok(
+  $$select public.review_radar_ai_tutor_claim(id,0,'supported','') from public.radar_ai_tutor_candidates$$,
+  '42501',
+  'Apenas administradores podem revisar afirmações do Professor IA.',
+  'non-admin cannot review claims'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated","app_metadata":{"role":"admin"}}';
+set local request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+select is(
+  (select public.review_radar_ai_tutor_claim(id,0,'supported','')->>'status'
+     from public.radar_ai_tutor_candidates),
+  'approved',
+  'all claims explicitly supported yields approved aggregate state'
+);
+reset role;
+
+set local role service_role;
+select throws_ok(
+  $$update public.radar_ai_tutor_claim_review_events set rationale='tampered'$$,
+  '55000',
+  'Eventos de revisão são append-only e não podem ser alterados ou excluídos.',
+  'review events cannot be updated'
+);
+select throws_ok(
+  $$update public.radar_ai_tutor_candidates set source_snapshot='{}'::jsonb$$,
+  '55000',
+  'O conteúdo e a fonte do candidato são imutáveis; gere uma nova versão.',
+  'candidate source snapshot cannot be mutated'
+);
+reset role;
+
+select * from finish();
+rollback;
