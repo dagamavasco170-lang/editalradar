@@ -2120,7 +2120,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       diagnostic.answerKeyStructuredExtraction.ocrDisagreements = disagreements.slice(0, 100);
       diagnostic.answerKeyStructuredExtraction.ocrDisagreementCount = disagreements.length;
     }
-    if (parsedKey.conflicts.length) throw new Error("O gabarito contém respostas conflitantes para questões: " + parsedKey.conflicts.join(", "));
+    // Conflitos de gabarito são evidências para revisão, não motivo para
+    // descartar as questões já extraídas do caderno.
+    diagnostic.answerKeyConflicts = [...(parsedKey.conflicts || [])];
     stage = diagnostic.stage = "validate_question_answer_matching";
     diagnostic.parsedAnswers = parsedKey.parsedCount;
     const questions = manifest.imports;
@@ -2141,14 +2143,16 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.questionNumberCompleteness = numberCoverage;
     const missingAnswers = questions.filter(question => !parsedKey.answers.has(Number(question.source_question_number)));
     if (missingAnswers.length || coverage < MIN_GABARITO_COVERAGE || !numberCoverage.complete) {
-      throw new Error(
-        "Correspondência prova/gabarito insuficiente: " + Math.round(coverage * 100)
-        + "% do gabarito associado, " + missingAnswers.length + " questão(ões) sem resposta definitiva"
-        + "; conjunto numérico completo: " + numberCoverage.complete
-        + "; faltantes: " + numberCoverage.missing.join(",")
-        + "; duplicados: " + numberCoverage.duplicates.join(",")
-        + "; inesperados: " + numberCoverage.unexpected.join(",") + "."
-      );
+      diagnostic.answerKeyMatchingReview = {
+        required: true,
+        missingAnswerQuestionNumbers: missingAnswers.map(question => Number(question.source_question_number)),
+        coverage: Number(coverage.toFixed(4)),
+        numberCoverage
+      };
+      diagnostic.warnings = [
+        ...(diagnostic.warnings || []),
+        "Correspondência prova/gabarito incompleta; candidatos preservados para revisão e publicação bloqueada."
+      ];
     }
     stage = diagnostic.stage = "validate_questions";
     const output = [];
@@ -2179,6 +2183,13 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         .map(page => imagePathsByPage.get(Number(page)))
         .filter(Boolean);
       const manualReviewReasons = [...validation.reasons];
+      if (question.extraction_status === "needs_review") {
+        manualReviewReasons.push("extração parcial ou estrutura não validada; candidato preservado para revisão");
+      }
+      for (const flag of question.extraction_flags || []) manualReviewReasons.push("extração: " + String(flag));
+      if ((parsedKey.conflicts || []).some(conflict => Number(conflict) === Number(question.source_question_number))) {
+        manualReviewReasons.push("gabarito definitivo contém respostas conflitantes para esta questão");
+      }
       if (!officialAnswer) manualReviewReasons.push("gabarito definitivo sem resposta identificada para esta questão");
       if (officialAnswer === "ANULADA") manualReviewReasons.push("questão anulada no gabarito definitivo; não publicar como questão válida");
       if (!numberCoverage.complete) manualReviewReasons.push("numeração do caderno diverge do conjunto do gabarito definitivo");
