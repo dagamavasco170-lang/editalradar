@@ -40,14 +40,19 @@ function createReadOnlyClient() {
   // The service-role credential is privileged. Enforce GET/HEAD at the HTTP
   // boundary so this export command cannot mutate Supabase even if a future
   // refactor accidentally adds an insert/update/upsert/delete call.
+  const allowedPaths = new Set([
+    "/rest/v1/study_exam_question_imports",
+    "/rest/v1/radar_ai_training_examples",
+  ]);
   const readOnlyFetch = (input, init = {}) => {
-    const method = String(init.method || "GET").toUpperCase();
+    const requestMethod = input instanceof Request ? input.method : "GET";
+    const method = String(init.method || requestMethod).toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
       throw new Error(`Exportação somente leitura bloqueou método HTTP ${method}.`);
     }
-    const requestUrl = input instanceof Request ? input.url : String(input);
-    if (!requestUrl.startsWith(PROJECT_URL + "/")) {
-      throw new Error("Exportação bloqueou uma URL fora do projeto Supabase EditalRadar.");
+    const requestUrl = new URL(input instanceof Request ? input.url : String(input));
+    if (requestUrl.origin !== PROJECT_URL || !allowedPaths.has(requestUrl.pathname)) {
+      throw new Error("Exportação bloqueou uma URL fora das duas tabelas autorizadas do EditalRadar.");
     }
     return fetch(input, init);
   };
