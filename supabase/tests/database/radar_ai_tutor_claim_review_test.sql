@@ -1,7 +1,7 @@
 -- Human claim/evidence review authorization, aggregation and immutability.
 -- Local Supabase database test only; fixture rows are rolled back.
 begin;
-select plan(10);
+select plan(11);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -26,8 +26,8 @@ set local role service_role;
 insert into public.radar_ai_tutor_candidates
   (id,question_id,created_by,request_sha256,answer,source_snapshot,source_snapshot_sha256)
 select '55555555-5555-5555-5555-555555555555'::uuid,id,'33333333-3333-3333-3333-333333333333'::uuid,repeat('b',64),
-  '{"text":"A afirmação é que a alternativa A está indicada.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada."}]}]}'::jsonb,
-  '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada."}'::jsonb,
+  '{"text":"Duas afirmações de fixture.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada."}]},{"text":"O prazo é de 10 dias.","evidence":[{"sourceId":"question:fixture","quote":"O prazo é de 10 dias."}]}]}'::jsonb,
+  '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada. O prazo é de 10 dias."}'::jsonb,
   repeat('a',64)
 from public.study_questions where exam_name='ER claim review fixture';
 reset role;
@@ -47,7 +47,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated","app_metadata":{"role":"student"}}';
 set local request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
 select throws_ok(
-  $$select public.review_radar_ai_tutor_claim(id,0,'supported','') from public.radar_ai_tutor_candidates$$,
+  $$select public.review_radar_ai_tutor_claim('55555555-5555-5555-5555-555555555555',0,'supported','')$$,
   '42501',
   'Apenas administradores podem revisar afirmações do Professor IA.',
   'non-admin cannot review claims'
@@ -58,16 +58,19 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated","app_metadata":{"role":"admin"}}';
 set local request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
 select is(
-  (select public.review_radar_ai_tutor_claim(id,0,'supported','')->>'status'
-     from public.radar_ai_tutor_candidates),
+  (select public.review_radar_ai_tutor_claim('55555555-5555-5555-5555-555555555555',0,'supported','')->>'status'),
+  'pending',
+  'one supported claim does not approve a multi-claim answer'
+);
+select is(
+  (select public.review_radar_ai_tutor_claim('55555555-5555-5555-5555-555555555555',1,'supported','')->>'status'),
   'approved',
   'all claims explicitly supported yields approved aggregate state'
 );
 reset role;
 
-reset role;
 select throws_ok(
-  $update public.radar_ai_tutor_claim_review_events set rationale='tampered'$$,
+  $$update public.radar_ai_tutor_claim_review_events set rationale='tampered'$$,
   '55000',
   'Eventos de revisão são append-only e não podem ser alterados ou excluídos.',
   'review events cannot be updated'
@@ -78,7 +81,6 @@ select throws_ok(
   'O conteúdo e a fonte do candidato são imutáveis; gere uma nova versão.',
   'candidate source snapshot cannot be mutated'
 );
-reset role;
 
 select * from finish();
 rollback;
