@@ -121,6 +121,23 @@ jobs:
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
 
+      - name: Expor transcrições-alvo para auditoria literal
+        if: github.event_name == 'pull_request'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const report = JSON.parse(readFileSync(".cache/official-exam-ingestion-report.json", "utf8"));
+          const diagnostics = Array.isArray(report.documentDiagnostics) ? report.documentDiagnostics : [];
+          const targets = diagnostics.flatMap(item => Array.isArray(item.questionTranscriptionAudit) ? item.questionTranscriptionAudit : []);
+          for (const item of targets) {
+            const data = JSON.stringify(item).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+            console.log("::notice title=Auditoria literal Q" + item.questionNumber + "::" + data);
+          }
+          if (!targets.length) {
+            console.log("::warning title=Auditoria literal::Nenhuma das questões-alvo 28, 35 ou 36 apareceu na extração; verificar cobertura e manifesto.");
+          }
+          NODE
+
       - name: Executar ingestão agendada ou manual
         if: github.event_name != 'pull_request'
         env:
