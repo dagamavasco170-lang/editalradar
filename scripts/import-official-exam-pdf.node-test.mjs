@@ -158,7 +158,7 @@ test("recupera marcador sequencial de questão colado à alternativa E sem aprov
       "(C) Alternativa C da questão seguinte, com texto suficiente para revisão.",
       "(D) Alternativa D da questão seguinte, com texto suficiente para revisão.",
       "(E) Alternativa E da questão seguinte, com texto suficiente para revisão."
-    ].join("\\n")
+    ].join("\n")
   }];
   const rows = parseExamPages(pages, documentHash, { preserveRejectedCandidates: true });
   assert.deepEqual(rows.map(row => row.source_question_number), [35, 36]);
@@ -181,7 +181,7 @@ test("marca possível corrupção OCR de conectivos lógicos para revisão human
       "(C) [pVq]A-r",
       "(D) [(pVq)V-r]v(pAq)",
       "(E) [(pvq)A-r]A(pvq)"
-    ].join("\\n"),
+    ].join("\n"),
     ocrUsed: true,
     ocrConfidence: 95
   }], documentHash, { preserveRejectedCandidates: true });
