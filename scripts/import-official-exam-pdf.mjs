@@ -777,39 +777,41 @@ export function parseExamPages(pages, documentSha256, {
     const canonical = normalizeQuestionText(prompt + " " + options.map(item => item.id + " " + item.text).join(" "));
     const fingerprint = sha256(canonical);
     const sourceItemKey = current.page + ":" + current.number;
-    if (structurallyEligible) {
-      if (seenFingerprints.has(fingerprint)) {
-        entry.rejectionReasons.push("duplicate_fingerprint");
-      } else if (seenQuestionNumbers.has(sourceItemKey)) {
-        entry.rejectionReasons.push("duplicate_source_page_number");
-      } else {
-        parsed.push({
-          source_page: current.page,
-          source_question_number: current.number,
-          prompt,
-          options,
-          suggested_answer: null,
-          fingerprint,
-          extraction_status: suspiciousWordSpacing || current.ocrFailed ? "needs_review" : "extracted",
-          extraction_flags: [
-            ...rejectionReasons,
-            ...(current.ocrFailed ? ["low_ocr_confidence"] : [])
-          ],
-          ocr_used: Boolean(current.ocrUsed),
-          ocr_confidence: Number(current.ocrConfidence) || 0,
-          ocr_word_count: Number(current.ocrWordCount) || 0,
-          ocr_pages: [...new Set(current.ocrPages || [Number(current.page)])],
-          ocr_failed: Boolean(current.ocrFailed),
-          review_notes: (issues.join(" ") || "Extração automática estruturada; gabarito deve corresponder à publicação definitiva.")
-            + (current.ocrRecovered ? " Estrutura recuperada por OCR de colunas recortadas; conferir enunciado e alternativas com o PDF oficial." : "")
-        });
-        seenFingerprints.add(fingerprint);
-        seenQuestionNumbers.add(sourceItemKey);
-        entry.accepted = true;
-      }
-    } else if (preserveRejectedCandidates && (prompt || options.length)) {
+    const duplicateReasons = [];
+    if (seenFingerprints.has(fingerprint)) duplicateReasons.push("duplicate_fingerprint");
+    if (seenQuestionNumbers.has(sourceItemKey)) duplicateReasons.push("duplicate_source_page_number");
+    for (const reason of duplicateReasons) {
+      if (!entry.rejectionReasons.includes(reason)) entry.rejectionReasons.push(reason);
+    }
+    const duplicateCandidate = duplicateReasons.length > 0;
+    if (structurallyEligible && !duplicateCandidate) {
+      parsed.push({
+        source_page: current.page,
+        source_question_number: current.number,
+        prompt,
+        options,
+        suggested_answer: null,
+        fingerprint,
+        extraction_status: current.ocrFailed ? "needs_review" : "extracted",
+        extraction_flags: [
+          ...rejectionReasons,
+          ...(current.ocrFailed ? ["low_ocr_confidence"] : [])
+        ],
+        ocr_used: Boolean(current.ocrUsed),
+        ocr_confidence: Number(current.ocrConfidence) || 0,
+        ocr_word_count: Number(current.ocrWordCount) || 0,
+        ocr_pages: [...new Set(current.ocrPages || [Number(current.page)])],
+        ocr_failed: Boolean(current.ocrFailed),
+        review_notes: (issues.join(" ") || "Extração automática estruturada; gabarito deve corresponder à publicação definitiva.")
+          + (current.ocrRecovered ? " Estrutura recuperada por OCR de colunas recortadas; conferir enunciado e alternativas com o PDF oficial." : "")
+      });
+      seenFingerprints.add(fingerprint);
+      seenQuestionNumbers.add(sourceItemKey);
+      entry.accepted = true;
+    } else if (preserveRejectedCandidates) {
       // A validação estrutural classifica o candidato, mas não apaga o conteúdo
-      // reconhecido. O manifesto preserva a extração parcial para revisão humana.
+      // reconhecido. Mesmo sem texto reconhecido, o marcador e a página ficam
+      // preservados como pendência explícita de extração.
       parsed.push({
         source_page: current.page,
         source_question_number: current.number,
@@ -820,6 +822,7 @@ export function parseExamPages(pages, documentSha256, {
         extraction_status: "needs_review",
         extraction_flags: [
           ...rejectionReasons,
+          ...(prompt || options.length ? [] : ["no_recognized_content"]),
           ...(current.ocrFailed ? ["low_ocr_confidence"] : []),
           ...(current.ocrRecovered ? ["column_ocr_recovery"] : [])
         ],
