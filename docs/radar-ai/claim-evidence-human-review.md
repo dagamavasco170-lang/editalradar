@@ -69,10 +69,28 @@ A implementação inclui:
 
 O endpoint do tutor usa `service_role` para consultar dados. Por isso, ele repete explicitamente o filtro de elegibilidade pública da tabela `study_questions`: licença/autorização, origem, publicação e situação de revisão. Questões importadas ainda passam pelo adaptador de proveniência oficial, comparação literal do enunciado/alternativas/gabarito, direitos e evidências da execução de publicação.
 
+## Homologação automatizada em duas contas (ambiente local descartável)
+
+O workflow `.github/workflows/supabase-database-tests.yml` agora inicia as duas Edge Functions no Supabase local, não vinculado a nenhum projeto hospedado, e executa `scripts/radar-ai-review-homologation.node-test.mjs`. O teste recusa qualquer URL fora de `127.0.0.1`, `localhost` ou `::1`.
+
+O cenário cria três identidades temporárias no Auth local: um estudante solicitante, outro estudante e um administrador. Em seguida:
+1. Cria uma questão sintética, publicada e elegível no banco descartável e registra uma tentativa somente para o estudante solicitante.
+2. Cria uma candidata pendente para o estudante e outra candidata do próprio administrador.
+3. Confirma que estudantes não abrem a fila, não leem tabelas diretamente e não registram decisões.
+4. Confirma que o administrador vê o candidato do estudante, não vê o próprio candidato e não consegue revisar a própria resposta.
+5. Registra duas decisões `supported` pelo endpoint administrativo real: a primeira mantém o candidato pendente; a segunda aprova.
+6. Confere que os eventos guardam o identificador do administrador autenticado e que o estudante original recebe a resposta aprovada pelo endpoint real `radar-ai-tutor`.
+7. Confirma que outro estudante sem tentativa própria não recebe a resposta.
+
+O teste injeta uma chave Gemini fictícia e usa o caminho de candidata já aprovada; nenhuma chamada ao modelo é necessária. Os usuários, a questão e as candidatas são criados somente no banco descartável do CI. Não usa contas reais, projeto remoto, dados de produção ou secrets de Gemini.
+
+Esse ensaio prova a integração local entre Auth, PostgREST, RLS, RPC e Edge Functions. Ele não substitui a homologação visual e operacional com duas contas reais em um projeto de staging separado.
+
 ## Testes
 
 A cobertura automatizada da PR inclui:
 - autorização administrativa e bloqueio de auto-revisão;
+- ensaio integrado com estudante solicitante, segundo estudante e administrador em Supabase local descartável, incluindo entrega somente ao autor;
 - negação a usuário não administrador e ausência de leitura/escrita direta;
 - impossibilidade de marcar afirmação sem citação válida como `supported`;
 - registro de `insufficient_evidence` e `needs_specialist_review` quando a citação está ausente;
