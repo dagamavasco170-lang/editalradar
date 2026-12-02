@@ -1,3 +1,9 @@
+import { createHash } from "node:crypto";
+
+export function hashTutorResponse(response) {
+  return createHash("sha256").update(JSON.stringify(response)).digest("hex");
+}
+
 const REQUIRED_REVIEWER_ROLES = ["subject-matter-expert", "pedagogical-reviewer"];
 const CRITERIA = ["answerKeyCorrect", "explanationFaithful", "distractorsValid", "classificationCorrect"];
 const DIMENSIONS = ["discipline", "topic", "difficulty", "examBoard"];
@@ -49,6 +55,9 @@ function validateCase(testCase) {
   if (!isNonEmpty(responseMetadata.promptVersion)) errors.push("missing-tutor-prompt-version");
   if (!isValidTimestamp(responseMetadata.generatedAt)) errors.push("invalid-tutor-generated-at");
   if (!SHA256.test(String(responseMetadata.responseSha256 ?? ""))) errors.push("invalid-tutor-response-sha256");
+  else if (response && hashTutorResponse(response) !== responseMetadata.responseSha256.toLowerCase()) {
+    errors.push("tutor-response-sha256-mismatch");
+  }
   if (!SHA256.test(String(responseMetadata.sourceSnapshotSha256 ?? ""))) errors.push("invalid-tutor-source-snapshot-sha256");
 
   const reviewers = Array.isArray(testCase?.reviewers) ? testCase.reviewers : [];
