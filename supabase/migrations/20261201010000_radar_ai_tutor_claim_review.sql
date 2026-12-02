@@ -58,6 +58,8 @@ alter table public.radar_ai_tutor_claim_review_events enable row level security;
 
 revoke all on public.radar_ai_tutor_candidates from anon, authenticated;
 revoke all on public.radar_ai_tutor_claim_review_events from anon, authenticated;
+revoke all on public.radar_ai_tutor_candidates from service_role;
+revoke all on public.radar_ai_tutor_claim_review_events from service_role;
 grant select, insert on public.radar_ai_tutor_candidates to service_role;
 grant update (status, finalized_at) on public.radar_ai_tutor_candidates to service_role;
 grant select on public.radar_ai_tutor_claim_review_events to service_role;
