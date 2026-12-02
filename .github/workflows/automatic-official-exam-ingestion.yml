@@ -43,7 +43,7 @@ on:
         description: "Modo de execução"
         type: choice
         required: true
-        default: publish
+        default: dry-run
         options:
           - dry-run
           - stage
