@@ -50,6 +50,7 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
           role: "assistant",
           content: data.message || "Sua explicação está aguardando revisão humana. Ela só será exibida após a aprovação de todas as afirmações.",
           pendingReview: true,
+          pendingQuestion: message,
           source: data.source,
           limitations: data.limitations || [],
         }]);
@@ -67,6 +68,37 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       }]);
     } catch (cause) {
       setError(cause?.message || "Não foi possível consultar o Professor IA.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const checkPending = async pendingQuestion => {
+    if (!authClient || !userId || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const { data, error: invokeError } = await authClient.functions.invoke("radar-ai-tutor", {
+        body: { questionId: Number(question.databaseId), message: pendingQuestion, history: toHistory(messages) },
+      });
+      if (invokeError) throw invokeError;
+      if (data?.status === "approved" && data?.answer) {
+        setMessages(current => [...current, {
+          role: "assistant",
+          content: data.answer.text,
+          answer: data.answer,
+          source: data.source,
+          limitations: data.limitations || [],
+        }]);
+        return;
+      }
+      if (data?.status === "pending-human-review") {
+        setError("A explicação ainda está aguardando revisão humana.");
+        return;
+      }
+      throw new Error(data?.error || "A solicitação não foi aprovada para entrega.");
+    } catch (cause) {
+      setError(cause?.message || "Não foi possível verificar a revisão.");
     } finally {
       setPending(false);
     }
@@ -99,6 +131,11 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
           <article className={"radar-tutor-message " + message.role} key={index}>
             <strong>{message.role === "user" ? "Você" : "Professor IA"}</strong>
             <p>{message.content}</p>
+            {message.pendingReview && (
+              <button type="button" className="detail-btn" disabled={pending} onClick={() => void checkPending(message.pendingQuestion)}>
+                {pending ? "Verificando…" : "Verificar se a explicação foi aprovada"}
+              </button>
+            )}
             {message.answer && (
               <>
                 {message.answer.pedagogy?.steps?.length > 0 && (
