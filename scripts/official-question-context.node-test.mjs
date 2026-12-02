@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildOfficialQuestionContext, buildOfficialQuestionTutorInstructions, isEligibleOfficialQuestion } from "../src/radar-ai/official-question-context.js";
-import { validateTutorCandidate } from "../supabase/functions/radar-ai-tutor/validation.js";
+import { isTutorQuestionEligibleByRights, validateTutorCandidate } from "../supabase/functions/radar-ai-tutor/validation.js";
 
 const verified = {
   id: "official-42", origin: "exam_import", questionVerified: true, provenanceVerified: true, rightsReviewed: true,
@@ -128,4 +128,44 @@ test("rejects normalized-but-not-exact evidence quotes before human review persi
   assert.equal(result.passed, false);
   assert.equal(result.claimEvidenceReview.items[0].evidence.length, 0);
   assert.equal(result.claimEvidenceReview.items[0].decision, "pending");
+});
+
+test("tutor mirrors published-question licensing and review eligibility despite service-role reads", () => {
+  const base = { published: true, origin: "manual", review_status: "not_required", license_status: "permission_granted",
+    license_proof_url: "https://publisher.example/permission.pdf" };
+  assert.equal(isTutorQuestionEligibleByRights(base), true);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_status: "public_domain", license_proof_url: null }), true);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_status: "cc_by" }), true);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_status: "cc_by_sa" }), true);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_proof_url: null }), false);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_proof_url: "http://publisher.example/permission.pdf" }), false);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_proof_url: "https://user:pass@publisher.example/permission.pdf" }), false);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, license_status: "restricted" }), false);
+  assert.equal(isTutorQuestionEligibleByRights({ ...base, published: false }), false);
+
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "ai_generated", review_status: "auto_approved", license_status: "original_content"
+  }), true);
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "ai_generated", review_status: "admin_approved", license_status: "original_content"
+  }), true);
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "ai_generated", review_status: "pending", license_status: "original_content"
+  }), false);
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "manual", review_status: "auto_approved", license_status: "original_content"
+  }), false);
+
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "exam_import", review_status: "auto_approved",
+    license_status: "official_publication", rights_basis: "official_publication"
+  }), true);
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "exam_import", review_status: "pending",
+    license_status: "official_publication", rights_basis: "official_publication"
+  }), false);
+  assert.equal(isTutorQuestionEligibleByRights({
+    published: true, origin: "manual", review_status: "admin_approved",
+    license_status: "official_publication", rights_basis: "official_publication"
+  }), false);
 });
