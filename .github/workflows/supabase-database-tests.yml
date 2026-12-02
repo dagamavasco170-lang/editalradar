@@ -44,6 +44,8 @@ jobs:
 
       - name: Show Supabase CLI version
         run: supabase --version
+      - name: Confirm CLI supports API bundling for shared modules
+        run: supabase functions deploy --help | grep -q -- '--use-api'
 
       # CLI v3.4.0 creates an ephemeral config.jsonc in this disposable runner.
       # The job is intentionally unlinked and uses only the local stack.
