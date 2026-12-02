@@ -1393,8 +1393,8 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     ...(Array.isArray(configuredSources) ? configuredSources : []),
     ...contestContexts()
   ];
-  const explicitFilter = process.env.EXAM_IMPORT_SOURCE_FILTER || "";
-  const discoveredCatalogRows = shouldDiscoverOfficialCatalogSources(localRows, explicitFilter)
+  const configuredFilterValue = process.env.EXAM_IMPORT_SOURCE_FILTER || "";
+  const discoveredCatalogRows = shouldDiscoverOfficialCatalogSources(localRows, configuredFilterValue)
     ? await discoverOfficialCatalogSources(fetchImpl)
     : [];
   const staticRows = [...localRows, ...discoveredCatalogRows];
