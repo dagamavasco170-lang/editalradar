@@ -662,7 +662,8 @@ export function parseExamPages(pages, documentSha256, {
   questionFormat = "multiple_choice",
   allowNumberedMultipleChoice = true,
   allowBareOptions = true,
-  diagnostics = null
+  diagnostics = null,
+  preserveRejectedCandidates = false
 } = {}) {
   const parsed = [];
   const seenFingerprints = new Set();
@@ -773,10 +774,10 @@ export function parseExamPages(pages, documentSha256, {
       } : {})
     };
 
+    const canonical = normalizeQuestionText(prompt + " " + options.map(item => item.id + " " + item.text).join(" "));
+    const fingerprint = sha256(canonical);
+    const sourceItemKey = current.page + ":" + current.number;
     if (structurallyEligible) {
-      const canonical = normalizeQuestionText(prompt + " " + options.map(item => item.id + " " + item.text).join(" "));
-      const fingerprint = sha256(canonical);
-      const sourceItemKey = current.page + ":" + current.number;
       if (seenFingerprints.has(fingerprint)) {
         entry.rejectionReasons.push("duplicate_fingerprint");
       } else if (seenQuestionNumbers.has(sourceItemKey)) {
@@ -789,6 +790,11 @@ export function parseExamPages(pages, documentSha256, {
           options,
           suggested_answer: null,
           fingerprint,
+          extraction_status: suspiciousWordSpacing || current.ocrFailed ? "needs_review" : "extracted",
+          extraction_flags: [
+            ...rejectionReasons,
+            ...(current.ocrFailed ? ["low_ocr_confidence"] : [])
+          ],
           ocr_used: Boolean(current.ocrUsed),
           ocr_confidence: Number(current.ocrConfidence) || 0,
           ocr_word_count: Number(current.ocrWordCount) || 0,
@@ -801,6 +807,30 @@ export function parseExamPages(pages, documentSha256, {
         seenQuestionNumbers.add(sourceItemKey);
         entry.accepted = true;
       }
+    } else if (preserveRejectedCandidates && (prompt || options.length)) {
+      // A validação estrutural classifica o candidato, mas não apaga o conteúdo
+      // reconhecido. O manifesto preserva a extração parcial para revisão humana.
+      parsed.push({
+        source_page: current.page,
+        source_question_number: current.number,
+        prompt,
+        options,
+        suggested_answer: null,
+        fingerprint,
+        extraction_status: "needs_review",
+        extraction_flags: [
+          ...rejectionReasons,
+          ...(current.ocrFailed ? ["low_ocr_confidence"] : []),
+          ...(current.ocrRecovered ? ["column_ocr_recovery"] : [])
+        ],
+        ocr_used: Boolean(current.ocrUsed),
+        ocr_confidence: Number(current.ocrConfidence) || 0,
+        ocr_word_count: Number(current.ocrWordCount) || 0,
+        ocr_pages: [...new Set(current.ocrPages || [Number(current.page)])],
+        ocr_failed: Boolean(current.ocrFailed),
+        review_notes: "Candidato preservado sem aprovação estrutural. " + issues.join(" ")
+          + (current.ocrRecovered ? " OCR de colunas recortadas; conferir integralmente com o PDF oficial." : "")
+      });
     }
     addDiagnostic(entry);
     current = null;
@@ -1373,10 +1403,11 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
     questionFormat: metadata.question_format || "multiple_choice",
     allowNumberedMultipleChoice,
     allowBareOptions,
-    diagnostics: questionParsingDiagnostics
+    diagnostics: questionParsingDiagnostics,
+    preserveRejectedCandidates: true
   });
   if (!questions.length) {
-    throw new Error("Nenhuma questão objetiva foi identificada. Não foi gerado manifesto; revise o PDF ou faça importação assistida.");
+    throw new Error("Nenhum candidato de questão foi identificado. O PDF e as páginas sem reconhecimento precisam de revisão assistida.");
   }
   if (warnings.some((warning) => warning.startsWith("Limite de OCR aplicado"))) {
     warnings.push("A extração está incompleta; valide todas as páginas antes de inserir os itens no banco.");
