@@ -5,6 +5,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
+      - "supabase/functions/question-factory/**"
       - "scripts/radar-ai-review-homologation.mjs"
       - "package.json"
       - "package-lock.json"
@@ -49,6 +50,7 @@ jobs:
           set -euo pipefail
           supabase functions deploy --help | grep -q -- '--use-api'
           supabase --help | grep -q -- '--yes'
+          supabase functions deploy --help | grep -q -- '--no-verify-jwt'
 
       # CLI v3.4.0 creates an ephemeral config.jsonc in this disposable runner.
       # The job is intentionally unlinked and uses only the local stack.

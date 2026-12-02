@@ -211,6 +211,8 @@ jobs:
         run: supabase functions deploy radar-ai-claim-review --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
       - name: Publicar tutor fundamentado
         run: supabase functions deploy radar-ai-tutor --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Bloquear geração genérica do question factory
+        run: supabase functions deploy question-factory --use-api --yes --no-verify-jwt --project-ref="$SUPABASE_PROJECT_REF"
       - name: Confirmar que as Edge Functions recusam chamadas sem JWT de usuário
         shell: bash
         run: |
@@ -240,6 +242,26 @@ jobs:
                 exit 1
                 ;;
             esac
+          done
+      - name: Confirmar bloqueio da geração genérica antes de qualquer acesso a dados
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in scheduled generate; do
+            response_file="$RUNNER_TEMP/question-factory-$mode.json"
+            status="$(curl --silent --show-error --max-time 20 \
+              --output "$response_file" \
+              --write-out '%{http_code}' \
+              --request POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/question-factory" \
+              --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+              --header 'Content-Type: application/json' \
+              --data "{\"mode\":\"$mode\"}")"
+            if [ "$status" != "410" ] || ! grep -q 'OFFICIAL_PDF_FIDELITY_POLICY' "$response_file"; then
+              echo "::error::question-factory não bloqueou o modo $mode antes da geração (HTTP $status)."
+              head -c 300 "$response_file" || true
+              exit 1
+            fi
+            echo "PASS · question-factory rejeitou $mode antes de autenticar/consultar dados (HTTP 410)"
           done
 
   deploy:

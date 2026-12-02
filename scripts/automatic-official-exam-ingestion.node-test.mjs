@@ -32,6 +32,7 @@ import {
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
+  shouldDiscoverOfficialCatalogSources,
   inferBoard,
   variantIdentity,
   extractExamVariantFromText,
@@ -1195,6 +1196,25 @@ test("preserva correções humanas quando a atestação corresponde ao texto rev
   assert.equal(merged.reviewed_at, existing.reviewed_at);
   assert.equal(merged.review_notes, existing.review_notes);
   assert.equal(merged.rights_review_status, "accepted");
+});
+
+test("pula descoberta ampla quando o filtro explícito está totalmente coberto por fontes oficiais locais", () => {
+  const localRows = [
+    { source_url: "https://conhecimento.fgv.br/concursos/dataprev26" },
+    { source_url: "https://conhecimento.fgv.br/concursos/tcepe" },
+    { source_url: "https://conhecimento.fgv.br/cpnu2" }
+  ];
+  const explicit = [
+    "https://conhecimento.fgv.br/concursos/dataprev26",
+    "https://conhecimento.fgv.br/concursos/tcepe",
+    "https://conhecimento.fgv.br/cpnu2"
+  ].join(";");
+  assert.equal(shouldDiscoverOfficialCatalogSources(localRows, explicit), false);
+  assert.equal(shouldDiscoverOfficialCatalogSources(localRows, ""), true);
+  assert.equal(
+    shouldDiscoverOfficialCatalogSources(localRows, explicit + ";https://conhecimento.fgv.br/concursos/nao-cadastrado"),
+    true
+  );
 });
 
 test("invalida a revisão humana quando o hash do conteúdo ou a identidade da fonte muda", () => {
