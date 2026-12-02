@@ -31,7 +31,7 @@ describe("Radar AI claim review admin", () => {
       .mockResolvedValueOnce({ data: { candidates: [], reviewEvents: [] }, error: null });
     render(<RadarAiClaimReviewAdmin authClient={{ functions: { invoke } }} userId="admin-1" />);
 
-    expect(await screen.findByText(candidate.answer.text)).toBeTruthy();
+    expect((await screen.findAllByText(candidate.answer.text)).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Abrir fonte original/ })).toHaveAttribute("href", candidate.source_snapshot.url);
     fireEvent.change(screen.getByLabelText("Decisão humana"), { target: { value: "supported" } });
     fireEvent.click(screen.getByRole("button", { name: "Registrar decisão" }));
@@ -78,9 +78,9 @@ describe("Radar AI claim review admin", () => {
     const invokeAdmin1 = vi.fn().mockResolvedValueOnce({ data: { candidates: [candidate], reviewEvents: [] }, error: null });
     const invokeAdmin2 = vi.fn().mockResolvedValueOnce({ data: { candidates: [], reviewEvents: [] }, error: null });
     const view = render(<RadarAiClaimReviewAdmin authClient={{ functions: { invoke: invokeAdmin1 } }} userId="admin-1" />);
-    expect(await screen.findByText(candidate.answer.text)).toBeTruthy();
+    expect((await screen.findAllByText(candidate.answer.text)).length).toBeGreaterThan(0);
 
     view.rerender(<RadarAiClaimReviewAdmin authClient={{ functions: { invoke: invokeAdmin2 } }} userId="admin-2" />);
-    await waitFor(() => expect(screen.queryByText(candidate.answer.text)).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText(candidate.answer.text)).toHaveLength(0));
   });
 });
