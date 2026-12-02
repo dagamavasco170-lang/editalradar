@@ -70,8 +70,11 @@ export function mapReviewedOfficialQuestion(question, importReview, answerRecord
   const officialRelease = importReview.rights_basis !== "official_publication"
     || importReview.official_release_verified === true;
   const provenance = hasMatchingProvenance(question, importReview);
+  const contentMatches = question.prompt === importReview.prompt
+    && sameOptions(question.options, importReview.options);
   const adminApproved = linkedPublishedImport && question.review_status === "admin_approved"
-    && importReview.reviewed_by != null && importReview.reviewed_at != null;
+    && importReview.reviewed_by != null && importReview.reviewed_at != null
+    && contentMatches;
   const machineApproved = linkedPublishedImport
     && hasMachineApproval(question, importReview, answerRecord, automationRun);
   const questionVerified = adminApproved || machineApproved;
