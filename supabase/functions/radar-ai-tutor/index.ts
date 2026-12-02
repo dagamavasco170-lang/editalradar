@@ -125,6 +125,42 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Responda e confira esta questão antes de pedir uma explicação ao Professor IA." }, 403);
     }
 
+    const requestSha256 = await sha256(JSON.stringify({ questionId, message }));
+    const { data: existingCandidate, error: existingCandidateError } = await actor.service
+      .from("radar_ai_tutor_candidates")
+      .select("id,status,answer,source_snapshot")
+      .eq("created_by", actor.userId)
+      .eq("question_id", questionId)
+      .eq("request_sha256", requestSha256)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existingCandidateError) throw existingCandidateError;
+    if (existingCandidate) {
+      if (existingCandidate.status === "approved") {
+        return json({
+          status: "approved",
+          answer: existingCandidate.answer,
+          source: {
+            id: existingCandidate.source_snapshot?.id,
+            title: existingCandidate.source_snapshot?.title,
+            url: existingCandidate.source_snapshot?.url,
+          },
+          limitations: ["Esta resposta foi liberada após revisão humana explícita de todas as afirmações e evidências."],
+        });
+      }
+      if (existingCandidate.status === "pending") {
+        return json({
+          status: "pending-human-review",
+          message: "Sua explicação está aguardando revisão humana. Ela será disponibilizada somente se todas as afirmações forem aprovadas.",
+        });
+      }
+      return json({
+        status: existingCandidate.status,
+        error: "Esta solicitação não foi aprovada para entrega. Reformule sua dúvida para gerar uma nova candidata.",
+      }, 409);
+    }
+
     const { data: question, error: questionError } = await actor.service
       .from("study_questions")
       .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,explanation,source_url,published,origin,review_status,rights_basis,source_document_sha256,source_page,source_question_number,source_fingerprint")
@@ -283,6 +319,7 @@ Deno.serve(async (req: Request) => {
       .insert({
         question_id: questionId,
         created_by: actor.userId,
+        request_sha256: requestSha256,
         answer: result,
         source_snapshot: sourceSnapshot,
         source_snapshot_sha256: sourceSnapshotSha256,
@@ -296,9 +333,9 @@ Deno.serve(async (req: Request) => {
     }
 
     return json({
-      status: "ready-for-review",
+      status: "pending-human-review",
       candidateId: reviewCandidate.id,
-      answer: result,
+      message: "Sua explicação foi registrada para revisão humana. Ela só será exibida após aprovação explícita de todas as afirmações.",
       source: { id: sourceId, title, url: sourceUrl },
       sourceSnapshotSha256,
       validation: validation.metrics,
@@ -306,7 +343,7 @@ Deno.serve(async (req: Request) => {
       limitations: [
         "As citações são verificadas por correspondência literal; isso não prova que a fonte implique logicamente cada afirmação.",
         "A justificativa do banco é a base disponível; a resposta não substitui a conferência da prova e da fonte oficial.",
-        "O histórico da conversa não é persistido; somente a resposta candidata e o snapshot da fonte são armazenados para revisão humana.",
+        "O histórico da conversa não é persistido; somente a resposta candidata, hash da solicitação e snapshot da fonte são armazenados para revisão humana.",
       ],
     });
   } catch {
