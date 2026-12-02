@@ -692,7 +692,7 @@ export function parseExamPages(pages, documentSha256, {
       rejectionReasons.push("inline_question_boundary_recovered");
     }
     if (/proposi[cç][õo]es|proposicional|l[oó]gica/i.test(prompt)
-      && /(?:\\bp\\s*[VA]\\s*q\\b|\\bq\\s*[VA]\\s*r\\b|-=\\s*r)/i.test([prompt, ...options.map(item => item.text)].join(" "))) {
+      && /(?:\\bp\s*[VA]\s*q\\b|\\bq\s*[VA]\s*r\\b|-=\s*r)/i.test([prompt, ...options.map(item => item.text)].join(" "))) {
       issues.push("Possível corrupção OCR de conectivos ou símbolos lógicos; conferir glifos no PDF.");
       rejectionReasons.push("possible_logical_symbol_corruption");
     }
@@ -956,7 +956,7 @@ export function parseExamPages(pages, documentSha256, {
         // strictly sequential marker with a substantial following prompt;
         // preserve both sides as needs_review rather than treating the split
         // as a verified transcription.
-        const marker = option.text.match(/(?:^|\\s)(0*\\d{1,3})\\s+(?=[A-ZÀ-Ý])/u);
+        const marker = option.text.match(/(?:^|\s)(0*\d{1,3})\s+(?=[A-ZÀ-Ý])/u);
         const markerIndex = marker ? marker.index + marker[0].lastIndexOf(marker[1]) : -1;
         const nextNumber = marker ? Number(marker[1]) : 0;
         const nextPrompt = markerIndex >= 0 ? option.text.slice(markerIndex + marker[1].length).trim() : "";
@@ -1246,7 +1246,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
     const recoverPageByColumns = pageNumber => {
       const dpi = 240;
       const info = command("pdfinfo", ["-f", String(pageNumber), "-l", String(pageNumber), pdfPath]);
-      const size = info.match(new RegExp("Page\\s+" + pageNumber + "\\s+size:\\s+([0-9.]+)\\s+x\\s+([0-9.]+)\\s+pts"));
+      const size = info.match(new RegExp("Page\s+" + pageNumber + "\s+size:\s+([0-9.]+)\s+x\s+([0-9.]+)\s+pts"));
       if (!size) return [];
       const width = Math.ceil(Number(size[1]) * dpi / 72);
       const height = Math.ceil(Number(size[2]) * dpi / 72);
