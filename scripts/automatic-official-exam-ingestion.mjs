@@ -1433,7 +1433,7 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     });
   }
   const selected = [...unique.values()];
-  const filteredSources = filterSourcesByConfiguredUrls(selected, explicitFilter);
+  const filteredSources = filterSourcesByConfiguredUrls(selected, configuredFilterValue);
   return filteredSources.slice(0, MAX_SOURCE_PAGES);
 }
 
