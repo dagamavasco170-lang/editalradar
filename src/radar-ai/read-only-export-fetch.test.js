@@ -5,7 +5,7 @@ const PROJECT_URL = "https://xrdtqbatynoofkjtjgeq.supabase.co";
 
 describe("read-only benchmark export fetch", () => {
   it("allows GET to the two source tables only", async () => {
-    const fetchImplementation = vi.fn().mockResolvedValue(new Response("[]"));
+    const fetchImplementation = vi.fn().mockResolvedValue({ ok: true });
     const guardedFetch = createReadOnlyExportFetch(PROJECT_URL, fetchImplementation);
     await guardedFetch(`${PROJECT_URL}/rest/v1/study_exam_question_imports?select=id`);
     await guardedFetch(`${PROJECT_URL}/rest/v1/radar_ai_training_examples?select=source_question_id`);
