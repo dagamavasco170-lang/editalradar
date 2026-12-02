@@ -164,17 +164,18 @@ begin
 
   v_claim := v_candidate.answer->'claims'->p_claim_index;
   v_source_text := v_candidate.source_snapshot->>'text';
-  if case when jsonb_typeof(v_claim->'evidence') = 'array'
-       then jsonb_array_length(v_claim->'evidence') = 0
-         or exists (
-           select 1
-             from jsonb_array_elements(v_claim->'evidence') evidence
-            where coalesce(evidence->>'sourceId','') <> coalesce(v_candidate.source_snapshot->>'id','')
-               or char_length(coalesce(evidence->>'quote','')) < 8
-               or position((evidence->>'quote') in coalesce(v_source_text, '')) = 0
-         )
-       else true
-     end then
+  if jsonb_typeof(v_claim->'evidence') is distinct from 'array' then
+    raise exception 'A evidência da afirmação não corresponde literalmente ao snapshot imutável.'
+      using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_claim->'evidence') = 0
+     or exists (
+       select 1
+         from jsonb_array_elements(v_claim->'evidence') evidence
+        where coalesce(evidence->>'sourceId','') <> coalesce(v_candidate.source_snapshot->>'id','')
+           or char_length(coalesce(evidence->>'quote','')) < 8
+           or position((evidence->>'quote') in coalesce(v_source_text, '')) = 0
+     ) then
     raise exception 'A evidência da afirmação não corresponde literalmente ao snapshot imutável.'
       using errcode = '22023';
   end if;
