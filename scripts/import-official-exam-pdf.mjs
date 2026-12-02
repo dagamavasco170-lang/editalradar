@@ -692,7 +692,7 @@ export function parseExamPages(pages, documentSha256, {
       rejectionReasons.push("inline_question_boundary_recovered");
     }
     if (/proposi[cç][õo]es|proposicional|l[oó]gica/i.test(prompt)
-      && /(?:\\bp\s*[VA]\s*q\\b|\\bq\s*[VA]\s*r\\b|-=\s*r)/i.test([prompt, ...options.map(item => item.text)].join(" "))) {
+      && /(?:\bp\s*[VA]\s*q\b|\bq\s*[VA]\s*r\b|-=\s*r)/i.test([prompt, ...options.map(item => item.text)].join(" "))) {
       issues.push("Possível corrupção OCR de conectivos ou símbolos lógicos; conferir glifos no PDF.");
       rejectionReasons.push("possible_logical_symbol_corruption");
     }
