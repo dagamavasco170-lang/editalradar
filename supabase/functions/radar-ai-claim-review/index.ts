@@ -57,6 +57,7 @@ Deno.serve(async (req: Request) => {
         .from("radar_ai_tutor_candidates")
         .select("id,question_id,answer,source_snapshot,source_snapshot_sha256,status,created_by,created_at")
         .eq("status", "pending")
+        .neq("created_by", actor.user.id)
         .order("created_at", { ascending: true })
         .limit(100);
       if (error) throw error;
