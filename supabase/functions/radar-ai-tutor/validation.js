@@ -8,7 +8,7 @@ export function validateTutorCandidate(candidate, source) {
   const issues = [];
   const sourceId = String(source?.id ?? "");
   const sourceUrl = String(source?.url ?? "");
-  const sourceText = normalize(source?.text);
+  const sourceText = String(source?.text ?? "");
   const claims = Array.isArray(candidate?.claims) ? candidate.claims : [];
   const references = Array.isArray(candidate?.references) ? candidate.references : [];
   const pedagogy = candidate?.pedagogy && typeof candidate.pedagogy === "object" ? candidate.pedagogy : {};
@@ -23,8 +23,8 @@ export function validateTutorCandidate(candidate, source) {
     const evidence = Array.isArray(claim?.evidence) ? claim.evidence : [];
     const verifiedQuotes = evidence.filter(item =>
       String(item?.sourceId ?? "") === sourceId
-      && normalize(item?.quote).length >= 8
-      && sourceText.includes(normalize(item.quote))
+      && String(item?.quote ?? "").length >= 8
+      && sourceText.includes(String(item.quote))
     ).map(item => ({ sourceId, quote: String(item.quote) }));
     return {
       claimIndex: index,
