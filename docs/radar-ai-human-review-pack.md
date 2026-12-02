@@ -6,7 +6,7 @@ Consulta somente leitura ao projeto EditalRadar encontrou 236 questões importad
 
 A consulta de sobreposição encontrou 6 questões PCPR já referenciadas em exemplos Radar AI; CPNU 2 (86), DATAPREV 2026 (68) e TCE-PE 2025 (76) não tinham sobreposição com `radar_ai_training_examples`. O exportador exclui qualquer `published_question_id` já usado no treinamento e seleciona somente registros publicados, com direitos aceitos, publicação oficial confirmada, gabarito e proveniência completos.
 
-Há também 629 registros de questões importadas ainda não publicadas/sem liberação de direitos no catálogo de questões. Eles não são candidatos a este benchmark e não são alterados.
+Há 629 registros em `study_questions` com `origin=exam_import` e `review_status=manual_review`. Desses, 555 correspondem a linhas `quarantined` em `study_exam_question_imports`; outros 74 não têm linha correspondente nessa tabela de importação. Nenhum desses registros entra no pacote ou é alterado.
 
 ## Amostra piloto e limites
 
