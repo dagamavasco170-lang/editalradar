@@ -1143,7 +1143,7 @@ test("preserva candidato parcial quando a validação estrutural falha", () => {
       "QUESTÃO 28",
       "Analise a expressão lógica apresentada no enunciado e assinale a alternativa correta.",
       "(A) A primeira alternativa foi reconhecida pelo OCR."
-    ].join("\\n"),
+    ].join("\n"),
     ocrUsed: true,
     ocrConfidence: 77,
     ocrFailed: true
