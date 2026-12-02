@@ -119,7 +119,10 @@ describe("Professor IA panel", () => {
   it("retires a pending card when the reviewed source snapshot has changed", async () => {
     const conflictResponse = {
       status: 409,
-      clone: () => ({ json: async () => ({ error: "A fonte ou o conteúdo da questão mudou." }) }),
+      clone: () => ({ json: async () => ({
+        status: "invalidated",
+        error: "A fonte ou o conteúdo da questão mudou.",
+      }) }),
     };
     const invoke = vi.fn()
       .mockResolvedValueOnce({ data: pending, error: null })
@@ -131,6 +134,24 @@ describe("Professor IA panel", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Verificar se a explicação foi aprovada/ }));
     expect(await screen.findByText(/A fonte ou o conteúdo da questão mudou desde a revisão/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeNull();
+  });
+
+  it("retires pending content when published rights or provenance can no longer be confirmed", async () => {
+    const unavailableResponse = {
+      status: 409,
+      clone: () => ({ json: async () => ({ error: "Questão sem licença ou revisão suficiente." }) }),
+    };
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: pending, error: null })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: "Function returned non-2xx status code", context: unavailableResponse },
+      });
+    submitQuestion(invoke);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Verificar se a explicação foi aprovada/ }));
+    expect(await screen.findByText(/publicação, os direitos ou a proveniência/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeNull();
   });
 
