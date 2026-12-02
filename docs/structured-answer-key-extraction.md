@@ -15,7 +15,24 @@ O helper `scripts/structured_answer_key_extractor.py` usa:
 
 O helper não executa OCR, não baixa arquivos, não usa API externa e não publica dados. Ele recebe apenas a cópia local validada pelo worker, verifica assinatura, tamanho, páginas e SHA-256, e produz um JSON temporário de evidências.
 
+A rota estruturada é uma fonte complementar de evidência, não uma condição para aceitar o resultado OCR nem um substituto que apaga a leitura original. Pode ser tentada quando o OCR estiver fraco, mas sua ausência, ambiguidade ou cobertura parcial apenas gera sinalizadores para revisão.
+
+O helper `scripts/structured_answer_key_extractor.py` usa:
+
+- `pdfplumber` para recuperar texto nativo, palavras e coordenadas.
+- Camelot 2.2 com `lattice`, `network` e `stream` para reconstruir tabelas com linhas, alinhamentos e espaços.
+- O texto de cada célula vem da camada textual do próprio PDF. O modelo geométrico não completa nem inventa caracteres.
+- Cada par número/resposta guarda página, tabela, linha/coluna e caixas delimitadoras das duas células.
+
+O helper não executa OCR, não baixa arquivos, não usa API externa e não publica dados. Ele recebe apenas a cópia local validada pelo worker, verifica assinatura, tamanho, páginas e SHA-256, e produz um JSON temporário de evidências.
+
 ## Integração com a ingestão
+
+A rota pode ser executada quando uma ou mais páginas do gabarito ficam abaixo de 92% no Tesseract. Esse valor é um gatilho de tentativa complementar, não um bloqueio da extração.
+
+A rota estruturada pode produzir um candidato quando encontra texto nativo e tabelas reconhecíveis. Cada par número/resposta deve conservar a evidência disponível, mesmo quando houver lacunas ou divergências. Hash, página, cabeçalho de seção, duplicidades, conflitos e concordância com o parser são registrados como verificações. Ambiguidades não devem ser resolvidas por adivinhação.
+
+A ausência de camada textual, seção ambígua, tabela incompleta ou divergência não pode apagar a extração OCR nem impedir o manifesto de questões. O resultado é marcado para revisão e as evidências de cada rota permanecem separadas.
 
 A rota é executada somente quando uma ou mais páginas do gabarito ficam abaixo de 92% no Tesseract. O limite atual permanece intacto para OCR.
 
