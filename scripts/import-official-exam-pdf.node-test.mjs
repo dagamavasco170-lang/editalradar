@@ -142,6 +142,54 @@ test("prioriza a extração PDF com mais números de questão distintos", () => 
   assert.ok(scoreQuestionExtraction(rawQuestions) > scoreQuestionExtraction(layoutQuestions));
 });
 
+test("recupera marcador sequencial de questão colado à alternativa E sem aprovar a divisão", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "35",
+      "Sobre métodos de Aprendizado de Máquina, analise as afirmativas a seguir e assinale V ou F.",
+      "(A) Primeira sequência suficientemente longa para compor a alternativa.",
+      "(B) Segunda sequência suficientemente longa para compor a alternativa.",
+      "(C) Terceira sequência suficientemente longa para compor a alternativa.",
+      "(D) Quarta sequência suficientemente longa para compor a alternativa.",
+      "(E) F-F-V. Legislação Acerca de Segurança da Informação e Proteção de Dados 36 Uma universidade federal, visando modernizar e dar celeridade ao processo de inscrição de seu novo concurso público, decidiu desenvolver um sistema de inscrição inteligente.",
+      "(A) Alternativa A da questão seguinte, com texto suficiente para revisão.",
+      "(B) Alternativa B da questão seguinte, com texto suficiente para revisão.",
+      "(C) Alternativa C da questão seguinte, com texto suficiente para revisão.",
+      "(D) Alternativa D da questão seguinte, com texto suficiente para revisão.",
+      "(E) Alternativa E da questão seguinte, com texto suficiente para revisão."
+    ].join("\\n")
+  }];
+  const rows = parseExamPages(pages, documentHash, { preserveRejectedCandidates: true });
+  assert.deepEqual(rows.map(row => row.source_question_number), [35, 36]);
+  assert.ok(rows[0].extraction_flags.includes("inline_question_boundary_recovered"));
+  assert.ok(rows[1].extraction_flags.includes("inline_question_boundary_recovered"));
+  assert.equal(rows[1].prompt.startsWith("Uma universidade federal"), true);
+  assert.equal(rows[1].options.length, 5);
+  assert.equal(rows[0].extraction_status, "needs_review");
+  assert.equal(rows[1].extraction_status, "needs_review");
+});
+
+test("marca possível corrupção OCR de conectivos lógicos para revisão humana", () => {
+  const rows = parseExamPages([{
+    page: 6,
+    text: [
+      "28",
+      "Considere as proposições p e q e a lógica proposicional para representar o acionamento de alerta.",
+      "(A) [(pVq)A-r]v(pAq)",
+      "(B) [(pAq)A-r]v(pAq)",
+      "(C) [pVq]A-r",
+      "(D) [(pVq)V-r]v(pAq)",
+      "(E) [(pvq)A-r]A(pvq)"
+    ].join("\\n"),
+    ocrUsed: true,
+    ocrConfidence: 95
+  }], documentHash, { preserveRejectedCandidates: true });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].extraction_status, "needs_review");
+  assert.ok(rows[0].extraction_flags.includes("possible_logical_symbol_corruption"));
+});
+
 test("remove rodapés de cadernos FGV colados às alternativas", () => {
   const cases = [
     ["Alternativa correta. POLÍCIA CIVIL DO PARANÁ FGV CONHECIMENTO CNS201 - AGENTE DE POLÍCIA JUDICIÁRIA – TARDE TIPO 2 – PÁGINA 11 Raciocínio Lógico-matemático", "Alternativa correta."],
