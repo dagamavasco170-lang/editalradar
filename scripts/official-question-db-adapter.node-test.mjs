@@ -51,6 +51,11 @@ test("maps a published, administratively reviewed import with matching provenanc
   assert.equal(mapped.answer, "a");
 });
 
+test("rejects human approval when published text or alternatives differ from reviewed import", () => {
+  assert.equal(mapReviewedOfficialQuestion({...question, prompt:"Texto alterado"}, importReview, answer), null);
+  assert.equal(mapReviewedOfficialQuestion({...question, options:[...question.options].reverse()}, importReview, answer), null);
+});
+
 test("maps a machine-reviewed import only with the complete automation audit contract", () => {
   const mapped = mapReviewedOfficialQuestion({...question, review_status:"auto_approved"}, automatedReview, answer, run);
   assert.ok(mapped);
