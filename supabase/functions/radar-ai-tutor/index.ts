@@ -276,6 +276,7 @@ Deno.serve(async (req: Request) => {
       answer: result,
       source: { id: sourceId, title, url: sourceUrl },
       validation: validation.metrics,
+      claimEvidenceReview: validation.claimEvidenceReview,
       limitations: [
         "As citações são verificadas por correspondência literal; isso não prova que a fonte implique logicamente cada afirmação.",
         "A justificativa do banco é a base disponível; a resposta não substitui a conferência da prova e da fonte oficial.",
