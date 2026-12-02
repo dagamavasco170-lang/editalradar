@@ -13,6 +13,23 @@ const question = {
   examYear: 2026,
 };
 
+const approved = {
+  status: "approved",
+  answer: { text: "A legalidade vincula a Administração." },
+  source: { title: "Prova de teste", url: "https://example.com/prova.pdf" },
+};
+
+const pending = {
+  status: "pending-human-review",
+  message: "Sua explicação está aguardando revisão humana.",
+};
+
+function submitQuestion(invoke) {
+  render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt />);
+  fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique o fundamento." } });
+  fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+}
+
 describe("Professor IA panel", () => {
   it("requires authentication before allowing a question", () => {
     render(<TutorPanel question={question} authClient={null} userId={null} hasAttempt />);
@@ -27,18 +44,8 @@ describe("Professor IA panel", () => {
   });
 
   it("invokes the authenticated tutor endpoint with question id and message", async () => {
-    const invoke = vi.fn().mockResolvedValue({
-      data: {
-        status: "approved",
-        answer: { text: "A legalidade vincula a Administração." },
-        source: { title: "Prova de teste", url: "https://example.com/prova.pdf" },
-      },
-      error: null,
-    });
-    const authClient = { functions: { invoke } };
-    render(<TutorPanel question={question} authClient={authClient} userId="user-1" hasAttempt />);
-    fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique o fundamento." } });
-    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+    const invoke = vi.fn().mockResolvedValue({ data: approved, error: null });
+    submitQuestion(invoke);
 
     await waitFor(() => expect(invoke).toHaveBeenCalledOnce());
     expect(invoke).toHaveBeenCalledWith("radar-ai-tutor", {
@@ -47,22 +54,66 @@ describe("Professor IA panel", () => {
     expect(await screen.findByText("A legalidade vincula a Administração.")).toBeTruthy();
   });
 
-
   it("withholds the answer while the candidate is awaiting human review", async () => {
     const invoke = vi.fn().mockResolvedValue({
-      data: {
-        status: "pending-human-review",
-        message: "Sua explicação está aguardando revisão humana.",
-        answer: { text: "Esta resposta não pode ser exibida." },
-      },
+      data: { ...pending, answer: { text: "Esta resposta não pode ser exibida." } },
       error: null,
     });
-    render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt />);
-    fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique." } });
-    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
-    expect(await screen.findByText("Sua explicação está aguardando revisão humana.")).toBeTruthy();
+    submitQuestion(invoke);
+
+    expect(await screen.findByText(pending.message)).toBeTruthy();
     expect(screen.queryByText("Esta resposta não pode ser exibida.")).toBeNull();
     expect(screen.getByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeTruthy();
+  });
+
+  it("replaces the pending card with the approved answer instead of duplicating the conversation", async () => {
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: pending, error: null })
+      .mockResolvedValueOnce({ data: approved, error: null });
+    submitQuestion(invoke);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Verificar se a explicação foi aprovada/ }));
+    expect(await screen.findByText(approved.answer.text)).toBeTruthy();
+    expect(screen.queryByText(pending.message)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke.mock.calls[1][1].body).toMatchObject({
+      questionId: 42,
+      message: "Explique o fundamento.",
+    });
+  });
+
+  it("retires a pending card when review rejects the candidate", async () => {
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: pending, error: null })
+      .mockResolvedValueOnce({
+        data: { status: "rejected", error: "A revisão encontrou uma afirmação contradita." },
+        error: null,
+      });
+    submitQuestion(invoke);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Verificar se a explicação foi aprovada/ }));
+    expect(await screen.findByText(/A revisão encontrou uma afirmação contradita pela fonte/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeNull();
+    expect(screen.queryByText(approved.answer.text)).toBeNull();
+  });
+
+  it("retires pending content when review requires a specialist or lacks evidence", async () => {
+    for (const [status, expected] of [
+      ["insufficient_evidence", /fontes disponíveis não foram suficientes/],
+      ["specialist_review_required", /exige revisão especializada/],
+    ]) {
+      const invoke = vi.fn()
+        .mockResolvedValueOnce({ data: pending, error: null })
+        .mockResolvedValueOnce({ data: { status }, error: null });
+      const view = render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt />);
+      fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique o fundamento." } });
+      fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Verificar se a explicação foi aprovada/ }));
+      expect(await screen.findByText(expected)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeNull();
+      view.unmount();
+    }
   });
 
   it("does not render an unvalidated response", async () => {
@@ -70,9 +121,34 @@ describe("Professor IA panel", () => {
       data: { status: "blocked", error: "A resposta foi descartada." },
       error: null,
     });
-    render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt />);
-    fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique." } });
-    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+    submitQuestion(invoke);
     expect(await screen.findByRole("alert")).toHaveTextContent("A resposta foi descartada.");
+  });
+
+  it("clears the conversation when the authenticated user changes", async () => {
+    const invoke = vi.fn().mockResolvedValue({ data: approved, error: null });
+    const authClient = { functions: { invoke } };
+    const view = render(<TutorPanel question={question} authClient={authClient} userId="user-1" hasAttempt />);
+    fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique o fundamento." } });
+    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+    expect(await screen.findByText(approved.answer.text)).toBeTruthy();
+
+    view.rerender(<TutorPanel question={question} authClient={authClient} userId="user-2" hasAttempt />);
+    await waitFor(() => expect(screen.queryByText(approved.answer.text)).toBeNull());
+  });
+
+  it("ignores a delayed response after the student changes questions", async () => {
+    let resolveRequest;
+    const firstRequest = new Promise(resolve => { resolveRequest = resolve; });
+    const invoke = vi.fn().mockReturnValue(firstRequest);
+    const authClient = { functions: { invoke } };
+    const view = render(<TutorPanel question={question} authClient={authClient} userId="user-1" hasAttempt />);
+    fireEvent.change(screen.getByLabelText("Sua dúvida"), { target: { value: "Explique o fundamento." } });
+    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
+
+    view.rerender(<TutorPanel question={{ ...question, databaseId: 43, prompt: "Outra questão." }} authClient={authClient} userId="user-1" hasAttempt />);
+    resolveRequest({ data: approved, error: null });
+    await waitFor(() => expect(screen.queryByText(approved.answer.text)).toBeNull());
+    expect(screen.getByText("Outra questão.")).toBeTruthy();
   });
 });
