@@ -2,11 +2,17 @@
 
 ## Estado encontrado na base em 2026-12-02
 
-Consulta somente leitura ao projeto EditalRadar encontrou 236 questões importadas e publicadas, distribuídas em quatro provas FGV. Todas as 236 tinham gabarito associado e localizador de documento/página/número. A prova CPNU 2 tinha imagens de página arquivadas em 86/86 itens; as demais fontes publicadas não tinham imagem de página vinculada no registro publicado.
+Consulta somente leitura ao projeto EditalRadar encontrou 236 questões importadas e publicadas, distribuídas em quatro grupos de prova FGV. Todas as 236 tinham resposta oficial associada, hash do caderno, hash do gabarito e localizador de documento/página/número. A prova CPNU 2 tinha imagens de página arquivadas em 86/86 itens; os registros publicados de DATAPREV e TCE-PE não tinham imagem de página vinculada, portanto a conferência visual deverá abrir diretamente os PDFs oficiais.
 
-A consulta de sobreposição encontrou 6 questões PCPR já referenciadas em exemplos Radar AI; CPNU 2 (86), DATAPREV 2026 (68) e TCE-PE 2025 (76) não tinham sobreposição com `radar_ai_training_examples`. Por isso, o exportador exclui qualquer `published_question_id` já usado no treinamento e seleciona somente registros publicados, com direitos aceitos, publicação oficial confirmada, gabarito e proveniência completos.
+A consulta de sobreposição encontrou 6 questões PCPR já referenciadas em exemplos Radar AI; CPNU 2 (86), DATAPREV 2026 (68) e TCE-PE 2025 (76) não tinham sobreposição com `radar_ai_training_examples`. O exportador exclui qualquer `published_question_id` já usado no treinamento e seleciona somente registros publicados, com direitos aceitos, publicação oficial confirmada, gabarito e proveniência completos.
 
 Há também 629 registros de questões importadas ainda não publicadas/sem liberação de direitos no catálogo de questões. Eles não são candidatos a este benchmark e não são alterados.
+
+## Amostra piloto e limites
+
+Com `--limit 30`, a seleção determinística distribui os casos pelos três grupos com volume suficiente: CPNU 2 (Seguridade Social), TCE-PE 2025 (Contas Públicas) e DATAPREV 2026 (Administração e Governança). Todos pertencem à banca FGV. Portanto, este piloto **não permite comparar bancas** nem estimar qualidade geral do produto. As 6 questões PCPR ficam fora por sobreposição conhecida com exemplos de treinamento; os demais grupos pequenos não entram na amostra de 30.
+
+O campo `topic` da base contém em muitos registros apenas `Provas anteriores`; não deve ser tratado como classificação temática confiável. O revisor especialista deve validar ou corrigir a classificação a partir do conteúdo oficial, sem modificar a transcrição.
 
 ## Exportador
 
@@ -21,17 +27,18 @@ Há também 629 registros de questões importadas ainda não publicadas/sem libe
 - Preserva literalmente enunciado e alternativas do registro oficial; não corrige OCR nem normaliza pontuação.
 - Mantém o pacote no diretório local ignorado `.cache/`, com permissões restritas.
 - Marca todos os casos como `test`, nunca `train`, e deixa revisões vazias.
+- O script usa uma credencial privilegiada do Supabase, mas restringe as chamadas HTTP a `GET` e `HEAD`; a chave deve permanecer somente no ambiente local e nunca ser enviada ao repositório, logs ou pacote exportado.
 
 ## Fluxo de avaliação
 
 1. Revisar a transcrição visualmente contra o PDF oficial, sem editar o texto do pacote. Divergências retornam à quarentena do banco, fora do benchmark.
-2. Gerar uma resposta do Professor IA para cada questão, guardando versão do modelo, prompt, fontes recuperadas e resposta exata no snapshot de avaliação.
+2. Gerar uma resposta do Professor IA para cada questão, sem incluir `goldAnswerKey` no prompt. Guardar versão do modelo, prompt, fontes recuperadas, resposta exata e hashes no snapshot de avaliação.
 3. Um especialista no assunto verifica o gabarito, a fidelidade da explicação e a classificação contra a fonte oficial.
 4. Um revisor pedagógico independente verifica fidelidade da explicação e qualidade da análise dos distratores.
-5. A fidelidade da explicação só passa com concordância dos dois revisores.
+5. Cada revisor registra o hash da resposta exata que avaliou. A fidelidade da explicação só passa com concordância dos dois revisores.
 6. Só após as revisões serem efetivamente realizadas o pacote pode ser convertido para o contrato `runHumanReviewedTutorBenchmark`.
 
-Os campos `reviewerId`, `reviewedAt` e as avaliações começam vazios. O exportador não inventa revisores nem aprova conteúdo. Não divulgar taxa de qualidade até haver respostas reais do modelo e avaliações humanas completas.
+Os campos `reviewerId`, `reviewedAt`, `reviewedResponseSha256`, avaliações e resposta do tutor começam vazios. O exportador não inventa respostas, revisores nem aprova conteúdo. Não divulgar taxa de qualidade até haver respostas reais do modelo e avaliações humanas completas.
 
 ## Separação de treinamento e teste
 
