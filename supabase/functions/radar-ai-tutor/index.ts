@@ -336,9 +336,6 @@ Deno.serve(async (req: Request) => {
       candidateId: reviewCandidate.id,
       message: "Sua explicação foi registrada para revisão humana. Ela só será exibida após aprovação explícita de todas as afirmações.",
       source: { id: sourceId, title, url: sourceUrl },
-      sourceSnapshotSha256,
-      validation: validation.metrics,
-      claimEvidenceReview: validation.claimEvidenceReview,
       limitations: [
         "As citações são verificadas por correspondência literal; isso não prova que a fonte implique logicamente cada afirmação.",
         "A justificativa do banco é a base disponível; a resposta não substitui a conferência da prova e da fonte oficial.",
