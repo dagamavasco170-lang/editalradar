@@ -1,7 +1,7 @@
--- Human claim/evidence review authorization, aggregation and immutability.
+-- Human claim/evidence review authorization, decision semantics, aggregation and immutability.
 -- Local Supabase database test only; fixture rows are rolled back.
 begin;
-select plan(11);
+select plan(18);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -30,6 +30,30 @@ select '55555555-5555-5555-5555-555555555555'::uuid,id,'33333333-3333-3333-3333-
   '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada. O prazo é de 10 dias."}'::jsonb,
   repeat('a',64)
 from public.study_questions where exam_name='ER claim review fixture';
+
+insert into public.radar_ai_tutor_candidates
+  (id,question_id,created_by,request_sha256,answer,source_snapshot,source_snapshot_sha256)
+select '66666666-6666-6666-6666-666666666666'::uuid,id,'33333333-3333-3333-3333-333333333333'::uuid,repeat('c',64),
+  '{"text":"Candidata para testar revisão substitutiva.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada."}]},{"text":"O prazo é de 10 dias.","evidence":[{"sourceId":"question:fixture","quote":"O prazo é de 10 dias."}]}]}'::jsonb,
+  '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada. O prazo é de 10 dias."}'::jsonb,
+  repeat('c',64)
+from public.study_questions where exam_name='ER claim review fixture';
+
+insert into public.radar_ai_tutor_candidates
+  (id,question_id,created_by,request_sha256,answer,source_snapshot,source_snapshot_sha256)
+select '77777777-7777-7777-7777-777777777777'::uuid,id,'33333333-3333-3333-3333-333333333333'::uuid,repeat('d',64),
+  '{"text":"Candidata sem evidência verificável.","claims":[{"text":"Afirmação sem citação.","evidence":[]}]}'::jsonb,
+  '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada. O prazo é de 10 dias."}'::jsonb,
+  repeat('d',64)
+from public.study_questions where exam_name='ER claim review fixture';
+
+insert into public.radar_ai_tutor_candidates
+  (id,question_id,created_by,request_sha256,answer,source_snapshot,source_snapshot_sha256)
+select '88888888-8888-8888-8888-888888888888'::uuid,id,'33333333-3333-3333-3333-333333333333'::uuid,repeat('e',64),
+  '{"text":"Candidata que exige especialista.","claims":[{"text":"Afirmação que exige interpretação especializada.","evidence":[]}]}'::jsonb,
+  '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada. O prazo é de 10 dias."}'::jsonb,
+  repeat('e',64)
+from public.study_questions where exam_name='ER claim review fixture';
 reset role;
 
 set local role authenticated;
@@ -57,6 +81,55 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated","app_metadata":{"role":"admin"}}';
 set local request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+
+select throws_ok(
+  $$select public.review_radar_ai_tutor_claim('77777777-7777-7777-7777-777777777777',0,'supported','')$$,
+  '22023',
+  'A evidência da afirmação não corresponde literalmente ao snapshot imutável.',
+  'a claim without literal evidence cannot be marked supported'
+);
+select is(
+  (select public.review_radar_ai_tutor_claim(
+    '77777777-7777-7777-7777-777777777777',0,'insufficient_evidence',
+    'A candidata não apresenta citação verificável para esta afirmação.'
+  )->>'status'),
+  'insufficient_evidence',
+  'reviewer can record insufficient evidence when a claim has no citation'
+);
+select is(
+  (select public.review_radar_ai_tutor_claim(
+    '88888888-8888-8888-8888-888888888888',0,'needs_specialist_review',
+    'A afirmação exige análise normativa especializada antes de qualquer liberação.'
+  )->>'status'),
+  'specialist_review_required',
+  'reviewer can escalate a claim with missing evidence to specialist review'
+);
+
+select is(
+  (select public.review_radar_ai_tutor_claim('66666666-6666-6666-6666-666666666666',0,'supported','')->>'status'),
+  'pending',
+  'one supported claim does not approve a multi-claim answer'
+);
+select throws_ok(
+  $$select public.review_radar_ai_tutor_claim('66666666-6666-6666-6666-666666666666',0,'contradicted','')$$,
+  '22023',
+  'Registre uma justificativa de pelo menos 20 caracteres para esta decisão.',
+  'negative decision requires a rationale'
+);
+select is(
+  (select public.review_radar_ai_tutor_claim(
+    '66666666-6666-6666-6666-666666666666',0,'contradicted',
+    'A citação literal não sustenta esta afirmação no contexto apresentado.'
+  )->>'decision_version'),
+  '2',
+  'a changed decision appends a higher version instead of overwriting the prior event'
+);
+select is(
+  (select public.review_radar_ai_tutor_claim('66666666-6666-6666-6666-666666666666',1,'supported','')->>'status'),
+  'rejected',
+  'a contradicted claim prevents aggregate approval even when every claim is reviewed'
+);
+
 select is(
   (select public.review_radar_ai_tutor_claim('55555555-5555-5555-5555-555555555555',0,'supported','')->>'status'),
   'pending',
@@ -74,6 +147,12 @@ select throws_ok(
   '55000',
   'Eventos de revisão são append-only e não podem ser alterados ou excluídos.',
   'review events cannot be updated'
+);
+select throws_ok(
+  $$delete from public.radar_ai_tutor_claim_review_events$$,
+  '55000',
+  'Eventos de revisão são append-only e não podem ser alterados ou excluídos.',
+  'review events cannot be deleted'
 );
 select throws_ok(
   $$update public.radar_ai_tutor_candidates set source_snapshot='{}'::jsonb$$,
