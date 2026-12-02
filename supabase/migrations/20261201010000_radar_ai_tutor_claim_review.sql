@@ -160,7 +160,7 @@ begin
   end if;
 
   v_claim_count := jsonb_array_length(v_candidate.answer->'claims');
-  if p_claim_index < 0 or p_claim_index >= v_claim_count then
+  if p_claim_index is null or p_claim_index < 0 or p_claim_index >= v_claim_count then
     raise exception 'Índice de afirmação inválido.' using errcode = '22023';
   end if;
 
