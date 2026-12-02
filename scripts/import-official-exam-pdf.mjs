@@ -1246,7 +1246,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
     const recoverPageByColumns = pageNumber => {
       const dpi = 240;
       const info = command("pdfinfo", ["-f", String(pageNumber), "-l", String(pageNumber), pdfPath]);
-      const size = info.match(new RegExp("Page\s+" + pageNumber + "\s+size:\s+([0-9.]+)\s+x\s+([0-9.]+)\s+pts"));
+      const size = info.match(new RegExp("Page\\s+" + pageNumber + "\\s+size:\\s+([0-9.]+)\\s+x\\s+([0-9.]+)\\s+pts"));
       if (!size) return [];
       const width = Math.ceil(Number(size[1]) * dpi / 72);
       const height = Math.ceil(Number(size[2]) * dpi / 72);
