@@ -2,18 +2,9 @@
 name: Gerar e revisar questões automaticamente
 
 on:
-  schedule:
-    # Primeira execução às 07:30 e segunda tentativa de recuperação às 19:30 (Brasília).
-    # O limite de oito execuções no banco continua impedindo chamadas extras de IA.
-    - cron: "30 10 * * *"
-    - cron: "30 22 * * *"
+  # Automação de questões de estudo pausada: execução somente manual enquanto a IA
+  # é migrada para usar exclusivamente questões oficiais e conteúdo do banco validado.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/question-automation.yml"
-      - ".github/scripts/question-automation.mjs"
-      - "supabase/functions/question-factory/**"
 
 permissions:
   contents: read
