@@ -1433,17 +1433,14 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     });
   }
   const selected = [...unique.values()];
-  const explicitFilter = filterSourcesByConfiguredUrls(
-    selected,
-    process.env.EXAM_IMPORT_SOURCE_FILTER || ""
-  );
-  return explicitFilter.slice(0, MAX_SOURCE_PAGES);
+  const filteredSources = filterSourcesByConfiguredUrls(selected, explicitFilter);
+  return filteredSources.slice(0, MAX_SOURCE_PAGES);
 }
 
 export function shouldDiscoverOfficialCatalogSources(rows, filterValue = "") {
   const allowed = [...new Set(
     String(filterValue || "")
-      .split(/[;,\\r\\n]+/)
+      .split(/[;,\r\n]+/)
       .map(value => safeOfficialUrl(value.trim()))
       .filter(Boolean)
   )];
