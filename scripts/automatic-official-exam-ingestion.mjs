@@ -2285,6 +2285,25 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     } else {
       report.readyToPublish += output.length;
     }
+    diagnostic.questionTranscriptionAudit = questions
+      .filter(question => [28, 35, 36].includes(Number(question.source_question_number)))
+      .map(question => ({
+        questionNumber: Number(question.source_question_number),
+        sourcePage: Number(question.source_page),
+        prompt: String(question.prompt ?? ""),
+        options: Array.isArray(question.options)
+          ? question.options.map(option => ({
+            id: String(option?.id ?? ""),
+            text: String(option?.text ?? "")
+          }))
+          : [],
+        extractionStatus: String(question.extraction_status || "not_marked"),
+        extractionFlags: Array.isArray(question.extraction_flags) ? question.extraction_flags : [],
+        ocrUsed: Boolean(question.ocr_used),
+        ocrConfidence: Number(question.ocr_confidence) || 0,
+        ocrFailed: Boolean(question.ocr_failed),
+        ocrPages: [...new Set(question.ocr_pages || [Number(question.source_page)])]
+      }));
     report.processedDocuments += 1;
     report.questionsExtracted += questions.length;
     diagnostic.stage = "completed";
