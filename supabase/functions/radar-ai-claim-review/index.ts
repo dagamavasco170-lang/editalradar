@@ -27,6 +27,7 @@ async function requireAdmin(req: Request) {
   if (data.user.app_metadata?.role !== "admin") throw new Error("Acesso restrito a administradores.");
   return {
     user: data.user,
+    userClient,
     service: createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } }),
   };
 }
@@ -87,7 +88,7 @@ Deno.serve(async (req: Request) => {
         || (decision !== "supported" && rationale.length < 20)) {
         return json({ error: "Dados da revisão inválidos. Decisões diferentes de 'sustentada' exigem justificativa de pelo menos 20 caracteres." }, 400);
       }
-      const { data, error } = await actor.service.rpc("review_radar_ai_tutor_claim", {
+      const { data, error } = await actor.userClient.rpc("review_radar_ai_tutor_claim", {
         p_candidate_id: candidateId,
         p_claim_index: claimIndex,
         p_decision: decision,
