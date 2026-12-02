@@ -133,7 +133,7 @@ Deno.serve(async (req: Request) => {
     if (question.origin === "exam_import") {
       const { data: importReview, error: importReviewError } = await actor.service
         .from("study_exam_question_imports")
-        .select("status,rights_review_status,rights_basis,official_release_verified,published_question_id,source_document_sha256,source_page,source_question_number,source_url,exam_pdf_url,source_fingerprint,prompt,options,suggested_answer,reviewed_by,reviewed_at,auto_reviewed_at,auto_validation_score,auto_validation_evidence,automation_run_id,gabarito_source_url,gabarito_document_sha256")
+        .select("status,rights_review_status,rights_basis,official_release_verified,published_question_id,source_document_sha256,source_page,source_question_number,source_url,exam_pdf_url,fingerprint,prompt,options,suggested_answer,reviewed_by,reviewed_at,auto_reviewed_at,auto_validation_score,auto_validation_evidence,automation_run_id,gabarito_source_url,gabarito_document_sha256")
         .eq("published_question_id", questionId)
         .maybeSingle();
       if (importReviewError) throw importReviewError;
