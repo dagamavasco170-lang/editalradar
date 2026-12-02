@@ -36,9 +36,28 @@ function createReadOnlyClient() {
   if (url !== PROJECT_URL || !key) {
     throw new Error("Configure SUPABASE_URL do projeto EditalRadar e SUPABASE_SERVICE_ROLE_KEY.");
   }
+
+  // The service-role credential is privileged. Enforce GET/HEAD at the HTTP
+  // boundary so this export command cannot mutate Supabase even if a future
+  // refactor accidentally adds an insert/update/upsert/delete call.
+  const readOnlyFetch = (input, init = {}) => {
+    const method = String(init.method || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      throw new Error(`Exportação somente leitura bloqueou método HTTP ${method}.`);
+    }
+    const requestUrl = input instanceof Request ? input.url : String(input);
+    if (!requestUrl.startsWith(PROJECT_URL + "/")) {
+      throw new Error("Exportação bloqueou uma URL fora do projeto Supabase EditalRadar.");
+    }
+    return fetch(input, init);
+  };
+
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-    global: { headers: { "X-EditalRadar-Tool": "human-review-pack-read-only-export" } },
+    global: {
+      fetch: readOnlyFetch,
+      headers: { "X-EditalRadar-Tool": "human-review-pack-read-only-export" },
+    },
   });
 }
 
@@ -80,6 +99,7 @@ async function main() {
     byExam: pack.selection.byExam,
     excludedTrainingOverlap: usedQuestionIds.length,
     databaseWrites: 0,
+    httpMethodsAllowed: ["GET", "HEAD"],
   }, null, 2) + "\n");
 }
 
