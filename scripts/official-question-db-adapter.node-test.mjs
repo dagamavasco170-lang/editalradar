@@ -13,7 +13,7 @@ const question = {
 const importReview = {
   status: "published", rights_review_status: "accepted", rights_basis: "official_publication", official_release_verified: true,
   published_question_id: 501, source_document_sha256: "b".repeat(64), source_page: 3, source_question_number: 17,
-  source_url: question.source_url, exam_pdf_url: question.source_url, source_fingerprint: question.source_fingerprint,
+  source_url: question.source_url, exam_pdf_url: question.source_url, fingerprint: question.source_fingerprint,
   prompt: question.prompt, options: question.options, suggested_answer: "a",
   reviewed_by: "admin-user", reviewed_at: "2026-12-01T12:00:00Z"
 };
