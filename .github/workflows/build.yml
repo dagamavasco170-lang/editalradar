@@ -194,6 +194,7 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: xrdtqbatynoofkjtjgeq
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -210,6 +211,31 @@ jobs:
         run: supabase functions deploy radar-ai-claim-review --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
       - name: Publicar tutor fundamentado
         run: supabase functions deploy radar-ai-tutor --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Confirmar que as Edge Functions recusam chamadas sem JWT de usuário
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Configure a variável pública VITE_SUPABASE_PUBLISHABLE_KEY no GitHub."; exit 1; }
+          for function_name in radar-ai-claim-review radar-ai-tutor; do
+            response_file="$RUNNER_TEMP/${function_name}-unauthenticated.json"
+            status="$(curl --silent --show-error --max-time 20 \
+              --output "$response_file" \
+              --write-out '%{http_code}' \
+              --request POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/${function_name}" \
+              --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+              --header 'Content-Type: application/json' \
+              --data '{}')"
+            case "$status" in
+              401|403)
+                echo "PASS · $function_name rejeitou chamada sem JWT de usuário (HTTP $status)"
+                ;;
+              *)
+                echo "::error::$function_name aceitou ou falhou inesperadamente sem JWT de usuário (HTTP $status)."
+                head -c 300 "$response_file" || true
+                exit 1
+                ;;
+            esac
+          done
 
   deploy:
     name: Publicar no GitHub Pages
