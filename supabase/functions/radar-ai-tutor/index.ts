@@ -234,13 +234,9 @@ Deno.serve(async (req: Request) => {
     if (existingCandidate && existingCandidate.status !== "invalidated") {
       if (existingCandidate.source_snapshot_sha256 !== sourceSnapshotSha256) {
         const { data: invalidatedCandidate, error: invalidateError } = await actor.service
-          .from("radar_ai_tutor_candidates")
-          .update({ status: "invalidated", finalized_at: new Date().toISOString() })
-          .eq("id", existingCandidate.id)
-          .select("id")
-          .maybeSingle();
+          .rpc("invalidate_radar_ai_tutor_candidate", { p_candidate_id: existingCandidate.id });
         if (invalidateError) throw invalidateError;
-        if (!invalidatedCandidate) throw new Error("Não foi possível invalidar a candidata baseada em uma fonte desatualizada.");
+        if (invalidatedCandidate !== true) throw new Error("Não foi possível invalidar a candidata baseada em uma fonte desatualizada.");
         return json({
           status: "invalidated",
           error: "A fonte ou o conteúdo da questão mudou desde a geração desta candidata. A resposta anterior não será liberada.",
