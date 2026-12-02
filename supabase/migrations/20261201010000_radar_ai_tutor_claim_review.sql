@@ -7,7 +7,7 @@ create table if not exists public.radar_ai_tutor_candidates (
   question_id bigint not null references public.study_questions(id) on delete restrict,
   created_by uuid not null references auth.users(id) on delete restrict,
   request_sha256 text not null check (request_sha256 ~ '^[0-9a-f]{64}$'),
-  answer jsonb not null check (jsonb_typeof(answer) = 'object')
+  answer jsonb not null check (jsonb_typeof(answer) = 'object'),
   source_snapshot jsonb not null check (jsonb_typeof(source_snapshot) = 'object'),
   source_snapshot_sha256 text not null check (source_snapshot_sha256 ~ '^[0-9a-f]{64}$'),
   validator_assessment text not null default 'literal-match-only; semantic-entailment-not-evaluated'
@@ -92,12 +92,12 @@ create or replace function public.prevent_radar_ai_tutor_review_event_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   raise exception 'Eventos de revisão são append-only e não podem ser alterados ou excluídos.'
     using errcode = '55000';
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_review_events_append_only
 before update or delete on public.radar_ai_tutor_claim_review_events
@@ -294,7 +294,7 @@ create or replace function public.prevent_radar_ai_tutor_candidate_source_mutati
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   if new.question_id is distinct from old.question_id
      or new.created_by is distinct from old.created_by
@@ -308,7 +308,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_candidate_source_immutable
 before update on public.radar_ai_tutor_candidates
@@ -318,12 +318,12 @@ create or replace function public.prevent_radar_ai_tutor_review_event_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   raise exception 'Eventos de revisão são append-only e não podem ser alterados ou excluídos.'
     using errcode = '55000';
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_review_events_append_only
 before update or delete on public.radar_ai_tutor_claim_review_events
@@ -526,7 +526,7 @@ create or replace function public.prevent_radar_ai_tutor_candidate_source_mutati
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   if new.question_id is distinct from old.question_id
      or new.created_by is distinct from old.created_by
@@ -541,7 +541,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_candidate_source_immutable
 before update on public.radar_ai_tutor_candidates
@@ -551,12 +551,12 @@ create or replace function public.prevent_radar_ai_tutor_review_event_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   raise exception 'Eventos de revisão são append-only e não podem ser alterados ou excluídos.'
     using errcode = '55000';
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_review_events_append_only
 before update or delete on public.radar_ai_tutor_claim_review_events
@@ -753,7 +753,7 @@ create or replace function public.prevent_radar_ai_tutor_candidate_source_mutati
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   if new.question_id is distinct from old.question_id
      or new.created_by is distinct from old.created_by
@@ -767,7 +767,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_candidate_source_immutable
 before update on public.radar_ai_tutor_candidates
@@ -777,12 +777,12 @@ create or replace function public.prevent_radar_ai_tutor_review_event_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   raise exception 'Eventos de revisão são append-only e não podem ser alterados ou excluídos.'
     using errcode = '55000';
 end;
-$;
+$$;
 
 create trigger radar_ai_tutor_review_events_append_only
 before update or delete on public.radar_ai_tutor_claim_review_events
