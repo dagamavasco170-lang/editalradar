@@ -171,7 +171,7 @@ begin
              from jsonb_array_elements(v_claim->'evidence') evidence
             where coalesce(evidence->>'sourceId','') <> coalesce(v_candidate.source_snapshot->>'id','')
                or char_length(coalesce(evidence->>'quote','')) < 8
-               or position(evidence->>'quote' in v_source_text) = 0
+               or position((evidence->>'quote') in coalesce(v_source_text, '')) = 0
          )
        else true
      end then
