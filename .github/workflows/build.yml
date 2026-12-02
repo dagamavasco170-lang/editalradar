@@ -118,6 +118,8 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.4.0
+      - name: Inicializar configuração do Supabase
+        run: supabase init
       - name: Validar versões atuais do histórico remoto (somente leitura)
         run: |
           migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD")"
@@ -181,10 +183,91 @@ jobs:
           supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD"
           supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD"
 
+  supabase-functions:
+    name: Publicar Edge Functions no Supabase
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build, supabase-migrations]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: xrdtqbatynoofkjtjgeq
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validar credencial do Supabase
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Configure o secret SUPABASE_ACCESS_TOKEN no GitHub."; exit 1; }
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.4.0
+      - name: Publicar revisão humana de afirmações
+        run: supabase functions deploy radar-ai-claim-review --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Publicar tutor fundamentado
+        run: supabase functions deploy radar-ai-tutor --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Bloquear geração genérica do question factory
+        run: supabase functions deploy question-factory --use-api --yes --no-verify-jwt --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Confirmar que as Edge Functions recusam chamadas sem JWT de usuário
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Configure a variável pública VITE_SUPABASE_PUBLISHABLE_KEY no GitHub."; exit 1; }
+          for function_name in radar-ai-claim-review radar-ai-tutor; do
+            response_file="$RUNNER_TEMP/${function_name}-unauthenticated.json"
+            request_body='{}'
+            if [ "$function_name" = "radar-ai-tutor" ]; then
+              # Valid input reaches the tutor's auth gate before any protected DB read.
+              request_body='{"questionId":1,"message":"oi"}'
+            fi
+            status="$(curl --silent --show-error --max-time 20 \
+              --output "$response_file" \
+              --write-out '%{http_code}' \
+              --request POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/${function_name}" \
+              --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+              --header 'Content-Type: application/json' \
+              --data "$request_body")"
+            case "$status" in
+              401|403)
+                echo "PASS · $function_name rejeitou chamada sem JWT de usuário (HTTP $status)"
+                ;;
+              *)
+                echo "::error::$function_name aceitou ou falhou inesperadamente sem JWT de usuário (HTTP $status)."
+                head -c 300 "$response_file" || true
+                exit 1
+                ;;
+            esac
+          done
+      - name: Confirmar bloqueio da geração genérica antes de qualquer acesso a dados
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in scheduled generate; do
+            response_file="$RUNNER_TEMP/question-factory-$mode.json"
+            status="$(curl --silent --show-error --max-time 20 \
+              --output "$response_file" \
+              --write-out '%{http_code}' \
+              --request POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/question-factory" \
+              --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+              --header 'Content-Type: application/json' \
+              --data "{\"mode\":\"$mode\"}")"
+            if [ "$status" != "410" ] || ! grep -q 'OFFICIAL_PDF_FIDELITY_POLICY' "$response_file"; then
+              echo "::error::question-factory não bloqueou o modo $mode antes da geração (HTTP $status)."
+              head -c 300 "$response_file" || true
+              exit 1
+            fi
+            echo "PASS · question-factory rejeitou $mode antes de autenticar/consultar dados (HTTP 410)"
+          done
+
   deploy:
     name: Publicar no GitHub Pages
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [build, supabase-migrations]
+    needs: [build, supabase-migrations, supabase-functions]
     permissions:
       contents: read
       pages: write

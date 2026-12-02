@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isTrustedHost, resolveTrustedRedirect } from "../.github/scripts/question-automation.mjs";
+import { GENERAL_WEB_QUESTION_GENERATION_ENABLED, isTrustedHost, resolveTrustedRedirect, shouldRunGeneralWebQuestionGeneration } from "../.github/scripts/question-automation.mjs";
 
 test("aceita as obras de domínio público cadastradas no Wikisource", () => {
   assert.equal(isTrustedHost("https://pt.wikisource.org/wiki/O_Cortiço/I"), true);
@@ -43,4 +43,10 @@ test("não permite redirecionamento com credenciais embutidas", () => {
     () => resolveTrustedRedirect("https://pt.wikipedia.org/wiki/Matemática", "https://user:pass@pt.wikipedia.org/wiki/Matemática"),
     /domínio não autorizado/
   );
+});
+
+
+test("pausa a geração de questões por fontes web até a transcrição oficial de PDFs", () => {
+  assert.equal(GENERAL_WEB_QUESTION_GENERATION_ENABLED, false);
+  assert.equal(shouldRunGeneralWebQuestionGeneration(), false);
 });

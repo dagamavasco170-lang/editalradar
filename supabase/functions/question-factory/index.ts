@@ -5,6 +5,7 @@ import { createGeminiRequestRateLimiter, selectScheduledTopics } from "./gemini-
 import { repairSpacingCandidates, validateSpacingRepairRequest } from "./spacing-repair.ts";
 import { extractReadableSourceText } from "./source-utils.ts";
 import { buildRadarOperationReview } from "./operation-learning.js";
+import { isQuestionFactoryModeAllowed } from "./generation-policy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1066,6 +1067,12 @@ Deno.serve(async (req: Request) => {
 
   const mode = body?.mode === "scheduled" ? "scheduled" : body?.mode === "generate" ? "generate" : body?.mode === "repair_spacing" ? "repair_spacing" : "";
   if (!mode) return json({ error: "Modo de execução inválido." }, 400);
+  if (!isQuestionFactoryModeAllowed(mode)) {
+    return json({
+      error: "A geração genérica de questões está desativada pela política de fidelidade a PDFs oficiais.",
+      code: "OFFICIAL_PDF_FIDELITY_POLICY"
+    }, 410);
+  }
 
   let actor: { userId: string | null; scheduled: boolean };
   try {
