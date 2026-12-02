@@ -87,3 +87,25 @@ A persistência deve ser append-only e protegida por políticas RLS e função/e
 ## Limites desta entrega
 
 Este documento especifica o fluxo e os critérios de aceite. Não implementa tela, endpoint de decisão, tabela, migration, política RLS, aprovação automática ou alteração do comportamento público do tutor.
+
+
+## Implementação inicial na PR #382
+
+A implementação inicial foi adicionada à branch da PR, ainda sem deploy ou migration aplicada:
+
+- `radar_ai_tutor_candidates` armazena a resposta candidata, snapshot da fonte, hash do snapshot, hash da solicitação e estado agregado.
+- `radar_ai_tutor_claim_review_events` registra decisões individuais com versão crescente por afirmação.
+- O RPC `review_radar_ai_tutor_claim` valida papel administrativo, impede auto-revisão, exige justificativa para decisões negativas/inconclusivas, confere novamente a correspondência literal das evidências e calcula o estado agregado.
+- RLS fica habilitado sem políticas de acesso direto para `anon` ou `authenticated`; a fila é lida pela Edge Function com service role após autenticação administrativa. A decisão passa pelo RPC, que deriva o revisor de `auth.uid()`.
+- Triggers impedem mutação do conteúdo/snapshot e alteração/exclusão de eventos de revisão.
+- A tela administrativa `RadarAiClaimReviewAdmin` apresenta cada afirmação, citações e snapshot para revisão individual.
+- O tutor retém a resposta enquanto estiver pendente. A resposta só é entregue ao mesmo usuário depois de todas as afirmações receberem decisão `supported`; estados reprovados ou inconclusivos não liberam o texto.
+- Para localizar a solicitação sem persistir a pergunta do estudante, é armazenado somente SHA-256 de `questionId + mensagem`. O histórico da conversa não é persistido.
+- Antes de liberar uma resposta aprovada, o tutor recalcula o hash do snapshot atual e exige igualdade com o snapshot revisado.
+
+### Limitações que ainda exigem validação
+
+- A migration e os testes pgTAP foram adicionados ao repositório, mas precisam ser executados no CI/local Supabase antes de qualquer aplicação.
+- A Edge Function e a interface precisam passar por lint/build, testes de autorização e teste manual integrado com contas separadas (estudante, administrador e autor).
+- O fluxo é uma revisão humana assistida; não existe avaliação automática de implicação semântica.
+- Nenhuma migration foi aplicada em produção e nenhuma Edge Function foi publicada.
