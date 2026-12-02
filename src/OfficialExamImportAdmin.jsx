@@ -56,7 +56,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   try{
    const {data,error}=await authClient.from("study_exam_question_imports")
     .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,auto_validation_evidence,status,review_notes,created_at")
-    .in("status",["pending","quarantined"]).is("reviewed_by",null).order("created_at",{ascending:false}).limit(500);
+    .in("status",["pending","quarantined"]).is("reviewed_by",null).order("created_at",{ascending:false}).limit(1000);
    if(error)throw error;
    const hydrated=await Promise.all((data||[]).map(async row=>{
     const evidencePaths=Array.isArray(row.auto_validation_evidence?.proofQuestionPageImagePaths)
