@@ -86,14 +86,39 @@ function buildTutorSnapshot(question, answerRow) {
     question.exam_year || "",
     "Questão " + question.id,
   ].filter(Boolean).join(" · ");
-  const explanation = String(answerRow.explanation || question.explanation || "").trim();
+  const explanation = String(answerRow.explanation || question.explanation || "");
   const sourceText = [
     "Enunciado: " + String(question.prompt || ""),
     "Alternativas: " + options.map(option => option.id + ") " + option.text).join(" | "),
     "Gabarito cadastrado: " + answerLabel + (correctOption ? " — " + correctOption.text : ""),
     "Justificativa cadastrada: " + explanation,
   ].join("\n");
-  const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText, officialContext: null };
+
+  // Reproduce the exact official-question context serialized by
+  // buildOfficialQuestionContext() in official-question-context.js. The tutor's
+  // immutable candidate hash includes this field, so the fixture must not omit it.
+  const officialContextItem = {
+    id: String(question.id),
+    subject: String(question.discipline || "").trim(),
+    topic: String(question.topic || "").trim(),
+    exam: String(question.exam_name || "").trim(),
+    board: String(question.board || "").trim(),
+    year: Number(question.exam_year || question.examYear) || null,
+    statement: String(question.prompt ?? ""),
+    options: Array.isArray(question.options)
+      ? question.options.map(option => String(option?.text ?? option?.label ?? option?.value ?? ""))
+      : [],
+    answer: correctOption.text,
+    explanation: String(answerRow.explanation || question.explanation || ""),
+    provenance: {
+      sourceUrl: sourceUrl.trim(),
+      documentSha256: String(question.source_document_sha256 || "").trim(),
+      page: Number(question.source_page),
+      questionNumber: Number(question.source_question_number),
+    },
+  };
+  const officialContext = JSON.stringify([officialContextItem]);
+  const sourceSnapshot = { id: sourceId, title, url: sourceUrl, text: sourceText, officialContext };
   return { sourceId, sourceUrl, title, sourceText, sourceSnapshot };
 }
 
