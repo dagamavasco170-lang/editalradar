@@ -25,6 +25,28 @@ describe("plano adaptativo",()=>{
   const sumFor=subject=>result.filter(row=>row.subject===subject).reduce((sum,row)=>sum+row.minutes,0);
   expect(sumFor("Português")).toBeGreaterThan(sumFor("Direito"));
  });
+ it("uses the canonical learner profile instead of recalculating conflicting attempt statistics",()=>{
+  const learningProfile={
+   topics:[
+    {topicKey:"Português::Crase",subject:"Português",totalAttempts:10,weightedAccuracy:0.9},
+    {topicKey:"Direito::Legalidade",subject:"Direito",totalAttempts:10,weightedAccuracy:0.1},
+   ],
+   recommendations:[
+    {topicKey:"Português::Crase",subject:"Português",priority:0.2},
+    {topicKey:"Direito::Legalidade",subject:"Direito",priority:1.8},
+   ],
+  };
+  const result=buildAdaptiveStudySessions({
+   subjects:["Português","Direito"],questions,hours:4,days:["Seg"],
+   attempts:[{questionId:"q1",correct:false,at:"2026-11-26"},{questionId:"q2",correct:true,at:"2026-11-26"}],
+   learningProfile,
+  });
+  const bySubject=Object.fromEntries(result.map(row=>[row.subject,row]));
+  expect(bySubject.Direito.accuracy).toBe(10);
+  expect(bySubject.Português.accuracy).toBe(90);
+  expect(bySubject.Direito.minutes).toBeGreaterThan(bySubject.Português.minutes);
+  expect(result.reduce((sum,row)=>sum+row.minutes,0)).toBe(240);
+ });
  it("does not blend overlapping discipline names",()=>{
   const result=buildAdaptiveStudySessions({subjects:["Direito","Direito Administrativo"],questions:[{id:"q",discipline:"Direito Administrativo"}],attempts:[{questionId:"q",correct:false,at:"2026-11-26"}],hours:4,days:["Seg"]});
   const admin=result.filter(row=>row.subject==="Direito Administrativo").reduce((sum,row)=>sum+row.minutes,0);
