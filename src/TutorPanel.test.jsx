@@ -62,6 +62,7 @@ describe("Professor IA panel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Perguntar ao professor/ }));
     expect(await screen.findByText("Sua explicação está aguardando revisão humana.")).toBeTruthy();
     expect(screen.queryByText("Esta resposta não pode ser exibida.")).toBeNull();
+    expect(screen.getByRole("button", { name: /Verificar se a explicação foi aprovada/ })).toBeTruthy();
   });
 
   it("does not render an unvalidated response", async () => {
