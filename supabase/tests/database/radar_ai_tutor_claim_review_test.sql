@@ -24,8 +24,8 @@ select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_claim_r
 
 set local role service_role;
 insert into public.radar_ai_tutor_candidates
-  (question_id,created_by,answer,source_snapshot,source_snapshot_sha256)
-select id,'33333333-3333-3333-3333-333333333333',
+  (id,question_id,created_by,answer,source_snapshot,source_snapshot_sha256)
+select '55555555-5555-5555-5555-555555555555','33333333-3333-3333-3333-333333333333'::uuid,'33333333-3333-3333-3333-333333333333',
   '{"text":"A afirmação é que a alternativa A está indicada.","claims":[{"text":"A alternativa A está indicada.","evidence":[{"sourceId":"question:fixture","quote":"A alternativa A está indicada."}]}]}'::jsonb,
   '{"id":"question:fixture","title":"Fixture","url":"https://example.com/claim-review","text":"A alternativa A está indicada."}'::jsonb,
   repeat('a',64)
@@ -36,7 +36,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}';
 set local request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
 select throws_ok(
-  $$select public.review_radar_ai_tutor_claim(id,0,'supported','') from public.radar_ai_tutor_candidates$$,
+  $$select public.review_radar_ai_tutor_claim('55555555-5555-5555-5555-555555555555',0,'supported','')$$,
   '42501',
   'O autor da resposta não pode revisar a própria resposta.',
   'candidate author cannot review their own answer'
