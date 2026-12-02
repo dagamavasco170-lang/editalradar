@@ -11,15 +11,26 @@ const validCase = {
     questionNumber: 12,
   },
   reviewers: [
-    { role: "subject-matter-expert", reviewerId: "reviewer-law-01", reviewedAt: "2026-12-01T10:00:00.000Z" },
-    { role: "pedagogical-reviewer", reviewerId: "reviewer-ped-01", reviewedAt: "2026-12-01T11:00:00.000Z" },
+    {
+      role: "subject-matter-expert",
+      reviewerId: "reviewer-law-01",
+      reviewedAt: "2026-12-01T10:00:00.000Z",
+      assessment: {
+        answerKeyCorrect: true,
+        explanationFaithful: true,
+        classificationCorrect: true,
+      },
+    },
+    {
+      role: "pedagogical-reviewer",
+      reviewerId: "reviewer-ped-01",
+      reviewedAt: "2026-12-01T11:00:00.000Z",
+      assessment: {
+        explanationFaithful: true,
+        distractorsValid: true,
+      },
+    },
   ],
-  assessment: {
-    answerKeyCorrect: true,
-    explanationFaithful: true,
-    distractorsValid: true,
-    classificationCorrect: true,
-  },
   metadata: {
     discipline: "Direito Constitucional",
     topic: "Administração Pública",
@@ -29,7 +40,7 @@ const validCase = {
 };
 
 describe("human-reviewed tutor benchmark", () => {
-  it("scores only a case with independent expert and pedagogical reviews", () => {
+  it("scores a case with independent and criterion-attributed reviews", () => {
     const result = runHumanReviewedTutorBenchmark([validCase]);
     expect(result.passed).toBe(true);
     expect(result.metrics.cases).toBe(1);
@@ -37,14 +48,30 @@ describe("human-reviewed tutor benchmark", () => {
     expect(result.metrics.byDimension.discipline["Direito Constitucional"].cases).toBe(1);
   });
 
-  it("fails a case when any human-adjudicated quality criterion fails", () => {
+  it("requires both reviewers to approve explanation fidelity", () => {
     const result = runHumanReviewedTutorBenchmark([{
       ...validCase,
-      id: "synthetic-case-with-wrong-key",
-      assessment: { ...validCase.assessment, answerKeyCorrect: false },
+      reviewers: [
+        validCase.reviewers[0],
+        {
+          ...validCase.reviewers[1],
+          assessment: { ...validCase.reviewers[1].assessment, explanationFaithful: false },
+        },
+      ],
     }]);
     expect(result.passed).toBe(false);
-    expect(result.metrics.failed).toBe(1);
+    expect(result.metrics.byCriterion.explanationFaithful.failed).toBe(1);
+  });
+
+  it("fails a case when the subject-matter reviewer rejects the answer key", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      reviewers: [{
+        ...validCase.reviewers[0],
+        assessment: { ...validCase.reviewers[0].assessment, answerKeyCorrect: false },
+      }, validCase.reviewers[1]],
+    }]);
+    expect(result.passed).toBe(false);
     expect(result.metrics.byCriterion.answerKeyCorrect.failed).toBe(1);
   });
 
