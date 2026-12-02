@@ -14,11 +14,12 @@ Cada caso precisa conter:
 - **Direitos:** base `official_publication`, revisão de direitos `accepted` e publicação oficial verificada.
 - **Questão:** enunciado e alternativas preservados literalmente, sem paráfrase ou normalização.
 - **Resposta real do tutor:** texto não vazio, modelo, versão do prompt, data de geração, hash da resposta e hash do snapshot de fontes.
-- **Revisão de conteúdo:** um revisor com papel `subject-matter-expert`, responsável pelo gabarito, fidelidade da explicação e classificação.
+- **Revisão de conteúdo:** um revisor com papel `subject-matter-expert`, responsável por conferir a transcrição visual contra o PDF, o gabarito, a fidelidade da explicação e a classificação.
 - **Revisão pedagógica:** outro revisor, independente, responsável pela fidelidade da explicação e validade pedagógica dos distratores.
 - **Vínculo da revisão:** cada revisor registra o SHA-256 exato da resposta que avaliou; ambos devem apontar para o mesmo hash imutável.
 - **Data:** timestamp válido para cada revisão.
-- **Avaliação humana:** quatro decisões booleanas, registradas dentro da revisão responsável:
+- **Avaliação humana:** cinco decisões booleanas, registradas dentro da revisão responsável:
+  - `transcriptionFaithful`: enunciado, comandos, alternativas, ordem, pontuação, acentuação e elementos visuais conferem com a página oficial, sem paráfrase ou normalização (especialista no assunto);
   - `answerKeyCorrect`: o gabarito avaliado está correto perante a fonte oficial (especialista no assunto);
   - `explanationFaithful`: a explicação está fiel à fonte e não acrescenta afirmações sem fundamento (aprovação independente dos dois revisores);
   - `distractorsValid`: a análise dos distratores é correta e pedagogicamente útil (revisor pedagógico);
@@ -37,12 +38,12 @@ Casos sem resposta real do tutor, proveniência, revisões independentes ou hash
 - proveniência do PDF/gabarito e versão do modelo/prompt por caso;
 - IDs dos revisores e hash da resposta avaliada, além dos motivos de exclusão.
 
-Um caso só é aprovado se os quatro critérios humanos forem verdadeiros.
+Um caso só é aprovado se os cinco critérios humanos forem verdadeiros.
 
 ## Regras de integridade
 
 - Não criar gabaritos, transcrições ou justificativas por inferência para preencher lacunas.
-- A redação do enunciado e das alternativas deve continuar fiel ao PDF oficial, com página e hash rastreáveis.
+- A redação do enunciado e das alternativas deve continuar fiel ao PDF oficial, com página e hash rastreáveis; `transcriptionFaithful` deve ser conferido visualmente e não apenas pelo OCR ou pelo registro do banco.
 - A correção do gabarito deve ser conferida contra o gabarito oficial aplicável à versão/caderno da prova.
 - Divergências, recursos e anulações devem permanecer identificados; não converter automaticamente um gabarito provisório em definitivo.
 - Os revisores devem ser pessoas distintas. Os IDs e papéis são atestações registradas; o avaliador não verifica identidade ou qualificação externa.
