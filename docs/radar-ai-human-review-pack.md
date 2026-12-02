@@ -33,12 +33,12 @@ O campo `topic` da base contém em muitos registros apenas `Provas anteriores`; 
 
 1. Revisar a transcrição visualmente contra o PDF oficial, sem editar o texto do pacote. Divergências retornam à quarentena do banco, fora do benchmark.
 2. Gerar uma resposta do Professor IA para cada questão, sem incluir `goldAnswerKey` no prompt. Guardar versão do modelo, prompt, fontes recuperadas, resposta exata e hashes no snapshot de avaliação.
-3. Um especialista no assunto verifica o gabarito, a fidelidade da explicação e a classificação contra a fonte oficial.
+3. Um especialista no assunto compara enunciado, comandos, alternativas, ordem, pontuação, acentuação e elementos visuais com o PDF oficial e marca `transcriptionFaithful`; também verifica gabarito, fidelidade da explicação e classificação.
 4. Um revisor pedagógico independente verifica fidelidade da explicação e qualidade da análise dos distratores.
-5. Cada revisor registra o hash da resposta exata que avaliou. A fidelidade da explicação só passa com concordância dos dois revisores.
+5. Cada revisor registra o hash da resposta exata que avaliou. O benchmark também calcula o hash do objeto da resposta e rejeita alterações posteriores. A fidelidade da explicação só passa com concordância dos dois revisores.
 6. Só após as revisões serem efetivamente realizadas o pacote pode ser convertido para o contrato `runHumanReviewedTutorBenchmark`.
 
-Os campos `reviewerId`, `reviewedAt`, `reviewedResponseSha256`, avaliações e resposta do tutor começam vazios. O exportador não inventa respostas, revisores nem aprova conteúdo. Não divulgar taxa de qualidade até haver respostas reais do modelo e avaliações humanas completas.
+Os campos `reviewerId`, `reviewedAt`, `reviewedResponseSha256`, avaliações e resposta do tutor começam vazios. A transcrição só passa no benchmark quando o especialista registra `transcriptionFaithful=true`. O exportador não inventa respostas, revisores nem aprova conteúdo. Não divulgar taxa de qualidade até haver respostas reais do modelo e avaliações humanas completas.
 
 ## Separação de treinamento e teste
 
