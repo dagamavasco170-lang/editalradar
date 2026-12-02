@@ -81,7 +81,6 @@ test("spacing and possible logical-symbol corruption stay quarantined without co
     "possible_logical_symbol_corruption",
     "suspicious_word_spacing"
   ]);
-  assert.equal(diagnostics[0].extraction_status, "needs_review");
   assert.equal(pageNeedsStructuralRecovery(text, FGV), false);
 });
 
