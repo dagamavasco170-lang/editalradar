@@ -30,10 +30,12 @@ Na leitura de esquema e contagens realizada em 2026-12-01:
 - as tabelas `study_questions`, `study_exam_question_imports`, `study_question_answers` e `user_data` existem;
 - as colunas consultadas pelo endpoint/adaptador existem nos tipos esperados;
 - havia 353 questões importadas publicadas, todas vinculadas a uma importação e com linha de gabarito;
-- as 353 estavam com `review_status=auto_approved`; nenhuma estava com `admin_approved`;
-- direitos aceitos, vínculo, hash, página, número, URL e confirmação de divulgação oficial correspondiam nas 353 linhas.
+- as 353 estavam com `review_status=auto_approved`; nenhuma tinha `admin_approved`, mas todas tinham `auto_validation_score=100`, evidência automática e execução de ingestão vinculada;
+- a função SQL implantada exige execução `publish`, evidência completa (enunciado, alternativas, gabarito, parser textual, espaçamento, ausência de dependência visual), gabarito final oficial, host validado, URLs e hashes coincidentes e cobertura integral;
+- 236/353 registros passaram também pela conferência independente de correspondência exata entre questão publicada e manifesto de importação, e por todos os gates da função SQL;
+- 117/353 foram mantidos fora do tutor: 116 não apresentavam `textSpacingValid=true` e 5 tinham divergência entre conteúdo publicado e manifesto (4 casos se sobrepõem).
 
-Consequência: com o gate atual, nenhuma das 353 questões importadas publicadas entra no contexto do tutor. Isso é intencionalmente fail-closed até existir aprovação administrativa explícita. Não relaxar o gate apenas para aumentar cobertura.
+Consequência: o adaptador reconhece dois caminhos distintos, sem confundi-los: aprovação humana (`admin_approved` com revisor e data) ou aprovação automática (`auto_approved` com execução concluída, score 100, evidências completas, conteúdo idêntico e proveniência íntegra). Os 117 registros que não cumprem o contrato continuam bloqueados. Nenhuma questão foi reclassificada, alterada ou republicada.
 
 ## Grounding e limitações
 
