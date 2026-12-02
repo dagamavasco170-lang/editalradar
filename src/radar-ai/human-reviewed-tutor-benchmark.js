@@ -5,7 +5,7 @@ export function hashTutorResponse(response) {
 }
 
 const REQUIRED_REVIEWER_ROLES = ["subject-matter-expert", "pedagogical-reviewer"];
-const CRITERIA = ["answerKeyCorrect", "explanationFaithful", "distractorsValid", "classificationCorrect"];
+const CRITERIA = ["transcriptionFaithful", "answerKeyCorrect", "explanationFaithful", "distractorsValid", "classificationCorrect"];
 const DIMENSIONS = ["discipline", "topic", "difficulty", "examBoard"];
 const SHA256 = /^[a-f0-9]{64}$/i;
 
@@ -81,7 +81,7 @@ function validateCase(testCase) {
 
   const subjectAssessment = selected["subject-matter-expert"]?.assessment ?? {};
   const pedagogyAssessment = selected["pedagogical-reviewer"]?.assessment ?? {};
-  for (const criterion of ["answerKeyCorrect", "explanationFaithful", "classificationCorrect"]) {
+  for (const criterion of ["transcriptionFaithful", "answerKeyCorrect", "explanationFaithful", "classificationCorrect"]) {
     if (typeof subjectAssessment[criterion] !== "boolean") {
       errors.push(`invalid-subject-matter-assessment-${criterion}`);
     }
@@ -138,6 +138,7 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
     const subject = validation.reviewers["subject-matter-expert"].assessment;
     const pedagogy = validation.reviewers["pedagogical-reviewer"].assessment;
     const criteria = {
+      transcriptionFaithful: subject.transcriptionFaithful,
       answerKeyCorrect: subject.answerKeyCorrect,
       explanationFaithful: subject.explanationFaithful && pedagogy.explanationFaithful,
       distractorsValid: pedagogy.distractorsValid,
