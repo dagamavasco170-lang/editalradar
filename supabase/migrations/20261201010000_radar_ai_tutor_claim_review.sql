@@ -121,6 +121,7 @@ declare
   v_version integer;
   v_reviewed_count integer;
   v_status text;
+  v_evidence_valid boolean := false;
   v_rationale text := btrim(coalesce(p_rationale, ''));
 begin
   if auth.uid() is null
@@ -129,7 +130,8 @@ begin
       using errcode = '42501';
   end if;
 
-  if p_decision not in ('supported','contradicted','insufficient_evidence','needs_specialist_review') then
+  if p_decision is null
+     or p_decision not in ('supported','contradicted','insufficient_evidence','needs_specialist_review') then
     raise exception 'Decisão de revisão inválida.' using errcode = '22023';
   end if;
   if p_decision <> 'supported' and char_length(v_rationale) < 20 then
@@ -164,18 +166,22 @@ begin
 
   v_claim := v_candidate.answer->'claims'->p_claim_index;
   v_source_text := v_candidate.source_snapshot->>'text';
-  if jsonb_typeof(v_claim->'evidence') is distinct from 'array' then
-    raise exception 'A evidência da afirmação não corresponde literalmente ao snapshot imutável.'
-      using errcode = '22023';
+  if jsonb_typeof(v_claim->'evidence') = 'array' then
+    if jsonb_array_length(v_claim->'evidence') > 0 then
+      select not exists (
+        select 1
+          from jsonb_array_elements(v_claim->'evidence') evidence
+         where coalesce(evidence->>'sourceId','') <> coalesce(v_candidate.source_snapshot->>'id','')
+            or char_length(coalesce(evidence->>'quote','')) < 8
+            or position((evidence->>'quote') in coalesce(v_source_text, '')) = 0
+      ) into v_evidence_valid;
+    end if;
   end if;
-  if jsonb_array_length(v_claim->'evidence') = 0
-     or exists (
-       select 1
-         from jsonb_array_elements(v_claim->'evidence') evidence
-        where coalesce(evidence->>'sourceId','') <> coalesce(v_candidate.source_snapshot->>'id','')
-           or char_length(coalesce(evidence->>'quote','')) < 8
-           or position((evidence->>'quote') in coalesce(v_source_text, '')) = 0
-     ) then
+
+  -- A positive or contradictory finding must cite valid source text. Reviewers
+  -- must still be able to record insufficient evidence or specialist escalation
+  -- when the candidate has missing, irrelevant, or malformed citations.
+  if p_decision in ('supported','contradicted') and not v_evidence_valid then
     raise exception 'A evidência da afirmação não corresponde literalmente ao snapshot imutável.'
       using errcode = '22023';
   end if;
