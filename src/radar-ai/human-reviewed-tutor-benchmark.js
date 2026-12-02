@@ -1,10 +1,5 @@
 const REQUIRED_REVIEWER_ROLES = ["subject-matter-expert", "pedagogical-reviewer"];
-const CRITERIA = [
-  "answerKeyCorrect",
-  "explanationFaithful",
-  "distractorsValid",
-  "classificationCorrect",
-];
+const CRITERIA = ["answerKeyCorrect", "explanationFaithful", "distractorsValid", "classificationCorrect"];
 const DIMENSIONS = ["discipline", "topic", "difficulty", "examBoard"];
 const SHA256 = /^[a-f0-9]{64}$/i;
 
@@ -28,22 +23,33 @@ function validateCase(testCase) {
   if (!Number.isInteger(source.questionNumber) || source.questionNumber < 1) errors.push("invalid-source-question-number");
 
   const reviewers = Array.isArray(testCase?.reviewers) ? testCase.reviewers : [];
+  const selected = {};
   for (const role of REQUIRED_REVIEWER_ROLES) {
     const reviewer = reviewers.find(item => item?.role === role);
     if (!reviewer || !isNonEmpty(reviewer.reviewerId) || !isValidTimestamp(reviewer.reviewedAt)) {
       errors.push(`missing-valid-${role}-review`);
+      continue;
+    }
+    selected[role] = reviewer;
+  }
+  if (selected["subject-matter-expert"] && selected["pedagogical-reviewer"]
+      && selected["subject-matter-expert"].reviewerId === selected["pedagogical-reviewer"].reviewerId) {
+    errors.push("reviewers-must-be-independent");
+  }
+
+  const subjectAssessment = selected["subject-matter-expert"]?.assessment ?? {};
+  const pedagogyAssessment = selected["pedagogical-reviewer"]?.assessment ?? {};
+  for (const criterion of ["answerKeyCorrect", "explanationFaithful", "classificationCorrect"]) {
+    if (typeof subjectAssessment[criterion] !== "boolean") {
+      errors.push(`invalid-subject-matter-assessment-${criterion}`);
     }
   }
-  const roleReviewers = REQUIRED_REVIEWER_ROLES
-    .map(role => reviewers.find(item => item?.role === role)?.reviewerId)
-    .filter(Boolean);
-  if (new Set(roleReviewers).size !== roleReviewers.length) errors.push("reviewers-must-be-independent");
-
-  const assessment = testCase?.assessment ?? {};
-  for (const criterion of CRITERIA) {
-    if (typeof assessment[criterion] !== "boolean") errors.push(`invalid-assessment-${criterion}`);
+  for (const criterion of ["explanationFaithful", "distractorsValid"]) {
+    if (typeof pedagogyAssessment[criterion] !== "boolean") {
+      errors.push(`invalid-pedagogical-assessment-${criterion}`);
+    }
   }
-  return errors;
+  return { errors, reviewers: selected };
 }
 
 function summarize(results) {
@@ -72,8 +78,8 @@ function groupResults(results, dimension) {
 
 /**
  * Scores only cases carrying independent subject-matter and pedagogical reviews.
+ * Each criterion is attributed to the reviewer role responsible for it.
  * Reviewer identity is recorded as an attestation; this function cannot verify it.
- * This is a human-adjudicated benchmark, not an automatic model-accuracy test.
  */
 export function runHumanReviewedTutorBenchmark(cases = []) {
   if (!Array.isArray(cases)) throw new TypeError("Benchmark cases must be an array.");
@@ -81,18 +87,28 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
   const results = [];
   const rejectedCases = [];
   for (const testCase of cases) {
-    const errors = validateCase(testCase);
-    if (errors.length) {
-      rejectedCases.push({ id: testCase?.id ?? null, errors });
+    const validation = validateCase(testCase);
+    if (validation.errors.length) {
+      rejectedCases.push({ id: testCase?.id ?? null, errors: validation.errors });
       continue;
     }
 
-    const assessment = testCase.assessment;
-    const passed = CRITERIA.every(criterion => assessment[criterion] === true);
+    const subject = validation.reviewers["subject-matter-expert"].assessment;
+    const pedagogy = validation.reviewers["pedagogical-reviewer"].assessment;
+    const criteria = {
+      answerKeyCorrect: subject.answerKeyCorrect,
+      explanationFaithful: subject.explanationFaithful && pedagogy.explanationFaithful,
+      distractorsValid: pedagogy.distractorsValid,
+      classificationCorrect: subject.classificationCorrect,
+    };
     results.push({
       id: testCase.id,
-      passed,
-      criteria: Object.fromEntries(CRITERIA.map(criterion => [criterion, assessment[criterion]])),
+      passed: Object.values(criteria).every(Boolean),
+      criteria,
+      reviewerIds: {
+        subjectMatter: validation.reviewers["subject-matter-expert"].reviewerId,
+        pedagogy: validation.reviewers["pedagogical-reviewer"].reviewerId,
+      },
       dimensions: Object.fromEntries(
         DIMENSIONS.map(dimension => {
           const value = String(testCase.metadata?.[dimension] ?? "").trim();
@@ -132,6 +148,7 @@ export function runHumanReviewedTutorBenchmark(cases = []) {
     rejectedCases,
     limitations: [
       "Only cases with separate subject-matter and pedagogical reviewer attestations are scored; reviewer identity is not independently verified by this function.",
+      "The explanation criterion must be approved independently by both reviewer roles.",
       "Source URL, PDF hash, page and question number provide traceability metadata; they do not prove that the PDF transcription or answer key is correct.",
       "The benchmark measures human-adjudicated cases in the supplied sample. It is not representative without a documented sampling plan and adequate coverage.",
       "No model is invoked. Results do not establish performance for model versions or prompts that were not evaluated.",
