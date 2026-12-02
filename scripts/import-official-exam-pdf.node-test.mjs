@@ -1156,3 +1156,35 @@ test("preserva candidato parcial quando a validação estrutural falha", () => {
   assert.ok(candidates[0].extraction_flags.includes("low_ocr_confidence"));
   assert.equal(diagnostics[0].accepted, false);
 });
+
+test("preserva marcador de questão mesmo quando o OCR não reconhece texto", () => {
+  const candidates = parseExamPages([{
+    page: 9,
+    text: "QUESTÃO 29",
+    ocrUsed: true,
+    ocrConfidence: 12,
+    ocrFailed: true
+  }], documentHash, { preserveRejectedCandidates: true });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].source_question_number, 29);
+  assert.equal(candidates[0].prompt, "");
+  assert.deepEqual(candidates[0].options, []);
+  assert.equal(candidates[0].extraction_status, "needs_review");
+  assert.ok(candidates[0].extraction_flags.includes("no_recognized_content"));
+});
+
+test("preserva candidato duplicado com sinalizador em vez de descartá-lo", () => {
+  const text = [
+    "QUESTÃO 30",
+    "Enunciado suficientemente completo para identificar esta questão duplicada.",
+    "(A) Primeira alternativa com conteúdo reconhecível.",
+    "(B) Segunda alternativa com conteúdo reconhecível."
+  ].join("\\n");
+  const candidates = parseExamPages([
+    { page: 10, text },
+    { page: 10, text }
+  ], documentHash, { preserveRejectedCandidates: true });
+  assert.equal(candidates.length, 2);
+  assert.equal(candidates[1].extraction_status, "needs_review");
+  assert.ok(candidates[1].extraction_flags.includes("duplicate_fingerprint"));
+});
