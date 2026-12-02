@@ -99,22 +99,28 @@ jobs:
               --header "apikey: $publishable_key" \
               --header 'Content-Type: application/json' \
               --data '{}' || true)"
-            if [ "$http_status" != "000" ]; then
-              ready=true
-              break
-            fi
+            case "$http_status" in
+              401|403)
+                ready=true
+                break
+                ;;
+            esac
             sleep 2
           done
           if [ "$ready" != true ]; then
-            echo "::error::Local Radar AI Edge Functions did not become reachable."
-            tail -n 80 "$RUNNER_TEMP/radar-ai-functions.log" || true
+            echo "::error::Local Radar AI Edge Functions did not reach the expected authenticated/unauthenticated HTTP response."
+            tail -n 120 "$RUNNER_TEMP/radar-ai-functions.log" || true
             exit 1
           fi
 
-          RADAR_HOMOLOGATION_SUPABASE_URL="$api_url" \
-          RADAR_HOMOLOGATION_PUBLISHABLE_KEY="$publishable_key" \
-          RADAR_HOMOLOGATION_SECRET_KEY="$secret_key" \
-            node scripts/radar-ai-review-homologation.mjs
+          if ! RADAR_HOMOLOGATION_SUPABASE_URL="$api_url" \
+            RADAR_HOMOLOGATION_PUBLISHABLE_KEY="$publishable_key" \
+            RADAR_HOMOLOGATION_SECRET_KEY="$secret_key" \
+              node scripts/radar-ai-review-homologation.mjs; then
+            echo "::error::Radar AI two-account homologation failed. Edge Function runtime logs follow."
+            tail -n 160 "$RUNNER_TEMP/radar-ai-functions.log" || true
+            exit 1
+          fi
 
       - name: Stop disposable local Supabase
         if: always()
