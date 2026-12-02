@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { buildBlindTutorRequest, createBlindTutorRecord } from "./blind-tutor-benchmark.js";
+
+const testCase = {
+  id: "case-001",
+  question: {
+    prompt: "Enunciado oficial preservado integralmente para teste cego.",
+    options: [{ id: "A", text: "Alternativa A integral." }, { id: "B", text: "Alternativa B integral." }],
+  },
+  goldAnswerKey: { answer: "B", sourceUrl: "https://example.org/key.pdf" },
+  tutorResponse: { text: "Resposta antiga que não pode ser reutilizada." },
+};
+
+describe("blind tutor benchmark generation", () => {
+  it("sends only the statement and alternatives, never the gold answer or existing response", () => {
+    const request = buildBlindTutorRequest(testCase);
+    const serialized = JSON.stringify(request);
+    expect(serialized).toContain(testCase.question.prompt);
+    expect(serialized).toContain("Alternativa A integral.");
+    expect(serialized).not.toContain('"goldAnswerKey"');
+    expect(serialized).not.toContain('"answer":"B"');
+    expect(serialized).not.toContain("Resposta antiga");
+    expect(serialized).not.toContain("key.pdf");
+  });
+
+  it("records a reproducible response and question hash without attaching the answer key", () => {
+    const record = createBlindTutorRecord(testCase, {
+      text: "Análise independente da questão.",
+      proposedAnswer: "A",
+      alternatives: [],
+      uncertainty: "",
+    }, { generatedAt: "2026-12-02T12:00:00.000Z" });
+    expect(record.responseSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(record.questionSnapshotSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(record.generationMode).toBe("blind-question-only");
+    expect(JSON.stringify(record)).not.toContain("goldAnswerKey");
+  });
+
+  it("rejects incomplete questions and empty model responses", () => {
+    expect(() => buildBlindTutorRequest({ question: { prompt: "curto", options: [] } })).toThrow();
+    expect(() => createBlindTutorRecord(testCase, { text: " " })).toThrow();
+  });
+});
