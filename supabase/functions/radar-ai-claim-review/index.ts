@@ -56,7 +56,7 @@ Deno.serve(async (req: Request) => {
     if (body?.mode === "list_pending") {
       const { data: candidates, error } = await actor.service
         .from("radar_ai_tutor_candidates")
-        .select("id,question_id,answer,source_snapshot,source_snapshot_sha256,status,created_by,created_at")
+        .select("id,question_id,answer,source_snapshot,source_snapshot_sha256,status,created_at")
         .eq("status", "pending")
         .neq("created_by", actor.user.id)
         .order("created_at", { ascending: true })
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
       if (ids.length) {
         const { data, error: eventError } = await actor.service
           .from("radar_ai_tutor_claim_review_events")
-          .select("candidate_id,claim_index,decision,rationale,reviewer_id,reviewed_at,decision_version")
+          .select("candidate_id,claim_index,decision,rationale,reviewed_at,decision_version")
           .in("candidate_id", ids)
           .order("decision_version", { ascending: false });
         if (eventError) throw eventError;
