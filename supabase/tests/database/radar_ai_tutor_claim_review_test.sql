@@ -1,7 +1,7 @@
 -- Human claim/evidence review authorization, decision semantics, aggregation and immutability.
 -- Local Supabase database test only; fixture rows are rolled back.
 begin;
-select plan(22);
+select plan(23);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -21,6 +21,14 @@ select has_table('public','radar_ai_tutor_claim_review_events','append-only revi
 select has_function('public','review_radar_ai_tutor_claim',array['uuid','integer','text','text'],'guarded claim review RPC exists');
 select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_candidates','SELECT'),'authenticated clients cannot read candidate table directly');
 select ok(not has_table_privilege('authenticated','public.radar_ai_tutor_claim_review_events','INSERT'),'authenticated clients cannot insert review events directly');
+select ok(
+  not has_table_privilege('service_role','public.radar_ai_tutor_candidates','UPDATE')
+  and has_column_privilege('service_role','public.radar_ai_tutor_candidates','status','UPDATE')
+  and has_column_privilege('service_role','public.radar_ai_tutor_candidates','finalized_at','UPDATE')
+  and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','answer','UPDATE')
+  and not has_column_privilege('service_role','public.radar_ai_tutor_candidates','source_snapshot','UPDATE'),
+  'service_role can update only candidate lifecycle columns, never answer or source content'
+);
 
 set local role service_role;
 insert into public.radar_ai_tutor_candidates
