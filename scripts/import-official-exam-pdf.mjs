@@ -610,6 +610,31 @@ function parseOption(line) {
   return { id: String(match[1] || match[2]).toLowerCase(), text: String(match[3] || "").trim() };
 }
 
+function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice") {
+  const heading = String(lines[index] || "").trim().replace(/\\s+/g, " ");
+  if (heading.length < 3 || heading.length > 100 || /[.!?;:]$/u.test(heading)) return false;
+  if (/^(?:\\(?[A-F]\\)|[A-F][).:-])\\s/iu.test(heading) || /^\\d{1,3}[.)-]?\\s/u.test(heading)) return false;
+  const words = heading.split(/\\s+/u);
+  if (words.length > 12 || !/^[A-ZÀ-Ý0-9]/u.test(heading)) return false;
+  const titleLike = words.filter(word =>
+    /^[A-ZÀ-Ý0-9]/u.test(word)
+    || /^(?:de|da|do|das|dos|e|em|no|na|nos|nas|para|por|com)$/iu.test(word)
+  ).length;
+  if (titleLike < Math.ceil(words.length * 0.6)) return false;
+
+  // A section label is only discarded after all five alternatives have been
+  // read and when a new numbered question follows shortly. This avoids
+  // deleting ordinary prose that happens to look like a title.
+  for (let next = index + 1; next < Math.min(lines.length, index + 6); next += 1) {
+    const candidate = String(lines[next] || "").trim();
+    if (!candidate) continue;
+    const start = parseQuestionStart(candidate, questionFormat);
+    if (start?.number > 0) return true;
+    if (candidate.length > 100 || parseOption(candidate)) return false;
+  }
+  return false;
+}
+
 function parseBareOption(line) {
   const match = String(line).match(/^\s*([A-F])\s+(\S.*)$/u);
   if (!match || !/^[“"'‘«A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9]/u.test(match[2])) return null;
@@ -876,6 +901,10 @@ export function parseExamPages(pages, documentSha256, {
         continue;
       }
       if (discursiveSectionStarted) continue;
+      if (current && current.options.length >= 5
+        && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat)) {
+        continue;
+      }
       let start = parseQuestionStart(line, questionFormat);
 
       if (start?.style === "multiple_choice" && !allowNumberedMultipleChoice) {
