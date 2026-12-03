@@ -33,7 +33,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
  const [trainingForm,setTrainingForm]=useState({
   examContext:"exam-question",task:"question-analysis",datasetSplit:"train",
   target:"",trainingRightsBasis:"official_publication",trainingRightsProofUrl:"",
-  trainingRightsNote:"Publicação oficial da banca e autorização de uso em treinamento confirmada pelo responsável do EditalRadar.",
+  trainingRightsNote:"",
   confirmed:false
  });
 
@@ -102,9 +102,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
    target:question.suggested_target||"",
    trainingRightsBasis:official?"official_publication":"own_content",
    trainingRightsProofUrl:question.license_proof_url||question.source_url||"",
-   trainingRightsNote:official
-    ?"Publicação oficial da banca, registrada na origem da questão; autorização de uso em treinamento confirmada pelo responsável do EditalRadar."
-    :"Conteúdo original ou licenciado publicado no banco do EditalRadar; autorização para treinamento confirmada pelo responsável.",
+   trainingRightsNote:"",
    confirmed:false
   }));
  };
@@ -315,7 +313,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
      <label className="study-admin-wide">Link da publicação / comprovante HTTPS<input type="url" value={trainingForm.trainingRightsProofUrl} onChange={e=>setTrainingForm(old=>({...old,trainingRightsProofUrl:e.target.value}))} required placeholder="https://..."/></label>
     </div>
     <label>Gabarito e justificativa revisados<textarea rows={5} maxLength={5000} value={trainingForm.target} onChange={e=>setTrainingForm(old=>({...old,target:e.target.value}))} required placeholder="Revise o gabarito e explique por que a alternativa está correta."/></label>
-    <label>Registro da confirmação de direitos<textarea rows={2} maxLength={1000} value={trainingForm.trainingRightsNote} onChange={e=>setTrainingForm(old=>({...old,trainingRightsNote:e.target.value}))} required/></label>
+    <label>Justificativa específica dos direitos para treinamento<textarea rows={2} maxLength={1000} value={trainingForm.trainingRightsNote} onChange={e=>setTrainingForm(old=>({...old,trainingRightsNote:e.target.value}))} placeholder="Descreva a autorização ou base de direitos aplicável a esta questão, com seu escopo e referência." required/></label>
     <label className="study-rights-confirm"><input type="checkbox" checked={trainingForm.confirmed} onChange={e=>setTrainingForm(old=>({...old,confirmed:e.target.checked}))}/><span>Confirmo que esta questão possui autorização para ser utilizada no treinamento da Radar AI e que o gabarito/justificativa foram revisados.</span></label>
     <div className="study-admin-footer"><small>A confirmação fica vinculada à conta administrativa, data, questão e fonte.</small><button className="primary-btn" type="submit" disabled={trainingBusy||!selectedTrainingQuestion||trainingCandidates.find(item=>String(item.id)===selectedTrainingQuestion)?.already_curated}>{trainingBusy?"Salvando…":"Aprovar para treinamento"}</button></div>
    </form>}
