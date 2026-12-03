@@ -536,7 +536,8 @@ test("Android tenta novamente automaticamente quando a conectividade validada re
   assert.match(android, /if \(connectionRestored\)/);
   assert.match(android, /private fun retryCurrentPage\(\)/);
   assert.match(android, /onReceivedHttpError/);
-  assert.match(android, /errorResponse != null\s+&&\s+errorResponse\.statusCode >= 500/);
+  assert.match(android, /errorResponse != null\s+&&\s+errorResponse\.statusCode >= 400/);
+  assert.match(android, /if \(errorResponse\.statusCode >= 500\) \{[\s\S]*?setStatusWarning/);
 });
 
 test("PWA limita a espera de navegação e volta ao cache em redes instáveis", () => {
@@ -750,6 +751,39 @@ test("cabeçalho Compose Android adapta altura a fontes ampliadas e mantém aces
   assert.match(nativeHeader, /clickable\(onClick = onRetry\)/);
   assert.ok(android.includes("root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))"));
   assert.ok(android.includes("onUpdate = { checkForUpdates(manual = true) }"));
+});
+test("carregamento do WebView é exibido pelo Compose e acompanha progresso e recuperação", () => {
+  assert.match(nativeHeader, /LinearProgressIndicator/);
+  assert.match(nativeHeader, /state\.pageLoadProgress/);
+  assert.match(nativeHeader, /state\.isPageLoading/);
+  assert.match(nativeHeader, /contentDescription = "Carregando EditalRadar:/);
+  assert.ok(android.includes("nativeHeaderState.pageLoadProgress = newProgress.coerceIn(0, 100)"));
+  assert.ok(android.includes("nativeHeaderState.isPageLoading = newProgress < 100"));
+  assert.ok(android.includes("nativeHeaderState.isPageLoading = true"));
+  assert.ok(android.includes("nativeHeaderState.pageLoadProgress = 100"));
+  assert.ok(!android.includes("private lateinit var progress: ProgressBar"));
+  assert.ok(!android.includes("root.addView(progress"));
+});
+test("falhas de rede, HTTP, TLS e renderer encerram o indicador de carregamento do WebView", () => {
+  const networkStart = android.indexOf("override fun onReceivedError(");
+  const httpStart = android.indexOf("override fun onReceivedHttpError(", networkStart);
+  const sslStart = android.indexOf("override fun onReceivedSslError(", httpStart);
+  const rendererStart = android.indexOf("private fun recoverFromRendererTermination(");
+  const appHomeStart = android.indexOf("private fun appHomeUrl()", rendererStart);
+  assert.ok(networkStart >= 0 && httpStart > networkStart && sslStart > httpStart);
+  assert.ok(rendererStart >= 0 && appHomeStart > rendererStart);
+
+  const networkHandler = android.slice(networkStart, httpStart);
+  const httpHandler = android.slice(httpStart, sslStart);
+  const sslHandler = android.slice(sslStart, android.indexOf("override fun onRenderProcessGone(", sslStart));
+  const rendererRecovery = android.slice(rendererStart, appHomeStart);
+  for (const block of [networkHandler, httpHandler, sslHandler]) {
+    assert.ok(block.includes("nativeHeaderState.pageLoadProgress = 100"));
+    assert.ok(block.includes("nativeHeaderState.isPageLoading = false"));
+  }
+  assert.match(sslHandler, /failedUrl == view\?\.url/);
+  assert.match(rendererRecovery, /if \(replacement == null\) \{[\s\S]*?pageLoadProgress = 100[\s\S]*?isPageLoading = false/);
+  assert.match(rendererRecovery, /catch \(error: Exception\) \{[\s\S]*?pageLoadProgress = 100[\s\S]*?isPageLoading = false/);
 });
 test("atualizador Android limita notificações de progresso a mudanças de percentual", () => {
   const start = appUpdate.indexOf("private fun downloadReleaseApk(");

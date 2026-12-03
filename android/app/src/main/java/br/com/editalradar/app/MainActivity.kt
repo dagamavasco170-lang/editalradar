@@ -81,7 +81,6 @@ class MainActivity : ComponentActivity() {
     private var webViewAssetLoader: WebViewAssetLoader? = null
     private lateinit var webViewBackCallback: OnBackPressedCallback
     private lateinit var contentRoot: LinearLayout
-    private lateinit var progress: ProgressBar
     private lateinit var nativeHeaderState: NativeHeaderState
     private lateinit var appUpdateManager: AppUpdateManager
     private var availableUpdate: AppUpdateRelease? = null
@@ -154,12 +153,6 @@ class MainActivity : ComponentActivity() {
         contentRoot = root
         nativeHeaderState = NativeHeaderState()
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            visibility = View.GONE
-            contentDescription = "Carregando EditalRadar"
-            isFocusable = false
-        }
         webView = WebView(this).apply {
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
@@ -191,7 +184,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))
-        root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
@@ -484,8 +476,8 @@ class MainActivity : ComponentActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progress.progress = newProgress
-                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                nativeHeaderState.pageLoadProgress = newProgress.coerceIn(0, 100)
+                nativeHeaderState.isPageLoading = newProgress < 100
             }
 
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
@@ -525,12 +517,18 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                if (view === webView) webPageReady = false
+                if (view === webView) {
+                    webPageReady = false
+                    nativeHeaderState.pageLoadProgress = 0
+                    nativeHeaderState.isPageLoading = true
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 if (view === webView) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
                     val isTrustedPage = !url.isNullOrBlank() &&
                         runCatching { isInternalAppUrl(Uri.parse(url)) }.getOrDefault(false)
                     webPageReady = false
@@ -632,6 +630,8 @@ class MainActivity : ComponentActivity() {
                     dispatchWebDiagnostic("warn", "android_webview_load_error", "WebView load error ${error?.errorCode}; mainFrame=${request.isForMainFrame}")
                 }
                 if (request?.isForMainFrame == true) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
                     if (!isInternetAvailable()) {
                         nativeHeaderState.statusText = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
                         nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
@@ -658,9 +658,13 @@ class MainActivity : ComponentActivity() {
                 }
                 if (request?.isForMainFrame == true &&
                     errorResponse != null &&
-                    errorResponse.statusCode >= 500
+                    errorResponse.statusCode >= 400
                 ) {
-                    setStatusWarning("Não foi possível atualizar agora. Toque para tentar novamente.")
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                    if (errorResponse.statusCode >= 500) {
+                        setStatusWarning("Não foi possível atualizar agora. Toque para tentar novamente.")
+                    }
                 }
             }
 
@@ -671,6 +675,11 @@ class MainActivity : ComponentActivity() {
             ) {
                 // Nunca permite ignorar certificado inválido ou conexão TLS adulterada.
                 handler?.cancel()
+                val failedUrl = error?.url
+                if (view === webView && !failedUrl.isNullOrBlank() && failedUrl == view?.url) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                }
                 dispatchWebDiagnostic("error", "android_webview_ssl_error", "SSL certificate validation failed; connection blocked")
                 setStatusWarning("Não foi possível estabelecer uma conexão segura. Tente novamente mais tarde.", severe = true)
             }
@@ -716,6 +725,8 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
 
         if (replacement == null) {
+            nativeHeaderState.pageLoadProgress = 100
+            nativeHeaderState.isPageLoading = false
             setStatusWarning("A página foi reiniciada, mas não pôde ser reaberta agora. Feche e abra o aplicativo novamente.")
             Log.w("EditalRadarWebView", "Could not recreate WebView after renderer termination")
             return true
@@ -732,8 +743,8 @@ class MainActivity : ComponentActivity() {
         }
         container.addView(replacement, insertionIndex, layoutParams)
 
-        progress.progress = 0
-        progress.visibility = View.VISIBLE
+        nativeHeaderState.pageLoadProgress = 0
+        nativeHeaderState.isPageLoading = true
         setStatusWarning("O EditalRadar precisou reiniciar uma página e já está se recuperando…")
 
         return try {
@@ -742,7 +753,8 @@ class MainActivity : ComponentActivity() {
             Log.w("EditalRadarWebView", "Recreated WebView renderer; crashed=$didCrash")
             true
         } catch (error: Exception) {
-            progress.visibility = View.GONE
+            nativeHeaderState.pageLoadProgress = 100
+            nativeHeaderState.isPageLoading = false
             nativeHeaderState.statusText = "Não foi possível reabrir o EditalRadar agora. Feche e abra o aplicativo novamente."
             Log.w("EditalRadarWebView", "WebView recovery initialization failed", error)
             true
@@ -921,10 +933,9 @@ class MainActivity : ComponentActivity() {
             nativeHeaderState.updateTextColor = foreground
             nativeHeaderState.updateBackgroundColor = updateBackground
         }
-        if (::progress.isInitialized) {
-            progress.progressTintList = android.content.res.ColorStateList.valueOf(
+        if (::nativeHeaderState.isInitialized) {
+            nativeHeaderState.pageLoadIndicatorColor =
                 if (dark) Color.rgb(100, 190, 255) else Color.rgb(33, 151, 115)
-            )
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
