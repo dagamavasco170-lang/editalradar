@@ -1257,13 +1257,20 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
 const EXAM_VISION_MODEL = "gemini-3.1-flash-lite";
 const MAX_VISION_PAGES_PER_DOCUMENT = 5;
 
+export function pageHasSharedContextOrVisualMarkers(pageText) {
+  const text = String(pageText || "");
+  return /(?:ATENÇÃO\s*:\s*O texto a seguir refere-se|READ\s+TEXT\s+(?:I{1,3}|[1-3])|https?:\/\/[^\s<>]+\.(?:jpe?g|png|webp)(?:\?[^\s<>]*)?|(?:cartoon|cartoonstock|figure|image|chart|graph|diagram|illustration|photograph|picture)\b)/iu.test(text);
+}
+
 export function questionNeedsVisualReview(question) {
   const text = [
     String(question?.prompt || ""),
     String(question?.review_notes || ""),
     ...(Array.isArray(question?.options) ? question.options.map(option => String(option?.text || "")) : [])
   ].join(" ");
-  return /\b(?:imagem|figura|gr[aá]fico|tabela|mapa|charge|tirinha|diagrama|ilustra[cç][aã]o|visual|observe a|analise a)\b/i.test(text);
+  const pageContextRequiresReview = question?.source_page_context_requires_review === true;
+  const explicitDependency = /\b(?:imagem|figura|gr[aá]fico|tabela|mapa|charge|tirinha|cartum|cartoon|diagrama|ilustra[cç][aã]o|visual|observe a|analise a|figure|image|chart|graph|table|map|diagram|illustration|photograph|picture|read text|text\s+(?:i|ii|iii|1|2|3)|based on (?:the )?text)\b/i.test(text);
+  return pageContextRequiresReview || explicitDependency;
 }
 
 export function parseExamVisionAnalysis(value) {
@@ -2109,6 +2116,18 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const imagePathsByPage = new Map(
       [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
     );
+    const sourcePageTextByNumber = new Map(
+      proofOcrExtraction.pages.map(page => [Number(page.page), String(page.llmSafeText || page.text || "")])
+    );
+    for (const question of questions) {
+      const questionPages = [...new Set(
+        (Array.isArray(question.ocr_pages) && question.ocr_pages.length ? question.ocr_pages : [Number(question.source_page)])
+          .map(Number).filter(Number.isInteger)
+      )];
+      question.source_page_context_requires_review = questionPages.some(page =>
+        pageHasSharedContextOrVisualMarkers(sourcePageTextByNumber.get(page))
+      );
+    }
     stage = diagnostic.stage = "optional_multimodal_visual_review";
     const visualAnalysisByPage = await analyzeQuestionVisualPages(questions, proofPageImages, proofOcrExtraction.pages, diagnostic, { allowExternal: mode !== "dry-run" });
     diagnostic.extractedQuestionNumbers = questions
@@ -2149,7 +2168,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         const visualStatus = questionVisualAnalysis.length
           ? questionVisualAnalysis.map(item => item.status).join(",")
           : "not_run";
-        question.review_notes = [String(question.review_notes || ""), "Análise visual assistida: " + visualStatus + ". Conferência humana obrigatória; a análise de IA não substitui a imagem original."].filter(Boolean).join(" ");
+        question.review_notes = [String(question.review_notes || ""), "Página contém possível bloco de contexto compartilhado ou recurso visual. Análise assistida: " + visualStatus + ". Conferência humana obrigatória; a análise multimodal não substitui a fonte original."].filter(Boolean).join(" ");
       }
       const officialAnswer = parsedKey.answers.get(Number(question.source_question_number));
       const answer = officialAnswer === "ANULADA" ? "ANULADA" : (officialAnswer ? officialAnswer.toLowerCase() : null);
@@ -2173,7 +2192,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       if (officialAnswer === "ANULADA") manualReviewReasons.push("questão anulada no gabarito definitivo; não publicar como questão válida");
       if (!numberCoverage.complete) manualReviewReasons.push("numeração do caderno diverge do conjunto do gabarito definitivo");
       if (coverage < MIN_GABARITO_COVERAGE) manualReviewReasons.push("cobertura do gabarito definitivo incompleta");
-      if (visualRequiresReview) manualReviewReasons.push("conteúdo visual ou externo exige conferência humana");
+      if (visualRequiresReview) manualReviewReasons.push("página contém possível contexto compartilhado ou conteúdo visual; conferência humana obrigatória");
       if (selectedStructuredAnswerKeySection) manualReviewReasons.push("gabarito reconstruído por texto nativo e células de tabela; conferência visual humana obrigatória em cada resposta");
       if (!storeImages || proofPageImages.size !== proofPageCount || questionImagePaths.length !== questionPages.length) {
         manualReviewReasons.push("arquivo visual integral das páginas da prova não foi preservado");
