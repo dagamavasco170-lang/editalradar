@@ -1567,6 +1567,17 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
       ocrStructuralOptionCount: Number(page.ocrStructuralOptionCount) || 0,
       ocrAttempts: Number(page.ocrAttempts) || 0,
       ocrFailed: Boolean(page.ocrFailed),
+      ocrRecovery: page.ocrRecovery ? {
+        attempted: Boolean(page.ocrRecovery.attempted),
+        method: page.ocrRecovery.method || null,
+        applied: Boolean(page.ocrRecovery.applied),
+        reason: page.ocrRecovery.reason || null,
+        originalQuestionNumbers: page.ocrRecovery.originalQuestionNumbers || [],
+        recoveredQuestionNumbers: page.ocrRecovery.recoveredQuestionNumbers || [],
+        newlyRecoveredQuestionNumbers: page.ocrRecovery.newlyRecoveredQuestionNumbers || [],
+        originalPsm: page.ocrRecovery.originalPsm || null,
+        recoveredPsm: page.ocrRecovery.recoveredPsm || null
+      } : null,
       extractionMode: page.extractionMode || extractionSelection?.mode || "rendered_page_image_ocr",
       columnsSplit: Boolean(page.columnsSplit),
       columnBoundary: page.columnBoundary ?? null,
