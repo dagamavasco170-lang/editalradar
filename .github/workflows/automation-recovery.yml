@@ -40,6 +40,7 @@ jobs:
             const now = Date.now();
             const retryErrors = [];
             for (const target of targets) {
+              let run = null;
               try {
                 const response = await github.rest.actions.listWorkflowRuns({
                   owner: context.repo.owner,
@@ -47,7 +48,7 @@ jobs:
                   workflow_id: target.file,
                   per_page: 20
                 });
-                const run = response.data.workflow_runs
+                run = response.data.workflow_runs
                   .filter(item =>
                     item.head_branch === "main" &&
                     item.head_sha === currentMainSha &&
