@@ -133,7 +133,7 @@ function markdownReport(report) {
     "",
     "| ID da questão | Concurso | Página | Nº original | Candidatas na página | Candidatas com metadados iguais | Candidatas por número exato | Tem resposta | Classificação |",
     "|---:|---|---:|---:|---:|---:|---:|---|---|",
-    ...report.orphans.map(row => [
+    ...report.orphans.map(row => "| " + [
       row.questionId,
       (row.examName || "").replace(/\|/g, "\\|"),
       row.sourcePage ?? "",
@@ -143,7 +143,7 @@ function markdownReport(report) {
       row.exactLocatorCandidateCount,
       row.hasAnswer ? "sim" : "não",
       row.classification
-    ].join(" | ").replace(/^|/,"|").replace(/$/,"|")),
+    ].join(" | ") + " |"),
     "",
     "## Regras de revisão",
     "",
