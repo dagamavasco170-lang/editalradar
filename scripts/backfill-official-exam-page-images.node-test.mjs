@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { objectPath, sha256, isImportPageValid, isQuestionPageMatch, hasStorageObject, rollbackLinkedPairs, countLinkedPairs, validateApplyGuard } from "./backfill-official-exam-page-images.mjs";
+import { objectPath, sha256, isImportPageValid, isQuestionPageMatch, hasStorageObject, rollbackLinkedPairs, countLinkedPairs, validateApplyGuard, shouldLinkQuestionImage } from "./backfill-official-exam-page-images.mjs";
 import { normalizeSupabaseProjectUrl } from "./automatic-official-exam-ingestion.mjs";
 
 test("gera caminhos estáveis para hash e página", () => {
@@ -30,6 +30,22 @@ test("detecta somente o nome exato do objeto determinístico no prefixo do hash"
   assert.equal(hasStorageObject(rows, "c".repeat(64) + "/page-0008.jpg"), true);
   assert.equal(hasStorageObject(rows, "c".repeat(64) + "/page-0002.jpg"), false);
   assert.equal(hasStorageObject([], "c".repeat(64) + "/page-0008.jpg"), false);
+});
+
+test("vincula a imagem à questão em revisão quando importação em quarentena tem hash e página idênticos", () => {
+  const hash = "d".repeat(64);
+  const quarantinedImport = {
+    status: "quarantined",
+    source_document_sha256: hash,
+    source_page: 7,
+  };
+  const manualReviewQuestion = {
+    source_document_sha256: hash,
+    source_page: 7,
+  };
+  assert.equal(shouldLinkQuestionImage(quarantinedImport, manualReviewQuestion), true);
+  assert.equal(shouldLinkQuestionImage(quarantinedImport, { ...manualReviewQuestion, source_page: 8 }), false);
+  assert.equal(shouldLinkQuestionImage({ ...quarantinedImport, status: "pending" }, manualReviewQuestion), false);
 });
 
 test("só associa imagem quando hash do documento e página coincidem", () => {
