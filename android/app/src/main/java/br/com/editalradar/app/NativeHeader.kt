@@ -57,31 +57,33 @@ internal fun EditalRadarNativeHeader(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                Text(
-                    text = state.statusText,
-                    color = Color(state.statusTextColor),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onRetry)
-                        .semantics { contentDescription = "Estado da conexão. Toque para tentar novamente." }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                )
-                Button(
-                    onClick = onUpdate,
-                    enabled = state.updateEnabled,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(state.updateBackgroundColor),
-                        contentColor = Color(state.updateTextColor)
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .widthIn(min = 112.dp)
-                        .semantics { contentDescription = state.updateDescription }
-                        .padding(end = 4.dp)
+                    Text(
+                        text = state.statusText,
+                        color = Color(state.statusTextColor),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onRetry)
+                            .semantics {
+                                contentDescription = "Estado da conexão. Toque para tentar novamente."
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                    Button(
+                        onClick = onUpdate,
+                        enabled = state.updateEnabled,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(state.updateBackgroundColor),
+                            contentColor = Color(state.updateTextColor)
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 112.dp)
+                            .semantics { contentDescription = state.updateDescription }
+                            .padding(end = 4.dp)
                     ) {
                         Text(text = state.updateText, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
