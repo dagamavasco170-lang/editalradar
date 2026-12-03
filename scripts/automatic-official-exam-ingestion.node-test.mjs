@@ -64,6 +64,8 @@ test("aplica correções literais somente ao PDF DATAPREV com hash e posição d
   assert.equal(questions[0].extraction_flags.length, 0);
   assert.equal(questions[0].ocr_used, true);
   assert.equal(questions[0].source_transcription_correction.proofSha256, VERIFIED_DATAPREV_PROOF_SHA256);
+  assert.equal(questions[0].source_transcription_correction.originalOcr.prompt, "OCR");
+  assert.match(questions[0].source_transcription_correction.originalOcrSha256, /^[0-9a-f]{64}$/);
 });
 
 test("separa questões anuladas ou sem gabarito das demais questões em quarentena", () => {
