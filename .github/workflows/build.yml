@@ -213,12 +213,14 @@ jobs:
         run: supabase functions deploy radar-ai-tutor --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
       - name: Bloquear geração genérica do question factory
         run: supabase functions deploy question-factory --use-api --yes --no-verify-jwt --project-ref="$SUPABASE_PROJECT_REF"
+      - name: Publicar governança do treinamento Radar AI
+        run: supabase functions deploy radar-ai-training --use-api --yes --project-ref="$SUPABASE_PROJECT_REF"
       - name: Confirmar que as Edge Functions recusam chamadas sem JWT de usuário
         shell: bash
         run: |
           set -euo pipefail
           test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Configure a variável pública VITE_SUPABASE_PUBLISHABLE_KEY no GitHub."; exit 1; }
-          for function_name in radar-ai-claim-review radar-ai-tutor; do
+          for function_name in radar-ai-claim-review radar-ai-tutor radar-ai-training; do
             response_file="$RUNNER_TEMP/${function_name}-unauthenticated.json"
             request_body='{}'
             if [ "$function_name" = "radar-ai-tutor" ]; then
