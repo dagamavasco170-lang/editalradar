@@ -24,16 +24,21 @@ const createAuthClient = () => {
   const adminDiscoveries = {
     items: [],
     select: vi.fn(() => {
+      let pageLimit = 500;
       const query = {
         order: vi.fn(() => query),
         or: vi.fn(() => query),
-        limit: vi.fn(async (limit) => ({
+        limit: vi.fn(value => {
+          pageLimit = value;
+          return query;
+        }),
+        then: (resolve, reject) => Promise.resolve({
           data: [...adminDiscoveries.items]
             .sort((a, b) => Date.parse(b.detected_at || 0) - Date.parse(a.detected_at || 0)
               || Number(b.id || 0) - Number(a.id || 0))
-            .slice(0, limit),
+            .slice(0, pageLimit),
           error: null
-        }))
+        }).then(resolve, reject)
       };
       return {
         ...query,
