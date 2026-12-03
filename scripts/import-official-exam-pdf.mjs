@@ -598,7 +598,7 @@ export function stripKnownExamPageArtifacts(value) {
     /\s+TRIBUNAL DE CONTAS DO ESTADO DE PERNAMBUCO\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+Concurso Público Nacional Unificado\s*[-–]\s*2ª Edição\s+FGV\s+Conhecimento[\s\S]*$/iu,
     /\s+Analista de Controle Externo\s*[–-]\s*Contas Públicas\s*[–-]\s*MANHÃ\s+TIPO\s+BRANCA\s*[–-]\s*PÁGINA\s+\d+[\s\S]*$/iu,
-    /\s+Analista de Tecnologia da Informação\s+Administração e Governança\s*[–-]\s*TARDE\s+TIPO\s+1\s*[–-]\s*P[ÁA]GINA\s+\d+[\s\S]*$/iu,
+    /\s+Analista de Tecnologia da Informação\s+Administração e Governança\s*[–-]\s*TARDE\s+TIPO\s+1\s*[–—-]\s*P[ÁA]GINA\s+\d+[\s\S]*$/iu,
     /\s+Bloco Temático 1\s+Página\s+\d+[\s\S]*$/iu
   ];
   for (const pattern of footerPatterns) text = text.replace(pattern, "");
