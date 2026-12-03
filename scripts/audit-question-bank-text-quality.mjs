@@ -471,7 +471,7 @@ async function auditOfficialDocument(document, questionById) {
           allowNumberedMultipleChoice: true,
           allowBareOptions: false
         });
-        const answerKeyText = (answerKeyExtraction.pages || []).map(page => String(page.text || "")).join("\\n");
+        const answerKeyText = (answerKeyExtraction.pages || []).map(page => String(page.text || "")).join("\n");
         if (!isDefinitiveAnswerKey(answerKeyUrl, answerKeyText, document.examName)) {
           throw new Error("O conteúdo e o rótulo não confirmaram o caráter definitivo do gabarito.");
         }
