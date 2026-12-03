@@ -130,8 +130,8 @@ select ok(
   'admin management policy exists for exam sources'
 );
 select ok(
-  (select prosecdef from pg_proc where oid = 'public.check_study_question_answer(bigint,text)'::regprocedure),
-  'answer-check RPC is SECURITY DEFINER'
+  not (select prosecdef from pg_proc where oid = 'public.check_study_question_answer(bigint,text)'::regprocedure),
+  'legacy answer endpoint runs as SECURITY INVOKER and cannot bypass RLS'
 );
 select ok(
   exists (
@@ -154,8 +154,8 @@ select ok(
   'RPC is not executable by anon through inherited grants'
 );
 select ok(
-  position('AUTH.UID() IS NOT NULL' in upper(pg_get_functiondef('public.check_study_question_answer(bigint,text)'::regprocedure))) > 0,
-  'answer-check RPC requires an authenticated user'
+  position('AUTH.UID() IS NULL' in upper(pg_get_functiondef('public.check_study_question_answer(bigint,text)'::regprocedure))) > 0,
+  'legacy answer endpoint requires an authenticated user before failing closed'
 );
 
 select ok(
@@ -274,7 +274,7 @@ select ok(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
       and p.oid in (
-        'public.check_study_question_answer(bigint,text)'::regprocedure,
+        'public.check_study_question_answer(bigint,text,uuid)'::regprocedure,
         'public.enqueue_push_delivery(jsonb,integer)'::regprocedure,
         'public.enqueue_push_deliveries(jsonb[],integer)'::regprocedure,
         'public.read_push_delivery_retries(integer,integer)'::regprocedure,
@@ -290,16 +290,17 @@ select ok(
 select ok(
   not exists (
     select 1 from pg_proc p
-    where p.oid = 'public.check_study_question_answer(bigint,text)'::regprocedure
+    where p.oid = 'public.check_study_question_answer(bigint,text,uuid)'::regprocedure
       and has_function_privilege('anon', p.oid, 'EXECUTE')
   )
+  and has_function_privilege('authenticated', 'public.check_study_question_answer(bigint,text,uuid)', 'EXECUTE')
   and has_function_privilege('authenticated', 'public.check_study_question_answer(bigint,text)', 'EXECUTE'),
-  'answer-check RPC grants execute only to authenticated among client roles'
+  'attempt-bound RPC is authenticated-only and legacy compatibility endpoint is fail-closed'
 );
 
 
--- Exposed SECURITY DEFINER inventory: only the answer-check RPC and the
--- admin-guarded claim-review RPC may be called by authenticated.
+-- Exposed SECURITY DEFINER inventory: only server-attempt creation,
+-- attempt-bound answer checking and admin-guarded claim review are client-callable.
 select ok(
   not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -314,7 +315,8 @@ select ok(
     where n.nspname='public' and p.prosecdef
       and has_function_privilege('authenticated',p.oid,'EXECUTE')
       and p.oid not in (
-        'public.check_study_question_answer(bigint,text)'::regprocedure,
+        'public.begin_study_question_answer_attempts(bigint[])'::regprocedure,
+        'public.check_study_question_answer(bigint,text,uuid)'::regprocedure,
         'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure
       )
   ),
@@ -440,53 +442,41 @@ select is(
   0::bigint,
   'authenticated non-admin cannot read answer rows'
 );
-select is(
-  (select public.check_study_question_answer(
-    (select id from public.study_questions where exam_name='ER SECURITY TEST licensed'),
-    'A'
-  )->>'correct'),
-  'true',
-  'authenticated non-admin can check an eligible answer through the RPC'
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST licensed''), ''A'')',
+  '55000',
+  'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
+  'legacy RPC cannot reveal an eligible answer without a server-issued attempt'
 );
-select is(
-  (select public.check_study_question_answer(
-    (select id from public.study_questions where exam_name='ER SECURITY TEST licensed'),
-    'B'
-  )->>'correct'),
-  'false',
-  'answer-check RPC rejects an incorrect selected answer'
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST licensed''), ''B'')',
+  '55000',
+  'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
+  'legacy RPC cannot probe an incorrect alternative either'
 );
-select is(
-  (select public.check_study_question_answer(
-    (select id from public.study_questions where exam_name='ER SECURITY TEST draft'),
-    'A'
-  )),
-  null::jsonb,
-  'answer-check RPC returns no result for an unpublished draft'
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST draft''), ''A'')',
+  '22023',
+  'Questão não elegível para correção.',
+  'legacy RPC rejects an unpublished draft'
 );
-select is(
-  (select public.check_study_question_answer(
-    (select id from public.study_questions where exam_name='ER SECURITY TEST unreviewed AI'),
-    'A'
-  )),
-  null::jsonb,
-  'answer-check RPC returns no result for unreviewed AI content'
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST unreviewed AI''), ''A'')',
+  '22023',
+  'Questão não elegível para correção.',
+  'legacy RPC rejects unreviewed AI content'
 );
-select is(
-  (select public.check_study_question_answer(
-    (select id from public.study_questions where exam_name='ER SECURITY TEST reviewed AI'),
-    'A'
-  )),
-  null::jsonb,
-  'answer-check RPC never exposes a reviewed AI-generated question, because it cannot be published'
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST reviewed AI''), ''A'')',
+  '22023',
+  'Questão não elegível para correção.',
+  'legacy RPC rejects unpublished reviewed AI content'
 );
-select is(
-  (select public.check_study_question_answer(
-    (select id from public.study_questions where exam_name='ER SECURITY TEST official exam'),
-    'a'
-  )->>'correct'),
-  'true',
-  'authenticated user can check a published official exam answer'
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST official exam''), ''a'')',
+  '55000',
+  'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
+  'legacy RPC cannot reveal official exam answers without a server-issued attempt'
 );
 reset role;
 
