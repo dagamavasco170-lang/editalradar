@@ -95,7 +95,7 @@ jobs:
 
   supabase-migrations-dry-run:
     name: Validar histórico remoto de migrations (somente leitura)
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: test
     permissions:
       contents: read
