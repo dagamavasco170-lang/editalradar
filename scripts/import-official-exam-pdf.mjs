@@ -1438,11 +1438,11 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           const best = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
           if (best.meanConfidence >= 96 && best.words >= 20 && best.structuralQuestionCount > 0) break;
         }
-        let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+        let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         // Recuperação adicional quando o OCR geral não encontra questões ou tem baixa confiança.
         if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
           for (const psm of [4, 12]) runOcrPass(psm);
-          ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+          ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         }
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
