@@ -138,6 +138,7 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
     source,
     question,
     sourceSnapshot,
+    sourceSnapshotSha256: hashSourceSnapshot(sourceSnapshot),
     goldAnswerKey: {
       answer: String(row.suggested_answer).toLowerCase(),
       sourceUrl: row.gabarito_source_url,
