@@ -2262,7 +2262,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         reasons: uniqueManualReasons
       });
       if (!autoPublishEligible) {
-        report.quarantined += 1;
+        recordQuestionDisposition(report, { autoPublishEligible, officialAnswer });
         report.quarantineReasons.push({
           booklet: examLink.url,
           question: question.source_question_number,
@@ -2595,6 +2595,15 @@ async function finishRun(runId, report, status) {
       report
     })
   });
+}
+
+export function recordQuestionDisposition(report, { autoPublishEligible, officialAnswer }) {
+  if (autoPublishEligible) return;
+  if (!officialAnswer || String(officialAnswer).toUpperCase() === "ANULADA") {
+    report.annulledOrMissing += 1;
+  } else {
+    report.quarantined += 1;
+  }
 }
 
 function createReport(mode) {
