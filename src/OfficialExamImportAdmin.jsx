@@ -128,7 +128,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    try{
     const [questionResult,importResult]=await Promise.all([
      authClient.from("study_questions")
-      .select("id,board,exam_name,exam_year,discipline,topic,source_url,source_document_sha256,source_page,source_question_number,source_fingerprint,prompt,options,updated_at")
+      .select("id,board,exam_name,exam_year,published,review_status,discipline,topic,source_url,source_document_sha256,source_page,source_question_number,source_fingerprint,prompt,options,updated_at")
       .eq("origin","exam_import").eq("review_status","manual_review").eq("published",false)
       .order("id",{ascending:true}).limit(2000),
      authClient.from("study_exam_question_imports")
