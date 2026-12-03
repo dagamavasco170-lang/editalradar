@@ -77,6 +77,8 @@ describe("auditoria somente leitura de divergência entre questão e manifesto",
   const importedQuestion = {
     ...question,
     id: 702,
+    published: false,
+    review_status: "manual_review",
     updated_at: "2026-11-30T10:00:00Z"
   };
   const quarantinedManifest = {
@@ -160,6 +162,24 @@ describe("auditoria somente leitura de divergência entre questão e manifesto",
     expect(buildQuestionManifestDriftRows(
       [importedQuestion],
       [quarantinedManifest, duplicate]
+    )).toHaveLength(0);
+  });
+
+  it("exige identidade exata por hash, página, número e metadados antes de comparar texto", () => {
+    const mismatches = [
+      { ...quarantinedManifest, source_document_sha256: "b".repeat(64) },
+      { ...quarantinedManifest, source_page: 13 },
+      { ...quarantinedManifest, source_question_number: 35 },
+      { ...quarantinedManifest, exam_name: "Outro concurso" },
+      { ...quarantinedManifest, board: "Outra banca" },
+      { ...quarantinedManifest, exam_year: 2024 }
+    ];
+    for (const candidate of mismatches) {
+      expect(buildQuestionManifestDriftRows([importedQuestion], [candidate])).toHaveLength(0);
+    }
+    expect(buildQuestionManifestDriftRows(
+      [{ ...importedQuestion, published: true }],
+      [quarantinedManifest]
     )).toHaveLength(0);
   });
 
