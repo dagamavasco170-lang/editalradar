@@ -1273,7 +1273,10 @@ test("não incorpora títulos de seção à alternativa E quando a próxima ques
   assert.equal(rows.length, 5);
   for (let index = 0; index < headings.length; index += 1) {
     assert.equal(rows[index].source_question_number, index + 1);
-    assert.equal(rows[index].options.at(-1).text, "Quinta alternativa com conteúdo suficiente para validar a estrutura do item.");
+    const expectedLastOption = index < 3
+      ? "Quinta alternativa com conteúdo suficiente para validar a estrutura do item."
+      : "Quarta alternativa com conteúdo suficiente para validar a estrutura do item.";
+    assert.equal(rows[index].options.at(-1).text, expectedLastOption);
     assert.equal(rows[index].options.some(option => option.text.includes(headings[index])), false);
   }
 });
