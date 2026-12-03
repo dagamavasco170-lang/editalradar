@@ -39,6 +39,7 @@ import {
   normalizeSupabaseProjectUrl,
   createOfficialPageImageUploadTarget,
   questionNeedsVisualReview,
+  pageHasSharedContextOrVisualMarkers,
   parseExamVisionAnalysis,
   analyzeExamPageImage,
   ocrRenderedOfficialPageImages,
@@ -1364,4 +1365,41 @@ test("evita descoberta ampla quando o filtro explícito já está coberto por fo
     shouldDiscoverOfficialCatalogSources(localRows, explicit + ";https://conhecimento.fgv.br/concursos/nao-cadastrado"),
     true
   );
+});
+
+
+test("detecta marcadores de contexto compartilhado e recursos visuais no texto integral da página", () => {
+  assert.equal(pageHasSharedContextOrVisualMarkers("ATENÇÃO: O texto a seguir refere-se às duas próximas questões."), true);
+  assert.equal(pageHasSharedContextOrVisualMarkers("READ TEXT I AND ANSWER NEXT SEVEN QUESTIONS."), true);
+  assert.equal(pageHasSharedContextOrVisualMarkers("READ TEXT II https://example.org/cloud-computing.jpg"), true);
+  assert.equal(pageHasSharedContextOrVisualMarkers("Enunciado textual sem bloco compartilhado ou recurso visual."), false);
+});
+
+test("propaga revisão de contexto da página para questões que não mencionam a imagem no próprio enunciado", () => {
+  assert.equal(questionNeedsVisualReview({
+    prompt: "The term vendor lock-in indicates the customer is in a situation that is",
+    source_page_context_requires_review: true
+  }), true);
+  assert.equal(questionNeedsVisualReview({
+    prompt: "The saying that best expresses the point of this cartoon is"
+  }), true);
+  assert.equal(questionNeedsVisualReview({
+    options: [{ id: "e", text: "READ TEXT III https://example.org/cartoon.jpg" }]
+  }), true);
+});
+
+test("bloqueia aprovação automática quando a página contém contexto compartilhado", () => {
+  const result = validateQuestionForAutoPublication({
+    prompt: "Enunciado completo com extensão suficiente para validar a questão.",
+    options: [
+      { id: "a", text: "Primeira alternativa válida e suficientemente extensa." },
+      { id: "b", text: "Segunda alternativa válida e suficientemente extensa." },
+      { id: "c", text: "Terceira alternativa válida e suficientemente extensa." },
+      { id: "d", text: "Quarta alternativa válida e suficientemente extensa." },
+      { id: "e", text: "Quinta alternativa válida e suficientemente extensa." }
+    ],
+    source_page_context_requires_review: true
+  }, "a", "multiple_choice");
+  assert.equal(result.approved, false);
+  assert.equal(result.checks.noVisualDependency, false);
 });
