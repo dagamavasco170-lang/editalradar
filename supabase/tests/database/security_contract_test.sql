@@ -299,8 +299,8 @@ select ok(
 );
 
 
--- Exposed SECURITY DEFINER inventory: only the answer-check RPC and the
--- admin-guarded claim-review RPC may be called by authenticated.
+-- Exposed SECURITY DEFINER inventory: only server-attempt creation,
+-- attempt-bound answer checking and admin-guarded claim review are client-callable.
 select ok(
   not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -315,6 +315,7 @@ select ok(
     where n.nspname='public' and p.prosecdef
       and has_function_privilege('authenticated',p.oid,'EXECUTE')
       and p.oid not in (
+        'public.begin_study_question_answer_attempts(bigint[])'::regprocedure,
         'public.check_study_question_answer(bigint,text,uuid)'::regprocedure,
         'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure
       )
