@@ -613,7 +613,7 @@ function parseOption(line) {
 function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice") {
   const heading = String(lines[index] || "").trim().replace(/\s+/g, " ");
   if (heading.length < 3 || heading.length > 100 || /[.!?;:]$/u.test(heading)) return false;
-  if (/^(?:\\(?[A-F]\\)|[A-F][).:-])\s/iu.test(heading) || /^\\d{1,3}[.)-]?\s/u.test(heading)) return false;
+  if (/^(?:\(?[A-F]\)|[A-F][).:-])\s/iu.test(heading) || /^\d{1,3}[.)-]?\s/u.test(heading)) return false;
   const words = heading.split(/\s+/u);
   if (words.length > 12 || !/^[A-ZÀ-Ý0-9]/u.test(heading)) return false;
   const titleLike = words.filter(word =>
@@ -623,13 +623,22 @@ function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionForm
   if (titleLike < Math.ceil(words.length * 0.6)) return false;
 
   // A section label is only discarded after all five alternatives have been
-  // read and when a new numbered question follows shortly. This avoids
+  // read and when a real numbered question follows shortly. This avoids
   // deleting ordinary prose that happens to look like a title.
   for (let next = index + 1; next < Math.min(lines.length, index + 6); next += 1) {
     const candidate = String(lines[next] || "").trim();
     if (!candidate) continue;
     const start = parseQuestionStart(candidate, questionFormat);
-    if (start?.number > 0) return true;
+    if (start?.number > 0) {
+      if (start.style === "bare_multiple_choice"
+        && !hasQuestionOptionSequenceAfterNumber(lines, next, {
+          questionFormat,
+          allowNumberedMultipleChoice: true,
+          allowBareOptions: true,
+          currentQuestionNumber: start.number
+        })) return false;
+      return true;
+    }
     if (candidate.length > 100 || parseOption(candidate)) return false;
   }
   return false;
@@ -1275,7 +1284,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
     const recoverPageByColumns = pageNumber => {
       const dpi = 240;
       const info = command("pdfinfo", ["-f", String(pageNumber), "-l", String(pageNumber), pdfPath]);
-      const size = info.match(new RegExp("Page\s+" + pageNumber + "\s+size:\s+([0-9.]+)\s+x\s+([0-9.]+)\s+pts"));
+      const size = info.match(new RegExp("Page\\s+" + pageNumber + "\\s+size:\\s+([0-9.]+)\\s+x\\s+([0-9.]+)\\s+pts"));
       if (!size) return [];
       const width = Math.ceil(Number(size[1]) * dpi / 72);
       const height = Math.ceil(Number(size[2]) * dpi / 72);
