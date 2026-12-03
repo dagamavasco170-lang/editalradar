@@ -87,6 +87,7 @@ describe("simulados com questões adicionais do banco",()=>{
       "begin_study_question_answer_attempts",
       {p_question_ids:questions.map(question=>question.databaseId)}
     ));
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Finalizar e corrigir"})).toBeEnabled());
     fireEvent.click(screen.getByRole("button",{name:"B. Alternativa B"}));
     fireEvent.click(screen.getByRole("button",{name:"Finalizar e corrigir"}));
     fireEvent.click(screen.getByRole("button",{name:"Finalizar mesmo assim"}));
