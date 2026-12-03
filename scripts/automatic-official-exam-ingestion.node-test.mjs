@@ -9,6 +9,9 @@ import {
   calculateAnswerKeyCoverage,
   canAutoPublishOfficialQuestion,
   deriveIngestionRunId,
+  recordQuestionDisposition,
+  applyVerifiedSourceTranscriptionCorrections,
+  VERIFIED_DATAPREV_PROOF_SHA256,
   mergeImportWithHumanFidelityReview,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
@@ -38,6 +41,7 @@ import {
   extractExamVariantFromText,
   normalizeSupabaseProjectUrl,
   createOfficialPageImageUploadTarget,
+  preserveDryRunPageImages,
   questionNeedsVisualReview,
   pageHasSharedContextOrVisualMarkers,
   parseExamVisionAnalysis,
@@ -46,6 +50,96 @@ import {
   classifyOfficialOcrConfidence
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+test("aplica correções literais somente ao PDF DATAPREV com hash e posição de origem verificados", () => {
+  const questions = [
+    { source_question_number: 28, source_page: 6, prompt: "OCR", options: [{id:"a",text:"OCR"}], extraction_flags:["possible_logical_symbol_corruption","suspicious_word_spacing"], ocr_used:true },
+    { source_question_number: 35, source_page: 8, prompt: "OCR", options: [], extraction_flags:[], ocr_used:true }
+  ];
+  assert.deepEqual(applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: "0".repeat(64) }), []);
+  const applied = applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
+  assert.deepEqual(applied.map(item => item.questionNumber), [28,35]);
+  assert.match(questions[0].options[0].text, /p∨q/);
+  assert.match(questions[1].prompt, /\( \) No aprendizado por reforço ativo/);
+  assert.equal(questions[0].extraction_flags.length, 0);
+  assert.equal(questions[0].ocr_used, true);
+  assert.equal(questions[0].source_transcription_correction.proofSha256, VERIFIED_DATAPREV_PROOF_SHA256);
+  assert.equal(questions[0].source_transcription_correction.originalOcr.prompt, "OCR");
+  assert.match(questions[0].source_transcription_correction.originalOcrSha256, /^[0-9a-f]{64}$/);
+});
+
+test("separa questões anuladas ou sem gabarito das demais questões em quarentena", () => {
+  const report = { quarantined: 0, annulledOrMissing: 0 };
+  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: "ANULADA" });
+  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: null });
+  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: "c" });
+  recordQuestionDisposition(report, { autoPublishEligible: true, officialAnswer: "A" });
+  assert.deepEqual(report, { quarantined: 1, annulledOrMissing: 2 });
+  assert.equal(report.quarantined + report.annulledOrMissing, 3);
+});
+
+test("preserva todas as imagens de prova e gabarito em dry-run de PR com manifesto verificável", async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "exam-visual-evidence-"));
+  const previous = {
+    directory: process.env.EXAM_IMPORT_EVIDENCE_DIR,
+    event: process.env.GITHUB_EVENT_NAME,
+    runId: process.env.GITHUB_RUN_ID
+  };
+  try {
+    process.env.EXAM_IMPORT_EVIDENCE_DIR = path.join(temp, "evidence");
+    process.env.GITHUB_EVENT_NAME = "pull_request";
+    process.env.GITHUB_RUN_ID = "123456";
+    const proofImage = path.join(temp, "proof.jpg");
+    const keyImage = path.join(temp, "key.jpg");
+    await writeFile(proofImage, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(256, 7)]));
+    await writeFile(keyImage, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(128, 9)]));
+    const proofHash = "a".repeat(64);
+    const keyHash = "b".repeat(64);
+    const result = await preserveDryRunPageImages({
+      proofPageImages: new Map([[1, { imagePath: proofImage }]]),
+      answerKeyPageImages: new Map([[1, { imagePath: keyImage }]]),
+      proofHash, keyHash, proofUrl: "https://example.org/proof.pdf",
+      answerKeyUrl: "https://example.org/key.pdf", proofPageCount: 1, answerKeyPageCount: 1
+    });
+    assert.equal(result.proofPages, 1);
+    assert.equal(result.answerKeyPages, 1);
+    const manifest = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(result.directory, result.manifestPath), "utf8"));
+    assert.equal(manifest.runId, "123456");
+    assert.equal(manifest.proof.pages.length, 1);
+    assert.equal(manifest.answerKey.pages.length, 1);
+    assert.equal(manifest.proof.sha256, proofHash);
+  } finally {
+    if (previous.directory === undefined) delete process.env.EXAM_IMPORT_EVIDENCE_DIR; else process.env.EXAM_IMPORT_EVIDENCE_DIR = previous.directory;
+    if (previous.event === undefined) delete process.env.GITHUB_EVENT_NAME; else process.env.GITHUB_EVENT_NAME = previous.event;
+    if (previous.runId === undefined) delete process.env.GITHUB_RUN_ID; else process.env.GITHUB_RUN_ID = previous.runId;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("bloqueia arquivamento visual incompleto em vez de produzir evidência parcial", async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "exam-visual-evidence-incomplete-"));
+  const previous = {
+    directory: process.env.EXAM_IMPORT_EVIDENCE_DIR,
+    event: process.env.GITHUB_EVENT_NAME,
+    runId: process.env.GITHUB_RUN_ID
+  };
+  try {
+    process.env.EXAM_IMPORT_EVIDENCE_DIR = path.join(temp, "evidence");
+    process.env.GITHUB_EVENT_NAME = "pull_request";
+    process.env.GITHUB_RUN_ID = "123457";
+    await assert.rejects(() => preserveDryRunPageImages({
+      proofPageImages: new Map([[1, { imagePath: path.join(temp, "missing.jpg") }]]),
+      answerKeyPageImages: new Map(), proofHash: "c".repeat(64), keyHash: "d".repeat(64),
+      proofUrl: "https://example.org/proof.pdf", answerKeyUrl: "https://example.org/key.pdf",
+      proofPageCount: 2, answerKeyPageCount: 0
+    }), /Não foi possível arquivar todas as páginas proof/);
+  } finally {
+    if (previous.directory === undefined) delete process.env.EXAM_IMPORT_EVIDENCE_DIR; else process.env.EXAM_IMPORT_EVIDENCE_DIR = previous.directory;
+    if (previous.event === undefined) delete process.env.GITHUB_EVENT_NAME; else process.env.GITHUB_EVENT_NAME = previous.event;
+    if (previous.runId === undefined) delete process.env.GITHUB_RUN_ID; else process.env.GITHUB_RUN_ID = previous.runId;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
 
 test("classifica confiança OCR por faixas de risco e recuperação", () => {
   assert.equal(classifyOfficialOcrConfidence(99.2), "high_confidence_candidate");

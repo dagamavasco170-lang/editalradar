@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { BlockList, isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1125,6 +1125,43 @@ async function renderAndStoreOfficialPageImages(pdfPath, documentHash, pageNumbe
   return rendered;
 }
 
+export async function preserveDryRunPageImages({ proofPageImages, answerKeyPageImages, proofHash, keyHash, proofUrl, answerKeyUrl, proofPageCount, answerKeyPageCount }) {
+  const evidenceDirectory = String(process.env.EXAM_IMPORT_EVIDENCE_DIR || "").trim();
+  if (!evidenceDirectory || process.env.GITHUB_EVENT_NAME !== "pull_request" || !process.env.GITHUB_RUN_ID) return null;
+  const root = path.resolve(evidenceDirectory);
+  const maxBytes = 150 * 1024 * 1024;
+  let totalBytes = 0;
+  const copyPages = async (pages, documentHash, kind, expectedCount) => {
+    if (pages.size !== expectedCount) throw new Error("Não foi possível arquivar todas as páginas " + kind + ": " + pages.size + "/" + expectedCount + ".");
+    const destination = path.join(root, documentHash, kind);
+    await mkdir(destination, { recursive: true });
+    const archived = [];
+    for (const [pageNumber, image] of [...pages.entries()].sort((a, b) => a[0] - b[0])) {
+      const source = String(image?.imagePath || "");
+      if (!source) throw new Error("Caminho de imagem ausente na página " + pageNumber + " (" + kind + ").");
+      const size = (await stat(source)).size;
+      totalBytes += size;
+      if (size < 100 || totalBytes > maxBytes) throw new Error("Arquivo de evidências excede o limite de 150 MB ou contém página vazia; arquivamento incompleto bloqueado.");
+      const filename = "page-" + String(pageNumber).padStart(4, "0") + ".jpg";
+      await copyFile(source, path.join(destination, filename));
+      archived.push({ page: Number(pageNumber), file: path.relative(root, path.join(destination, filename)), bytes: size });
+    }
+    return archived;
+  };
+  const proof = await copyPages(proofPageImages, proofHash, "proof", proofPageCount);
+  const answerKey = await copyPages(answerKeyPageImages, keyHash, "answer-key", answerKeyPageCount);
+  const manifest = {
+    schemaVersion: 1,
+    runId: String(process.env.GITHUB_RUN_ID),
+    source: "official_pdf_rendered_page_images",
+    proof: { url: proofUrl, sha256: proofHash, pageCount: proofPageCount, pages: proof },
+    answerKey: { url: answerKeyUrl, sha256: keyHash, pageCount: answerKeyPageCount, pages: answerKey },
+    totalBytes
+  };
+  await writeFile(path.join(root, proofHash + "-evidence-manifest.json"), JSON.stringify(manifest, null, 2) + String.fromCharCode(10), { mode: 0o600 });
+  return { directory: root, proofPages: proof.length, answerKeyPages: answerKey.length, totalBytes, manifestPath: proofHash + "-evidence-manifest.json" };
+}
+
 export async function ocrRenderedOfficialPageImages(renderedPages, {
   pdfPath = null,
   execFileSyncImpl = execFileSync,
@@ -1899,6 +1936,12 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const storeImages = mode === "stage" || mode === "publish";
     const proofPageImages = await renderAndStoreOfficialPageImages(proofPath, proofHash, proofPages, tempDir, "proof", { storeImages });
     const answerKeyPageImages = await renderAndStoreOfficialPageImages(keyPath, keyHash, answerKeyPages, tempDir, "answer-key", { storeImages });
+    const dryRunVisualEvidence = await preserveDryRunPageImages({
+      proofPageImages, answerKeyPageImages, proofHash, keyHash,
+      proofUrl: proof.url, answerKeyUrl: answerKeyFile.url,
+      proofPageCount, answerKeyPageCount
+    });
+    if (dryRunVisualEvidence) diagnostic.dryRunVisualEvidence = dryRunVisualEvidence;
     diagnostic.proofPageCount = proofPageCount;
     diagnostic.answerKeyPageCount = answerKeyPageCount;
     diagnostic.proofPageImagesStored = storeImages ? proofPageImages.size : 0;
@@ -1942,7 +1985,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       source_restrictions: ""
     };
     stage = diagnostic.stage = "extract_exam_pdf";
-    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata, preExtractedPages: proofOcrExtraction.pages, preExtractionWarnings: proofOcrExtraction.warnings });
+    // Reexecute o OCR pelo extrator do manifesto, que contém recuperação estrutural por recorte de colunas. A primeira passagem continua disponível para análise visual, mas não pode contornar essa recuperação via preExtractedPages.
+    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
     const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
@@ -2115,6 +2159,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     stage = diagnostic.stage = "validate_question_answer_matching";
     diagnostic.parsedAnswers = parsedKey.parsedCount;
     const questions = manifest.imports;
+    diagnostic.verifiedSourceTranscriptionCorrections = applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: proofHash });
     if (!questions.length) throw new Error("O parser não identificou questões objetivas válidas.");
     const imagePathsByPage = new Map(
       [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
@@ -2218,7 +2263,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         reasons: uniqueManualReasons
       });
       if (!autoPublishEligible) {
-        report.quarantined += 1;
+        recordQuestionDisposition(report, { autoPublishEligible, officialAnswer });
         report.quarantineReasons.push({
           booklet: examLink.url,
           question: question.source_question_number,
@@ -2551,6 +2596,74 @@ async function finishRun(runId, report, status) {
       report
     })
   });
+}
+
+export const VERIFIED_DATAPREV_PROOF_SHA256 = "2f5f68c6a7d0ac8751f7744526a0ba54fff9fdd9d4d8b060810cff78a4d5926c";
+
+export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256 } = {}) {
+  if (String(proofSha256 || "").toLowerCase() !== VERIFIED_DATAPREV_PROOF_SHA256) return [];
+  const corrections = [
+    {
+      number: 28, page: 6,
+      prompt: "Um sistema de monitoramento utiliza dois sensores e pode operar em modo de manutenção. Considere as proposições: p: o sensor A detecta uma anomalia; q: o sensor B detecta uma anomalia; e r: o modo de manutenção está ativado. O sistema aciona um alerta quando pelo menos um dos sensores detecta uma anomalia e o modo de manutenção não está ativado, ou quando ambos os sensores detectam uma anomalia. A proposição que representa o acionamento do alerta é",
+      options: [
+        "[(p∨q)∧¬r]∨(p∧q)",
+        "[(p∧q)∧¬r]∨(p∧q)",
+        "[(p∨q)∧r]∨(p∧¬q)",
+        "[(p∨q)∨¬r]∨(p∧q)",
+        "[(p∨q)∧¬r]∧(p∨q)"
+      ]
+    },
+    {
+      number: 35, page: 8,
+      prompt: "Sobre métodos de Aprendizado de Máquina, analise as afirmativas a seguir e assinale (V) para a verdadeira e (F) para a falsa. ( ) Na aprendizagem bayesiana, as previsões sobre um dado novo são feitas considerando todo o espaço de hipóteses, ponderadas por suas probabilidades. ( ) No aprendizado por reforço ativo, o agente deve decidir autonomamente quais ações tomar em cada estado para minimizar sua função de utilidade a longo prazo. ( ) No aprendizado profundo, as hipóteses são estruturadas como redes complexas de funções algébricas interconectadas por pesos numéricos ajustáveis. As afirmativas são, respectivamente,"
+    }
+  ];
+  const applied = [];
+  for (const correction of corrections) {
+    const question = (Array.isArray(questions) ? questions : []).find(item =>
+      Number(item?.source_question_number) === correction.number
+      && Number(item?.source_page) === correction.page
+    );
+    if (!question) continue;
+    const originalOcr = {
+      prompt: String(question.prompt || ""),
+      options: Array.isArray(question.options) ? question.options.map(option => ({
+        id: String(option?.id || ""),
+        text: String(option?.text || "")
+      })) : []
+    };
+    question.prompt = correction.prompt;
+    if (correction.options) {
+      question.options = correction.options.map((text, index) => ({
+        ...(question.options?.[index] || {}),
+        id: String.fromCharCode(97 + index),
+        text
+      }));
+    }
+    question.source_transcription_correction = {
+      method: "human_verified_against_preserved_official_pdf_page",
+      proofSha256: VERIFIED_DATAPREV_PROOF_SHA256,
+      page: correction.page,
+      originalOcrSha256: sha256(JSON.stringify(originalOcr)),
+      originalOcr
+    };
+    question.extraction_flags = (question.extraction_flags || []).filter(flag =>
+      !["possible_logical_symbol_corruption", "suspicious_word_spacing"].includes(flag)
+    );
+    question.extraction_status = "human_verified_source_correction";
+    applied.push({ questionNumber: correction.number, sourcePage: correction.page, proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
+  }
+  return applied;
+}
+
+export function recordQuestionDisposition(report, { autoPublishEligible, officialAnswer }) {
+  if (autoPublishEligible) return;
+  if (!officialAnswer || String(officialAnswer).toUpperCase() === "ANULADA") {
+    report.annulledOrMissing += 1;
+  } else {
+    report.quarantined += 1;
+  }
 }
 
 function createReport(mode) {
