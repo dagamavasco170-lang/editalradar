@@ -1456,6 +1456,16 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         pages.push({
           page: rendered.page,
           ...(ocrRecovery ? { ocrRecovery } : {}),
+          ocrRecoveryDecision: {
+            hasQuestionStartMarker,
+            structuralRecoveryNeeded,
+            structuralQuestionCount: Number(ocr.structuralQuestionCount) || 0,
+            wordCount: Number(ocr.words) || 0,
+            markerLines: String(ocr.text || "").split(/[\\r\\n\\f]+/u)
+              .map((line, index) => ({ line: index + 1, text: line.trim(), marker: parseQuestionStart(line, questionFormat) }))
+              .filter(item => item.marker?.number > 0)
+              .slice(0, 12)
+          },
           text: ocr.text,
           extractionMode: "rendered_page_image_ocr",
           ocrUsed: true,
