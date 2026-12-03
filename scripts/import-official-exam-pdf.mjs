@@ -1594,7 +1594,8 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
     allowNumberedMultipleChoice,
     allowBareOptions,
     diagnostics: questionParsingDiagnostics,
-    preserveRejectedCandidates: true
+    preserveRejectedCandidates: true,
+    maxQuestionNumber: metadata.max_question_number ?? metadata.expected_question_count
   });
   if (!questions.length) {
     throw new Error("Nenhum candidato de questão foi identificado. O PDF e as páginas sem reconhecimento precisam de revisão assistida.");
