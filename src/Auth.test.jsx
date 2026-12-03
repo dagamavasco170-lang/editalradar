@@ -23,20 +23,28 @@ const createAuthClient = () => {
   };
   const adminDiscoveries = {
     items: [],
-    select: vi.fn(() => ({
-      eq: vi.fn((_column, value) => ({
-        order: vi.fn(async () => ({
-          data: adminDiscoveries.items.filter(item => item.status === value),
+    select: vi.fn(() => {
+      const query = {
+        order: vi.fn(() => query),
+        or: vi.fn(() => query),
+        limit: vi.fn(async (limit) => ({
+          data: [...adminDiscoveries.items]
+            .sort((a, b) => Date.parse(b.detected_at || 0) - Date.parse(a.detected_at || 0)
+              || Number(b.id || 0) - Number(a.id || 0))
+            .slice(0, limit),
           error: null
         }))
-      })),
-      order: vi.fn(() => ({
-        limit: vi.fn(async () => ({
-          data: [...adminDiscoveries.items].sort((a, b) => Date.parse(b.detected_at || 0) - Date.parse(a.detected_at || 0)).slice(0, 300),
-          error: null
+      };
+      return {
+        ...query,
+        eq: vi.fn((_column, value) => ({
+          order: vi.fn(async () => ({
+            data: adminDiscoveries.items.filter(item => item.status === value),
+            error: null
+          }))
         }))
-      }))
-    })),
+      };
+    }),
     update: vi.fn(payload => ({
       eq: vi.fn(async (_column, id) => {
         const item = adminDiscoveries.items.find(row => String(row.id) === String(id));
