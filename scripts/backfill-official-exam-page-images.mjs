@@ -47,6 +47,10 @@ export function isQuestionPageMatch(row, question) {
     && Number.isInteger(questionPage)
     && questionPage === rowPage;
 }
+export function shouldLinkQuestionImage(row, question) {
+  return (row?.status === "published" || row?.status === "quarantined")
+    && isQuestionPageMatch(row, question);
+}
 export function hasStorageObject(rows, expectedPath) {
   const expectedName = String(expectedPath || "").split("/").pop();
   return Boolean(expectedName) && Array.isArray(rows)
@@ -159,7 +163,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
   );
   const questions = await rest(
     "study_questions?select=id,source_document_sha256,source_page,source_page_image_path"
-    + "&origin=eq.exam_import&published=eq.true&limit=1000"
+    + "&origin=eq.exam_import&limit=1000"
   );
   const qById = new Map((questions || []).map(question => [String(question.id), question]));
   let skipped = 0;
@@ -176,7 +180,7 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
     }
     const questionId = String(row.published_question_id || "");
     const question = qById.get(questionId);
-    if (!questionId || !question || !isQuestionPageMatch(row, question)) {
+    if (!questionId || !shouldLinkQuestionImage(row, question)) {
       skipped++;
       return false;
     }
@@ -297,25 +301,30 @@ export async function runImageBackfill({ apply = false, documentLimit = MAX_DOCS
       for (const plan of pagePlans) {
         for (const row of group.rows.filter(item => Number(item.source_page) === plan.page)) {
           let linkedQuestionId = null;
-          if (row.status === "published") {
-            const question = qById.get(String(row.published_question_id));
-            if (!question || !isQuestionPageMatch(row, question)) {
-              throw new Error("Questão publicada não corresponde ao hash e à página da importação.");
-            }
+          const questionId = String(row.published_question_id || "");
+          const question = qById.get(questionId);
+          const questionMatchesImport = shouldLinkQuestionImage(row, question);
+          if (row.status === "published" && !questionMatchesImport) {
+            throw new Error("Questão publicada não corresponde ao hash e à página da importação.");
+          }
+          if (questionMatchesImport) {
             if (!question.source_page_image_path) {
               const questionPath = "study_questions?id=eq." + encodeURIComponent(question.id)
-                + "&origin=eq.exam_import&published=eq.true&source_page_image_path=is.null";
+                + "&origin=eq.exam_import"
+                + "&source_document_sha256=eq." + encodeURIComponent(group.hash)
+                + "&source_page=eq." + encodeURIComponent(String(plan.page))
+                + "&source_page_image_path=is.null";
               const qUpdated = await rest(questionPath, {
                 method: "PATCH",
                 headers: { Prefer: "return=representation" },
                 body: JSON.stringify({ source_page_image_path: plan.object })
               });
               if (!Array.isArray(qUpdated) || qUpdated.length !== 1) {
-                throw new Error("Questão não atualizada (identidade ou condição mudou).");
+                throw new Error("Questão não atualizada (identidade, hash, página ou condição mudou).");
               }
               linkedQuestionId = question.id;
             } else if (question.source_page_image_path !== plan.object) {
-              throw new Error("Questão publicada já possui caminho de imagem diferente; vínculo não será sobrescrito.");
+              throw new Error("Questão já possui caminho de imagem diferente; vínculo não será sobrescrito.");
             }
           }
 
