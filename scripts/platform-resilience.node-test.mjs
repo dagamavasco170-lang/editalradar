@@ -751,6 +751,18 @@ test("cabeçalho Compose Android adapta altura a fontes ampliadas e mantém aces
   assert.ok(android.includes("root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))"));
   assert.ok(android.includes("onUpdate = { checkForUpdates(manual = true) }"));
 });
+test("carregamento do WebView é exibido pelo Compose e acompanha progresso e recuperação", () => {
+  assert.match(nativeHeader, /LinearProgressIndicator/);
+  assert.match(nativeHeader, /state\\.pageLoadProgress/);
+  assert.match(nativeHeader, /state\\.isPageLoading/);
+  assert.match(nativeHeader, /contentDescription = "Carregando EditalRadar:/);
+  assert.ok(android.includes("nativeHeaderState.pageLoadProgress = newProgress.coerceIn(0, 100)"));
+  assert.ok(android.includes("nativeHeaderState.isPageLoading = newProgress < 100"));
+  assert.ok(android.includes("nativeHeaderState.isPageLoading = true"));
+  assert.ok(android.includes("nativeHeaderState.pageLoadProgress = 100"));
+  assert.ok(!android.includes("private lateinit var progress: ProgressBar"));
+  assert.ok(!android.includes("root.addView(progress"));
+});
 test("atualizador Android limita notificações de progresso a mudanças de percentual", () => {
   const start = appUpdate.indexOf("private fun downloadReleaseApk(");
   const end = appUpdate.indexOf("private fun openReleaseAssetConnection(", start);
