@@ -114,18 +114,29 @@ begin
       from public.study_question_answer_attempts attempt
       where attempt.user_id = v_user_id
         and attempt.question_id = v_question_id
-        and attempt.created_at > now() - interval '5 minutes'
+        and attempt.expires_at > now()
       order by attempt.created_at desc
       limit 1
       for update;
 
-    if found then
-      if v_existing_checked_at is not null or v_existing_expires_at <= now() then
+    if found and v_existing_checked_at is null then
+      -- Reuse any unconsumed token until it expires; never issue parallel tokens.
+      v_attempt_id := v_existing_id;
+    else
+      if found and v_existing_checked_at > now() - interval '5 minutes' then
         raise exception 'Esta questão já teve uma tentativa recente. Aguarde cinco minutos antes de tentar novamente.'
           using errcode = '55000';
       end if;
-      v_attempt_id := v_existing_id;
-    else
+
+      -- Retire any older unconsumed tokens left by a prior client/version before
+      -- issuing a fresh token after cooldown.
+      update public.study_question_answer_attempts
+         set expires_at = now()
+       where user_id = v_user_id
+         and question_id = v_question_id
+         and checked_at is null
+         and expires_at > now();
+
       insert into public.study_question_answer_attempts (user_id, question_id)
       values (v_user_id, v_question_id)
       returning id into v_attempt_id;
