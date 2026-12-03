@@ -47,7 +47,7 @@ describe("paginação integral da fila de descobertas", () => {
 
   it("interrompe se uma página completa não trouxer cursor válido ou novo", async () => {
     await expect(loadCompleteDiscoveryQueue(
-      async () => [{ id: 1, detected_at: "invalid" }],
+      async () => [{ id: 0, detected_at: "2026-12-03T10:00:00Z" }],
       { pageSize: 1, maxRows: 2 }
     )).rejects.toThrow(/Cursor de descobertas inválido/);
   });
