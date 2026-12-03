@@ -1249,7 +1249,7 @@ test("não incorpora títulos de seção à alternativa E quando a próxima ques
   for (let index = 0; index < headings.length; index += 1) {
     const number = index + 1;
     lines.push(
-      String(number) + ". Enunciado completo da questão para testar a fronteira entre alternativas e cabeçalhos de seção.",
+      String(number) + ". Enunciado completo da questão " + number + " para testar a fronteira entre alternativas e cabeçalhos de seção.",
       "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura do item.",
       "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura do item.",
       "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura do item.",
@@ -1259,7 +1259,7 @@ test("não incorpora títulos de seção à alternativa E quando a próxima ques
     lines.push(headings[index]);
   }
   lines.push(
-    "5. Enunciado final completo da questão para confirmar que o parser continua funcionando normalmente.",
+    "5. Enunciado final completo da questão cinco para confirmar que o parser continua funcionando normalmente.",
     "(A) Primeira alternativa final com conteúdo suficiente para validar a estrutura do item.",
     "(B) Segunda alternativa final com conteúdo suficiente para validar a estrutura do item.",
     "(C) Terceira alternativa final com conteúdo suficiente para validar a estrutura do item.",
