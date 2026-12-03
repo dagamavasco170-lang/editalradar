@@ -316,10 +316,14 @@ function makeQuestionKey(page, number) {
   return String(Number(page)) + ":" + String(Number(number));
 }
 
-export function findMissingSourceQuestions(parsedQuestions, sourceRows) {
+export function findMissingSourceQuestions(parsedQuestions, sourceRows, questionById = null) {
   const registered = new Set((Array.isArray(sourceRows) ? sourceRows : [])
-    .filter(row => Number.isInteger(Number(row?.source_page)) && Number(row?.source_page) > 0
-      && Number.isInteger(Number(row?.source_question_number)) && Number(row?.source_question_number) > 0)
+    .filter(row => {
+      const questionId = String(row?.published_question_id ?? "");
+      return (!questionById || (questionId && questionById.has(questionId)))
+        && Number.isInteger(Number(row?.source_page)) && Number(row?.source_page) > 0
+        && Number.isInteger(Number(row?.source_question_number)) && Number(row?.source_question_number) > 0;
+    })
     .map(row => makeQuestionKey(row.source_page, row.source_question_number)));
   return (Array.isArray(parsedQuestions) ? parsedQuestions : [])
     .filter(question => Number.isInteger(Number(question?.source_page)) && Number(question?.source_page) > 0
@@ -415,7 +419,7 @@ async function auditOfficialDocument(document, questionById) {
       else parsedByKey.set(key, sourceQuestion);
     }
 
-    const missingSourceQuestions = findMissingSourceQuestions(parsed, document.rows);
+    const missingSourceQuestions = findMissingSourceQuestions(parsed, document.rows, questionById);
     report.sourceQuestionsMissingFromDatabase = missingSourceQuestions.length;
     report.missingSourceQuestions = missingSourceQuestions;
 
