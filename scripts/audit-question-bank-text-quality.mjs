@@ -4,7 +4,12 @@ import { mkdtemp, open, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fetchOfficialResource } from "./automatic-official-exam-ingestion.mjs";
+import {
+  fetchOfficialResource,
+  isDefinitiveAnswerKey,
+  parseOfficialAnswerKeyVariants,
+  selectAnswerKeySection
+} from "./automatic-official-exam-ingestion.mjs";
 import {
   extractPdfPages,
   findPortugueseDictionarySegmentation,
@@ -37,6 +42,15 @@ export function validateSupabaseBaseUrl(value) {
     throw new Error("SUPABASE_URL não corresponde ao projeto EditalRadar permitido.");
   }
   return url;
+}
+
+export function getKnownOfficialAnswerKeyUrl(examPdfUrl) {
+  switch (String(examPdfUrl || "")) {
+    case "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf":
+      return "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf";
+    default:
+      return null;
+  }
 }
 
 export function getKnownOfficialPdfUrl(value) {
@@ -335,12 +349,39 @@ export function findMissingSourceQuestions(parsedQuestions, sourceRows, question
     }));
 }
 
-async function writePrivatePdf(bytes, directory) {
+export function classifyMissingSourceQuestions(parsedQuestions, sourceRows, questionById = null, definitiveAnswerMap = null) {
+  const missing = findMissingSourceQuestions(parsedQuestions, sourceRows, questionById);
+  const answerMap = definitiveAnswerMap instanceof Map ? definitiveAnswerMap : null;
+  const parsedNumbers = new Set((Array.isArray(parsedQuestions) ? parsedQuestions : [])
+    .map(question => Number(question?.source_question_number))
+    .filter(number => Number.isInteger(number) && number > 0));
+  const officiallyAnnulledMissingFromDatabase = answerMap
+    ? missing.filter(item => answerMap.get(item.sourceQuestionNumber) === "ANULADA")
+    : [];
+  const missingSourceQuestions = missing.filter(item =>
+    !answerMap || answerMap.get(item.sourceQuestionNumber) !== "ANULADA"
+  );
+  const annulledSourceQuestionsNotParsed = answerMap
+    ? [...answerMap.entries()]
+      .filter(([number, answer]) => answer === "ANULADA"
+        && Number.isInteger(Number(number)) && Number(number) > 0
+        && !parsedNumbers.has(Number(number)))
+      .map(([number]) => ({ sourceQuestionNumber: Number(number) }))
+      .sort((a, b) => a.sourceQuestionNumber - b.sourceQuestionNumber)
+    : [];
+  return {
+    missingSourceQuestions,
+    officiallyAnnulledMissingFromDatabase,
+    annulledSourceQuestionsNotParsed
+  };
+}
+
+async function writePrivatePdf(bytes, directory, fileName = "official-source.pdf") {
   if (!Buffer.isBuffer(bytes) || bytes.length < 8 || bytes.length > MAX_PDF_BYTES
     || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
     throw new Error("PDF oficial não passou pela validação de tamanho e assinatura.");
   }
-  const target = path.join(directory, "official-source.pdf");
+  const target = path.join(directory, fileName);
   const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL
     | (fsConstants.O_NOFOLLOW || 0);
   const handle = await open(target, flags, 0o600);
@@ -368,6 +409,9 @@ async function auditOfficialDocument(document, questionById) {
     questionsLocatedInSource: 0,
     sourceQuestionsMissingFromDatabase: 0,
     missingSourceQuestions: [],
+    officiallyAnnulledQuestions: [],
+    annulledSourceQuestionsNotParsed: [],
+    officialAnswerKey: { status: "not_configured", url: null, sha256: null, selectedRole: null, bookletNumber: null },
     locationCoverageRatio: 0,
     verifiedForCoverage: false,
     suggestions: 0,
@@ -411,6 +455,56 @@ async function auditOfficialDocument(document, questionById) {
     });
     report.parsedQuestions = parsed.length;
 
+    let definitiveAnswerMap = null;
+    const answerKeyUrl = getKnownOfficialAnswerKeyUrl(officialUrl);
+    if (answerKeyUrl) {
+      report.officialAnswerKey = { status: "pending", url: answerKeyUrl, sha256: null, selectedRole: null, bookletNumber: null };
+      try {
+        const answerKeyResource = await fetchOfficialResource(answerKeyUrl, { maxBytes: MAX_PDF_BYTES, attempts: 3 });
+        if (!answerKeyResource.isPdf) throw new Error("O gabarito oficial não retornou um PDF válido.");
+        const answerKeyHash = sha256(answerKeyResource.bytes);
+        const answerKeyDirectory = path.join(temporaryDirectory, "answer-key");
+        await mkdir(answerKeyDirectory, { recursive: true });
+        const answerKeyPath = await writePrivatePdf(answerKeyResource.bytes, answerKeyDirectory, "definitive-answer-key.pdf");
+        const answerKeyExtraction = await extractPdfPages(answerKeyPath, "multiple_choice", {
+          splitColumns: true,
+          allowNumberedMultipleChoice: true,
+          allowBareOptions: false
+        });
+        const answerKeyText = (answerKeyExtraction.pages || []).map(page => String(page.text || "")).join("\n");
+        if (!isDefinitiveAnswerKey(answerKeyUrl, answerKeyText, document.examName)) {
+          throw new Error("O conteúdo e o rótulo não confirmaram o caráter definitivo do gabarito.");
+        }
+        const sections = parseOfficialAnswerKeyVariants(answerKeyText, "multiple_choice");
+        const selectedSection = selectAnswerKeySection(
+          { label: String(document.examName || "") + " Tipo 1", url: officialUrl },
+          { role_name: document.examName || "" },
+          sections
+        );
+        if (!selectedSection || !(selectedSection.answers instanceof Map) || selectedSection.answers.size === 0) {
+          throw new Error("Não foi possível associar uma única seção do gabarito ao cargo e Tipo 1.");
+        }
+        definitiveAnswerMap = selectedSection.answers;
+        report.officialAnswerKey = {
+          status: "matched_definitive",
+          url: answerKeyResource.url,
+          sha256: answerKeyHash,
+          selectedRole: selectedSection.role,
+          bookletNumber: selectedSection.bookletNumber,
+          parsedAnswers: selectedSection.parsedCount
+        };
+      } catch (answerKeyError) {
+        report.officialAnswerKey = {
+          status: "unmatched_or_unavailable",
+          url: answerKeyUrl,
+          sha256: null,
+          selectedRole: null,
+          bookletNumber: null,
+          error: String(answerKeyError?.message || answerKeyError).slice(0, 600)
+        };
+      }
+    }
+
     const parsedByKey = new Map();
     const duplicateKeys = new Set();
     for (const sourceQuestion of parsed) {
@@ -419,9 +513,17 @@ async function auditOfficialDocument(document, questionById) {
       else parsedByKey.set(key, sourceQuestion);
     }
 
-    const missingSourceQuestions = findMissingSourceQuestions(parsed, document.rows, questionById);
+    const classifiedMissing = classifyMissingSourceQuestions(
+      parsed,
+      document.rows,
+      questionById,
+      definitiveAnswerMap
+    );
+    const missingSourceQuestions = classifiedMissing.missingSourceQuestions;
     report.sourceQuestionsMissingFromDatabase = missingSourceQuestions.length;
     report.missingSourceQuestions = missingSourceQuestions;
+    report.officiallyAnnulledQuestions = classifiedMissing.officiallyAnnulledMissingFromDatabase;
+    report.annulledSourceQuestionsNotParsed = classifiedMissing.annulledSourceQuestionsNotParsed;
 
     const findings = missingSourceQuestions.map(item => ({
       questionId: null,
@@ -437,6 +539,42 @@ async function auditOfficialDocument(document, questionById) {
       fieldFindings: [],
       lexicalSignals: []
     }));
+    for (const item of classifiedMissing.officiallyAnnulledMissingFromDatabase) {
+      findings.push({
+        questionId: null,
+        published: false,
+        board: document.board || "",
+        examName: document.examName || "",
+        examYear: Number(document.year) || null,
+        sourcePdfUrl: resource.url,
+        sourceDocumentSha256: actualHash,
+        sourcePage: item.sourcePage,
+        sourceQuestionNumber: item.sourceQuestionNumber,
+        status: "officially_annulled_question_not_imported",
+        answerKeyUrl: report.officialAnswerKey.url,
+        answerKeySha256: report.officialAnswerKey.sha256,
+        fieldFindings: [],
+        lexicalSignals: []
+      });
+    }
+    for (const item of classifiedMissing.annulledSourceQuestionsNotParsed) {
+      report.manualReviews += 1;
+      findings.push({
+        questionId: null,
+        published: false,
+        board: document.board || "",
+        examName: document.examName || "",
+        examYear: Number(document.year) || null,
+        sourcePdfUrl: resource.url,
+        sourceDocumentSha256: actualHash,
+        sourceQuestionNumber: item.sourceQuestionNumber,
+        status: "manual_review_officially_annulled_question_missing_from_source_pdf",
+        answerKeyUrl: report.officialAnswerKey.url,
+        answerKeySha256: report.officialAnswerKey.sha256,
+        fieldFindings: [],
+        lexicalSignals: []
+      });
+    }
     report.status = parsed.length > 0 ? "parsed" : "parsed_no_questions";
     for (const row of document.rows) {
       const question = questionById.get(String(row.published_question_id));
@@ -505,7 +643,8 @@ async function auditOfficialDocument(document, questionById) {
       ? report.questionsLocatedInSource / document.rows.length : 0;
     report.verifiedForCoverage = report.parsedQuestions > 0
       && report.questionsLocatedInSource === document.rows.length
-      && report.sourceQuestionsMissingFromDatabase === 0;
+      && report.sourceQuestionsMissingFromDatabase === 0
+      && report.annulledSourceQuestionsNotParsed.length === 0;
     report.status = report.verifiedForCoverage ? "completed" : "completed_low_coverage";
     return { report, findings };
   } catch (error) {
@@ -631,6 +770,8 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       documentsWithLowCoverage: documentReports.filter(item => item.status === "completed_low_coverage").length,
       questionsLocatedInSource: documentReports.reduce((sum, item) => sum + (Number(item.questionsLocatedInSource) || 0), 0),
       sourceQuestionsMissingFromDatabase: documentReports.reduce((sum, item) => sum + (Number(item.sourceQuestionsMissingFromDatabase) || 0), 0),
+      officiallyAnnulledQuestions: documentReports.reduce((sum, item) => sum + (Array.isArray(item.officiallyAnnulledQuestions) ? item.officiallyAnnulledQuestions.length : 0), 0),
+      annulledSourceQuestionsNotParsed: documentReports.reduce((sum, item) => sum + (Array.isArray(item.annulledSourceQuestionsNotParsed) ? item.annulledSourceQuestionsNotParsed.length : 0), 0),
       sourceMatchedQuestions,
       confirmedWhitespaceFields,
       questionsWithConfirmedWhitespace: whitespaceQuestionIds.size,
@@ -673,7 +814,9 @@ function markdownReport(report) {
     "- Questões auditadas usando metadados de origem alternativos: " + report.summary.sourceMetadataFallbackQuestions,
     "- Documentos oficiais verificados: " + report.summary.verifiedDocuments + "/" + report.summary.sourceDocuments,
     "- Questões correspondidas ao PDF original: " + report.summary.sourceMatchedQuestions,
-    "- Questões presentes no PDF, mas ausentes do banco: " + report.summary.sourceQuestionsMissingFromDatabase,
+    "- Questões válidas presentes no PDF, mas ausentes do banco: " + report.summary.sourceQuestionsMissingFromDatabase,
+    "- Questões oficialmente anuladas reconhecidas no gabarito definitivo: " + report.summary.officiallyAnnulledQuestions,
+    "- Questões anuladas não encontradas na extração do caderno: " + report.summary.annulledSourceQuestionsNotParsed,
     "- Campos com diferença exclusivamente de espaços, confirmada pelo PDF: " + report.summary.confirmedWhitespaceFields,
     "- Questões com propostas de correção baseadas no PDF: " + report.summary.questionsWithConfirmedWhitespace,
     "- Questões para revisão humana: " + report.summary.manualReviewQuestions,
