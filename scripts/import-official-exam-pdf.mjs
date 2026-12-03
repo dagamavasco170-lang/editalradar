@@ -1392,8 +1392,12 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
         let ocrRecovery = null;
-        if (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES && ocr.text
-          && pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)) {
+        const hasQuestionStartMarker = String(ocr.text || "").split(/\\r?\\n/u)
+          .some(line => Number(parseQuestionStart(line, questionFormat)?.number) > 0);
+        const structuralRecoveryNeeded = Boolean(ocr.text)
+          && (pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)
+            || (Number(ocr.structuralQuestionCount) === 0 && Number(ocr.words) >= 100 && hasQuestionStartMarker));
+        if (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES && structuralRecoveryNeeded) {
           columnRecoveryPages += 1;
           try {
             const cropCandidates = recoverPageByColumns(rendered.page);
@@ -1427,6 +1431,9 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           } catch (error) {
             ocrRecovery = { attempted: true, method: "column_crop_ocr", applied: false, reason: "recovery_error", error: String(error?.message || error).slice(0, 180) };
           }
+        }
+        if (!ocrRecovery && structuralRecoveryNeeded) {
+          ocrRecovery = { attempted: false, method: "column_crop_ocr", applied: false, reason: "page_recovery_limit_reached" };
         }
         const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
         pages.push({
