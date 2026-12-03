@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashTutorResponse, runHumanReviewedTutorBenchmark } from "./human-reviewed-tutor-benchmark.js";
+import { hashSourceSnapshot } from "./source-snapshot.js";
 
 const tutorResponse = {
   text: "Explicação sintética do professor, com raciocínio e análise dos distratores.",
@@ -71,7 +72,56 @@ const validCase = {
   },
 };
 
+validCase.sourceSnapshot = { source: validCase.source, question: validCase.question };
+validCase.sourceSnapshotSha256 = hashSourceSnapshot(validCase.sourceSnapshot);
+validCase.tutorResponseMetadata.sourceSnapshotSha256 = validCase.sourceSnapshotSha256;
+
 describe("human-reviewed tutor benchmark", () => {
+  it("rejects a gold answer that does not exist among the official alternatives", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      goldAnswerKey: { ...validCase.goldAnswerKey, answer: "f" },
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("gold-answer-not-present-in-options");
+  });
+
+  it("rejects duplicate alternative identifiers", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      question: { ...validCase.question, options: [
+        ...validCase.question.options,
+        { id: "A", text: "Alternativa duplicada." },
+      ] },
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("invalid-official-question-options");
+  });
+
+  it("recalculates and verifies the canonical source snapshot digest", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      tutorResponseMetadata: {
+        ...validCase.tutorResponseMetadata,
+        sourceSnapshotSha256: "e".repeat(64),
+      },
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("tutor-source-snapshot-sha256-mismatch");
+  });
+
+  it("rejects a snapshot detached from the question and source metadata", () => {
+    const result = runHumanReviewedTutorBenchmark([{
+      ...validCase,
+      sourceSnapshot: {
+        ...validCase.sourceSnapshot,
+        question: { ...validCase.question, prompt: "Outro enunciado." },
+      },
+    }]);
+    expect(result.passed).toBe(false);
+    expect(result.rejectedCases[0].errors).toContain("tutor-source-snapshot-content-mismatch");
+  });
+
   it("scores a real tutor response with independent and criterion-attributed reviews", () => {
     const result = runHumanReviewedTutorBenchmark([validCase]);
     expect(result.passed).toBe(true);
