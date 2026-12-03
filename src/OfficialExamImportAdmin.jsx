@@ -496,7 +496,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    </div>
    <div className="official-exam-quality-review warning" role="status">
     <strong>Não sincronizar automaticamente</strong>
-    <p>O fingerprint identifica o mesmo item por hash, página e numeração, mas não comprova que qualquer uma das duas versões de texto esteja fiel ao PDF. A versão da questão e a reextração do manifesto continuam não publicadas/em quarentena. Compare cada uma com o PDF oficial; não escolha a versão mais recente sem conferência visual e literal. Esta fila não altera enunciados, alternativas, gabaritos, fingerprints, status ou publicação.</p>
+    <p>A tela só compara registros com fingerprint em comum e igualdade explícita de hash do PDF, página, número original, banca, concurso e ano. Essa correspondência identifica o par de registros para revisão, mas não comprova que qualquer uma das duas versões de texto esteja fiel ao PDF. A versão da questão e a reextração do manifesto continuam não publicadas/em quarentena. Compare cada uma com o PDF oficial; não escolha a versão mais recente sem conferência visual e literal. Esta fila não altera enunciados, alternativas, gabaritos, fingerprints, status ou publicação.</p>
     <small>{manifestDriftRows.filter(item=>item.prompt_diff).length} divergências de enunciado · {manifestDriftRows.filter(item=>item.options_diff).length} divergências de alternativas · {manifestDriftRows.filter(item=>item.prompt_diff&&item.options_diff).length} com ambos</small>
    </div>
    {manifestDriftRows.slice(0,driftVisibleCount).map(item=>{
