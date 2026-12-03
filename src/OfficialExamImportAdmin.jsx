@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useState} from "react";
 import { isTrustedOfficialUrl } from "./lib/official-sources.js";
+import { buildOrphanedQuestionReviewRows, buildQuestionManifestDriftRows } from "./lib/orphaned-question-review.js";
 
 const RIGHTS_TO_LICENSE={
  official_publication:"official_publication",
@@ -37,6 +38,13 @@ const qualityFlagReferences=flag=>{
 
 export default function OfficialExamImportAdmin({authClient,userId}){
  const [rows,setRows]=useState([]);
+ const [orphanRows,setOrphanRows]=useState([]);
+ const [orphanQueueVerified,setOrphanQueueVerified]=useState(false);
+ const [orphanQueueError,setOrphanQueueError]=useState("");
+ const [manifestDriftRows,setManifestDriftRows]=useState([]);
+ const [manifestDriftVerified,setManifestDriftVerified]=useState(false);
+ const [manifestDriftError,setManifestDriftError]=useState("");
+ const [driftVisibleCount,setDriftVisibleCount]=useState(20);
  const [answers,setAnswers]=useState({});
  const [editedPrompts,setEditedPrompts]=useState({});
  const [editedOptions,setEditedOptions]=useState({});
@@ -114,6 +122,94 @@ export default function OfficialExamImportAdmin({authClient,userId}){
     hydrated.push(...batch);
    }
    setRows(hydrated);setTableReady(true);
+
+   // Read-only review of official questions that have no matching import manifest.
+   // A candidate by page/metadata is never treated as proof of identity.
+   try{
+    const [questionResult,importResult]=await Promise.all([
+     authClient.from("study_questions")
+      .select("id,board,exam_name,exam_year,published,review_status,discipline,topic,source_url,source_document_sha256,source_page,source_question_number,source_fingerprint,prompt,options,updated_at")
+      .eq("origin","exam_import").eq("review_status","manual_review").eq("published",false)
+      .order("id",{ascending:true}).limit(2000),
+     authClient.from("study_exam_question_imports")
+      .select("id,board,exam_name,exam_year,source_document_sha256,source_page,source_question_number,fingerprint,status,published_question_id,prompt,options,exam_pdf_url,source_page_image_path,updated_at")
+      .order("id",{ascending:true}).limit(5000)
+    ]);
+    if(questionResult.error)throw questionResult.error;
+    if(importResult.error)throw importResult.error;
+    const officialQuestions=Array.isArray(questionResult.data)?questionResult.data:[];
+    const allImportRows=Array.isArray(importResult.data)?importResult.data:[];
+    if(officialQuestions.length>=2000||allImportRows.length>=5000){
+     throw new Error("O inventário de questões órfãs excedeu o limite de segurança; a fila não será apresentada parcialmente.");
+    }
+
+    const driftRows=buildQuestionManifestDriftRows(officialQuestions,allImportRows);
+    const signedDriftRows=[];
+    for(let offset=0;offset<driftRows.length;offset+=20){
+     const batch=await Promise.all(driftRows.slice(offset,offset+20).map(async item=>{
+      if(!/^[a-f0-9]{64}$/.test(item.source_document_sha256||"")
+        ||!Number.isInteger(item.source_page)||item.source_page<1||item.source_page>120){
+       return {...item,source_page_image_path:null,source_page_image_url:null};
+      }
+      const imagePath=item.source_document_sha256+"/page-"+String(item.source_page).padStart(4,"0")+".jpg";
+      try{
+       const {data:imageData,error:imageError}=await authClient.storage
+        .from("official-exam-question-images").createSignedUrl(imagePath,3600);
+       return {...item,source_page_image_path:imagePath,source_page_image_url:imageError?null:(imageData?.signedUrl||null)};
+      }catch{
+       return {...item,source_page_image_path:imagePath,source_page_image_url:null};
+      }
+     }));
+     signedDriftRows.push(...batch);
+    }
+    setManifestDriftRows(signedDriftRows);
+    setManifestDriftVerified(true);
+    setManifestDriftError("");
+    setDriftVisibleCount(20);
+
+    const possibleOrphans=buildOrphanedQuestionReviewRows(officialQuestions,allImportRows,null);
+    let answerIds=null;
+    if(possibleOrphans.length){
+     const answerResult=await authClient.from("study_question_answers")
+      .select("question_id").in("question_id",possibleOrphans.map(item=>item.id));
+     if(!answerResult.error){
+      answerIds=new Set((answerResult.data||[]).map(item=>Number(item.question_id)));
+     }
+    }else{
+     answerIds=new Set();
+    }
+
+    const reviewRows=buildOrphanedQuestionReviewRows(officialQuestions,allImportRows,answerIds);
+    const signedRows=[];
+    for(let offset=0;offset<reviewRows.length;offset+=20){
+     const batch=await Promise.all(reviewRows.slice(offset,offset+20).map(async item=>{
+      if(!/^[a-f0-9]{64}$/.test(item.source_document_sha256||"")
+        ||!Number.isInteger(item.source_page)||item.source_page<1||item.source_page>120){
+       return {...item,source_page_image_path:null,source_page_image_url:null};
+      }
+      const imagePath=item.source_document_sha256+"/page-"+String(item.source_page).padStart(4,"0")+".jpg";
+      try{
+       const {data:imageData,error:imageError}=await authClient.storage
+        .from("official-exam-question-images").createSignedUrl(imagePath,3600);
+       return {...item,source_page_image_path:imagePath,source_page_image_url:imageError?null:(imageData?.signedUrl||null)};
+      }catch{
+       return {...item,source_page_image_path:imagePath,source_page_image_url:null};
+      }
+     }));
+     signedRows.push(...batch);
+    }
+    setOrphanRows(signedRows);
+    setOrphanQueueVerified(answerIds instanceof Set);
+    setOrphanQueueError("");
+   }catch(orphanError){
+    console.warn("Falha ao carregar a fila de questões oficiais órfãs:",orphanError);
+    setOrphanRows([]);
+    setOrphanQueueVerified(false);
+    setOrphanQueueError(orphanError?.message||"Não foi possível verificar os registros oficiais sem manifesto.");
+    setManifestDriftRows([]);
+    setManifestDriftVerified(false);
+    setManifestDriftError(orphanError?.message||"Não foi possível comparar questões e manifestos nesta atualização.");
+   }
   }catch(error){
    const missing=/study_exam_question_imports|schema cache|does not exist|could not find the table/i.test(String(error?.message||""));
    setTableReady(!missing);
@@ -383,6 +479,128 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      <div className="question-ai-review-actions">
       <button type="button" className="primary-btn" disabled={question.status==="quarantined"||busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
+     </div>
+    </article>;
+   })}
+  </div>}
+  {orphanQueueError&&<div className="official-exam-quality-review warning" role="alert">
+   <strong>Fila de órfãs não verificada</strong>
+   <p>{orphanQueueError}</p>
+  </div>}
+
+  {manifestDriftError&&<p className="auth-message error" role="alert">{manifestDriftError}</p>}
+  {manifestDriftRows.length>0&&<div className="question-ai-review-queue">
+   <div className="question-ai-subheading">
+    <strong>Divergências entre questão armazenada e reextração em quarentena — conferência somente leitura</strong>
+    <span>{manifestDriftRows.length}</span>
+   </div>
+   <div className="official-exam-quality-review warning" role="status">
+    <strong>Não sincronizar automaticamente</strong>
+    <p>A tela só compara registros com fingerprint em comum e igualdade explícita de hash do PDF, página, número original, banca, concurso e ano. Essa correspondência identifica o par de registros para revisão, mas não comprova que qualquer uma das duas versões de texto esteja fiel ao PDF. A versão da questão e a reextração do manifesto continuam não publicadas/em quarentena. Compare cada uma com o PDF oficial; não escolha a versão mais recente sem conferência visual e literal. Esta fila não altera enunciados, alternativas, gabaritos, fingerprints, status ou publicação.</p>
+    <small>{manifestDriftRows.filter(item=>item.prompt_diff).length} divergências de enunciado · {manifestDriftRows.filter(item=>item.options_diff).length} divergências de alternativas · {manifestDriftRows.filter(item=>item.prompt_diff&&item.options_diff).length} com ambos</small>
+   </div>
+   {manifestDriftRows.slice(0,driftVisibleCount).map(item=>{
+    const renderOptions=options=>(Array.isArray(options)?options:[]).map((option,index)=>
+     <p key={String(option?.id||index)+"-"+index}>
+      <strong>{String(option?.id||String.fromCharCode(97+index)).toUpperCase()}.</strong> {String(option?.text||"")}
+     </p>
+    );
+    return <article className="question-ai-review-item" key={"manifest-drift-"+item.id}>
+     <div className="question-ai-review-head">
+      <strong>{item.board} · {item.exam_name} · {item.exam_year}</strong>
+      <span>Questão #{item.id} · importação #{item.import_id} · nº {item.source_question_number??"não informado"} · página {item.source_page??"não informada"}</span>
+     </div>
+     <div className="official-exam-meta">
+      <span>Questão existente: não publicada · manual_review</span>
+      <span>Manifesto: {item.manifest_status}</span>
+      <span>{item.classification==="prompt_and_options_differ"?"Enunciado e alternativas diferem":item.prompt_diff?"Enunciado difere":"Alternativas diferem"}</span>
+     </div>
+     {item.source_page_image_url
+      ? <figure className="official-exam-page-preview">
+         <a href={item.source_page_image_url} target="_blank" rel="noopener noreferrer">
+          <img src={item.source_page_image_url} alt={"Página original "+item.source_page+" da prova oficial"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/>
+         </a>
+         <figcaption>Página original {item.source_page} · abra para ampliar e compare as duas versões</figcaption>
+        </figure>
+      : <p className="muted">Imagem arquivada desta página não disponível; use o PDF oficial registrado.</p>}
+     <div className="official-exam-quality-review warning">
+      <strong>Versão atualmente armazenada em study_questions</strong>
+      <p><strong>Enunciado</strong></p>
+      <blockquote>{item.question_prompt||"Enunciado ausente"}</blockquote>
+      <strong>Alternativas na ordem armazenada</strong>
+      {renderOptions(item.question_options)}
+      <small>Última atualização: {item.question_updated_at||"não registrada"}</small>
+     </div>
+     <div className="official-exam-quality-review warning">
+      <strong>Versão extraída no manifesto #{item.import_id}</strong>
+      <p><strong>Enunciado</strong></p>
+      <blockquote>{item.manifest_prompt||"Enunciado ausente"}</blockquote>
+      <strong>Alternativas na ordem do manifesto</strong>
+      {renderOptions(item.manifest_options)}
+      <small>Última atualização: {item.manifest_updated_at||"não registrada"}</small>
+     </div>
+     {isTrustedOfficialUrl(item.source_url)&&<p><a href={item.source_url} target="_blank" rel="noopener noreferrer">Abrir PDF oficial registrado ↗</a></p>}
+     <small>PDF SHA-256: {item.source_document_sha256} · Fingerprint comum: {item.source_fingerprint} · Comparação exata de texto/JSON; esta classificação não valida fidelidade ao PDF.</small>
+     <p className="muted">Nenhuma das versões é escolhida ou aplicada automaticamente. A conferência deve usar o PDF e o gabarito oficial; alterações exigem revisão própria.</p>
+    </article>;
+   })}
+   {driftVisibleCount<manifestDriftRows.length&&<button type="button" className="detail-btn" onClick={()=>setDriftVisibleCount(value=>Math.min(value+20,manifestDriftRows.length))}>
+    Carregar mais divergências ({manifestDriftRows.length-driftVisibleCount} restantes)
+   </button>}
+  </div>}
+  {manifestDriftVerified&&manifestDriftRows.length===0&&!manifestDriftError&&<p className="muted">Nenhuma divergência exata de enunciado ou alternativas entre questões em revisão e manifests em quarentena.</p>}
+  {orphanRows.length>0&&<div className="question-ai-review-queue">
+   <div className="question-ai-subheading">
+    <strong>Questões oficiais sem manifesto correspondente — conferência somente leitura</strong>
+    <span>{orphanRows.length}</span>
+   </div>
+   <div className="official-exam-quality-review warning" role="status">
+    <strong>Associação manual obrigatória</strong>
+    <p>Estes registros existem em study_questions, mas não têm fingerprint correspondente em study_exam_question_imports. A semelhança de hash, página, banca ou concurso é apenas uma candidata: não associe automaticamente. Compare enunciado, alternativas, numeração, elementos visuais e gabarito no PDF oficial. Esta seção não altera registros, não revela respostas e não oferece publicação.</p>
+    {orphanQueueVerified
+     ? <small>{orphanRows.filter(item=>item.has_answer===false).length} sem linha de resposta · {orphanRows.filter(item=>item.has_answer===true).length} com linha de resposta (conteúdo não exibido).</small>
+     : <small>A presença de linha de resposta não pôde ser verificada nesta atualização.</small>}
+   </div>
+   {orphanRows.map(question=>{
+    const options=Array.isArray(question.options)?question.options:[];
+    return <article className="question-ai-review-item" key={"orphan-"+question.id}>
+     <div className="question-ai-review-head">
+      <strong>{question.board} · {question.exam_name} · {question.exam_year}</strong>
+      <span>Questão #{question.id} · nº original {question.source_question_number??"não informado"} · página {question.source_page??"não informada"}</span>
+     </div>
+     <div className="official-exam-meta">
+      <span>{question.discipline||"Disciplina não informada"}</span>
+      <span>{question.topic||"Assunto não informado"}</span>
+      <span>Manual review · não publicada</span>
+     </div>
+     {question.source_page_image_url
+      ? <figure className="official-exam-page-preview">
+         <a href={question.source_page_image_url} target="_blank" rel="noopener noreferrer">
+          <img src={question.source_page_image_url} alt={"Página original "+question.source_page+" da prova oficial"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/>
+         </a>
+         <figcaption>Imagem arquivada da página original {question.source_page} · abra para ampliar</figcaption>
+        </figure>
+      : <p className="muted">Imagem arquivada da página não disponível. Use o PDF oficial para a comparação visual.</p>}
+     <p><strong>Enunciado armazenado (não editável nesta fila)</strong></p>
+     <blockquote>{question.prompt}</blockquote>
+     {options.length>0&&<div className="official-exam-option-edits">
+      <strong>Alternativas armazenadas na ordem atual</strong>
+      {options.map((option,index)=><p key={option.id||index}><strong>{String(option?.id||String.fromCharCode(97+index)).toUpperCase()}.</strong> {String(option?.text||"")}</p>)}
+     </div>}
+     {isTrustedOfficialUrl(question.source_url)&&<p><a href={question.source_url} target="_blank" rel="noopener noreferrer">Abrir fonte oficial registrada ↗</a></p>}
+     <small>PDF SHA-256: {question.source_document_sha256||"não registrado"} · Fingerprint: {question.source_fingerprint||"não registrado"} · Manifestos na mesma página: {question.page_candidate_count} · Candidatas com banca/concurso/ano iguais: {question.metadata_candidate_count} · Candidatas com mesmo número: {question.exact_locator_candidate_count}</small>
+     {question.candidates.length>0&&<div className="official-exam-quality-review warning">
+      <strong>Importações candidatas na mesma página — não associadas</strong>
+      <ul>{question.candidates.map(candidate=><li key={candidate.import_id}>Importação #{candidate.import_id} · nº original {candidate.source_question_number??"não informado"} · status {candidate.status}</li>)}</ul>
+     </div>}
+     {!question.has_answer&&orphanQueueVerified
+      ? <p className="auth-message error" role="status">Não há linha de gabarito registrada para este ID. Não inferir nem completar a resposta.</p>
+      : question.has_answer
+       ? <p className="muted">Há uma linha de resposta armazenada; o conteúdo não é exibido nesta fila. O gabarito deve ser comparado com a fonte oficial.</p>
+       : <p className="muted">A existência de gabarito não foi verificada.</p>}
+     <div className="official-exam-quality-review warning">
+      <strong>Classificação: {question.classification}</strong>
+      <p>Este registro permanece não publicado. A revisão exige comparação literal com o PDF e o gabarito oficial; esta tela não cria vínculo nem altera texto, alternativas, resposta ou status.</p>
      </div>
     </article>;
    })}
