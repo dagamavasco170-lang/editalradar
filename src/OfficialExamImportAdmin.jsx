@@ -54,11 +54,37 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(!authClient||!userId)return;
   setLoading(true);
   try{
-   const {data,error}=await authClient.from("study_exam_question_imports")
-    .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,auto_validation_evidence,status,review_notes,created_at")
-    .in("status",["pending","quarantined"]).is("reviewed_by",null).order("created_at",{ascending:false}).limit(500);
-   if(error)throw error;
-   const hydrated=await Promise.all((data||[]).map(async row=>{
+   const pageSize=500;
+   const maxQueueRows=10000;
+   const allRows=[];
+   const fetchPage=async(cursor,size)=>{
+    let query=authClient.from("study_exam_question_imports")
+     .select("id,board,exam_name,exam_year,discipline,topic,difficulty,question_format,role_name,source_url,exam_pdf_url,source_document_sha256,source_page,source_question_number,source_page_image_path,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256,fingerprint,rights_basis,official_release_verified,rights_holder,license_proof_url,source_terms_url,source_restrictions,source_license,source_attribution,rights_review_status,quality_review,auto_validation_evidence,status,review_notes,created_at")
+     .in("status",["pending","quarantined"]).is("reviewed_by",null)
+     .order("created_at",{ascending:false}).order("id",{ascending:true})
+     .limit(size);
+    if(cursor)query=query.or("created_at.lt."+cursor.created_at+",and(created_at.eq."+cursor.created_at+",id.gt."+cursor.id+")");
+    const {data,error}=await query;
+    if(error)throw error;
+    return data||[];
+   };
+   let cursor=null;
+   let queueComplete=false;
+   while(allRows.length<maxQueueRows){
+    const page=await fetchPage(cursor,pageSize);
+    allRows.push(...page);
+    if(page.length<pageSize){queueComplete=true;break;}
+    cursor=page[page.length-1];
+   }
+   if(!queueComplete&&allRows.length===maxQueueRows){
+    const overflow=await fetchPage(cursor,1);
+    if(overflow.length)throw new Error("A fila excede o limite de segurança de 10.000 registros. A lista não foi apresentada parcialmente; é necessária revisão operacional.");
+    queueComplete=true;
+   }
+   if(!queueComplete)throw new Error("Não foi possível confirmar a leitura integral da fila administrativa.");
+   const hydrated=[];
+   for(let offset=0;offset<allRows.length;offset+=50){
+    const batch=await Promise.all(allRows.slice(offset,offset+50).map(async row=>{
     const evidencePaths=Array.isArray(row.auto_validation_evidence?.proofQuestionPageImagePaths)
      ? row.auto_validation_evidence.proofQuestionPageImagePaths.filter(Boolean)
      : [];
@@ -84,7 +110,9 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      answerKeyCellImageUrl=imageData?.signedUrl||null;
     }
     return {...row,source_page_image_urls:signed,source_page_image_url:signed[0]?.url||null,source_page_images_complete:paths.length>0&&paths.length===pageNumbers.length&&signed.every(image=>Boolean(image.url)),answer_key_cell_image_url:answerKeyCellImageUrl,answer_key_cell_image_path:answerKeyCellImagePath};
-   }));
+    }));
+    hydrated.push(...batch);
+   }
    setRows(hydrated);setTableReady(true);
   }catch(error){
    const missing=/study_exam_question_imports|schema cache|does not exist|could not find the table/i.test(String(error?.message||""));
