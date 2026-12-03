@@ -1303,3 +1303,46 @@ test("preserva alternativa curta quando o rótulo e o texto são reconhecidos em
   assert.equal(rows.length, 2);
   assert.equal(rows[0].options.at(-1).text, "Administração Pública");
 });
+
+
+test("separa título de seção e número da próxima questão quando o OCR os mescla na mesma linha", () => {
+  const lines = [
+    "1. Enunciado completo da questão 1 para testar a separação do título de seção.",
+    "(A) Primeira alternativa da questão um com conteúdo suficiente.",
+    "(B) Segunda alternativa da questão um com conteúdo suficiente.",
+    "(C) Terceira alternativa da questão um com conteúdo suficiente.",
+    "(D) Quarta alternativa da questão um com conteúdo suficiente.",
+    "(E) Quinta alternativa da questão um com conteúdo suficiente.",
+    "Legislação Acerca de Segurança da Informação e Proteção de Dados 2 Enunciado completo da questão 2 que começa após o título da seção.",
+    "(A) Primeira alternativa da questão dois com conteúdo suficiente.",
+    "(B) Segunda alternativa da questão dois com conteúdo suficiente.",
+    "(C) Terceira alternativa da questão dois com conteúdo suficiente.",
+    "(D) Quarta alternativa da questão dois com conteúdo suficiente.",
+    "(E) Quinta alternativa da questão dois com conteúdo suficiente."
+  ];
+  const rows = parseExamPages([{ page: 8, text: lines.join("\n") }], documentHash);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].source_question_number, 1);
+  assert.equal(rows[0].options.at(-1).text, "Quinta alternativa da questão um com conteúdo suficiente.");
+  assert.equal(rows[1].source_question_number, 2);
+  assert.ok(rows[1].prompt.startsWith("Enunciado completo da questão 2"));
+  assert.equal(rows[1].options.length, 5);
+});
+
+test("remove o caractere privado e o rodapé DATAPREV da última alternativa da página", () => {
+  const rows = parseExamPages([{
+    page: 8,
+    text: [
+      "1. Enunciado completo da questão para testar a limpeza do rodapé oficial.",
+      "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura.",
+      "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura.",
+      "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura.",
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura.",
+      "(E) Quinta alternativa com conteúdo suficiente para validar a estrutura. ",
+      "ANALISTA DE TECNOLOGIA DA INFORMAÇÃO ADMINISTRAÇÃO E GOVERNANÇA - TARDE TIPO 1 — PAGINA 8"
+    ].join("\n")
+  }], documentHash);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].options.at(-1).text, "Quinta alternativa com conteúdo suficiente para validar a estrutura.");
+  assert.equal(rows[0].options.at(-1).text.includes("\uF020"), false);
+});
