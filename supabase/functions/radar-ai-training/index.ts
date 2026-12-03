@@ -631,8 +631,9 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, example });
       }
       case "curate_official_corpus": {
-        const result = await curateOfficialCorpus(service, user);
-        return json({ ok: true, ...result });
+        return json({
+          error: "A curadoria em lote do corpus oficial está suspensa até a verificação independente da origem e do escopo da autorização. Faça a revisão individual de direitos por questão."
+        }, 409);
       }
       case "export_sft": {
         const dataset = await exportSft(service);
