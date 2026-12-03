@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { hashSourceSnapshot } from "./source-snapshot.js";
 
 const REQUIRED_SOURCE_FIELDS = [
   "id", "published_question_id", "board", "exam_name", "exam_year",
@@ -14,6 +15,15 @@ function hasText(value) {
 
 function validHttps(value) {
   return hasText(value) && /^https:\/\//i.test(value);
+}
+
+function hasValidOptionsAndAnswer(row) {
+  if (!Array.isArray(row.options) || row.options.length < 2 || row.options.length > 6) return false;
+  const ids = row.options.map(option => String(option?.id ?? "").trim().toLowerCase());
+  if (ids.some(id => !id) || new Set(ids).size !== ids.length) return false;
+  const answer = String(row.suggested_answer ?? "").trim().toLowerCase();
+  return /^[a-f]$/.test(answer) && ids.filter(id => id === answer).length === 1
+    && row.options.every(option => hasText(option?.text));
 }
 
 function isEligible(row) {
@@ -33,9 +43,7 @@ function isEligible(row) {
     && validHttps(row.gabarito_source_url)
     && hasText(row.board) && hasText(row.exam_name) && hasText(row.discipline)
     && hasText(row.prompt) && row.prompt.trim().length >= 20
-    && Array.isArray(row.options) && row.options.length >= 2 && row.options.length <= 6
-    && row.options.every(option => hasText(option?.id) && hasText(option?.text))
-    && /^[a-f]$/i.test(String(row.suggested_answer));
+    && hasValidOptionsAndAnswer(row);
 }
 
 function stableRank(seed, row) {
@@ -94,20 +102,8 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
   const seed = options.seed ?? "radar-ai-human-review-v1";
   const limit = options.limit ?? 30;
   const selected = selectHumanReviewCandidates(rows, usedQuestionIds, { seed, limit });
-  const cases = selected.map(row => ({
-    id: `official-exam-${row.source_document_sha256.slice(0, 12)}-${row.source_page}-${row.source_question_number}`,
-    split: "test",
-    metadata: {
-      discipline: row.discipline,
-      topic: row.topic || "Não classificado",
-      difficulty: row.difficulty || "Não classificada",
-      examBoard: row.board,
-      examName: row.exam_name,
-      examYear: row.exam_year,
-      roleName: row.role_name || "",
-      databaseQuestionId: row.published_question_id,
-    },
-    source: {
+  const cases = selected.map(row => {
+    const source = {
       officialPdf: true,
       url: row.exam_pdf_url,
       portalUrl: row.source_url,
@@ -120,11 +116,28 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
       rightsBasis: row.rights_basis,
       rightsReviewStatus: row.rights_review_status,
       officialReleaseVerified: row.official_release_verified,
-    },
-    question: {
+    };
+    const question = {
       prompt: row.prompt,
       options: row.options.map(option => ({ id: option.id, text: option.text })),
+    };
+    const sourceSnapshot = { source, question };
+    return {
+    id: `official-exam-${row.source_document_sha256.slice(0, 12)}-${row.source_page}-${row.source_question_number}`,
+    split: "test",
+    metadata: {
+      discipline: row.discipline,
+      topic: row.topic || "Não classificado",
+      difficulty: row.difficulty || "Não classificada",
+      examBoard: row.board,
+      examName: row.exam_name,
+      examYear: row.exam_year,
+      roleName: row.role_name || "",
+      databaseQuestionId: row.published_question_id,
     },
+    source,
+    question,
+    sourceSnapshot,
     goldAnswerKey: {
       answer: String(row.suggested_answer).toLowerCase(),
       sourceUrl: row.gabarito_source_url,
@@ -156,7 +169,8 @@ export function buildHumanReviewPack(rows, usedQuestionIds = [], options = {}) {
         },
       },
     ],
-  }));
+  };
+  });
 
   const byExam = {};
   for (const item of cases) {
