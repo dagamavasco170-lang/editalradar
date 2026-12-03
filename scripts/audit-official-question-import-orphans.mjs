@@ -129,6 +129,13 @@ export async function runOrphanAudit() {
   return buildOrphanAudit(questions, imports, answers);
 }
 
+export function escapeMarkdownTableCell(value) {
+  return String(value ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/[\r\n]+/g, " ");
+}
+
 function markdownReport(report) {
   const lines = [
     "# Auditoria somente leitura — questões oficiais órfãs",
@@ -145,7 +152,7 @@ function markdownReport(report) {
     "|---:|---|---:|---:|---:|---:|---:|---|---|",
     ...report.orphans.map(row => "| " + [
       row.questionId,
-      (row.examName || "").replace(/\|/g, "\\|"),
+      row.examName ?? "",
       row.sourcePage ?? "",
       row.sourceQuestionNumber ?? "",
       row.pageCandidateCount,
@@ -153,7 +160,7 @@ function markdownReport(report) {
       row.exactLocatorCandidateCount,
       row.hasAnswer ? "sim" : "não",
       row.classification
-    ].join(" | ") + " |"),
+    ].map(escapeMarkdownTableCell).join(" | ") + " |"),
     "",
     "## Regras de revisão",
     "",
