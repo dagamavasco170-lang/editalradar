@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { BlockList, isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1125,6 +1125,43 @@ async function renderAndStoreOfficialPageImages(pdfPath, documentHash, pageNumbe
   return rendered;
 }
 
+async function preserveDryRunPageImages({ proofPageImages, answerKeyPageImages, proofHash, keyHash, proofUrl, answerKeyUrl, proofPageCount, answerKeyPageCount }) {
+  const evidenceDirectory = String(process.env.EXAM_IMPORT_EVIDENCE_DIR || "").trim();
+  if (!evidenceDirectory || process.env.GITHUB_EVENT_NAME !== "pull_request" || !process.env.GITHUB_RUN_ID) return null;
+  const root = path.resolve(evidenceDirectory);
+  const maxBytes = 150 * 1024 * 1024;
+  let totalBytes = 0;
+  const copyPages = async (pages, documentHash, kind, expectedCount) => {
+    if (pages.size !== expectedCount) throw new Error("Não foi possível arquivar todas as páginas " + kind + ": " + pages.size + "/" + expectedCount + ".");
+    const destination = path.join(root, documentHash, kind);
+    await mkdir(destination, { recursive: true });
+    const archived = [];
+    for (const [pageNumber, image] of [...pages.entries()].sort((a, b) => a[0] - b[0])) {
+      const source = String(image?.imagePath || "");
+      if (!source) throw new Error("Caminho de imagem ausente na página " + pageNumber + " (" + kind + ").");
+      const size = (await stat(source)).size;
+      totalBytes += size;
+      if (size < 100 || totalBytes > maxBytes) throw new Error("Arquivo de evidências excede o limite de 150 MB ou contém página vazia; arquivamento incompleto bloqueado.");
+      const filename = "page-" + String(pageNumber).padStart(4, "0") + ".jpg";
+      await copyFile(source, path.join(destination, filename));
+      archived.push({ page: Number(pageNumber), file: path.relative(root, path.join(destination, filename)), bytes: size });
+    }
+    return archived;
+  };
+  const proof = await copyPages(proofPageImages, proofHash, "proof", proofPageCount);
+  const answerKey = await copyPages(answerKeyPageImages, keyHash, "answer-key", answerKeyPageCount);
+  const manifest = {
+    schemaVersion: 1,
+    runId: String(process.env.GITHUB_RUN_ID),
+    source: "official_pdf_rendered_page_images",
+    proof: { url: proofUrl, sha256: proofHash, pageCount: proofPageCount, pages: proof },
+    answerKey: { url: answerKeyUrl, sha256: keyHash, pageCount: answerKeyPageCount, pages: answerKey },
+    totalBytes
+  };
+  await writeFile(path.join(root, proofHash + "-evidence-manifest.json"), JSON.stringify(manifest, null, 2) + "\\n", { mode: 0o600 });
+  return { directory: root, proofPages: proof.length, answerKeyPages: answerKey.length, totalBytes, manifestPath: proofHash + "-evidence-manifest.json" };
+}
+
 export async function ocrRenderedOfficialPageImages(renderedPages, {
   pdfPath = null,
   execFileSyncImpl = execFileSync,
@@ -1899,6 +1936,12 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     const storeImages = mode === "stage" || mode === "publish";
     const proofPageImages = await renderAndStoreOfficialPageImages(proofPath, proofHash, proofPages, tempDir, "proof", { storeImages });
     const answerKeyPageImages = await renderAndStoreOfficialPageImages(keyPath, keyHash, answerKeyPages, tempDir, "answer-key", { storeImages });
+    const dryRunVisualEvidence = await preserveDryRunPageImages({
+      proofPageImages, answerKeyPageImages, proofHash, keyHash,
+      proofUrl: proof.url, answerKeyUrl: answerKeyFile.url,
+      proofPageCount, answerKeyPageCount
+    });
+    if (dryRunVisualEvidence) diagnostic.dryRunVisualEvidence = dryRunVisualEvidence;
     diagnostic.proofPageCount = proofPageCount;
     diagnostic.answerKeyPageCount = answerKeyPageCount;
     diagnostic.proofPageImagesStored = storeImages ? proofPageImages.size : 0;
