@@ -27,9 +27,10 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
   const finishLock=useRef(false);
   const current=run?.questions?.[run.currentIndex]||null;
   const answered=run?Object.keys(run.answers).length:0;
+  const initialRunId=initialRun?.id;
 
   useEffect(()=>{
-    if(!initialRun||!run||run.finished||run.id!==initialRun.id)return undefined;
+    if(!initialRunId||!run||run.finished||run.id!==initialRunId)return undefined;
     const missingQuestionIds=[...new Set(run.questions
       .filter(question=>question.databaseId!==null&&question.databaseId!==undefined)
       .map(question=>Number(question.databaseId))
@@ -61,7 +62,7 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
           throw new Error("O servidor não recuperou todas as tentativas deste simulado.");
         }
         if(!cancelled){
-          setRun(currentRun=>currentRun?.id===initialRun.id
+          setRun(currentRun=>currentRun?.id===initialRunId
             ?{...currentRun,attemptIds:{...currentRun.attemptIds,...attemptIds}}
             :currentRun);
         }
@@ -74,7 +75,7 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
       }
     })();
     return ()=>{cancelled=true;};
-  },[initialRun?.id,run?.id,run?.attemptIds,authClient,userId,attemptRecoveryNonce]);
+  },[initialRunId,run?.id,run?.attemptIds,authClient,userId,attemptRecoveryNonce]);
 
   const finish=useCallback(async(reason="manual")=>{
     if(!run||run.finished||finishLock.current)return;
