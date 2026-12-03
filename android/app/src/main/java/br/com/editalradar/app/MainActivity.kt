@@ -2,6 +2,7 @@ package br.com.editalradar.app
 
 import android.Manifest
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,8 +82,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webViewBackCallback: OnBackPressedCallback
     private lateinit var contentRoot: LinearLayout
     private lateinit var progress: ProgressBar
-    private lateinit var statusText: TextView
-    private lateinit var updateButton: TextView
+    private lateinit var nativeHeaderState: NativeHeaderState
     private lateinit var appUpdateManager: AppUpdateManager
     private var availableUpdate: AppUpdateRelease? = null
     private var downloadDialog: AlertDialog? = null
@@ -152,21 +152,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.WHITE)
         }
         contentRoot = root
-
-        statusText = TextView(this).apply {
-            text = "Preparando seu EditalRadar…"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(24, 105, 87))
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            minHeight = dp(48)
-            setOnClickListener { retryCurrentPage() }
-            contentDescription = "Estado da conexão. Toque para tentar novamente."
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
+        nativeHeaderState = NativeHeaderState()
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -174,7 +160,6 @@ class MainActivity : ComponentActivity() {
             contentDescription = "Carregando EditalRadar"
             isFocusable = false
         }
-
         webView = WebView(this).apply {
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
@@ -183,51 +168,33 @@ class MainActivity : ComponentActivity() {
             // O teclado usa SOFT_INPUT_ADJUST_RESIZE; não somar IME ao padding de barras.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val safeInsets = insets.getInsets(
-                    WindowInsets.Type.systemBars() or
-                        WindowInsets.Type.displayCutout()
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                 )
                 view.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
             } else {
                 @Suppress("DEPRECATION")
                 view.setPadding(
-                    insets.systemWindowInsetLeft,
-                    insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight,
-                    insets.systemWindowInsetBottom
+                    insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom
                 )
             }
             insets
         }
-        updateButton = TextView(this).apply {
-            text = "Atualizações"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(32, 75, 116))
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            minHeight = dp(48)
-            minimumWidth = dp(112)
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            isFocusable = true
-            contentDescription = "Verificar atualizações do EditalRadar"
-            setOnClickListener { checkForUpdates(manual = true) }
-        }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            // Alturas flexíveis acomodam fontes ampliadas sem cortar o texto.
-            // O minHeight de cada controle preserva alvos de toque de 48 dp.
-            addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(updateButton, LinearLayout.LayoutParams(-2, -2))
+        val composeHeader = ComposeView(this).apply {
+            setContent {
+                EditalRadarNativeHeader(
+                    state = nativeHeaderState,
+                    onRetry = { retryCurrentPage() },
+                    onUpdate = { checkForUpdates(manual = true) }
+                )
+            }
         }
-
-        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+        root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))
         root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
-
     private fun maybeCheckForUpdates() {
         if (!isInternetAvailable()) return
         val preferences = getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
@@ -247,12 +214,12 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        updateButton.isEnabled = false
-        if (availableUpdate == null) updateButton.text = "Verificando…"
+        nativeHeaderState.updateEnabled = false
+        if (availableUpdate == null) nativeHeaderState.updateText = "Verificando…"
 
         appUpdateManager.checkForUpdate { result ->
             if (isFinishing || isDestroyed) return@checkForUpdate
-            updateButton.isEnabled = true
+            nativeHeaderState.updateEnabled = true
 
             result.onSuccess { release ->
                 if (!manual) {
@@ -262,8 +229,8 @@ class MainActivity : ComponentActivity() {
                         .apply()
                 }
                 availableUpdate = release
-                updateButton.text = if (release != null) "Atualizar" else "Atualizações"
-                updateButton.contentDescription = if (release != null) {
+                nativeHeaderState.updateText = if (release != null) "Atualizar" else "Atualizações"
+                nativeHeaderState.updateDescription = if (release != null) {
                     "Atualização ${release.versionName} disponível. Toque para baixar."
                 } else {
                     "Verificar atualizações do EditalRadar"
@@ -275,7 +242,7 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this, "Você já está usando a versão mais recente.", Toast.LENGTH_SHORT).show()
                 }
             }.onFailure {
-                updateButton.text = if (availableUpdate != null) "Atualizar" else "Atualizações"
+                nativeHeaderState.updateText = if (availableUpdate != null) "Atualizar" else "Atualizações"
                 if (manual) {
                     Toast.makeText(this, "Não foi possível verificar agora. Tente novamente mais tarde.", Toast.LENGTH_LONG).show()
                 }
@@ -325,8 +292,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun downloadAndInstall(release: AppUpdateRelease) {
-        updateButton.isEnabled = false
-        updateButton.text = "Baixando…"
+        nativeHeaderState.updateEnabled = false
+        nativeHeaderState.updateText = "Baixando…"
         showDownloadProgress()
 
         appUpdateManager.downloadAndVerify(
@@ -352,8 +319,8 @@ class MainActivity : ComponentActivity() {
                 downloadDialog = null
                 downloadProgressBar = null
                 downloadProgressText = null
-                updateButton.isEnabled = true
-                updateButton.text = if (availableUpdate != null) "Atualizar" else "Atualizações"
+                nativeHeaderState.updateEnabled = true
+                nativeHeaderState.updateText = if (availableUpdate != null) "Atualizar" else "Atualizações"
 
                 result.onSuccess { apkFile ->
                     if (!appUpdateManager.isValidUpdatePackage(apkFile, release)) {
@@ -452,7 +419,7 @@ class MainActivity : ComponentActivity() {
                 session.commit(statusPendingIntent.intentSender)
             }
 
-            statusText.text = "Confirme a atualização na tela do Android."
+            nativeHeaderState.statusText = "Confirme a atualização na tela do Android."
         } catch (_: Exception) {
             createdSessionId?.let { sessionId ->
                 runCatching { packageManager.packageInstaller.abandonSession(sessionId) }
@@ -588,17 +555,15 @@ class MainActivity : ComponentActivity() {
                 if (result == "true") {
                     webPageReady = true
                     val online = isInternetAvailable()
-                    statusText.text = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
-                    statusText.setTextColor(
+                    nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
+                    nativeHeaderState.statusTextColor =
                         if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
-                    )
-                    statusText.setBackgroundColor(
+                    nativeHeaderState.statusBackgroundColor =
                         if (isDarkThemeEnabled) {
                             if (online) Color.rgb(27, 60, 55) else Color.rgb(66, 49, 29)
                         } else {
                             if (online) Color.rgb(24, 105, 87) else Color.rgb(154, 91, 29)
                         }
-                    )
                     if (pendingFcmTokenDelivery) requestFcmToken()
                 } else if (attempt < 10) {
                     targetView.postDelayed(
@@ -644,10 +609,10 @@ class MainActivity : ComponentActivity() {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
                     } catch (_: Exception) {
-                        statusText.text = "Não foi possível abrir o link externo."
+                        nativeHeaderState.statusText = "Não foi possível abrir o link externo."
                     }
                 } else {
-                    statusText.text = "Este link não pode ser aberto dentro do EditalRadar."
+                    nativeHeaderState.statusText = "Este link não pode ser aberto dentro do EditalRadar."
                 }
                 return true
             }
@@ -668,8 +633,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (request?.isForMainFrame == true) {
                     if (!isInternetAvailable()) {
-                        statusText.text = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
-                        statusText.setBackgroundColor(Color.rgb(154, 91, 29))
+                        nativeHeaderState.statusText = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
+                        nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
                         webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
                     } else {
                         setStatusWarning("Não foi possível abrir esta página agora. Toque para tentar novamente.")
@@ -778,7 +743,7 @@ class MainActivity : ComponentActivity() {
             true
         } catch (error: Exception) {
             progress.visibility = View.GONE
-            statusText.text = "Não foi possível reabrir o EditalRadar agora. Feche e abra o aplicativo novamente."
+            nativeHeaderState.statusText = "Não foi possível reabrir o EditalRadar agora. Feche e abra o aplicativo novamente."
             Log.w("EditalRadarWebView", "WebView recovery initialization failed", error)
             true
         }
@@ -948,13 +913,13 @@ class MainActivity : ComponentActivity() {
         window.decorView.setBackgroundColor(background)
         if (::contentRoot.isInitialized) contentRoot.setBackgroundColor(background)
         if (::webView.isInitialized) webView.setBackgroundColor(background)
-        if (::statusText.isInitialized) {
-            statusText.setTextColor(foreground)
-            statusText.setBackgroundColor(statusBackground)
+        if (::nativeHeaderState.isInitialized) {
+            nativeHeaderState.statusTextColor = foreground
+            nativeHeaderState.statusBackgroundColor = statusBackground
         }
-        if (::updateButton.isInitialized) {
-            updateButton.setTextColor(foreground)
-            updateButton.setBackgroundColor(updateBackground)
+        if (::nativeHeaderState.isInitialized) {
+            nativeHeaderState.updateTextColor = foreground
+            nativeHeaderState.updateBackgroundColor = updateBackground
         }
         if (::progress.isInitialized) {
             progress.progressTintList = android.content.res.ColorStateList.valueOf(
@@ -995,18 +960,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setStatusWarning(message: String, severe: Boolean = false) {
-        statusText.text = message
-        statusText.setTextColor(
+        nativeHeaderState.statusText = message
+        nativeHeaderState.statusTextColor =
             if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
-        )
-        statusText.setBackgroundColor(
+        nativeHeaderState.statusBackgroundColor =
             when {
                 isDarkThemeEnabled && severe -> Color.rgb(78, 43, 49)
                 isDarkThemeEnabled -> Color.rgb(66, 49, 29)
                 severe -> Color.rgb(154, 65, 45)
                 else -> Color.rgb(154, 91, 29)
             }
-        )
     }
 
     private fun requestNativeNotificationPermission() {
@@ -1358,19 +1321,18 @@ class MainActivity : ComponentActivity() {
         val connectionRestored = online && lastKnownOnlineState == false
         lastKnownOnlineState = online
 
-        statusText.text = if (online) {
+        nativeHeaderState.statusText = if (online) {
             if (connectionRestored) "Conexão restabelecida • atualizando…" else "EditalRadar • conectado"
         } else {
             "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
         }
-        statusText.setTextColor(if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE)
-        statusText.setBackgroundColor(
+        nativeHeaderState.statusTextColor = if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
+        nativeHeaderState.statusBackgroundColor =
             if (isDarkThemeEnabled) {
                 if (online) Color.rgb(27, 60, 55) else Color.rgb(66, 49, 29)
             } else {
                 if (online) Color.rgb(24, 105, 87) else Color.rgb(154, 91, 29)
             }
-        )
 
         if (::webView.isInitialized) {
             if (connectivityChanged) {

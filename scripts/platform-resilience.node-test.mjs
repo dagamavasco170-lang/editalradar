@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const readProjectFile = (path) => readFile(new URL(path, import.meta.url), "utf8");
+const nativeHeader = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/NativeHeader.kt");
 
 const [android, serviceWorker, styles, androidGradle, androidWorkflow, appUpdate, updateReceiver, androidManifest, nativeBridge, app] = await Promise.all([
   readProjectFile("../android/app/src/main/java/br/com/editalradar/app/MainActivity.kt"),
@@ -271,7 +272,7 @@ test("download de atualização ignora callback tardio após Activity ser encerr
   const callback = android.slice(callbackStart, callbackEnd);
   const guardIndex = callback.indexOf("if (isFinishing || isDestroyed) return@downloadAndVerify");
   const dialogIndex = callback.indexOf("downloadDialog?.dismiss()");
-  const buttonIndex = callback.indexOf("updateButton.isEnabled = true");
+  const buttonIndex = callback.indexOf("nativeHeaderState.updateEnabled = true");
   assert.ok(guardIndex >= 0 && dialogIndex > guardIndex && buttonIndex > guardIndex);
 });
 
@@ -282,7 +283,7 @@ test("WebView só fica pronta após a interface React montar", () => {
   assert.ok(android.includes("React app shell was not mounted after 10 checks"));
   assert.ok(android.includes("O aplicativo não conseguiu iniciar. Toque aqui para tentar novamente."));
   assert.ok(android.includes("if (pendingFcmTokenDelivery) requestFcmToken()"));
-  assert.ok(android.includes('statusText.text = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"'));
+  assert.ok(android.includes('nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"'));
 });
 
 test("Android atualiza o token FCM ao retomar a página confiável", () => {
@@ -485,10 +486,11 @@ test("Android escolhe o cache offline antes da primeira navegação da WebView",
 });
 
 test("controles nativos Android respeitam alvos de toque de 48 dp", () => {
-  assert.ok(android.includes("minHeight = dp(48)"));
-  assert.ok(android.includes("LinearLayout.LayoutParams(0, -2, 1f)"));
-  assert.ok(android.includes("LinearLayout.LayoutParams(-2, -2)"));
-  assert.ok(android.includes("LinearLayout.LayoutParams(-1, -2)"));
+  assert.ok(nativeHeader.includes(".heightIn(min = 48.dp)"));
+  assert.ok(nativeHeader.includes("Button("));
+  assert.ok(nativeHeader.includes(".weight(1f)"));
+  assert.ok(android.includes("root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))"));
+  assert.ok(android.includes("root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))"));
 });
 
 test("smoke test Android inicializa ADB com tentativas limitadas e reinício do daemon", () => {
@@ -722,8 +724,8 @@ test("atualizador valida pacote e versão antes de delegar assinatura ao Android
 });
 
 test("tela do aplicativo permite verificar e acompanhar atualizações", () => {
-  assert.ok(android.includes('text = "Atualizações"'));
-  assert.ok(android.includes("setOnClickListener { checkForUpdates(manual = true) }"));
+  assert.ok(nativeHeader.includes('mutableStateOf("Atualizações")'));
+  assert.ok(android.includes("onUpdate = { checkForUpdates(manual = true) }"));
   assert.ok(android.includes("AUTO_UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L"));
   assert.ok(android.includes("Baixar e instalar"));
   assert.ok(android.includes("downloadProgressBar"));
@@ -740,23 +742,15 @@ test("site mantém recursos de acessibilidade e safe areas móveis", () => {
 });
 
 
-test("barra superior Android adapta altura a fontes ampliadas e mantém textos legíveis", () => {
-  const statusStart = android.indexOf("statusText = TextView(this)");
-  const statusEnd = android.indexOf("progress = ProgressBar", statusStart);
-  const statusBlock = android.slice(statusStart, statusEnd);
-  assert.match(statusBlock, /maxLines = 2/);
-  assert.match(statusBlock, /ellipsize = android\.text\.TextUtils\.TruncateAt\.END/);
-
-  const updateStart = android.indexOf("updateButton = TextView(this)");
-  const updateEnd = android.indexOf("val header = LinearLayout", updateStart);
-  const updateBlock = android.slice(updateStart, updateEnd);
-  assert.match(updateBlock, /maxLines = 2/);
-  assert.match(updateBlock, /minimumWidth = dp\(112\)/);
-  assert.match(updateBlock, /minHeight = dp\(48\)/);
-  assert.match(android, /LinearLayout\.LayoutParams\(0, -2, 1f\)/);
-  assert.match(android, /root\.addView\(header, LinearLayout\.LayoutParams\(-1, -2\)\)/);
+test("cabeçalho Compose Android adapta altura a fontes ampliadas e mantém acessibilidade", () => {
+  assert.match(nativeHeader, /maxLines = 2/);
+  assert.match(nativeHeader, /TextOverflow\.Ellipsis/);
+  assert.match(nativeHeader, /heightIn\(min = 48\.dp\)/);
+  assert.match(nativeHeader, /contentDescription = state\.updateDescription/);
+  assert.match(nativeHeader, /clickable\(onClick = onRetry\)/);
+  assert.ok(android.includes("root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))"));
+  assert.ok(android.includes("onUpdate = { checkForUpdates(manual = true) }"));
 });
-
 test("atualizador Android limita notificações de progresso a mudanças de percentual", () => {
   const start = appUpdate.indexOf("private fun downloadReleaseApk(");
   const end = appUpdate.indexOf("private fun openReleaseAssetConnection(", start);
