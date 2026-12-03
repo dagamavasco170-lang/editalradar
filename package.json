@@ -16,7 +16,9 @@
     "auto:resolve": "node scripts/auto-resolve-discoveries.mjs",
     "import:official-exam-pdf": "node scripts/import-official-exam-pdf.mjs",
     "ingest:official-exams": "node scripts/automatic-official-exam-ingestion.mjs",
-    "test:official-context": "node --test scripts/official-question-context.node-test.mjs scripts/official-question-db-adapter.node-test.mjs"
+    "test:official-context": "node --test scripts/official-question-context.node-test.mjs scripts/official-question-db-adapter.node-test.mjs",
+    "export:radar-ai-human-review-pack": "node scripts/export-radar-ai-human-review-pack.mjs",
+    "generate:radar-ai-blind-benchmark": "node scripts/generate-radar-ai-blind-benchmark.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.3.0",
