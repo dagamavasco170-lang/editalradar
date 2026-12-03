@@ -1351,5 +1351,6 @@ test("remove o caractere privado e o rodapé DATAPREV da última alternativa da 
 
 test("detecta marcadores de questão em linhas OCR para acionar recuperação por colunas", () => {
   assert.equal(hasQuestionStartMarkerInOcrText(["cabeçalho", "35", "Enunciado da questão", "(A) alternativa"].join("\n"), "multiple_choice"), true);
+  assert.equal(hasQuestionStartMarkerInOcrText(["Legislação Acerca de Segurança da Informação e Proteção de Dados 36 Uma universidade federal decidiu modernizar o processo de inscrição do concurso."].join("\n"), "multiple_choice"), true);
   assert.equal(hasQuestionStartMarkerInOcrText(["cabeçalho", "sem numeração", "texto comum"].join("\n"), "multiple_choice"), false);
 });
