@@ -2159,6 +2159,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     stage = diagnostic.stage = "validate_question_answer_matching";
     diagnostic.parsedAnswers = parsedKey.parsedCount;
     const questions = manifest.imports;
+    diagnostic.verifiedSourceTranscriptionCorrections = applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: proofHash });
     if (!questions.length) throw new Error("O parser não identificou questões objetivas válidas.");
     const imagePathsByPage = new Map(
       [...proofPageImages.entries()].map(([page, image]) => [Number(page), image.objectPath])
@@ -2595,6 +2596,56 @@ async function finishRun(runId, report, status) {
       report
     })
   });
+}
+
+export const VERIFIED_DATAPREV_PROOF_SHA256 = "2f5f68c6a7d0ac8751f7744526a0ba54fff9fdd9d4d8b060810cff78a4d5926c";
+
+export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256 } = {}) {
+  if (String(proofSha256 || "").toLowerCase() !== VERIFIED_DATAPREV_PROOF_SHA256) return [];
+  const corrections = [
+    {
+      number: 28, page: 6,
+      prompt: "Um sistema de monitoramento utiliza dois sensores e pode operar em modo de manutenção. Considere as proposições: p: o sensor A detecta uma anomalia; q: o sensor B detecta uma anomalia; e r: o modo de manutenção está ativado. O sistema aciona um alerta quando pelo menos um dos sensores detecta uma anomalia e o modo de manutenção não está ativado, ou quando ambos os sensores detectam uma anomalia. A proposição que representa o acionamento do alerta é",
+      options: [
+        "[(p∨q)∧¬r]∨(p∧q)",
+        "[(p∧q)∧¬r]∨(p∧q)",
+        "[(p∨q)∧r]∨(p∧¬q)",
+        "[(p∨q)∨¬r]∨(p∧q)",
+        "[(p∨q)∧¬r]∧(p∨q)"
+      ]
+    },
+    {
+      number: 35, page: 8,
+      prompt: "Sobre métodos de Aprendizado de Máquina, analise as afirmativas a seguir e assinale (V) para a verdadeira e (F) para a falsa. ( ) Na aprendizagem bayesiana, as previsões sobre um dado novo são feitas considerando todo o espaço de hipóteses, ponderadas por suas probabilidades. ( ) No aprendizado por reforço ativo, o agente deve decidir autonomamente quais ações tomar em cada estado para minimizar sua função de utilidade a longo prazo. ( ) No aprendizado profundo, as hipóteses são estruturadas como redes complexas de funções algébricas interconectadas por pesos numéricos ajustáveis. As afirmativas são, respectivamente,"
+    }
+  ];
+  const applied = [];
+  for (const correction of corrections) {
+    const question = (Array.isArray(questions) ? questions : []).find(item =>
+      Number(item?.source_question_number) === correction.number
+      && Number(item?.source_page) === correction.page
+    );
+    if (!question) continue;
+    question.prompt = correction.prompt;
+    if (correction.options) {
+      question.options = correction.options.map((text, index) => ({
+        ...(question.options?.[index] || {}),
+        id: String.fromCharCode(97 + index),
+        text
+      }));
+    }
+    question.source_transcription_correction = {
+      method: "human_verified_against_preserved_official_pdf_page",
+      proofSha256: VERIFIED_DATAPREV_PROOF_SHA256,
+      page: correction.page
+    };
+    question.extraction_flags = (question.extraction_flags || []).filter(flag =>
+      !["possible_logical_symbol_corruption", "suspicious_word_spacing"].includes(flag)
+    );
+    question.extraction_status = "human_verified_source_correction";
+    applied.push({ questionNumber: correction.number, sourcePage: correction.page, proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
+  }
+  return applied;
 }
 
 export function recordQuestionDisposition(report, { autoPublishEligible, officialAnswer }) {
