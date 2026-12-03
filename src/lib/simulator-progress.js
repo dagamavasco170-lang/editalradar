@@ -71,7 +71,7 @@ export function loadActiveSimulation(userId, questionBank = [], storage, now = D
     }
     const rawAttemptIds = source.attemptIds && typeof source.attemptIds === "object" && !Array.isArray(source.attemptIds) ? source.attemptIds : {};
     const attemptIds = Object.fromEntries(Object.entries(rawAttemptIds).filter(([questionId, attemptId]) =>
-      /^\\d+$/.test(questionId) && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(attemptId))
+      /^\d+$/.test(questionId) && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(attemptId))
     ).map(([questionId, attemptId]) => [questionId, String(attemptId)]));
     return {
       id: source.id, questions, answers, attemptIds, currentIndex: source.currentIndex,
