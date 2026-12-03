@@ -630,6 +630,8 @@ class MainActivity : ComponentActivity() {
                     dispatchWebDiagnostic("warn", "android_webview_load_error", "WebView load error ${error?.errorCode}; mainFrame=${request.isForMainFrame}")
                 }
                 if (request?.isForMainFrame == true) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
                     if (!isInternetAvailable()) {
                         nativeHeaderState.statusText = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
                         nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
@@ -656,9 +658,13 @@ class MainActivity : ComponentActivity() {
                 }
                 if (request?.isForMainFrame == true &&
                     errorResponse != null &&
-                    errorResponse.statusCode >= 500
+                    errorResponse.statusCode >= 400
                 ) {
-                    setStatusWarning("Não foi possível atualizar agora. Toque para tentar novamente.")
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                    if (errorResponse.statusCode >= 500) {
+                        setStatusWarning("Não foi possível atualizar agora. Toque para tentar novamente.")
+                    }
                 }
             }
 
@@ -669,6 +675,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 // Nunca permite ignorar certificado inválido ou conexão TLS adulterada.
                 handler?.cancel()
+                nativeHeaderState.pageLoadProgress = 100
+                nativeHeaderState.isPageLoading = false
                 dispatchWebDiagnostic("error", "android_webview_ssl_error", "SSL certificate validation failed; connection blocked")
                 setStatusWarning("Não foi possível estabelecer uma conexão segura. Tente novamente mais tarde.", severe = true)
             }
@@ -714,6 +722,8 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
 
         if (replacement == null) {
+            nativeHeaderState.pageLoadProgress = 100
+            nativeHeaderState.isPageLoading = false
             setStatusWarning("A página foi reiniciada, mas não pôde ser reaberta agora. Feche e abra o aplicativo novamente.")
             Log.w("EditalRadarWebView", "Could not recreate WebView after renderer termination")
             return true
@@ -740,6 +750,7 @@ class MainActivity : ComponentActivity() {
             Log.w("EditalRadarWebView", "Recreated WebView renderer; crashed=$didCrash")
             true
         } catch (error: Exception) {
+            nativeHeaderState.pageLoadProgress = 100
             nativeHeaderState.isPageLoading = false
             nativeHeaderState.statusText = "Não foi possível reabrir o EditalRadar agora. Feche e abra o aplicativo novamente."
             Log.w("EditalRadarWebView", "WebView recovery initialization failed", error)
