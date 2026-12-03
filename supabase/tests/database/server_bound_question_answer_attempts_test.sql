@@ -143,11 +143,11 @@ set local request.jwt.claims = '{"sub":"44444444-4444-4444-8444-444444444444","r
 set local request.jwt.claim.sub = '44444444-4444-4444-8444-444444444444';
 
 select throws_ok(
-  $select public.check_study_question_answer(
+  $$select public.check_study_question_answer(
       (select question_id from answer_attempt_fixture),
       'a',
       (select attempt_id from answer_attempt_fixture)
-    )$,
+    )$$,
   '42501',
   'Tentativa inexistente, expirada ou vinculada a outra questão/conta.',
   'a different authenticated user cannot consume another user attempt'
