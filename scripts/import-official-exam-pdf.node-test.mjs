@@ -13,6 +13,7 @@ import {
   reconstructTesseractColumns,
   selectBestImageOcrPass,
   parseExamPages,
+  hasQuestionStartMarkerInOcrText,
   ocrPreservesQuestionStructure,
   splitPdfColumns,
   sha256,
@@ -1345,4 +1346,10 @@ test("remove o caractere privado e o rodapé DATAPREV da última alternativa da 
   assert.equal(rows.length, 1);
   assert.equal(rows[0].options.at(-1).text, "Quinta alternativa com conteúdo suficiente para validar a estrutura.");
   assert.equal(rows[0].options.at(-1).text.includes("\uF020"), false);
+});
+
+
+test("detecta marcadores de questão em linhas OCR para acionar recuperação por colunas", () => {
+  assert.equal(hasQuestionStartMarkerInOcrText("cabeçalho\\n35\\nEnunciado da questão\\n(A) alternativa", "multiple_choice"), true);
+  assert.equal(hasQuestionStartMarkerInOcrText("cabeçalho\\nsem numeração\\ntexto comum", "multiple_choice"), false);
 });
