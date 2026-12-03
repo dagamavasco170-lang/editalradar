@@ -910,7 +910,7 @@ export function parseExamPages(pages, documentSha256, {
         continue;
       }
       if (discursiveSectionStarted) continue;
-      if (current && current.options.length >= 5
+      if (current && current.options.length >= 4
         && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat)) {
         continue;
       }
