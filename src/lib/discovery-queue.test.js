@@ -5,14 +5,8 @@ import {
 } from "./discovery-queue.js";
 
 describe("paginação integral da fila de descobertas", () => {
-  it("gera cursor keyset consistente com ordenação decrescente por data e ID", () => {
-    expect(buildDiscoveryCursorFilter({
-      detected_at: "2026-12-03T08:01:01.953454+00:00",
-      id: 985
-    })).toBe(
-      "detected_at.lt.2026-12-03T08:01:01.953454+00:00,"
-      + "and(detected_at.eq.2026-12-03T08:01:01.953454+00:00,id.lt.985)"
-    );
+  it("gera cursor keyset consistente com ordenação decrescente pela chave primária", () => {
+    expect(buildDiscoveryCursorFilter({ id: 985 })).toBe("id.lt.985");
     expect(buildDiscoveryCursorFilter(null)).toBe("");
   });
 
@@ -26,9 +20,7 @@ describe("paginação integral da fila de descobertas", () => {
     const calls = [];
     const fetchPage = vi.fn(async (cursor, limit) => {
       calls.push({ cursor, limit });
-      const start = cursor ? rows.findIndex(row =>
-        row.id === cursor.id && row.detected_at === cursor.detected_at
-      ) + 1 : 0;
+      const start = cursor ? rows.findIndex(row => row.id === cursor.id) + 1 : 0;
       return rows.slice(start, start + limit);
     });
 
@@ -37,8 +29,8 @@ describe("paginação integral da fila de descobertas", () => {
     expect(result.map(row => row.id)).toEqual([5, 4, 3, 2]);
     expect(calls).toHaveLength(3);
     expect(calls[0]).toEqual({ cursor: null, limit: 2 });
-    expect(calls[1].cursor).toEqual({ detected_at: rows[1].detected_at, id: 4 });
-    expect(calls[2]).toEqual({ cursor: { detected_at: rows[3].detected_at, id: 2 }, limit: 2 });
+    expect(calls[1].cursor).toEqual({ id: 4 });
+    expect(calls[2]).toEqual({ cursor: { id: 2 }, limit: 2 });
   });
 
   it("falha em vez de apresentar fila parcial quando o teto é ultrapassado", async () => {
