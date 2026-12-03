@@ -781,7 +781,7 @@ test("falhas de rede, HTTP, TLS e renderer encerram o indicador de carregamento 
     assert.ok(block.includes("nativeHeaderState.pageLoadProgress = 100"));
     assert.ok(block.includes("nativeHeaderState.isPageLoading = false"));
   }
-  assert.match(sslHandler, /failedUrl == view\\?\.url/);
+  assert.match(sslHandler, /failedUrl == view\?\.url/);
   assert.match(rendererRecovery, /if \(replacement == null\) \{[\s\S]*?pageLoadProgress = 100[\s\S]*?isPageLoading = false/);
   assert.match(rendererRecovery, /catch \(error: Exception\) \{[\s\S]*?pageLoadProgress = 100[\s\S]*?isPageLoading = false/);
 });
