@@ -77,3 +77,83 @@ export function buildOrphanedQuestionReviewRows(questions, imports, answerQuesti
     })
     .sort((a, b) => a.id - b.id);
 }
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key =>
+      JSON.stringify(key) + ":" + canonicalJson(value[key])
+    ).join(",") + "}";
+  }
+  const serialized = JSON.stringify(value);
+  return serialized === undefined ? "null" : serialized;
+}
+
+export function buildQuestionManifestDriftRows(questions, imports) {
+  const rows = Array.isArray(questions) ? questions : [];
+  const importRows = Array.isArray(imports) ? imports : [];
+  const byFingerprint = new Map();
+
+  for (const item of importRows) {
+    if (item?.status !== "quarantined") continue;
+    const fingerprint = String(item?.fingerprint || "").trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) continue;
+    const group = byFingerprint.get(fingerprint) || [];
+    group.push(item);
+    byFingerprint.set(fingerprint, group);
+  }
+
+  const driftRows = [];
+  for (const question of rows) {
+    const fingerprint = String(question?.source_fingerprint || "").trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) continue;
+    const candidates = byFingerprint.get(fingerprint) || [];
+    // A duplicate fingerprint is not a safe one-to-one comparison.
+    if (candidates.length !== 1) continue;
+
+    const manifest = candidates[0];
+    const questionPrompt = String(question?.prompt ?? "");
+    const manifestPrompt = String(manifest?.prompt ?? "");
+    const questionOptions = Array.isArray(question?.options) ? question.options : [];
+    const manifestOptions = Array.isArray(manifest?.options) ? manifest.options : [];
+    const promptDiff = questionPrompt !== manifestPrompt;
+    const optionsDiff = canonicalJson(questionOptions) !== canonicalJson(manifestOptions);
+    if (!promptDiff && !optionsDiff) continue;
+
+    const questionId = positiveInteger(question?.id);
+    const importId = positiveInteger(manifest?.id);
+    if (questionId === null || importId === null) continue;
+
+    const hash = String(question?.source_document_sha256 || "").toLowerCase();
+    const page = positiveInteger(question?.source_page);
+    const classification = promptDiff && optionsDiff
+      ? "prompt_and_options_differ"
+      : promptDiff ? "prompt_differs" : "options_differ";
+
+    driftRows.push({
+      id: questionId,
+      import_id: importId,
+      board: String(question?.board || manifest?.board || ""),
+      exam_name: String(question?.exam_name || manifest?.exam_name || ""),
+      exam_year: positiveInteger(question?.exam_year ?? manifest?.exam_year),
+      source_document_sha256: hash,
+      source_page: page,
+      source_question_number: positiveInteger(question?.source_question_number),
+      source_fingerprint: fingerprint,
+      source_url: String(manifest?.exam_pdf_url || question?.source_url || ""),
+      question_prompt: questionPrompt,
+      manifest_prompt: manifestPrompt,
+      question_options: questionOptions,
+      manifest_options: manifestOptions,
+      prompt_diff: promptDiff,
+      options_diff: optionsDiff,
+      classification,
+      question_updated_at: question?.updated_at || null,
+      manifest_updated_at: manifest?.updated_at || null,
+      manifest_status: String(manifest?.status || ""),
+      safe_to_overwrite: false
+    });
+  }
+
+  return driftRows.sort((a, b) => a.id - b.id);
+}
