@@ -94,9 +94,31 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
             if(!authClient?.rpc)throw new Error("Entre na sua conta para corrigir esta questão.");
             const attemptId=run.attemptIds?.[String(question.databaseId)];
             if(!attemptId)throw new Error("A tentativa segura desta questão não foi registrada. Inicie um novo simulado.");
-            const {data,error}=await authClient.rpc("check_study_question_answer",{
+            let checkResult=await authClient.rpc("check_study_question_answer",{
               p_question_id:question.databaseId,p_selected_answer:selected,p_attempt_id:attemptId
             });
+            if(checkResult.error?.code==="P0001"){
+              const {data:renewalData,error:renewalError}=await authClient.rpc(
+                "begin_study_question_answer_attempts",
+                {p_question_ids:[question.databaseId]}
+              );
+              if(renewalError)throw renewalError;
+              const renewedAttempts=Array.isArray(renewalData?.attempts)?renewalData.attempts:[];
+              const renewedAttempt=renewedAttempts.find(item=>Number(item.question_id)===Number(question.databaseId));
+              const renewedAttemptId=String(renewedAttempt?.attempt_id||"");
+              const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+              if(renewedAttempts.length!==1||!uuidPattern.test(renewedAttemptId)){
+                throw new Error("O servidor não renovou a tentativa expirada desta questão.");
+              }
+              attemptId=renewedAttemptId;
+              setRun(currentRun=>currentRun?.id===run.id
+                ?{...currentRun,attemptIds:{...currentRun.attemptIds,[String(question.databaseId)]:attemptId}}
+                :currentRun);
+              checkResult=await authClient.rpc("check_study_question_answer",{
+                p_question_id:question.databaseId,p_selected_answer:selected,p_attempt_id:attemptId
+              });
+            }
+            const {data,error}=checkResult;
             if(error)throw error;
             if(!data||typeof data.correct!=="boolean")throw new Error("Não foi possível corrigir uma das respostas. Confira sua conexão e tente novamente.");
             return {questionId:question.id,discipline:question.discipline,topic:question.topic,selected,answer:null,correct:data.correct,explanation:data.explanation||""};
