@@ -911,6 +911,7 @@ export function parseExamPages(pages, documentSha256, {
       }
       if (discursiveSectionStarted) continue;
       if (current && current.options.length >= 4
+        && String(current.options.at(-1)?.text || "").trim().length >= 4
         && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat)) {
         continue;
       }
