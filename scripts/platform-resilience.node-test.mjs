@@ -206,7 +206,7 @@ test("ponte Android limita ações ao WebMessageListener de origem confiável", 
 });
 
 test("WebView recria uma instância nova quando o renderizador Android é encerrado", () => {
-  assert.match(android, /private lateinit var contentRoot: LinearLayout/);
+  assert.match(android, /private lateinit var contentRoot: FrameLayout/);
   assert.ok(android.includes("override fun onRenderProcessGone("));
   const rendererCallbackStart = android.indexOf("override fun onRenderProcessGone(");
   assert.ok(android.slice(rendererCallbackStart - 100, rendererCallbackStart).includes("@android.annotation.TargetApi(Build.VERSION_CODES.O)"));
@@ -494,8 +494,11 @@ test("controles nativos Android respeitam alvos de toque de 48 dp", () => {
   assert.ok(nativeHeader.includes(".heightIn(min = 48.dp)"));
   assert.ok(nativeHeader.includes("Button("));
   assert.ok(nativeHeader.includes(".weight(1f)"));
-  assert.ok(android.includes("root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))"));
-  assert.ok(android.includes("root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))"));
+  assert.ok(android.includes("val composeRoot = ComposeView(this)"));
+  assert.ok(android.includes("setContentView(composeRoot)"));
+  assert.ok(android.includes("AndroidView("));
+  assert.ok(android.includes("factory = { contentRoot }"));
+  assert.ok(android.includes("Modifier.weight(1f).fillMaxWidth()"));
 });
 
 test("smoke test Android inicializa ADB com tentativas limitadas e reinício do daemon", () => {
@@ -754,7 +757,9 @@ test("cabeçalho Compose Android adapta altura a fontes ampliadas e mantém aces
   assert.match(nativeHeader, /heightIn\(min = 48\.dp\)/);
   assert.match(nativeHeader, /contentDescription = state\.updateDescription/);
   assert.match(nativeHeader, /clickable\(onClick = onRetry\)/);
-  assert.ok(android.includes("root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))"));
+  assert.ok(android.includes("val composeRoot = ComposeView(this)"));
+  assert.ok(android.includes("EditalRadarNativeHeader("));
+  assert.ok(android.includes("setContentView(composeRoot)"));
   assert.ok(android.includes("onUpdate = { checkForUpdates(manual = true) }"));
 });
 test("carregamento do WebView é exibido pelo Compose e acompanha progresso e recuperação", () => {
