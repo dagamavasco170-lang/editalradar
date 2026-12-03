@@ -35,9 +35,10 @@ describe("paginação integral da fila de descobertas", () => {
     const result = await loadCompleteDiscoveryQueue(fetchPage, { pageSize: 2, maxRows: 10 });
 
     expect(result.map(row => row.id)).toEqual([5, 4, 3, 2]);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect(calls[0]).toEqual({ cursor: null, limit: 2 });
     expect(calls[1].cursor).toEqual({ detected_at: rows[1].detected_at, id: 4 });
+    expect(calls[2]).toEqual({ cursor: { detected_at: rows[3].detected_at, id: 2 }, limit: 2 });
   });
 
   it("falha em vez de apresentar fila parcial quando o teto é ultrapassado", async () => {
