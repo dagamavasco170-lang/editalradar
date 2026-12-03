@@ -17,6 +17,8 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
   const [result,setResult]=useState(null);
   const [reviewOpen,setReviewOpen]=useState(false);
   const [finishing,setFinishing]=useState(false);
+  const [starting,setStarting]=useState(false);
+  const [startError,setStartError]=useState("");
   const [finishError,setFinishError]=useState("");
   const [confirmFinish,setConfirmFinish]=useState(false);
   const finishLock=useRef(false);
@@ -38,8 +40,10 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
           if(question.databaseId){
             if(!selected)return {questionId:question.id,discipline:question.discipline,topic:question.topic,selected,answer:null,correct:false,explanation:"Questão não respondida."};
             if(!authClient?.rpc)throw new Error("Entre na sua conta para corrigir esta questão.");
+            const attemptId=run.attemptIds?.[String(question.databaseId)];
+            if(!attemptId)throw new Error("A tentativa segura desta questão não foi registrada. Inicie um novo simulado.");
             const {data,error}=await authClient.rpc("check_study_question_answer",{
-              p_question_id:question.databaseId,p_selected_answer:selected
+              p_question_id:question.databaseId,p_selected_answer:selected,p_attempt_id:attemptId
             });
             if(error)throw error;
             if(!data||typeof data.correct!=="boolean")throw new Error("Não foi possível corrigir uma das respostas. Confira sua conexão e tente novamente.");
@@ -85,13 +89,38 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
     if(run&&!run.finished&&remaining===0&&!finishing&&!finishError)void finish("time");
   },[run,remaining,finish,finishing,finishError]);
 
-  const start=()=>{
-    if(questionBank.length<size)return;
-    const duration=Math.max(size,minutes);
-    const startedAt=new Date();
-    const deadlineAt=new Date(startedAt.getTime()+duration*60*1000).toISOString();
-    setMinutes(duration);setRemaining(duration*60);setResult(null);setReviewOpen(false);setFinishError("");
-    setRun({id:"sim-"+Date.now(),questions:shuffle(questionBank).slice(0,size),answers:{},currentIndex:0,startedAt:startedAt.toISOString(),deadlineAt,durationMinutes:duration,finished:false});
+  const start=async()=>{
+    if(questionBank.length<size||starting)return;
+    const selectedQuestions=shuffle(questionBank).slice(0,size);
+    const databaseQuestionIds=[...new Set(selectedQuestions
+      .filter(question=>question.databaseId!==null&&question.databaseId!==undefined)
+      .map(question=>Number(question.databaseId)))];
+    if(databaseQuestionIds.some(id=>!Number.isSafeInteger(id)||id<=0)){
+      setStartError("O banco retornou uma questão com identificador inválido. Atualize a página e tente novamente.");
+      return;
+    }
+    setStarting(true);setStartError("");
+    let attemptIds={};
+    try{
+      if(databaseQuestionIds.length){
+        if(!authClient?.rpc||!userId)throw new Error("Entre na sua conta para iniciar um simulado com questões do banco.");
+        const {data,error}=await authClient.rpc("begin_study_question_answer_attempts",{p_question_ids:databaseQuestionIds});
+        if(error)throw error;
+        const attempts=Array.isArray(data?.attempts)?data.attempts:[];
+        if(attempts.length!==databaseQuestionIds.length)throw new Error("O servidor não registrou todas as tentativas das questões.");
+        attemptIds=Object.fromEntries(attempts.map(item=>[String(item.question_id),String(item.attempt_id)]));
+        if(databaseQuestionIds.some(id=>!attemptIds[String(id)]))throw new Error("O servidor retornou uma tentativa incompleta.");
+      }
+      const duration=Math.max(size,minutes);
+      const startedAt=new Date();
+      const deadlineAt=new Date(startedAt.getTime()+duration*60*1000).toISOString();
+      setMinutes(duration);setRemaining(duration*60);setResult(null);setReviewOpen(false);setFinishError("");
+      setRun({id:"sim-"+Date.now(),questions:selectedQuestions,answers:{},attemptIds,currentIndex:0,startedAt:startedAt.toISOString(),deadlineAt,durationMinutes:duration,finished:false});
+    }catch(error){
+      setStartError(error?.message||"Não foi possível preparar as tentativas seguras do simulado.");
+    }finally{
+      setStarting(false);
+    }
   };
   const setAnswer=value=>{
     if(!run||run.finished||!current||finishing)return;
@@ -113,7 +142,8 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
         {[20,40,80].map(value=><button type="button" key={value} className={size===value?"active":""} aria-pressed={size===value} disabled={questionBank.length<value} onClick={()=>{setSize(value);setMinutes(value*2);}}><strong>{value}</strong><span>questões</span></button>)}
       </div>
       <label className="simulator-time-field">Tempo de prova<select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{[size,size*1.5,size*2,size*2.5,size*3].map(value=><option key={value} value={value}>{value} minutos</option>)}</select></label>
-      <div className="simulator-setup-footer"><p>O simulado mistura questões autorais, incluindo as novas questões revisadas do banco, embaralha a ordem e não mostra o gabarito durante a prova.</p><button type="button" className="primary-btn" onClick={start} disabled={questionBank.length<size}>Iniciar simulado</button></div>
+      <div className="simulator-setup-footer"><p>O simulado mistura questões autorais, incluindo as novas questões revisadas do banco, embaralha a ordem e não mostra o gabarito durante a prova.</p><button type="button" className="primary-btn" onClick={start} disabled={questionBank.length<size||starting}>{starting?"Preparando questões…":"Iniciar simulado"}</button></div>
+      {startError&&<p className="answer bad" role="alert">{startError}</p>}
       <small className="study-disclaimer">As respostas corretas só são exibidas depois que você finalizar o simulado.</small>
     </div>}
     {run&&!run.finished&&current&&<div className="simulator-running">
