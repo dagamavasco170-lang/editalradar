@@ -5,8 +5,36 @@ import {
   compareFieldWithOfficialSource,
   findLexicalSignals,
   auditQuestionRecords,
-  buildFallbackSourceRows
+  buildFallbackSourceRows,
+  findMissingSourceQuestions
 } from "./audit-question-bank-text-quality.mjs";
+
+test("identifica números de questões do PDF oficial ausentes no banco", () => {
+  const parsed = [
+    { source_page: 3, source_question_number: 1 },
+    { source_page: 3, source_question_number: 2 },
+    { source_page: 4, source_question_number: 3 }
+  ];
+  const databaseRows = [
+    { source_page: 3, source_question_number: 1 },
+    { source_page: 4, source_question_number: 3 }
+  ];
+  assert.deepEqual(findMissingSourceQuestions(parsed, databaseRows), [
+    { sourcePage: 3, sourceQuestionNumber: 2 }
+  ]);
+  assert.deepEqual(findMissingSourceQuestions(parsed, []), [
+    { sourcePage: 3, sourceQuestionNumber: 1 },
+    { sourcePage: 3, sourceQuestionNumber: 2 },
+    { sourcePage: 4, sourceQuestionNumber: 3 }
+  ]);
+  assert.deepEqual(findMissingSourceQuestions(parsed, [
+    { published_question_id: 1, source_page: 3, source_question_number: 1 },
+    { published_question_id: 2, source_page: 3, source_question_number: 2 },
+    { published_question_id: 999, source_page: 4, source_question_number: 3 }
+  ], new Map([["1", {}], ["2", {}]])), [
+    { sourcePage: 4, sourceQuestionNumber: 3 }
+  ]);
+});
 
 test("confirma correção quando apenas os espaços diferem da prova oficial", () => {
   const result = compareFieldWithOfficialSource(

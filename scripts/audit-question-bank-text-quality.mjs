@@ -316,6 +316,25 @@ function makeQuestionKey(page, number) {
   return String(Number(page)) + ":" + String(Number(number));
 }
 
+export function findMissingSourceQuestions(parsedQuestions, sourceRows, questionById = null) {
+  const registered = new Set((Array.isArray(sourceRows) ? sourceRows : [])
+    .filter(row => {
+      const questionId = String(row?.published_question_id ?? "");
+      return (!questionById || (questionId && questionById.has(questionId)))
+        && Number.isInteger(Number(row?.source_page)) && Number(row?.source_page) > 0
+        && Number.isInteger(Number(row?.source_question_number)) && Number(row?.source_question_number) > 0;
+    })
+    .map(row => makeQuestionKey(row.source_page, row.source_question_number)));
+  return (Array.isArray(parsedQuestions) ? parsedQuestions : [])
+    .filter(question => Number.isInteger(Number(question?.source_page)) && Number(question?.source_page) > 0
+      && Number.isInteger(Number(question?.source_question_number)) && Number(question?.source_question_number) > 0
+      && !registered.has(makeQuestionKey(question.source_page, question.source_question_number)))
+    .map(question => ({
+      sourcePage: Number(question.source_page),
+      sourceQuestionNumber: Number(question.source_question_number)
+    }));
+}
+
 async function writePrivatePdf(bytes, directory) {
   if (!Buffer.isBuffer(bytes) || bytes.length < 8 || bytes.length > MAX_PDF_BYTES
     || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
@@ -347,6 +366,8 @@ async function auditOfficialDocument(document, questionById) {
     parsedQuestions: 0,
     sourceMatchedQuestions: 0,
     questionsLocatedInSource: 0,
+    sourceQuestionsMissingFromDatabase: 0,
+    missingSourceQuestions: [],
     locationCoverageRatio: 0,
     verifiedForCoverage: false,
     suggestions: 0,
@@ -398,7 +419,24 @@ async function auditOfficialDocument(document, questionById) {
       else parsedByKey.set(key, sourceQuestion);
     }
 
-    const findings = [];
+    const missingSourceQuestions = findMissingSourceQuestions(parsed, document.rows, questionById);
+    report.sourceQuestionsMissingFromDatabase = missingSourceQuestions.length;
+    report.missingSourceQuestions = missingSourceQuestions;
+
+    const findings = missingSourceQuestions.map(item => ({
+      questionId: null,
+      published: false,
+      board: document.board || "",
+      examName: document.examName || "",
+      examYear: Number(document.year) || null,
+      sourcePdfUrl: resource.url,
+      sourceDocumentSha256: actualHash,
+      sourcePage: item.sourcePage,
+      sourceQuestionNumber: item.sourceQuestionNumber,
+      status: "manual_review_source_question_missing_from_database",
+      fieldFindings: [],
+      lexicalSignals: []
+    }));
     report.status = parsed.length > 0 ? "parsed" : "parsed_no_questions";
     for (const row of document.rows) {
       const question = questionById.get(String(row.published_question_id));
@@ -466,7 +504,8 @@ async function auditOfficialDocument(document, questionById) {
     report.locationCoverageRatio = document.rows.length
       ? report.questionsLocatedInSource / document.rows.length : 0;
     report.verifiedForCoverage = report.parsedQuestions > 0
-      && report.questionsLocatedInSource === document.rows.length;
+      && report.questionsLocatedInSource === document.rows.length
+      && report.sourceQuestionsMissingFromDatabase === 0;
     report.status = report.verifiedForCoverage ? "completed" : "completed_low_coverage";
     return { report, findings };
   } catch (error) {
@@ -579,7 +618,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     mode: "read_only_source_comparison",
     generatedAt: new Date().toISOString(),
     summary: {
@@ -591,6 +630,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
       failedDocuments: documentReports.filter(item => !item.verifiedForCoverage).length,
       documentsWithLowCoverage: documentReports.filter(item => item.status === "completed_low_coverage").length,
       questionsLocatedInSource: documentReports.reduce((sum, item) => sum + (Number(item.questionsLocatedInSource) || 0), 0),
+      sourceQuestionsMissingFromDatabase: documentReports.reduce((sum, item) => sum + (Number(item.sourceQuestionsMissingFromDatabase) || 0), 0),
       sourceMatchedQuestions,
       confirmedWhitespaceFields,
       questionsWithConfirmedWhitespace: whitespaceQuestionIds.size,
@@ -609,8 +649,8 @@ function markdownReport(report) {
     "",
     "Modo: **somente leitura**. Nenhuma questão foi alterada ou publicada.",
     "",
-    "| Prova / documento | Itens vinculados | Extraídos do PDF | Correspondências | Campos com espaços confirmados | Revisão humana | Estado |",
-    "|---|---:|---:|---:|---:|---:|---|"
+    "| Prova / documento | Itens vinculados | Extraídos do PDF | Correspondências | Questões ausentes no banco | Campos com espaços confirmados | Revisão humana | Estado |",
+    "|---|---:|---:|---:|---:|---:|---:|---|"
   ];
   for (const document of report.documents) {
     lines.push(
@@ -618,6 +658,7 @@ function markdownReport(report) {
       + " | " + document.importedRows
       + " | " + document.parsedQuestions
       + " | " + document.sourceMatchedQuestions
+      + " | " + (Number(document.sourceQuestionsMissingFromDatabase) || 0)
       + " | " + document.suggestions
       + " | " + document.manualReviews
       + " | " + document.status + " |"
@@ -632,6 +673,7 @@ function markdownReport(report) {
     "- Questões auditadas usando metadados de origem alternativos: " + report.summary.sourceMetadataFallbackQuestions,
     "- Documentos oficiais verificados: " + report.summary.verifiedDocuments + "/" + report.summary.sourceDocuments,
     "- Questões correspondidas ao PDF original: " + report.summary.sourceMatchedQuestions,
+    "- Questões presentes no PDF, mas ausentes do banco: " + report.summary.sourceQuestionsMissingFromDatabase,
     "- Campos com diferença exclusivamente de espaços, confirmada pelo PDF: " + report.summary.confirmedWhitespaceFields,
     "- Questões com propostas de correção baseadas no PDF: " + report.summary.questionsWithConfirmedWhitespace,
     "- Questões para revisão humana: " + report.summary.manualReviewQuestions,

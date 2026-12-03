@@ -68,6 +68,6 @@ jobs:
         if: always()
         run: |
           if [ -f .cache/question-bank-text-quality-report.json ]; then
-            node -e "const r=require('./.cache/question-bank-text-quality-report.json'); console.log('Questões auditadas:',r.summary.totalQuestions); console.log('PDFs oficiais verificados:',r.summary.verifiedDocuments+'/'+r.summary.sourceDocuments); console.log('Questões correspondidas à fonte:',r.summary.sourceMatchedQuestions); console.log('Campos com espaçamento confirmado:',r.summary.confirmedWhitespaceFields); console.log('Questões para revisão humana:',r.summary.manualReviewQuestions); console.log('Questões sem PDF oficial:',r.summary.questionsWithoutOfficialPdf);"
+            node -e "const r=require('./.cache/question-bank-text-quality-report.json'); console.log('Questões auditadas:',r.summary.totalQuestions); console.log('PDFs oficiais verificados:',r.summary.verifiedDocuments+'/'+r.summary.sourceDocuments); console.log('Questões correspondidas à fonte:',r.summary.sourceMatchedQuestions); console.log('Questões do PDF ausentes no banco:',r.summary.sourceQuestionsMissingFromDatabase); console.log('Campos com espaçamento confirmado:',r.summary.confirmedWhitespaceFields); console.log('Questões para revisão humana:',r.summary.manualReviewQuestions); console.log('Questões sem PDF oficial:',r.summary.questionsWithoutOfficialPdf);"
             echo "Relatório completo anexado ao artefato radar-text-quality-audit." >> "$GITHUB_STEP_SUMMARY"
           fi
