@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +73,7 @@ internal fun EditalRadarNativeHeader(
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
+                        .widthIn(min = 112.dp)
                         .semantics { contentDescription = state.updateDescription }
                         .padding(end = 4.dp)
                 ) {
