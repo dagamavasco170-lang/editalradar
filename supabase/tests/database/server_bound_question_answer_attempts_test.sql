@@ -2,7 +2,7 @@
 -- All fixtures and attempt rows are rolled back at the end of the test.
 begin;
 
-select plan(10);
+select plan(11);
 
 insert into auth.users
   (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -62,6 +62,16 @@ select is(
   (select count(*) from answer_attempt_fixture),
   1::bigint,
   'authenticated user receives one server-issued attempt for an eligible question'
+);
+
+select is(
+  (
+    public.begin_study_question_answer_attempts(
+      array[(select question_id from answer_attempt_fixture)]
+    )->'attempts'->0->>'attempt_id'
+  ),
+  (select attempt_id::text from answer_attempt_fixture),
+  'repeated issuance reuses the same unconsumed token instead of creating parallel attempts'
 );
 
 select is(
