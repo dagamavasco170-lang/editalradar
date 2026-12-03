@@ -818,6 +818,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
           let query = authClient
             .from("contest_discoveries")
             .select("id, source_url, candidate_url, title, context, discovery_type, detected_at, status, reviewed_at, reviewed_by, published_catalog_id")
+            .order("detected_at", { ascending: false })
             .order("id", { ascending: false })
             .limit(pageSize);
           if (cursor) query = query.or(buildDiscoveryCursorFilter(cursor));
