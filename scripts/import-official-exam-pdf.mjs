@@ -661,7 +661,7 @@ function parseQuestionStartAfterSectionHeading(lines, index, questionFormat, cur
     // A page section heading and the next FGV question marker can be merged
     // into one OCR line. Reconstruct only the numeric boundary after a
     // title-like prefix and require a real A/B option sequence below it.
-    const candidate = parseQuestionStart(\`\${match[1]}. \${match[2]}\`, questionFormat);
+    const candidate = parseQuestionStart(match[1] + ". " + match[2], questionFormat);
     if (!candidate || candidate.number !== number || candidate.rest.trim().length < 20) continue;
     if (!hasQuestionOptionSequenceAfterNumber(lines, index, {
       questionFormat,
