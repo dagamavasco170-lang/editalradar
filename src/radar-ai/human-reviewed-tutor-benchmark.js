@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canonicalJson, hashSourceSnapshot } from "./source-snapshot.js";
 
 export function hashTutorResponse(response) {
   return createHash("sha256").update(JSON.stringify(response)).digest("hex");
@@ -35,12 +36,17 @@ function validateCase(testCase) {
 
   const question = testCase?.question ?? {};
   if (!isNonEmpty(question.prompt)) errors.push("missing-official-question-prompt");
-  if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 6
-      || !question.options.every(option => isNonEmpty(option?.id) && isNonEmpty(option?.text))) {
-    errors.push("invalid-official-question-options");
-  }
+  const options = Array.isArray(question.options) ? question.options : [];
+  const optionIds = options.map(option => String(option?.id ?? "").trim().toLowerCase());
+  const validOptions = options.length >= 2 && options.length <= 6
+    && options.every(option => isNonEmpty(option?.id) && isNonEmpty(option?.text))
+    && new Set(optionIds).size === optionIds.length;
+  if (!validOptions) errors.push("invalid-official-question-options");
   const goldAnswer = testCase?.goldAnswerKey ?? {};
-  if (!/^[a-f]$/i.test(String(goldAnswer.answer ?? ""))) errors.push("invalid-gold-answer-key");
+  const answer = String(goldAnswer.answer ?? "").trim().toLowerCase();
+  if (!/^[a-f]$/i.test(answer) || optionIds.filter(id => id === answer).length !== 1) {
+    errors.push("gold-answer-not-present-in-options");
+  }
   if (goldAnswer.sourceUrl !== source.answerKeyUrl
       || String(goldAnswer.documentSha256 ?? "").toLowerCase() !== String(source.answerKeySha256 ?? "").toLowerCase()) {
     errors.push("gold-answer-key-provenance-mismatch");
@@ -58,7 +64,19 @@ function validateCase(testCase) {
   else if (response && hashTutorResponse(response) !== responseMetadata.responseSha256.toLowerCase()) {
     errors.push("tutor-response-sha256-mismatch");
   }
-  if (!SHA256.test(String(responseMetadata.sourceSnapshotSha256 ?? ""))) errors.push("invalid-tutor-source-snapshot-sha256");
+  const sourceSnapshot = testCase?.sourceSnapshot;
+  const expectedSnapshotHash = String(testCase?.sourceSnapshotSha256 ?? "").toLowerCase();
+  if (!sourceSnapshot || typeof sourceSnapshot !== "object"
+      || canonicalJson(sourceSnapshot.source ?? null) !== canonicalJson(source)
+      || canonicalJson(sourceSnapshot.question ?? null) !== canonicalJson(question)) {
+    errors.push("tutor-source-snapshot-content-mismatch");
+  }
+  if (!SHA256.test(expectedSnapshotHash)
+      || !SHA256.test(String(responseMetadata.sourceSnapshotSha256 ?? ""))
+      || expectedSnapshotHash !== String(responseMetadata.sourceSnapshotSha256 ?? "").toLowerCase()
+      || (sourceSnapshot && hashSourceSnapshot(sourceSnapshot) !== expectedSnapshotHash)) {
+    errors.push("tutor-source-snapshot-sha256-mismatch");
+  }
 
   const reviewers = Array.isArray(testCase?.reviewers) ? testCase.reviewers : [];
   const selected = {};
