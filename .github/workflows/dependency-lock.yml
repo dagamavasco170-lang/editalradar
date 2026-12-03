@@ -10,8 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: npm-lockfile-main
@@ -20,6 +19,9 @@ concurrency:
 jobs:
   lockfile:
     name: Gerar e versionar package-lock.json
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout da branch principal
