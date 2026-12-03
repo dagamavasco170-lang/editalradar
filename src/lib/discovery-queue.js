@@ -60,7 +60,7 @@ export async function loadCompleteDiscoveryQueue(
         current.timestamp > previous.timestamp
         || (current.timestamp === previous.timestamp && current.id >= previous.id)
       )) {
-        throw new Error("A paginação da fila não avançou na ordem detectada_at/id; leitura completa interrompida.");
+        throw new Error("A paginação da fila não avançou na ordem de data e ID; leitura completa interrompida.");
       }
       seenIds.add(current.id);
       rows.push(row);
