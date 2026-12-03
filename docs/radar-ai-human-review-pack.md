@@ -27,7 +27,7 @@ O campo `topic` da base contém em muitos registros apenas `Provas anteriores`; 
 - Preserva literalmente enunciado e alternativas do registro oficial; não corrige OCR nem normaliza pontuação.
 - Mantém o pacote no diretório local ignorado `.cache/`, com permissões restritas.
 - Marca todos os casos como `test`, nunca `train`, e deixa revisões vazias.
-- O script usa uma credencial privilegiada do Supabase, mas restringe as chamadas HTTP a `GET` e `HEAD`; a chave deve permanecer somente no ambiente local e nunca ser enviada ao repositório, logs ou pacote exportado.
+- A credencial privilegiada do Supabase permanece somente no ambiente local. A proteção HTTP permite `GET/HEAD` somente nas duas tabelas autorizadas e `POST` exclusivamente no endpoint de listagem do bucket privado `official-exam-question-images`; todas as demais rotas e métodos são bloqueados.
 
 ## Fluxo de avaliação
 
