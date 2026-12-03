@@ -20,6 +20,7 @@ import { buildCsv } from "./lib/csv-export.js";
 import { buildContestChangeHistory, describeContestHistoryEntry, formatContestHistoryDate } from "./lib/admin-history.js";
 import { isAndroidApp, sendNativeMessage } from "./lib/android-bridge.js";
 import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopic, discoveryKindLabel, discoveryPriorityLabel, discoveryTopicLabel, discoveryStatusLabel, filterDiscoveries, sortDiscoveriesByPriority, countDiscoveriesByStatus } from "./lib/discovery-filters.js";
+import { buildDiscoveryCursorFilter, loadCompleteDiscoveryQueue } from "./lib/discovery-queue.js";
 import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
 const StudyArea = React.lazy(() => import("./StudyArea.jsx"));
 const StudyQuestionAdmin = React.lazy(() => import("./StudyQuestionAdmin.jsx"));
@@ -409,6 +410,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const [discoveryItems, setDiscoveryItems] = useState([]);
   const [discoveryLoading, setDiscoveryLoading] = useState(false);
   const [discoverySyncMessage, setDiscoverySyncMessage] = useState("");
+  const [discoveryQueueComplete, setDiscoveryQueueComplete] = useState(false);
   const [discoveryQuery, setDiscoveryQuery] = useState("");
   const [discoveryKind, setDiscoveryKind] = useState("all");
   const [discoveryTopic, setDiscoveryTopic] = useState("all");
@@ -810,21 +812,33 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     let cancelled = false;
     const loadDiscoveries = async () => {
       setDiscoveryLoading(true);
+      setDiscoveryQueueComplete(false);
       try {
-        const { data, error } = await authClient
-          .from("contest_discoveries")
-          .select("id, source_url, candidate_url, title, context, discovery_type, detected_at, status, reviewed_at, reviewed_by, published_catalog_id")
-          .order("detected_at", { ascending: false })
-          .limit(300);
-        if (error) throw error;
+        const data = await loadCompleteDiscoveryQueue(async (cursor, pageSize) => {
+          let query = authClient
+            .from("contest_discoveries")
+            .select("id, source_url, candidate_url, title, context, discovery_type, detected_at, status, reviewed_at, reviewed_by, published_catalog_id")
+            .order("detected_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(pageSize);
+          if (cursor) query = query.or(buildDiscoveryCursorFilter(cursor));
+          const { data: page, error } = await query;
+          if (error) throw error;
+          return Array.isArray(page) ? page : [];
+        });
         if (!cancelled) {
-          setDiscoveryItems(Array.isArray(data) ? data : []);
+          setDiscoveryItems(data);
+          setDiscoveryQueueComplete(true);
           setDiscoverySyncMessage("");
         }
       } catch (error) {
         if (!cancelled) {
-          console.warn("Falha ao carregar a fila de oportunidades:", error);
-          setDiscoverySyncMessage("Não foi possível atualizar a fila agora. Tente novamente mais tarde.");
+          console.warn("Falha ao carregar a fila completa de oportunidades:", error);
+          setDiscoveryItems([]);
+          setDiscoveryQueueComplete(false);
+          setDiscoverySyncMessage(
+            error?.message || "Não foi possível confirmar a leitura integral da fila. Nenhuma lista parcial foi apresentada."
+          );
         }
       } finally {
         if (!cancelled) setDiscoveryLoading(false);
@@ -1873,6 +1887,18 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const verifiedRecords = catalog.filter((item) => item && !isPreliminary(item));
   const totalVagas = verifiedRecords.reduce((sum, item) => sum + (Number(item.vagas) || 0), 0);
   const discoveryCounts = useMemo(() => countDiscoveriesByStatus(discoveryItems), [discoveryItems]);
+  const discoveryBacklogSummary = useMemo(() => {
+    const pending = discoveryItems.filter(item => item.status === "pending");
+    const detectedTimes = pending
+      .map(item => Date.parse(item.detected_at || ""))
+      .filter(Number.isFinite);
+    return {
+      webSearchLeads: pending.filter(item => item.discovery_type === "web_search_lead").length,
+      newLinks: pending.filter(item => item.discovery_type === "new_link").length,
+      pageChanges: pending.filter(item => item.discovery_type === "page_change").length,
+      oldestDetectedAt: detectedTimes.length ? new Date(Math.min(...detectedTimes)).toISOString() : null
+    };
+  }, [discoveryItems]);
   const filteredDiscoveryItems = useMemo(() => sortDiscoveriesByPriority(filterDiscoveries(discoveryItems, {
     query: discoveryQuery,
     kind: discoveryKind,
@@ -2209,7 +2235,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
             </div>
             <div className="panel admin-panel discovery-panel">
               <div className="admin-panel-heading">
-                <div><strong>Oportunidades detectadas e histórico</strong><small>{discoveryCounts.pending} pendente(s) · {discoveryCounts.published} publicada(s) · {discoveryCounts.dismissed} descartada(s) · últimos {discoveryItems.length} registros carregados</small></div>
+                <div><strong>Oportunidades detectadas e histórico</strong><small>{discoveryCounts.pending} pendente(s) · {discoveryCounts.published} publicada(s) · {discoveryCounts.dismissed} descartada(s) · {discoveryQueueComplete ? "fila integral" : "leitura integral não confirmada"} · {discoveryItems.length} registro(s) carregado(s)</small></div>
                 <span className="discovery-status-pill">Monitoramento automático</span>
               </div>
               <p className="muted discovery-help">O monitor verifica fontes e pesquisa a internet automaticamente a cada 6 horas. A fila agora prioriza editais específicos, retificações e links oficiais com evidências fortes; a idade ajuda a recuperar pendências antigas. Notícias externas ficam em prioridade média ou baixa e só avançam quando o redirecionamento termina no domínio oficial declarado. Casos ambíguos permanecem pendentes.</p>
@@ -2220,6 +2246,13 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 <div><strong>{discoveryCounts.dismissed}</strong><span>Descartadas</span></div>
                 <div><strong>{discoveryCounts.total}</strong><span>No histórico carregado</span></div>
               </div>
+              <p className="muted discovery-help" aria-live="polite">
+                Pendências: {discoveryBacklogSummary.newLinks} novos links · {discoveryBacklogSummary.pageChanges} alterações de página · {discoveryBacklogSummary.webSearchLeads} pistas de busca.
+                {discoveryBacklogSummary.oldestDetectedAt
+                  ? " Registro pendente mais antigo: " + new Date(discoveryBacklogSummary.oldestDetectedAt).toLocaleDateString("pt-BR") + "."
+                  : " Não há pendências carregadas."}
+                {" "}Pistas externas continuam sem publicação automática e exigem confirmação em fonte oficial.
+              </p>
               <div className="discovery-toolbar">
                 <label>Pesquisar oportunidade
                   <input value={discoveryQuery} onChange={event => setDiscoveryQuery(event.target.value)} placeholder="Título, órgão, link ou texto..." />
