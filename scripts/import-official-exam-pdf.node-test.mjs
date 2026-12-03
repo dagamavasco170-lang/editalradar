@@ -1254,10 +1254,10 @@ test("não incorpora títulos de seção à alternativa E quando a próxima ques
       "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura do item.",
       "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura do item.",
       "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura do item.",
-      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura do item.",
-      "(E) Quinta alternativa com conteúdo suficiente para validar a estrutura do item.",
-      headings[index]
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura do item."
     );
+    if (index < 3) lines.push("(E) Quinta alternativa com conteúdo suficiente para validar a estrutura do item.");
+    lines.push(headings[index]);
   }
   lines.push(
     "5",
