@@ -1280,3 +1280,30 @@ test("não incorpora títulos de seção à alternativa E quando a próxima ques
     assert.equal(rows[index].options.some(option => option.text.includes(headings[index])), false);
   }
 });
+
+
+test("preserva alternativa curta quando o rótulo e o texto são reconhecidos em linhas separadas", () => {
+  const pages = [{
+    page: 2,
+    text: [
+      "1",
+      "Enunciado completo da questão para validar uma alternativa cujo rótulo está em linha separada.",
+      "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(E)",
+      "Administração Pública",
+      "2",
+      "Enunciado completo da questão seguinte para confirmar a fronteira entre os itens.",
+      "(A) Primeira alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(B) Segunda alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(C) Terceira alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(D) Quarta alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(E) Quinta alternativa seguinte com conteúdo suficiente para validar a estrutura do item."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].options.at(-1).text, "Administração Pública");
+});
