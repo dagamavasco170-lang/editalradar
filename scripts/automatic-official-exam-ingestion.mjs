@@ -1942,7 +1942,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       source_restrictions: ""
     };
     stage = diagnostic.stage = "extract_exam_pdf";
-    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata, preExtractedPages: proofOcrExtraction.pages, preExtractionWarnings: proofOcrExtraction.warnings });
+    // Reexecute o OCR pelo extrator do manifesto, que contém recuperação estrutural por recorte de colunas. A primeira passagem continua disponível para análise visual, mas não pode contornar essa recuperação via preExtractedPages.
+    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
     diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
     diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
     const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
