@@ -2,7 +2,7 @@
 -- All fixtures and attempt rows are rolled back at the end of the test.
 begin;
 
-select plan(13);
+select plan(20);
 
 insert into auth.users
   (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -160,6 +160,135 @@ select throws_ok(
   '42501',
   'Tentativa inexistente, expirada ou vinculada a outra questão/conta.',
   'a different authenticated user cannot consume another user attempt'
+);
+
+reset role;
+
+-- Expiry must not break a previously consumed attempt's idempotent retry, and
+-- it must not let a recent consumed attempt bypass the five-minute cooldown.
+update public.study_question_answer_attempts
+   set created_at = now() - interval '13 hours',
+       expires_at = now() - interval '1 hour'
+ where id = (select attempt_id from answer_attempt_fixture);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
+
+select is(
+  public.check_study_question_answer(
+    (select question_id from answer_attempt_fixture),
+    'a',
+    (select attempt_id from answer_attempt_fixture)
+  )->>'replayed',
+  'true',
+  'a consumed attempt remains idempotent after its expiry'
+);
+
+select throws_ok(
+  $select public.begin_study_question_answer_attempts(
+      array[(select question_id from answer_attempt_fixture)]
+    )$,
+  '55000',
+  'Esta questão já teve uma tentativa recente. Aguarde cinco minutos antes de tentar novamente.',
+  'an expired but recently consumed attempt still enforces the cooldown'
+);
+
+select throws_ok(
+  $select public.check_study_question_answer(
+      (select question_id from answer_attempt_fixture),
+      'b',
+      (select attempt_id from answer_attempt_fixture)
+    )$,
+  '55000',
+  'Esta tentativa já foi consumida por outra alternativa.',
+  'expiry does not allow a consumed token to probe a different alternative'
+);
+
+reset role;
+update public.study_question_answer_attempts
+   set checked_at = now() - interval '6 minutes'
+ where id = (select attempt_id from answer_attempt_fixture);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
+
+select isnt(
+  (
+    public.begin_study_question_answer_attempts(
+      array[(select question_id from answer_attempt_fixture)]
+    )->'attempts'->0->>'attempt_id'
+  ),
+  (select attempt_id::text from answer_attempt_fixture),
+  'a fresh token can be issued after the consumed-attempt cooldown'
+);
+
+reset role;
+update answer_attempt_fixture
+   set attempt_id = (
+     select attempt.id
+     from public.study_question_answer_attempts attempt
+     where attempt.question_id = answer_attempt_fixture.question_id
+       and attempt.checked_at is null
+     order by attempt.created_at desc
+     limit 1
+   );
+
+update public.study_question_answer_attempts
+   set created_at = now() - interval '2 hours',
+       expires_at = now() - interval '1 hour'
+ where id = (select attempt_id from answer_attempt_fixture);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
+
+select throws_ok(
+  $select public.check_study_question_answer(
+      (select question_id from answer_attempt_fixture),
+      'a',
+      (select attempt_id from answer_attempt_fixture)
+    )$,
+  'P0001',
+  'Tentativa expirada sem uso. Inicie novamente a correção para renovar a tentativa.',
+  'an expired unconsumed token is rejected with a recoverable error code'
+);
+
+select isnt(
+  (
+    public.begin_study_question_answer_attempts(
+      array[(select question_id from answer_attempt_fixture)]
+    )->'attempts'->0->>'attempt_id'
+  ),
+  (select attempt_id::text from answer_attempt_fixture),
+  'a new token replaces an expired unconsumed token'
+);
+
+reset role;
+update answer_attempt_fixture
+   set attempt_id = (
+     select attempt.id
+     from public.study_question_answer_attempts attempt
+     where attempt.question_id = answer_attempt_fixture.question_id
+       and attempt.checked_at is null
+       and attempt.expires_at > now()
+     order by attempt.created_at desc
+     limit 1
+   );
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
+
+select is(
+  public.check_study_question_answer(
+    (select question_id from answer_attempt_fixture),
+    'a',
+    (select attempt_id from answer_attempt_fixture)
+  )->>'correct',
+  'true',
+  'a renewed token can be consumed successfully'
 );
 
 reset role;
