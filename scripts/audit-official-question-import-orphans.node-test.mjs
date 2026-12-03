@@ -25,7 +25,7 @@ test("classifica candidata única por hash, página e metadados sem autolink", (
 test("mantém ambígua uma página que contém várias importações", () => {
   const imports = [1, 2].map(id => ({
     id, board: "FGV", exam_name: "Concurso A", exam_year: 2025,
-    source_document_sha256: hash, source_page: 12, source_question_number: 33 + id,
+    source_document_sha256: hash, source_page: 12, source_question_number: id === 1 ? 33 : 35,
     fingerprint: String(id).repeat(64), status: "quarantined"
   }));
   const result = classifyOrphan(orphan, imports, new Set([701]));
