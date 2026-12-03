@@ -83,6 +83,27 @@ describe("human review pack", () => {
     expect(pack.cases[0].split).toBe("test");
   });
 
+  it("rejects a suggested answer that is not present among the alternatives", () => {
+    expect(selectHumanReviewCandidates([{ ...row(1), suggested_answer: "f" }])).toHaveLength(0);
+  });
+
+  it("rejects duplicate alternative identifiers case-insensitively", () => {
+    expect(selectHumanReviewCandidates([{
+      ...row(1),
+      options: [
+        { id: "a", text: "Alternativa A." },
+        { id: "A", text: "Alternativa A duplicada." },
+      ],
+    }])).toHaveLength(0);
+  });
+
+  it("includes a reproducible digest bound to the exact source and question", () => {
+    const pack = buildHumanReviewPack([row(1)], [], { limit: 1 });
+    const item = pack.cases[0];
+    expect(item.sourceSnapshot).toEqual({ source: item.source, question: item.question });
+    expect(item.sourceSnapshotSha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+
   it("rejects unsafe limits and invalid inputs", () => {
     expect(() => selectHumanReviewCandidates(null)).toThrow(/arrays/);
     expect(() => selectHumanReviewCandidates([], [], { limit: 101 })).toThrow(/limit/);
