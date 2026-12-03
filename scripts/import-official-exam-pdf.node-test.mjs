@@ -1236,3 +1236,44 @@ test("preserva candidato duplicado com sinalizador em vez de descartá-lo", () =
   assert.equal(candidates[1].extraction_status, "needs_review");
   assert.ok(candidates[1].extraction_flags.includes("duplicate_fingerprint"));
 });
+
+
+test("não incorpora títulos de seção à alternativa E quando a próxima questão começa logo depois", () => {
+  const headings = [
+    "Administração Pública",
+    "Controle Externo",
+    "Noções de Contabilidade Pública",
+    "Direito Administrativo"
+  ];
+  const lines = [];
+  for (let index = 0; index < headings.length; index += 1) {
+    const number = index + 1;
+    lines.push(
+      String(number),
+      "Enunciado completo da questão para testar a fronteira entre alternativas e cabeçalhos de seção.",
+      "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(E) Quinta alternativa com conteúdo suficiente para validar a estrutura do item.",
+      headings[index]
+    );
+  }
+  lines.push(
+    "5",
+    "Enunciado final completo da questão para confirmar que o parser continua funcionando normalmente.",
+    "(A) Primeira alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(B) Segunda alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(C) Terceira alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(D) Quarta alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(E) Quinta alternativa final com conteúdo suficiente para validar a estrutura do item."
+  );
+
+  const rows = parseExamPages([{ page: 1, text: lines.join("\\n") }], documentHash);
+  assert.equal(rows.length, 5);
+  for (let index = 0; index < headings.length; index += 1) {
+    assert.equal(rows[index].source_question_number, index + 1);
+    assert.equal(rows[index].options.at(-1).text, "Quinta alternativa com conteúdo suficiente para validar a estrutura do item.");
+    assert.equal(rows[index].options.some(option => option.text.includes(headings[index])), false);
+  }
+});
