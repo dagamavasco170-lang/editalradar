@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildOrphanAudit, classifyOrphan } from "./audit-official-question-import-orphans.mjs";
+import { buildOrphanAudit, classifyOrphan, escapeMarkdownTableCell } from "./audit-official-question-import-orphans.mjs";
 
 const hash = "a".repeat(64);
 const orphan = {
@@ -81,4 +81,9 @@ test("resume órfãos e não cria associações automáticas", () => {
   assert.equal(report.summary.orphanCount, 1);
   assert.equal(report.summary.missingAnswer, 1);
   assert.equal(report.summary.safeAutomaticAssociations, 0);
+});
+
+
+test("escapa barras invertidas, pipes e quebras de linha em células Markdown", () => {
+  assert.equal(escapeMarkdownTableCell("A\\B|C\r\nD"), "A\\\\B\\|C D");
 });
