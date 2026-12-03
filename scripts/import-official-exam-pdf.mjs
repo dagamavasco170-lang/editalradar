@@ -465,7 +465,7 @@ function parseQuestionStart(line, questionFormat = "multiple_choice") {
 }
 
 export function hasQuestionStartMarkerInOcrText(text, questionFormat = "multiple_choice") {
-  return String(text || "").split(/\r?\n/u).some(line => {
+  return String(text || "").split(/[\r\n\f]+/u).some(line => {
     if (Number(parseQuestionStart(line, questionFormat)?.number) > 0) return true;
 
     // Em páginas em duas colunas, o OCR pode colar o título da seção e o
