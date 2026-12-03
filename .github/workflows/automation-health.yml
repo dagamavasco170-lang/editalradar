@@ -28,9 +28,10 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
+            // Freshness SLAs apply only to workflows with an actual schedule.
+            // question-automation.yml is workflow_dispatch-only and remains paused by policy.
             const workflows = [
               { file: "source-monitor.yml", label: "Monitor de fontes", maxAgeHours: 12 },
-              { file: "question-automation.yml", label: "Automação de questões", maxAgeHours: 36 },
               { file: "dependency-autofix.yml", label: "Correções automáticas de dependências", maxAgeHours: 192 }
             ];
             const now = Date.now();
@@ -43,20 +44,26 @@ jobs:
               { file: "android-emulator-smoke.yml", label: "Smoke test Android" },
               { file: "android-apk.yml", label: "Build do APK Android" }
             ];
+            const failureEvents = ["push", "workflow_dispatch", "schedule"];
             for (const workflow of failureOnlyWorkflows) {
-              const response = await github.rest.actions.listWorkflowRuns({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                workflow_id: workflow.file,
-                branch: "main",
-                per_page: 10
-              });
-              const recentFailures = response.data.workflow_runs
+              // Filter by the event at the API before paging. A burst of
+              // workflow_run/pull_request events must not hide a main failure.
+              const responses = await Promise.all(failureEvents.map(event =>
+                github.rest.actions.listWorkflowRuns({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  workflow_id: workflow.file,
+                  branch: "main",
+                  event,
+                  per_page: 10
+                })
+              ));
+              const recentFailures = responses.flatMap(response => response.data.workflow_runs)
                 .filter(run =>
                   run.head_branch === "main" &&
                   ["push", "workflow_dispatch", "schedule"].includes(run.event) &&
                   run.status === "completed" &&
-                  run.conclusion !== "success" &&
+                  ["failure", "timed_out", "startup_failure", "action_required"].includes(run.conclusion) &&
                   (now - new Date(run.created_at).getTime()) / 3600000 <= 24
                 )
                 .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
