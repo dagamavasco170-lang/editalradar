@@ -41,9 +41,12 @@ test("monitor de saúde considera somente execuções schedule/manual e fecha al
   assert.match(automationHealth, /scheduledResponse\.data\.workflow_runs/);
   assert.match(automationHealth, /manualResponse\.data\.workflow_runs/);
   assert.match(automationHealth, /\.sort\(\(a, b\) => new Date\(b\.created_at\) - new Date\(a\.created_at\)\)/);
+  const scheduledWorkflows = automationHealth.match(/const workflows = \[([\s\S]*?)\n\s*\];/)?.[1] || "";
+  assert.match(scheduledWorkflows, /source-monitor\.yml/);
+  assert.match(scheduledWorkflows, /dependency-autofix\.yml/);
+  assert.doesNotMatch(scheduledWorkflows, /question-automation\.yml/);
   assert.match(automationHealth, /maxAgeHours: 12/);
-  assert.doesNotMatch(automationHealth, /maxAgeHours: 36/);
-  assert.doesNotMatch(automationHealth, /question-automation\\.yml/);
+  assert.doesNotMatch(scheduledWorkflows, /maxAgeHours: 36/);
   assert.match(automationHealth, /maxAgeHours: 192/);
   assert.match(automationHealth, /\["failure", "timed_out", "startup_failure", "action_required"\]\.includes\(run\.conclusion\)/);
   assert.doesNotMatch(automationHealth, /run\.conclusion !== "success"/);
