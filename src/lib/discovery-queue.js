@@ -1,18 +1,31 @@
 export const DISCOVERY_QUEUE_PAGE_SIZE = 500;
 export const DISCOVERY_QUEUE_MAX_ROWS = 5000;
 
-function timestampNanos(value) {
-  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(String(value || ""));
+function timestampParts(value) {
+  const match = /^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d{1,9}))?(Z|[+-]\\d{2}:\\d{2})$/.exec(String(value || ""));
   if (!match) return null;
   const milliseconds = Date.parse(match[1] + match[3]);
   if (!Number.isFinite(milliseconds)) return null;
-  return BigInt(milliseconds) * 1000000n + BigInt((match[2] || "").padEnd(9, "0"));
+  const fractionalNanoseconds = Number((match[2] || "").padEnd(9, "0"));
+  if (!Number.isSafeInteger(fractionalNanoseconds)) return null;
+  return { milliseconds, fractionalNanoseconds };
+}
+
+function isTimestampLater(left, right) {
+  return left.milliseconds > right.milliseconds
+    || (left.milliseconds === right.milliseconds
+      && left.fractionalNanoseconds > right.fractionalNanoseconds);
+}
+
+function isTimestampEqual(left, right) {
+  return left.milliseconds === right.milliseconds
+    && left.fractionalNanoseconds === right.fractionalNanoseconds;
 }
 
 function cursorTuple(cursor) {
   const id = Number(cursor?.id);
   const detectedAt = String(cursor?.detected_at || "");
-  const timestamp = timestampNanos(detectedAt);
+  const timestamp = timestampParts(detectedAt);
   if (!Number.isSafeInteger(id) || id < 1 || timestamp === null) {
     throw new Error("Cursor de descobertas inválido; leitura completa interrompida.");
   }
@@ -57,8 +70,8 @@ export async function loadCompleteDiscoveryQueue(
         throw new Error("A paginação da fila repetiu um registro; leitura completa interrompida.");
       }
       if (previous && (
-        current.timestamp > previous.timestamp
-        || (current.timestamp === previous.timestamp && current.id >= previous.id)
+        isTimestampLater(current.timestamp, previous.timestamp)
+        || (isTimestampEqual(current.timestamp, previous.timestamp) && current.id >= previous.id)
       )) {
         throw new Error("A paginação da fila não avançou na ordem de data e ID; leitura completa interrompida.");
       }
