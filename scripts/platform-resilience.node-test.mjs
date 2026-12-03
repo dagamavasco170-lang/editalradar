@@ -753,8 +753,8 @@ test("cabeçalho Compose Android adapta altura a fontes ampliadas e mantém aces
 });
 test("carregamento do WebView é exibido pelo Compose e acompanha progresso e recuperação", () => {
   assert.match(nativeHeader, /LinearProgressIndicator/);
-  assert.match(nativeHeader, /state\\.pageLoadProgress/);
-  assert.match(nativeHeader, /state\\.isPageLoading/);
+  assert.match(nativeHeader, /state\.pageLoadProgress/);
+  assert.match(nativeHeader, /state\.isPageLoading/);
   assert.match(nativeHeader, /contentDescription = "Carregando EditalRadar:/);
   assert.ok(android.includes("nativeHeaderState.pageLoadProgress = newProgress.coerceIn(0, 100)"));
   assert.ok(android.includes("nativeHeaderState.isPageLoading = newProgress < 100"));
