@@ -1158,7 +1158,7 @@ async function preserveDryRunPageImages({ proofPageImages, answerKeyPageImages, 
     answerKey: { url: answerKeyUrl, sha256: keyHash, pageCount: answerKeyPageCount, pages: answerKey },
     totalBytes
   };
-  await writeFile(path.join(root, proofHash + "-evidence-manifest.json"), JSON.stringify(manifest, null, 2) + "\\n", { mode: 0o600 });
+  await writeFile(path.join(root, proofHash + "-evidence-manifest.json"), JSON.stringify(manifest, null, 2) + String.fromCharCode(10), { mode: 0o600 });
   return { directory: root, proofPages: proof.length, answerKeyPages: answerKey.length, totalBytes, manifestPath: proofHash + "-evidence-manifest.json" };
 }
 
