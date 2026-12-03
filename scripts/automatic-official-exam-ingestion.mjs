@@ -2626,6 +2626,13 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
       && Number(item?.source_page) === correction.page
     );
     if (!question) continue;
+    const originalOcr = {
+      prompt: String(question.prompt || ""),
+      options: Array.isArray(question.options) ? question.options.map(option => ({
+        id: String(option?.id || ""),
+        text: String(option?.text || "")
+      })) : []
+    };
     question.prompt = correction.prompt;
     if (correction.options) {
       question.options = correction.options.map((text, index) => ({
@@ -2637,7 +2644,9 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
     question.source_transcription_correction = {
       method: "human_verified_against_preserved_official_pdf_page",
       proofSha256: VERIFIED_DATAPREV_PROOF_SHA256,
-      page: correction.page
+      page: correction.page,
+      originalOcrSha256: sha256(JSON.stringify(originalOcr)),
+      originalOcr
     };
     question.extraction_flags = (question.extraction_flags || []).filter(flag =>
       !["possible_logical_symbol_corruption", "suspicious_word_spacing"].includes(flag)
