@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: question-bank-text-quality-audit
-  cancel-in-progress: false
+  # A auditoria é somente leitura; a execução da versão mais nova substitui a antiga.
+  cancel-in-progress: true
 
 jobs:
   audit:

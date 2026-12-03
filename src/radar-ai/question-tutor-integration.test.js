@@ -47,6 +47,37 @@ describe("Radar AI question/tutor integration", () => {
     const plan = [{ id: "q2", score: 50 }, { id: "q4", score: 40 }, { id: "q3", score: 60 }];
     expect(selectQuestionWithLearningProfile({ currentQuestionId: "q1", plan, filteredQuestions: questions, learningProfile: profile })).toBe("q4");
   });
+  it("feeds adaptive study sessions from the canonical profile instead of last-attempt recalculation", () => {
+    const now = new Date("2026-12-02T12:00:00Z");
+    const bank = [
+      { id: "pt", discipline: "Português", topic: "Crase", options: [["A", "a"], ["B", "b"]], answer: "a" },
+      { id: "law", discipline: "Direito", topic: "Legalidade", options: [["A", "a"], ["B", "b"]], answer: "a" },
+    ];
+    const history = [
+      ...Array.from({ length: 10 }, (_, index) => ({
+        questionId: "pt",
+        correct: index < 9,
+        at: new Date(Date.UTC(2026, 10, 20 + index)).toISOString(),
+      })),
+      ...Array.from({ length: 10 }, (_, index) => ({
+        questionId: "law",
+        correct: index === 9,
+        at: new Date(Date.UTC(2026, 10, 20 + index)).toISOString(),
+      })),
+    ];
+    const engine = buildRadarLearningInsights({
+      attempts: history,
+      questions: bank,
+      now,
+      studyPlan: { subjects: ["Português", "Direito"], hours: 4, days: ["Seg"] },
+    });
+    const bySubject = Object.fromEntries(engine.studySessions.map(session => [session.subject, session]));
+    expect(engine.topics.find(topic => topic.subject === "Português").weightedAccuracy).toBeGreaterThan(0.8);
+    expect(engine.topics.find(topic => topic.subject === "Direito").weightedAccuracy).toBeLessThan(0.2);
+    expect(bySubject.Português.accuracy).toBeGreaterThan(bySubject.Direito.accuracy);
+    expect(bySubject.Direito.minutes).toBeGreaterThan(bySubject.Português.minutes);
+    expect(engine.studySessions.reduce((sum, session) => sum + session.minutes, 0)).toBe(240);
+  });
   it("exposes mastery, weekly progress and adaptive sessions from the unified learning contract", () => {
     const engine = buildRadarLearningInsights({
       attempts,

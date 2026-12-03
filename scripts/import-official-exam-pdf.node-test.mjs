@@ -10,6 +10,7 @@ import {
   scoreTextSpacingQuality,
   stripKnownExamPageArtifacts,
   parseTesseractTsv,
+  reconstructTesseractColumns,
   selectBestImageOcrPass,
   parseExamPages,
   ocrPreservesQuestionStructure,
@@ -56,6 +57,24 @@ test("seleciona o melhor resultado de OCR entre diferentes segmentações da mes
   assert.equal(selected.psm, 6);
   assert.equal(selected.meanConfidence, 96);
   assert.equal(selectBestImageOcrPass([]).text, "");
+});
+
+test("prefere OCR com questões e alternativas válidas a uma passagem de alta confiança sem estrutura", () => {
+  const structured = [
+    "QUESTÃO 01",
+    "Assinale a alternativa correta sobre a administração pública.",
+    "(A) Primeira alternativa suficientemente extensa.",
+    "(B) Segunda alternativa suficientemente extensa.",
+    "(C) Terceira alternativa suficientemente extensa.",
+    "(D) Quarta alternativa suficientemente extensa."
+  ].join("\n");
+  const selected = selectBestImageOcrPass([
+    { psm: 6, text: "texto reconhecido sem marcadores ou alternativas", meanConfidence: 98, words: 35 },
+    { psm: 3, text: structured, meanConfidence: 86, words: 42 }
+  ]);
+  assert.equal(selected.psm, 3);
+  assert.equal(selected.structuralQuestionCount, 1);
+  assert.equal(selected.structuralOptionCount, 4);
 });
 
 test("propaga menor confiança e páginas de OCR quando a questão atravessa páginas", () => {
@@ -121,6 +140,54 @@ test("prioriza a extração PDF com mais números de questão distintos", () => 
     { source_question_number: 3 }
   ];
   assert.ok(scoreQuestionExtraction(rawQuestions) > scoreQuestionExtraction(layoutQuestions));
+});
+
+test("recupera marcador sequencial de questão colado à alternativa E sem aprovar a divisão", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "35",
+      "Sobre métodos de Aprendizado de Máquina, analise as afirmativas a seguir e assinale V ou F.",
+      "(A) Primeira sequência suficientemente longa para compor a alternativa.",
+      "(B) Segunda sequência suficientemente longa para compor a alternativa.",
+      "(C) Terceira sequência suficientemente longa para compor a alternativa.",
+      "(D) Quarta sequência suficientemente longa para compor a alternativa.",
+      "(E) F-F-V. Legislação Acerca de Segurança da Informação e Proteção de Dados 36 Uma universidade federal, visando modernizar e dar celeridade ao processo de inscrição de seu novo concurso público, decidiu desenvolver um sistema de inscrição inteligente.",
+      "(A) Alternativa A da questão seguinte, com texto suficiente para revisão.",
+      "(B) Alternativa B da questão seguinte, com texto suficiente para revisão.",
+      "(C) Alternativa C da questão seguinte, com texto suficiente para revisão.",
+      "(D) Alternativa D da questão seguinte, com texto suficiente para revisão.",
+      "(E) Alternativa E da questão seguinte, com texto suficiente para revisão."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash, { preserveRejectedCandidates: true });
+  assert.deepEqual(rows.map(row => row.source_question_number), [35, 36]);
+  assert.ok(rows[0].extraction_flags.includes("inline_question_boundary_recovered"));
+  assert.ok(rows[1].extraction_flags.includes("inline_question_boundary_recovered"));
+  assert.equal(rows[1].prompt.startsWith("Uma universidade federal"), true);
+  assert.equal(rows[1].options.length, 5);
+  assert.equal(rows[0].extraction_status, "needs_review");
+  assert.equal(rows[1].extraction_status, "needs_review");
+});
+
+test("marca possível corrupção OCR de conectivos lógicos para revisão humana", () => {
+  const rows = parseExamPages([{
+    page: 6,
+    text: [
+      "28",
+      "Considere as proposições p e q e a lógica proposicional para representar o acionamento de alerta.",
+      "(A) [(pVq)A-r]v(pAq)",
+      "(B) [(pAq)A-r]v(pAq)",
+      "(C) [pVq]A-r",
+      "(D) [(pVq)V-r]v(pAq)",
+      "(E) [(pvq)A-r]A(pvq)"
+    ].join("\n"),
+    ocrUsed: true,
+    ocrConfidence: 95
+  }], documentHash, { preserveRejectedCandidates: true });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].extraction_status, "needs_review");
+  assert.ok(rows[0].extraction_flags.includes("possible_logical_symbol_corruption"));
 });
 
 test("remove rodapés de cadernos FGV colados às alternativas", () => {
@@ -392,6 +459,18 @@ test("interpreta confiança do OCR e reconstrói linhas a partir do TSV do Tesse
   assert.equal(parsed.text, "O ácido fosfórico\nPode");
   assert.equal(parsed.words, 4);
   assert.equal(parsed.meanConfidence, 95.25);
+});
+
+test("reconstrói colunas de OCR com base em coordenadas e mantém ordem por coluna", () => {
+  const lines = [
+    [{text:"25",left:10,top:10,width:20,height:10},{text:"Texto",left:45,top:10,width:35,height:10},{text:"continua",left:90,top:10,width:45,height:10},{text:"28",left:350,top:10,width:20,height:10},{text:"Direita",left:385,top:10,width:45,height:10}],
+    [{text:"26",left:10,top:30,width:20,height:10},{text:"Mais",left:45,top:30,width:30,height:10},{text:"conteúdo",left:90,top:30,width:55,height:10},{text:"29",left:350,top:30,width:20,height:10},{text:"Outra",left:385,top:30,width:40,height:10}],
+    [{text:"27",left:10,top:50,width:20,height:10},{text:"Última",left:45,top:50,width:40,height:10},{text:"linha",left:90,top:50,width:30,height:10},{text:"30",left:350,top:50,width:20,height:10},{text:"Coluna",left:385,top:50,width:45,height:10}]
+  ];
+  const reconstructed = reconstructTesseractColumns(lines, 430);
+  assert.equal(reconstructed.split, true);
+  assert.match(reconstructed.text, /^25 Texto continua[\s\S]*27 Última linha\n\n28 Direita[\s\S]*30 Coluna$/);
+  assert.ok(reconstructed.boundary > 150 && reconstructed.boundary < 300);
 });
 
 test("preserva fórmulas químicas com índices inferiores e ponto de hidratação", () => {
@@ -1062,4 +1141,98 @@ test("recusa URLs de agregadores e domínios fora da lista de fontes oficiais", 
 
 test("exige hash SHA-256 válido no manifesto", () => {
   assert.throws(() => buildImportManifest(metadata, "bad-hash", []), /SHA-256|64/);
+});
+
+
+test("quarentena Q35: não aceita OCR com alternativas duplicadas ou fragmentadas", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "35. Questão de teste para detectar fragmentação de alternativas.",
+      "(A) Texto íntegro da alternativa A com extensão suficiente.",
+      "(B) Texto íntegro da alternativa B com extensão suficiente.",
+      "(C) Texto íntegro da alternativa C com extensão suficiente.",
+      "(D) Texto íntegro da alternativa D com extensão suficiente.",
+      "(E) Texto íntegro da alternativa E com extensão suficiente.",
+      "(A) Fragmento duplicado de outra região.",
+      "(C) Fragmento duplicado de outra região.",
+      "(E) Fragmento duplicado de outra região."
+    ].join("\n")
+  }];
+  const diagnostics = [];
+  const rows = parseExamPages(pages, documentHash, { diagnostics });
+  assert.equal(rows.length, 0, "questão ambígua não pode ser importada");
+  assert.ok(diagnostics.some(item => item.questionNumber === 35
+    && item.rejectionReasons.includes("duplicate_option_ids")));
+});
+
+test("recuperação localizada Q36: aceita somente sequência completa A–E após reprocessamento", () => {
+  const pages = [{
+    page: 8,
+    text: [
+      "36. Enunciado recuperado por OCR alternativo, preservado para revisão.",
+      "(A) Alternativa A com texto completo e verificável.",
+      "(B) Alternativa B com texto completo e verificável.",
+      "(C) Alternativa C com texto completo e verificável.",
+      "(D) Alternativa D com texto completo e verificável.",
+      "(E) Alternativa E com texto completo e verificável."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash);
+  assert.deepEqual(rows.map(item => item.source_question_number), [36]);
+  assert.deepEqual(rows[0].options.map(item => item.id), ["a", "b", "c", "d", "e"]);
+});
+
+test("preserva candidato parcial quando a validação estrutural falha", () => {
+  const diagnostics = [];
+  const candidates = parseExamPages([{
+    page: 8,
+    text: [
+      "QUESTÃO 28",
+      "Analise a expressão lógica apresentada no enunciado e assinale a alternativa correta.",
+      "(A) A primeira alternativa foi reconhecida pelo OCR."
+    ].join("\n"),
+    ocrUsed: true,
+    ocrConfidence: 77,
+    ocrFailed: true
+  }], documentHash, { diagnostics, preserveRejectedCandidates: true });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].source_question_number, 28);
+  assert.equal(candidates[0].options.length, 1);
+  assert.equal(candidates[0].extraction_status, "needs_review");
+  assert.ok(candidates[0].extraction_flags.includes("option_count_out_of_range"));
+  assert.ok(candidates[0].extraction_flags.includes("low_ocr_confidence"));
+  assert.equal(diagnostics[0].accepted, false);
+});
+
+test("preserva marcador de questão mesmo quando o OCR não reconhece texto", () => {
+  const candidates = parseExamPages([{
+    page: 9,
+    text: "QUESTÃO 29",
+    ocrUsed: true,
+    ocrConfidence: 12,
+    ocrFailed: true
+  }], documentHash, { preserveRejectedCandidates: true });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].source_question_number, 29);
+  assert.equal(candidates[0].prompt, "");
+  assert.deepEqual(candidates[0].options, []);
+  assert.equal(candidates[0].extraction_status, "needs_review");
+  assert.ok(candidates[0].extraction_flags.includes("no_recognized_content"));
+});
+
+test("preserva candidato duplicado com sinalizador em vez de descartá-lo", () => {
+  const text = [
+    "QUESTÃO 30",
+    "Enunciado suficientemente completo para identificar esta questão duplicada.",
+    "(A) Primeira alternativa com conteúdo reconhecível.",
+    "(B) Segunda alternativa com conteúdo reconhecível."
+  ].join("\n");
+  const candidates = parseExamPages([
+    { page: 10, text },
+    { page: 10, text }
+  ], documentHash, { preserveRejectedCandidates: true });
+  assert.equal(candidates.length, 2);
+  assert.equal(candidates[1].extraction_status, "needs_review");
+  assert.ok(candidates[1].extraction_flags.includes("duplicate_fingerprint"));
 });
