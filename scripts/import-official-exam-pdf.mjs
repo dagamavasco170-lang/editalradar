@@ -465,8 +465,21 @@ function parseQuestionStart(line, questionFormat = "multiple_choice") {
 }
 
 export function hasQuestionStartMarkerInOcrText(text, questionFormat = "multiple_choice") {
-  return String(text || "").split(/\r?\n/u)
-    .some(line => Number(parseQuestionStart(line, questionFormat)?.number) > 0);
+  return String(text || "").split(/\r?\n/u).some(line => {
+    if (Number(parseQuestionStart(line, questionFormat)?.number) > 0) return true;
+
+    // Em páginas em duas colunas, o OCR pode colar o título da seção e o
+    // número da próxima questão na mesma linha. Reconhece esse marcador
+    // somente quando o prefixo é um título plausível e há enunciado após ele.
+    const marker = /\s(0*\d{1,3})\s+(\S.*)$/gu;
+    let match;
+    while ((match = marker.exec(line))) {
+      const heading = line.slice(0, match.index).trim();
+      if (Number(match[1]) > 0 && match[2].trim().length >= 20
+        && isTitleLikeSectionHeading(heading)) return true;
+    }
+    return false;
+  });
 }
 
 function isTrueFalseCommandLine(line) {
