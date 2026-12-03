@@ -207,7 +207,7 @@ export function measureTextSpacing(value) {
   };
 }
 
-export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice") {
+export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice", { maxQuestionNumber = null } = {}) {
   const valid = (Array.isArray(candidates) ? candidates : [])
     .filter(candidate => candidate && typeof candidate.text === "string")
     .map(candidate => {
@@ -219,7 +219,7 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
       const parsed = parseExamPages(
         [{ page: 1, text: textForStructure }],
         "0".repeat(64),
-        { questionFormat, diagnostics }
+        { questionFormat, maxQuestionNumber, diagnostics }
       );
       const optionCount = parsed.reduce((sum, question) => sum + (question.options?.length || 0), 0);
       return { ...candidate, text: textForStructure, rawText: candidate.text, structuralQuestionCount: parsed.length, structuralOptionCount: optionCount };
@@ -1240,14 +1240,14 @@ export function ocrPreservesQuestionStructure(
   originalPage,
   ocrText,
   questionFormat = "multiple_choice",
-  { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}
+  { allowNumberedMultipleChoice = true, allowBareOptions = true, maxQuestionNumber = null } = {}
 ) {
   const collect = text => {
     const diagnostics = [];
     const parsed = parseExamPages(
       [{ page: Number(originalPage.page), text: String(text || "") }],
       "0".repeat(64),
-      { questionFormat, allowNumberedMultipleChoice, allowBareOptions, diagnostics }
+      { questionFormat, allowNumberedMultipleChoice, allowBareOptions, maxQuestionNumber, diagnostics }
     );
     const counts = new Map();
     for (const item of diagnostics) {
@@ -1335,8 +1335,12 @@ export function reconcileColumnRecovery(originalText, recoveredText, parseOption
   };
 }
 
-export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
-  const recoveryParseOptions = { questionFormat, allowNumberedMultipleChoice, allowBareOptions };
+export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", {
+  allowNumberedMultipleChoice = true,
+  allowBareOptions = true,
+  maxQuestionNumber = null
+} = {}) {
+  const recoveryParseOptions = { questionFormat, allowNumberedMultipleChoice, allowBareOptions, maxQuestionNumber };
   // O PDF é usado apenas como origem para renderização. Todas as imagens são
   // criadas antes de qualquer OCR; a transcrição vem exclusivamente dessas imagens.
   const info = command("pdfinfo", [pdfPath]);
@@ -1431,7 +1435,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // Alta confiança só encerra quando também há estrutura reconhecida.
         for (const psm of [3, 6, 11]) {
           runOcrPass(psm);
-          const best = selectBestImageOcrPass(ocrCandidates, questionFormat);
+          const best = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
           if (best.meanConfidence >= 96 && best.words >= 20 && best.structuralQuestionCount > 0) break;
         }
         let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
@@ -1451,7 +1455,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           columnRecoveryPages += 1;
           try {
             const cropCandidates = recoverPageByColumns(rendered.page);
-            const bestCrop = cropCandidates.length ? selectBestImageOcrPass(cropCandidates, questionFormat) : null;
+            const bestCrop = cropCandidates.length ? selectBestImageOcrPass(cropCandidates, questionFormat, recoveryParseOptions) : null;
             if (bestCrop?.text) {
               const reconciliation = reconcileColumnRecovery(ocr.text, bestCrop.text, recoveryParseOptions);
               ocrRecovery = {
@@ -1582,7 +1586,11 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
     : await extractPdfPages(
       safePdfPath,
       metadata.question_format || "multiple_choice",
-      { allowNumberedMultipleChoice, allowBareOptions }
+      {
+        allowNumberedMultipleChoice,
+        allowBareOptions,
+        maxQuestionNumber: metadata.max_question_number ?? metadata.expected_question_count
+      }
     );
   const { pages, warnings, extractionSelection } = extracted;
   if (!pages.length || pages.some((page, index) => Number(page.page) !== index + 1)) {
