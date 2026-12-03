@@ -1977,6 +1977,10 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       topic: record.topic || "Provas anteriores",
       role_name: record.role_name || "",
       question_format: questionFormat,
+      // The exact matched answer-key section is the authoritative upper bound
+      // for question numbering; never infer a cap from OCR or from another exam.
+      max_question_number: Math.max(0, ...[...parsedKey.answers.keys()]
+        .map(Number).filter(number => Number.isInteger(number) && number > 0)),
       source_url: record.source_url,
       exam_pdf_url: proof.url,
       rights_basis: "official_publication",
