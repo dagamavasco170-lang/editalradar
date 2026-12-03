@@ -28,12 +28,11 @@ export default function StudyQuestionAdmin({authClient,userId}){
  const [trainingBusy,setTrainingBusy]=useState(false);
  const [trainingMessage,setTrainingMessage]=useState("");
  const [trainingKind,setTrainingKind]=useState("info");
- const [confirmOfficialBatch,setConfirmOfficialBatch]=useState(false);
  const [selectedTrainingQuestion,setSelectedTrainingQuestion]=useState("");
  const [trainingForm,setTrainingForm]=useState({
   examContext:"exam-question",task:"question-analysis",datasetSplit:"train",
   target:"",trainingRightsBasis:"official_publication",trainingRightsProofUrl:"",
-  trainingRightsNote:"Publicação oficial da banca e autorização de uso em treinamento confirmada pelo responsável do EditalRadar.",
+  trainingRightsNote:"",
   confirmed:false
  });
 
@@ -102,9 +101,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
    target:question.suggested_target||"",
    trainingRightsBasis:official?"official_publication":"own_content",
    trainingRightsProofUrl:question.license_proof_url||question.source_url||"",
-   trainingRightsNote:official
-    ?"Publicação oficial da banca, registrada na origem da questão; autorização de uso em treinamento confirmada pelo responsável do EditalRadar."
-    :"Conteúdo original ou licenciado publicado no banco do EditalRadar; autorização para treinamento confirmada pelo responsável.",
+   trainingRightsNote:"",
    confirmed:false
   }));
  };
@@ -132,25 +129,6 @@ export default function StudyQuestionAdmin({authClient,userId}){
   finally{setTrainingBusy(false);}
  };
 
-
- const curateOfficialTrainingBatch=async()=>{
-  if(!confirmOfficialBatch){setTrainingMessage("Confirme a autorização informada para iniciar a curadoria em lote.");setTrainingKind("error");return;}
-  setTrainingBusy(true);setTrainingMessage("");
-  try{
-   const data=await invokeTraining({mode:"curate_official_corpus",confirmAuthorization:true});
-   const summary=
-    (data.curated||0)+" questões oficiais adicionadas ao treinamento; "+
-    (data.already_curated||0)+" já estavam incluídas; "+
-    (data.rejected||0)+" ignoradas por falta de dados suficientes. "+
-    "Divisão por documento: treino "+(data.split_counts?.train||0)+", validação "+(data.split_counts?.validation||0)+", teste "+(data.split_counts?.test||0)+
-    " em "+(data.documents||0)+" documentos.";
-   setConfirmOfficialBatch(false);
-   await refreshTrainingCandidates();
-   setTrainingMessage(summary);
-   setTrainingKind(data.rejected?"info":"success");
-  }catch(error){setTrainingMessage(error?.message||"Não foi possível curar o lote oficial.");setTrainingKind("error");}
-  finally{setTrainingBusy(false);}
- };
 
  const exportTrainingDataset=async mode=>{
   setTrainingBusy(true);setTrainingMessage("");
@@ -277,15 +255,9 @@ export default function StudyQuestionAdmin({authClient,userId}){
     </button>
     <small>{trainingCandidates.length} questão(ões) carregadas · {trainingCandidates.filter(item=>item.already_curated).length} já curadas</small>
    </div>
-   <div className="study-rights-confirm">
-    <input type="checkbox" checked={confirmOfficialBatch} onChange={e=>setConfirmOfficialBatch(e.target.checked)}/>
-    <span>Confirmo que as questões oficialmente publicadas com revisão de direitos aceita no EditalRadar estão autorizadas para uso no treinamento da Radar AI.</span>
-   </div>
-   <div className="question-ai-form-footer">
-    <button type="button" className="primary-btn" disabled={trainingBusy||!confirmOfficialBatch} onClick={curateOfficialTrainingBatch}>
-     {trainingBusy?"Curando lote oficial…":"Incluir lote de questões oficiais elegíveis"}
-    </button>
-    <small>O sistema verifica as 558 questões importadas atualmente registradas e evita dividir itens do mesmo documento entre treino, validação e teste.</small>
+   <div className="question-ai-how" role="status">
+    <strong>Curadoria automática do corpus oficial suspensa</strong>
+    <p>A autorização global está em verificação de origem e escopo. Os exemplos já registrados foram preservados, mas novas inclusões em lote e a exportação baseada nessa autorização permanecem bloqueadas até a revisão de direitos. A publicação oficial, por si só, não comprova permissão para treinamento.</p>
    </div>
    {trainingCandidates.length>0&&<form className="study-question-admin-form" onSubmit={curateTrainingQuestion}>
     <div className="study-admin-grid">
@@ -315,7 +287,7 @@ export default function StudyQuestionAdmin({authClient,userId}){
      <label className="study-admin-wide">Link da publicação / comprovante HTTPS<input type="url" value={trainingForm.trainingRightsProofUrl} onChange={e=>setTrainingForm(old=>({...old,trainingRightsProofUrl:e.target.value}))} required placeholder="https://..."/></label>
     </div>
     <label>Gabarito e justificativa revisados<textarea rows={5} maxLength={5000} value={trainingForm.target} onChange={e=>setTrainingForm(old=>({...old,target:e.target.value}))} required placeholder="Revise o gabarito e explique por que a alternativa está correta."/></label>
-    <label>Registro da confirmação de direitos<textarea rows={2} maxLength={1000} value={trainingForm.trainingRightsNote} onChange={e=>setTrainingForm(old=>({...old,trainingRightsNote:e.target.value}))} required/></label>
+    <label>Justificativa específica dos direitos para treinamento<textarea rows={2} maxLength={1000} value={trainingForm.trainingRightsNote} onChange={e=>setTrainingForm(old=>({...old,trainingRightsNote:e.target.value}))} placeholder="Descreva a autorização ou base de direitos aplicável a esta questão, com seu escopo e referência." required/></label>
     <label className="study-rights-confirm"><input type="checkbox" checked={trainingForm.confirmed} onChange={e=>setTrainingForm(old=>({...old,confirmed:e.target.checked}))}/><span>Confirmo que esta questão possui autorização para ser utilizada no treinamento da Radar AI e que o gabarito/justificativa foram revisados.</span></label>
     <div className="study-admin-footer"><small>A confirmação fica vinculada à conta administrativa, data, questão e fonte.</small><button className="primary-btn" type="submit" disabled={trainingBusy||!selectedTrainingQuestion||trainingCandidates.find(item=>String(item.id)===selectedTrainingQuestion)?.already_curated}>{trainingBusy?"Salvando…":"Aprovar para treinamento"}</button></div>
    </form>}
