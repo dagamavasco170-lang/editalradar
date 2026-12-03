@@ -2,13 +2,15 @@
 -- All fixtures and attempt rows are rolled back at the end of the test.
 begin;
 
-select plan(11);
+select plan(12);
 
 insert into auth.users
   (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
   ('33333333-3333-4333-8333-333333333333', 'authenticated', 'authenticated',
-   'answer-attempt-fixture@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now());
+   'answer-attempt-fixture@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
+  ('44444444-4444-4444-8444-444444444444', 'authenticated', 'authenticated',
+   'answer-attempt-other-user@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now());
 
 insert into public.study_questions
   (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,
@@ -135,6 +137,23 @@ select ok(
   not (select prosecdef from pg_proc where oid='public.check_study_question_answer(bigint,text)'::regprocedure),
   'the legacy compatibility endpoint runs as invoker and is not SECURITY DEFINER'
 );
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claim.sub = '44444444-4444-4444-8444-444444444444';
+
+select throws_ok(
+  $select public.check_study_question_answer(
+      (select question_id from answer_attempt_fixture),
+      'a',
+      (select attempt_id from answer_attempt_fixture)
+    )$,
+  '42501',
+  'Tentativa inexistente, expirada ou vinculada a outra questão/conta.',
+  'a different authenticated user cannot consume another user attempt'
+);
+
+reset role;
 
 select * from finish();
 rollback;
