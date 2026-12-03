@@ -1612,6 +1612,22 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
         originalPsm: page.ocrRecovery.originalPsm || null,
         recoveredPsm: page.ocrRecovery.recoveredPsm || null
       } : null,
+      ocrRecoveryDecision: page.ocrRecoveryDecision ? {
+        hasQuestionStartMarker: Boolean(page.ocrRecoveryDecision.hasQuestionStartMarker),
+        structuralRecoveryNeeded: Boolean(page.ocrRecoveryDecision.structuralRecoveryNeeded),
+        structuralQuestionCount: Number(page.ocrRecoveryDecision.structuralQuestionCount) || 0,
+        wordCount: Number(page.ocrRecoveryDecision.wordCount) || 0,
+        markerLines: Array.isArray(page.ocrRecoveryDecision.markerLines)
+          ? page.ocrRecoveryDecision.markerLines.slice(0, 12).map(item => ({
+            line: Number(item.line) || null,
+            text: String(item.text || "").slice(0, 240),
+            marker: item.marker ? {
+              number: Number(item.marker.number) || null,
+              style: item.marker.style || null
+            } : null
+          }))
+          : []
+      } : null,
       extractionMode: page.extractionMode || extractionSelection?.mode || "rendered_page_image_ocr",
       columnsSplit: Boolean(page.columnsSplit),
       columnBoundary: page.columnBoundary ?? null,
