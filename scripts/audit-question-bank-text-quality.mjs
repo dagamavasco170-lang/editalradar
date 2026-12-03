@@ -614,7 +614,7 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     mode: "read_only_source_comparison",
     generatedAt: new Date().toISOString(),
     summary: {
