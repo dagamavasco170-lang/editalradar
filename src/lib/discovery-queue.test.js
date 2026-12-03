@@ -86,6 +86,6 @@ describe("paginação integral da fila de descobertas", () => {
       .mockResolvedValueOnce([{ id: 5, detected_at: "2026-12-03T10:00:00Z" }])
       .mockResolvedValueOnce([{ id: 6, detected_at: "2026-12-03T10:00:00Z" }]);
     await expect(loadCompleteDiscoveryQueue(fetchPage, { pageSize: 1, maxRows: 3 }))
-      .rejects.toThrow(/não avançou na ordem detected_at\/id/);
+      .rejects.toThrow(/não avançou na ordem de data e ID/);
   });
 });
