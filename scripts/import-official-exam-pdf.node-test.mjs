@@ -13,6 +13,7 @@ import {
   reconstructTesseractColumns,
   selectBestImageOcrPass,
   parseExamPages,
+  hasQuestionStartMarkerInOcrText,
   ocrPreservesQuestionStructure,
   splitPdfColumns,
   sha256,
@@ -1235,4 +1236,123 @@ test("preserva candidato duplicado com sinalizador em vez de descartá-lo", () =
   assert.equal(candidates.length, 2);
   assert.equal(candidates[1].extraction_status, "needs_review");
   assert.ok(candidates[1].extraction_flags.includes("duplicate_fingerprint"));
+});
+
+
+test("não incorpora títulos de seção à alternativa E quando a próxima questão começa logo depois", () => {
+  const headings = [
+    "Administração Pública",
+    "Controle Externo",
+    "Noções de Contabilidade Pública",
+    "Direito Administrativo"
+  ];
+  const lines = [];
+  for (let index = 0; index < headings.length; index += 1) {
+    const number = index + 1;
+    lines.push(
+      String(number) + ". Enunciado completo da questão " + number + " para testar a fronteira entre alternativas e cabeçalhos de seção.",
+      "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura do item."
+    );
+    if (index < 3) lines.push("(E) Quinta alternativa com conteúdo suficiente para validar a estrutura do item.");
+    lines.push(headings[index]);
+  }
+  lines.push(
+    "5. Enunciado final completo da questão cinco para confirmar que o parser continua funcionando normalmente.",
+    "(A) Primeira alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(B) Segunda alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(C) Terceira alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(D) Quarta alternativa final com conteúdo suficiente para validar a estrutura do item.",
+    "(E) Quinta alternativa final com conteúdo suficiente para validar a estrutura do item."
+  );
+
+  const rows = parseExamPages([{ page: 1, text: lines.join("\n") }], documentHash);
+  assert.equal(rows.length, 5);
+  for (let index = 0; index < headings.length; index += 1) {
+    assert.equal(rows[index].source_question_number, index + 1);
+    const expectedLastOption = index < 3
+      ? "Quinta alternativa com conteúdo suficiente para validar a estrutura do item."
+      : "Quarta alternativa com conteúdo suficiente para validar a estrutura do item.";
+    assert.equal(rows[index].options.at(-1).text, expectedLastOption);
+    assert.equal(rows[index].options.some(option => option.text.includes(headings[index])), false);
+  }
+});
+
+
+test("preserva alternativa curta quando o rótulo e o texto são reconhecidos em linhas separadas", () => {
+  const pages = [{
+    page: 2,
+    text: [
+      "1. Enunciado completo da questão para validar uma alternativa cujo rótulo está em linha separada.",
+      "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura do item.",
+      "(E)",
+      "Administração Pública",
+      "2. Enunciado completo da questão seguinte para confirmar a fronteira entre os itens.",
+      "(A) Primeira alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(B) Segunda alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(C) Terceira alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(D) Quarta alternativa seguinte com conteúdo suficiente para validar a estrutura do item.",
+      "(E) Quinta alternativa seguinte com conteúdo suficiente para validar a estrutura do item."
+    ].join("\n")
+  }];
+  const rows = parseExamPages(pages, documentHash);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].options.at(-1).text, "Administração Pública");
+});
+
+
+test("separa título de seção e número da próxima questão quando o OCR os mescla na mesma linha", () => {
+  const lines = [
+    "1. Enunciado completo da questão 1 para testar a separação do título de seção.",
+    "(A) Primeira alternativa da questão um com conteúdo suficiente.",
+    "(B) Segunda alternativa da questão um com conteúdo suficiente.",
+    "(C) Terceira alternativa da questão um com conteúdo suficiente.",
+    "(D) Quarta alternativa da questão um com conteúdo suficiente.",
+    "(E) Quinta alternativa da questão um com conteúdo suficiente.",
+    "Legislação Acerca de Segurança da Informação e Proteção de Dados 2 Enunciado completo da questão 2 que começa após o título da seção.",
+    "(A) Primeira alternativa da questão dois com conteúdo suficiente.",
+    "(B) Segunda alternativa da questão dois com conteúdo suficiente.",
+    "(C) Terceira alternativa da questão dois com conteúdo suficiente.",
+    "(D) Quarta alternativa da questão dois com conteúdo suficiente.",
+    "(E) Quinta alternativa da questão dois com conteúdo suficiente."
+  ];
+  const rows = parseExamPages([{ page: 8, text: lines.join("\n") }], documentHash);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].source_question_number, 1);
+  assert.equal(rows[0].options.at(-1).text, "Quinta alternativa da questão um com conteúdo suficiente.");
+  assert.equal(rows[1].source_question_number, 2);
+  assert.ok(rows[1].prompt.startsWith("Enunciado completo da questão 2"));
+  assert.equal(rows[1].options.length, 5);
+});
+
+test("remove o caractere privado e o rodapé DATAPREV da última alternativa da página", () => {
+  const rows = parseExamPages([{
+    page: 8,
+    text: [
+      "1. Enunciado completo da questão para testar a limpeza do rodapé oficial.",
+      "(A) Primeira alternativa com conteúdo suficiente para validar a estrutura.",
+      "(B) Segunda alternativa com conteúdo suficiente para validar a estrutura.",
+      "(C) Terceira alternativa com conteúdo suficiente para validar a estrutura.",
+      "(D) Quarta alternativa com conteúdo suficiente para validar a estrutura.",
+      "(E) Quinta alternativa com conteúdo suficiente para validar a estrutura. ",
+      "ANALISTA DE TECNOLOGIA DA INFORMAÇÃO ADMINISTRAÇÃO E GOVERNANÇA - TARDE TIPO 1 — PAGINA 8"
+    ].join("\n")
+  }], documentHash);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].options.at(-1).text, "Quinta alternativa com conteúdo suficiente para validar a estrutura.");
+  assert.equal(rows[0].options.at(-1).text.includes("\uF020"), false);
+});
+
+
+test("detecta marcadores de questão em linhas OCR para acionar recuperação por colunas", () => {
+  assert.equal(hasQuestionStartMarkerInOcrText(["cabeçalho", "35", "Enunciado da questão", "(A) alternativa"].join("\n"), "multiple_choice"), true);
+  assert.equal(hasQuestionStartMarkerInOcrText(["Legislação Acerca de Segurança da Informação e Proteção de Dados 36 Uma universidade federal decidiu modernizar o processo de inscrição do concurso."].join("\n"), "multiple_choice"), true);
+  assert.equal(hasQuestionStartMarkerInOcrText(["cabeçalho", "sem numeração", "texto comum"].join("\n"), "multiple_choice"), false);
+  assert.equal(hasQuestionStartMarkerInOcrText(["35", "Enunciado da questão", "(A) alternativa"].join("\r"), "multiple_choice"), true);
+  assert.equal(hasQuestionStartMarkerInOcrText(["36", "Enunciado da questão", "(A) alternativa"].join("\f"), "multiple_choice"), true);
 });

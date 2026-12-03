@@ -464,6 +464,24 @@ function parseQuestionStart(line, questionFormat = "multiple_choice") {
   return null;
 }
 
+export function hasQuestionStartMarkerInOcrText(text, questionFormat = "multiple_choice") {
+  return String(text || "").split(/[\r\n\f]+/u).some(line => {
+    if (Number(parseQuestionStart(line, questionFormat)?.number) > 0) return true;
+
+    // Em páginas em duas colunas, o OCR pode colar o título da seção e o
+    // número da próxima questão na mesma linha. Reconhece esse marcador
+    // somente quando o prefixo é um título plausível e há enunciado após ele.
+    const marker = /\s(0*\d{1,3})\s+(\S.*)$/gu;
+    let match;
+    while ((match = marker.exec(line))) {
+      const heading = line.slice(0, match.index).trim();
+      if (Number(match[1]) > 0 && match[2].trim().length >= 20
+        && isTitleLikeSectionHeading(heading)) return true;
+    }
+    return false;
+  });
+}
+
 function isTrueFalseCommandLine(line) {
   return /^\s*(?:a respeito|no que se refere|acerca de|acerca da|acerca do|em relação|em relacao|com relação|com relacao|considerando|julgue|no tocante|quanto a|no âmbito|no ambito|a propósito|a proposito|relativamente|com base|de acordo com|à luz|a luz|diante de)\b/i.test(String(line || ""));
 }
@@ -591,13 +609,14 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
 
 
 export function stripKnownExamPageArtifacts(value) {
-  let text = String(value ?? "").normalize("NFC");
+  let text = String(value ?? "").normalize("NFC").replace(/\uF020/g, "");
   const footerPatterns = [
     /\s+POL[IÍ]CIA CIVIL DO PARAN[ÁA]\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+DATAPREV\s*[-–]\s*EMPRESA DE TECNOLOGIA E INFORMAÇÕES DA PREVIDÊNCIA\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+TRIBUNAL DE CONTAS DO ESTADO DE PERNAMBUCO\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+Concurso Público Nacional Unificado\s*[-–]\s*2ª Edição\s+FGV\s+Conhecimento[\s\S]*$/iu,
     /\s+Analista de Controle Externo\s*[–-]\s*Contas Públicas\s*[–-]\s*MANHÃ\s+TIPO\s+BRANCA\s*[–-]\s*PÁGINA\s+\d+[\s\S]*$/iu,
+    /\s+Analista de Tecnologia da Informação\s+Administração e Governança\s*[–-]\s*TARDE\s+TIPO\s+1\s*[–—-]\s*P[ÁA]GINA\s+\d+[\s\S]*$/iu,
     /\s+Bloco Temático 1\s+Página\s+\d+[\s\S]*$/iu
   ];
   for (const pattern of footerPatterns) text = text.replace(pattern, "");
@@ -610,6 +629,68 @@ function parseOption(line) {
   return { id: String(match[1] || match[2]).toLowerCase(), text: String(match[3] || "").trim() };
 }
 
+function isTitleLikeSectionHeading(value) {
+  const heading = String(value || "").trim().replace(/\s+/g, " ");
+  if (heading.length < 3 || heading.length > 100 || /[.!?;:]$/u.test(heading)) return false;
+  if (/^(?:\(?[A-F]\)|[A-F][).:-])\s/iu.test(heading) || /^\d{1,3}[.)-]?\s/u.test(heading)) return false;
+  const words = heading.split(/\s+/u);
+  if (words.length < 2 || words.length > 12 || !/^[A-ZÀ-Ý0-9]/u.test(heading)) return false;
+  const titleLike = words.filter(word =>
+    /^[A-ZÀ-Ý0-9]/u.test(word)
+    || /^(?:de|da|do|das|dos|e|em|no|na|nos|nas|para|por|com)$/iu.test(word)
+  ).length;
+  return titleLike >= Math.ceil(words.length * 0.6);
+}
+
+function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice") {
+  if (!isTitleLikeSectionHeading(lines[index])) return false;
+
+  // A section label is only discarded after at least four alternatives have been
+  // read and when a real numbered question follows shortly. This avoids
+  // deleting ordinary prose that happens to look like a title.
+  for (let next = index + 1; next < Math.min(lines.length, index + 6); next += 1) {
+    const candidate = String(lines[next] || "").trim();
+    if (!candidate) continue;
+    const start = parseQuestionStart(candidate, questionFormat);
+    if (start?.number > 0) {
+      if (start.style === "bare_multiple_choice"
+        && !hasQuestionOptionSequenceAfterNumber(lines, next, {
+          questionFormat,
+          allowNumberedMultipleChoice: true,
+          allowBareOptions: true,
+          currentQuestionNumber: start.number
+        })) return false;
+      return true;
+    }
+    if (candidate.length > 100 || parseOption(candidate)) return false;
+  }
+  return false;
+}
+
+function parseQuestionStartAfterSectionHeading(lines, index, questionFormat, currentQuestionNumber) {
+  const line = String(lines[index] || "").trim().replace(/\s+/g, " ");
+  const marker = /\s+(0*\d{1,3})\s+(\S.*)$/gu;
+  let match;
+  while ((match = marker.exec(line))) {
+    const heading = line.slice(0, match.index).trim();
+    const number = Number(match[1]);
+    if (number <= Number(currentQuestionNumber) || !isTitleLikeSectionHeading(heading)) continue;
+
+    // A page section heading and the next FGV question marker can be merged
+    // into one OCR line. Reconstruct only the numeric boundary after a
+    // title-like prefix and require a real A/B option sequence below it.
+    const candidate = parseQuestionStart(match[1] + ". " + match[2], questionFormat);
+    if (!candidate || candidate.number !== number || candidate.rest.trim().length < 20) continue;
+    if (!hasQuestionOptionSequenceAfterNumber(lines, index, {
+      questionFormat,
+      allowNumberedMultipleChoice: true,
+      allowBareOptions: true,
+      currentQuestionNumber: number
+    })) continue;
+    return { ...candidate, style: "bare_multiple_choice" };
+  }
+  return null;
+}
 function parseBareOption(line) {
   const match = String(line).match(/^\s*([A-F])\s+(\S.*)$/u);
   if (!match || !/^[“"'‘«A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9]/u.test(match[2])) return null;
@@ -876,7 +957,16 @@ export function parseExamPages(pages, documentSha256, {
         continue;
       }
       if (discursiveSectionStarted) continue;
-      let start = parseQuestionStart(line, questionFormat);
+      if (current && current.options.length >= 4
+        && String(current.options.at(-1)?.text || "").trim().length >= 4
+        && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat)) {
+        continue;
+      }
+      let start = current && current.options.length >= 4
+        && String(current.options.at(-1)?.text || "").trim().length >= 4
+        ? parseQuestionStartAfterSectionHeading(lines, lineIndex, questionFormat, current.number)
+        : null;
+      if (!start) start = parseQuestionStart(line, questionFormat);
 
       if (start?.style === "multiple_choice" && !allowNumberedMultipleChoice) {
         addDiagnostic({
@@ -1320,8 +1410,11 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
         let ocrRecovery = null;
-        if (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES && ocr.text
-          && pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)) {
+        const hasQuestionStartMarker = hasQuestionStartMarkerInOcrText(ocr.text, questionFormat);
+        const structuralRecoveryNeeded = Boolean(ocr.text)
+          && (pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)
+            || (Number(ocr.structuralQuestionCount) === 0 && Number(ocr.words) >= 100 && hasQuestionStartMarker));
+        if (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES && structuralRecoveryNeeded) {
           columnRecoveryPages += 1;
           try {
             const cropCandidates = recoverPageByColumns(rendered.page);
@@ -1356,10 +1449,23 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
             ocrRecovery = { attempted: true, method: "column_crop_ocr", applied: false, reason: "recovery_error", error: String(error?.message || error).slice(0, 180) };
           }
         }
+        if (!ocrRecovery && structuralRecoveryNeeded) {
+          ocrRecovery = { attempted: false, method: "column_crop_ocr", applied: false, reason: "page_recovery_limit_reached" };
+        }
         const failed = !ocr.text || !ocr.words || ocr.meanConfidence < 92;
         pages.push({
           page: rendered.page,
           ...(ocrRecovery ? { ocrRecovery } : {}),
+          ocrRecoveryDecision: {
+            hasQuestionStartMarker,
+            structuralRecoveryNeeded,
+            structuralQuestionCount: Number(ocr.structuralQuestionCount) || 0,
+            wordCount: Number(ocr.words) || 0,
+            markerLines: String(ocr.text || "").split(/[\\r\\n\\f]+/u)
+              .map((line, index) => ({ line: index + 1, text: line.trim(), marker: parseQuestionStart(line, questionFormat) }))
+              .filter(item => item.marker?.number > 0)
+              .slice(0, 12)
+          },
           text: ocr.text,
           extractionMode: "rendered_page_image_ocr",
           ocrUsed: true,
@@ -1495,6 +1601,33 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
       ocrStructuralOptionCount: Number(page.ocrStructuralOptionCount) || 0,
       ocrAttempts: Number(page.ocrAttempts) || 0,
       ocrFailed: Boolean(page.ocrFailed),
+      ocrRecovery: page.ocrRecovery ? {
+        attempted: Boolean(page.ocrRecovery.attempted),
+        method: page.ocrRecovery.method || null,
+        applied: Boolean(page.ocrRecovery.applied),
+        reason: page.ocrRecovery.reason || null,
+        originalQuestionNumbers: page.ocrRecovery.originalQuestionNumbers || [],
+        recoveredQuestionNumbers: page.ocrRecovery.recoveredQuestionNumbers || [],
+        newlyRecoveredQuestionNumbers: page.ocrRecovery.newlyRecoveredQuestionNumbers || [],
+        originalPsm: page.ocrRecovery.originalPsm || null,
+        recoveredPsm: page.ocrRecovery.recoveredPsm || null
+      } : null,
+      ocrRecoveryDecision: page.ocrRecoveryDecision ? {
+        hasQuestionStartMarker: Boolean(page.ocrRecoveryDecision.hasQuestionStartMarker),
+        structuralRecoveryNeeded: Boolean(page.ocrRecoveryDecision.structuralRecoveryNeeded),
+        structuralQuestionCount: Number(page.ocrRecoveryDecision.structuralQuestionCount) || 0,
+        wordCount: Number(page.ocrRecoveryDecision.wordCount) || 0,
+        markerLines: Array.isArray(page.ocrRecoveryDecision.markerLines)
+          ? page.ocrRecoveryDecision.markerLines.slice(0, 12).map(item => ({
+            line: Number(item.line) || null,
+            text: String(item.text || "").slice(0, 240),
+            marker: item.marker ? {
+              number: Number(item.marker.number) || null,
+              style: item.marker.style || null
+            } : null
+          }))
+          : []
+      } : null,
       extractionMode: page.extractionMode || extractionSelection?.mode || "rendered_page_image_ocr",
       columnsSplit: Boolean(page.columnsSplit),
       columnBoundary: page.columnBoundary ?? null,
