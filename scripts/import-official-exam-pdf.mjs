@@ -591,13 +591,14 @@ export function splitPdfColumns(pageText, questionFormat = "multiple_choice", { 
 
 
 export function stripKnownExamPageArtifacts(value) {
-  let text = String(value ?? "").normalize("NFC");
+  let text = String(value ?? "").normalize("NFC").replace(/\uF020/g, "");
   const footerPatterns = [
     /\s+POL[IÍ]CIA CIVIL DO PARAN[ÁA]\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+DATAPREV\s*[-–]\s*EMPRESA DE TECNOLOGIA E INFORMAÇÕES DA PREVIDÊNCIA\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+TRIBUNAL DE CONTAS DO ESTADO DE PERNAMBUCO\s+FGV\s+CONHECIMENTO[\s\S]*$/iu,
     /\s+Concurso Público Nacional Unificado\s*[-–]\s*2ª Edição\s+FGV\s+Conhecimento[\s\S]*$/iu,
     /\s+Analista de Controle Externo\s*[–-]\s*Contas Públicas\s*[–-]\s*MANHÃ\s+TIPO\s+BRANCA\s*[–-]\s*PÁGINA\s+\d+[\s\S]*$/iu,
+    /\s+Analista de Tecnologia da Informação\s+Administração e Governança\s*[–-]\s*TARDE\s+TIPO\s+1\s*[–-]\s*P[ÁA]GINA\s+\d+[\s\S]*$/iu,
     /\s+Bloco Temático 1\s+Página\s+\d+[\s\S]*$/iu
   ];
   for (const pattern of footerPatterns) text = text.replace(pattern, "");
@@ -610,17 +611,21 @@ function parseOption(line) {
   return { id: String(match[1] || match[2]).toLowerCase(), text: String(match[3] || "").trim() };
 }
 
-function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice") {
-  const heading = String(lines[index] || "").trim().replace(/\s+/g, " ");
+function isTitleLikeSectionHeading(value) {
+  const heading = String(value || "").trim().replace(/\s+/g, " ");
   if (heading.length < 3 || heading.length > 100 || /[.!?;:]$/u.test(heading)) return false;
   if (/^(?:\(?[A-F]\)|[A-F][).:-])\s/iu.test(heading) || /^\d{1,3}[.)-]?\s/u.test(heading)) return false;
   const words = heading.split(/\s+/u);
-  if (words.length > 12 || !/^[A-ZÀ-Ý0-9]/u.test(heading)) return false;
+  if (words.length < 2 || words.length > 12 || !/^[A-ZÀ-Ý0-9]/u.test(heading)) return false;
   const titleLike = words.filter(word =>
     /^[A-ZÀ-Ý0-9]/u.test(word)
     || /^(?:de|da|do|das|dos|e|em|no|na|nos|nas|para|por|com)$/iu.test(word)
   ).length;
-  if (titleLike < Math.ceil(words.length * 0.6)) return false;
+  return titleLike >= Math.ceil(words.length * 0.6);
+}
+
+function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice") {
+  if (!isTitleLikeSectionHeading(lines[index])) return false;
 
   // A section label is only discarded after at least four alternatives have been
   // read and when a real numbered question follows shortly. This avoids
@@ -644,6 +649,30 @@ function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionForm
   return false;
 }
 
+function parseQuestionStartAfterSectionHeading(lines, index, questionFormat, currentQuestionNumber) {
+  const line = String(lines[index] || "").trim().replace(/\s+/g, " ");
+  const marker = /\s+(0*\d{1,3})\s+(\S.*)$/gu;
+  let match;
+  while ((match = marker.exec(line))) {
+    const heading = line.slice(0, match.index).trim();
+    const number = Number(match[1]);
+    if (number <= Number(currentQuestionNumber) || !isTitleLikeSectionHeading(heading)) continue;
+
+    // A page section heading and the next FGV question marker can be merged
+    // into one OCR line. Reconstruct only the numeric boundary after a
+    // title-like prefix and require a real A/B option sequence below it.
+    const candidate = parseQuestionStart(\`\${match[1]}. \${match[2]}\`, questionFormat);
+    if (!candidate || candidate.number !== number || candidate.rest.trim().length < 20) continue;
+    if (!hasQuestionOptionSequenceAfterNumber(lines, index, {
+      questionFormat,
+      allowNumberedMultipleChoice: true,
+      allowBareOptions: true,
+      currentQuestionNumber: number
+    })) continue;
+    return { ...candidate, style: "bare_multiple_choice" };
+  }
+  return null;
+}
 function parseBareOption(line) {
   const match = String(line).match(/^\s*([A-F])\s+(\S.*)$/u);
   if (!match || !/^[“"'‘«A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9]/u.test(match[2])) return null;
@@ -915,7 +944,11 @@ export function parseExamPages(pages, documentSha256, {
         && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat)) {
         continue;
       }
-      let start = parseQuestionStart(line, questionFormat);
+      let start = current && current.options.length >= 4
+        && String(current.options.at(-1)?.text || "").trim().length >= 4
+        ? parseQuestionStartAfterSectionHeading(lines, lineIndex, questionFormat, current.number)
+        : null;
+      if (!start) start = parseQuestionStart(line, questionFormat);
 
       if (start?.style === "multiple_choice" && !allowNumberedMultipleChoice) {
         addDiagnostic({
