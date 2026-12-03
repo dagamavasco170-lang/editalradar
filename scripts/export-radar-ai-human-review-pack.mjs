@@ -4,6 +4,7 @@ import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { buildHumanReviewPack } from "../src/radar-ai/human-review-pack.js";
 import { createReadOnlyExportFetch } from "../src/radar-ai/read-only-export-fetch.js";
+import { readAllPages } from "../src/radar-ai/read-all-pages.js";
 
 const PROJECT_URL = "https://xrdtqbatynoofkjtjgeq.supabase.co";
 const DEFAULT_OUTPUT = ".cache/radar-ai-human-review-pack.json";
@@ -57,28 +58,48 @@ async function main() {
     return;
   }
   const supabase = createReadOnlyClient();
-  const [importsResult, trainingResult] = await Promise.all([
-    supabase.from("study_exam_question_imports")
+  const [imports, trainingRows] = await Promise.all([
+    readAllPages(() => supabase.from("study_exam_question_imports")
       .select("id,published_question_id,board,exam_name,exam_year,discipline,topic,difficulty,role_name,source_url,exam_pdf_url,gabarito_source_url,gabarito_document_sha256,source_document_sha256,source_page,source_question_number,prompt,options,suggested_answer,rights_basis,official_release_verified,rights_review_status,status,source_page_image_path")
       .eq("status", "published")
       .eq("rights_review_status", "accepted")
       .eq("rights_basis", "official_publication")
       .eq("official_release_verified", true)
       .not("published_question_id", "is", null)
-      .limit(2000),
-    supabase.from("radar_ai_training_examples")
+      .order("id", { ascending: true })),
+    readAllPages(() => supabase.from("radar_ai_training_examples")
       .select("source_question_id")
       .not("source_question_id", "is", null)
-      .limit(5000),
+      .order("source_question_id", { ascending: true })),
   ]);
-  if (importsResult.error) throw new Error("Falha ao ler importações publicadas: " + importsResult.error.message);
-  if (trainingResult.error) throw new Error("Falha ao verificar sobreposição com treinamento: " + trainingResult.error.message);
-  if ((importsResult.data || []).length >= 2000 || (trainingResult.data || []).length >= 5000) {
-    throw new Error("Limite de leitura atingido; exportação interrompida para evitar amostra parcial.");
-  }
 
-  const usedQuestionIds = (trainingResult.data || []).map(row => row.source_question_id);
-  const pack = buildHumanReviewPack(importsResult.data || [], usedQuestionIds, args);
+  // Resolve archived page images from private Storage by document hash and
+  // printed page, even when source_page_image_path was never backfilled.
+  const hashes = [...new Set(imports.map(row => String(row.source_document_sha256 || "").toLowerCase()).filter(hash => /^[a-f0-9]{64}$/.test(hash)))];
+  const storedByHash = new Map();
+  for (const hash of hashes) {
+    const { data: objects, error } = await supabase.storage
+      .from("official-exam-question-images")
+      .list(hash, { limit: 1000 });
+    if (error) throw new Error("Falha ao verificar imagens oficiais arquivadas: " + error.message);
+    storedByHash.set(hash, new Set((objects || []).filter(item => item.id).map(item => item.name)));
+  }
+  const importsWithVerifiedImages = imports.map(row => {
+    const hash = String(row.source_document_sha256 || "").toLowerCase();
+    const pageName = "page-" + String(row.source_page).padStart(4, "0") + ".jpg";
+    const stored = storedByHash.get(hash) || new Set();
+    const expectedPath = hash + "/" + pageName;
+    const linkedPath = String(row.source_page_image_path || "");
+    return {
+      ...row,
+      source_page_image_path: linkedPath.startsWith(hash + "/") && stored.has(linkedPath.slice(hash.length + 1))
+        ? linkedPath
+        : stored.has(pageName) ? expectedPath : null,
+    };
+  });
+
+  const usedQuestionIds = trainingRows.map(row => row.source_question_id);
+  const pack = buildHumanReviewPack(importsWithVerifiedImages, usedQuestionIds, args);
   if (!pack.cases.length) throw new Error("Nenhuma questão elegível e fora do treinamento foi encontrada.");
   await mkdir(path.dirname(args.output), { recursive: true });
   await writeFile(args.output, JSON.stringify(pack, null, 2) + "\n", { encoding: "utf8", mode: 0o600, flag: "wx" });
@@ -87,6 +108,7 @@ async function main() {
     selected: pack.selection.selected,
     byExam: pack.selection.byExam,
     excludedTrainingOverlap: usedQuestionIds.length,
+    sourceImagesLinked: pack.cases.filter(item => Boolean(item.source.pageImagePath)).length,
     databaseWrites: 0,
     httpMethodsAllowed: ["GET", "HEAD"],
   }, null, 2) + "\n");
