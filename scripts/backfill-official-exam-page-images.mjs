@@ -88,7 +88,11 @@ export async function rollbackLinkedPairs(pairs, restFn = rest) {
   for (const pair of [...pairs].reverse()) {
     const importPath = "study_exam_question_imports?id=eq." + encodeURIComponent(pair.importId)
       + "&source_page_image_path=eq." + encodeURIComponent(pair.object);
-    const targets = [[importPath, "import"]];
+    const targets = [];
+    // The import row is appended before its PATCH so a later question-link
+    // failure can be compensated. Roll back the import only after its write
+    // was confirmed; a not-yet-linked import must not create a false failure.
+    if (pair.linked === true) targets.push([importPath, "import"]);
     if (pair.questionId) {
       const questionPath = "study_questions?id=eq." + encodeURIComponent(pair.questionId)
         + "&source_page_image_path=eq." + encodeURIComponent(pair.object);
