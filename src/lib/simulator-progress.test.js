@@ -45,10 +45,12 @@ describe("persistência de simulados", () => {
     };
     run.questions[0] = additional;
     run.answers = {[additional.id]:"b"};
+    run.attemptIds = {"501":"00000000-0000-4000-8000-000000000501"};
     expect(saveActiveSimulation("user-1",run,storage)).toBe(true);
     const restored = loadActiveSimulation("user-1",questionBank,storage);
     expect(restored?.questions[0]).toMatchObject({id:additional.id,databaseId:501,origin:"generated",prompt:additional.prompt});
     expect(restored?.answers).toEqual({[additional.id]:"b"});
+    expect(restored?.attemptIds).toEqual({"501":"00000000-0000-4000-8000-000000000501"});
   });
 
   it("separa sessões por conta e por visitante", () => {
