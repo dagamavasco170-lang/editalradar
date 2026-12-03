@@ -6,8 +6,11 @@ import {
   findLexicalSignals,
   auditQuestionRecords,
   buildFallbackSourceRows,
-  findMissingSourceQuestions
+  findMissingSourceQuestions,
+  classifyMissingSourceQuestions,
+  getKnownOfficialAnswerKeyUrl
 } from "./audit-question-bank-text-quality.mjs";
+import { selectAnswerKeySection } from "./automatic-official-exam-ingestion.mjs";
 
 test("identifica números de questões do PDF oficial ausentes no banco", () => {
   const parsed = [
@@ -323,4 +326,71 @@ test("distingue uma fonte declarada mas não verificável de uma questão sem fo
   assert.equal(report.summary.questionsWithUnverifiedPdfSource, 1);
   assert.equal(report.summary.manualReviewQuestions, 1);
   assert.equal(report.findings[0].status, "source_link_not_auditable_manual_review");
+});
+
+
+test("DATAPREV Tipo 1 usa somente o gabarito definitivo oficial previamente associado", () => {
+  const examUrl = "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf";
+  assert.equal(
+    getKnownOfficialAnswerKeyUrl(examUrl),
+    "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf"
+  );
+  assert.equal(getKnownOfficialAnswerKeyUrl(examUrl.replace("tipo-1", "tipo-2")), null);
+  assert.equal(getKnownOfficialAnswerKeyUrl("https://example.invalid/other-exam.pdf"), null);
+});
+
+test("questão ausente do banco marcada ANULADA no gabarito não é contada como válida ausente", () => {
+  const parsed = [
+    { source_page: 8, source_question_number: 63 },
+    { source_page: 8, source_question_number: 64 }
+  ];
+  const sourceRows = [{ published_question_id: 1, source_page: 1, source_question_number: 1 }];
+  const questionById = new Map([["1", {}]]);
+  const answerMap = new Map([[63, "ANULADA"], [64, "A"]]);
+  const result = classifyMissingSourceQuestions(parsed, sourceRows, questionById, answerMap);
+  assert.deepEqual(result.missingSourceQuestions, [{ sourcePage: 8, sourceQuestionNumber: 64 }]);
+  assert.deepEqual(result.officiallyAnnulledMissingFromDatabase, [{ sourcePage: 8, sourceQuestionNumber: 63 }]);
+  assert.deepEqual(result.annulledSourceQuestionsNotParsed, []);
+});
+
+test("questão anulada no gabarito, mas não extraída do caderno, continua sendo falha de cobertura", () => {
+  const result = classifyMissingSourceQuestions(
+    [{ source_page: 1, source_question_number: 1 }],
+    [{ published_question_id: 1, source_page: 1, source_question_number: 1 }],
+    new Map([["1", {}]]),
+    new Map([[63, "ANULADA"]])
+  );
+  assert.deepEqual(result.missingSourceQuestions, []);
+  assert.deepEqual(result.officiallyAnnulledMissingFromDatabase, []);
+  assert.deepEqual(result.annulledSourceQuestionsNotParsed, [{ sourceQuestionNumber: 63 }]);
+});
+
+test("sem gabarito definitivo inequívoco, mantém a questão ausente como revisão conservadora", () => {
+  const result = classifyMissingSourceQuestions(
+    [{ source_page: 8, source_question_number: 63 }],
+    [{ published_question_id: 1, source_page: 1, source_question_number: 1 }],
+    new Map([["1", {}]]),
+    null
+  );
+  assert.deepEqual(result.missingSourceQuestions, [{ sourcePage: 8, sourceQuestionNumber: 63 }]);
+  assert.deepEqual(result.officiallyAnnulledMissingFromDatabase, []);
+});
+
+test("não associa seção de gabarito quando cargo ou tipo do caderno divergem", () => {
+  const sections = [{
+    role: "Administração e Governança",
+    bookletNumber: "1",
+    answers: new Map([[63, "ANULADA"]]),
+    parsedCount: 1
+  }];
+  assert.equal(selectAnswerKeySection(
+    { label: "Administração e Governança Tipo 2", url: "https://example.invalid/tipo-2.pdf" },
+    { role_name: "Administração e Governança" },
+    sections
+  ), null);
+  assert.equal(selectAnswerKeySection(
+    { label: "Outro Cargo Tipo 1", url: "https://example.invalid/tipo-1.pdf" },
+    { role_name: "Outro Cargo" },
+    sections
+  ), null);
 });
