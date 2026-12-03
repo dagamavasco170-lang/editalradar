@@ -1125,7 +1125,7 @@ async function renderAndStoreOfficialPageImages(pdfPath, documentHash, pageNumbe
   return rendered;
 }
 
-async function preserveDryRunPageImages({ proofPageImages, answerKeyPageImages, proofHash, keyHash, proofUrl, answerKeyUrl, proofPageCount, answerKeyPageCount }) {
+export async function preserveDryRunPageImages({ proofPageImages, answerKeyPageImages, proofHash, keyHash, proofUrl, answerKeyUrl, proofPageCount, answerKeyPageCount }) {
   const evidenceDirectory = String(process.env.EXAM_IMPORT_EVIDENCE_DIR || "").trim();
   if (!evidenceDirectory || process.env.GITHUB_EVENT_NAME !== "pull_request" || !process.env.GITHUB_RUN_ID) return null;
   const root = path.resolve(evidenceDirectory);
