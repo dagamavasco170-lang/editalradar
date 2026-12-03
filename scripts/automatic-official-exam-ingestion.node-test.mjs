@@ -9,6 +9,7 @@ import {
   calculateAnswerKeyCoverage,
   canAutoPublishOfficialQuestion,
   deriveIngestionRunId,
+  recordQuestionDisposition,
   mergeImportWithHumanFidelityReview,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
@@ -47,6 +48,16 @@ import {
   classifyOfficialOcrConfidence
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+test("separa questões anuladas ou sem gabarito das demais questões em quarentena", () => {
+  const report = { quarantined: 0, annulledOrMissing: 0 };
+  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: "ANULADA" });
+  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: null });
+  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: "c" });
+  recordQuestionDisposition(report, { autoPublishEligible: true, officialAnswer: "A" });
+  assert.deepEqual(report, { quarantined: 1, annulledOrMissing: 2 });
+  assert.equal(report.quarantined + report.annulledOrMissing, 3);
+});
 
 test("preserva todas as imagens de prova e gabarito em dry-run de PR com manifesto verificável", async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), "exam-visual-evidence-"));
