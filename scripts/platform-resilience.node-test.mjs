@@ -42,9 +42,11 @@ test("monitor de saúde considera somente execuções schedule/manual e fecha al
   assert.match(automationHealth, /manualResponse\.data\.workflow_runs/);
   assert.match(automationHealth, /\.sort\(\(a, b\) => new Date\(b\.created_at\) - new Date\(a\.created_at\)\)/);
   assert.match(automationHealth, /maxAgeHours: 12/);
-  assert.match(automationHealth, /maxAgeHours: 36/);
+  assert.doesNotMatch(automationHealth, /maxAgeHours: 36/);
+  assert.doesNotMatch(automationHealth, /question-automation\\.yml/);
   assert.match(automationHealth, /maxAgeHours: 192/);
-  assert.ok(automationHealth.includes('latest.conclusion !== "success"'));
+  assert.match(automationHealth, /\["failure", "timed_out", "startup_failure", "action_required"\]\.includes\(run\.conclusion\)/);
+  assert.doesNotMatch(automationHealth, /run\.conclusion !== "success"/);
   assert.ok(automationHealth.includes('issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, state: "closed", state_reason: "completed" })'));
 });
 
