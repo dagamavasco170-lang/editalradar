@@ -442,55 +442,37 @@ select is(
   'authenticated non-admin cannot read answer rows'
 );
 select throws_ok(
-  $select public.check_study_question_answer(
-      (select id from public.study_questions where exam_name='ER SECURITY TEST licensed'),
-      'A'
-    )$,
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST licensed''), ''A'')',
   '55000',
   'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
   'legacy RPC cannot reveal an eligible answer without a server-issued attempt'
 );
 select throws_ok(
-  $select public.check_study_question_answer(
-      (select id from public.study_questions where exam_name='ER SECURITY TEST licensed'),
-      'B'
-    )$,
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST licensed''), ''B'')',
   '55000',
   'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
   'legacy RPC cannot probe an incorrect alternative either'
 );
 select throws_ok(
-  $select public.check_study_question_answer(
-      (select id from public.study_questions where exam_name='ER SECURITY TEST draft'),
-      'A'
-    )$,
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST draft''), ''A'')',
   '22023',
   'Questão não elegível para correção.',
   'legacy RPC rejects an unpublished draft'
 );
 select throws_ok(
-  $select public.check_study_question_answer(
-      (select id from public.study_questions where exam_name='ER SECURITY TEST unreviewed AI'),
-      'A'
-    )$,
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST unreviewed AI''), ''A'')',
   '22023',
   'Questão não elegível para correção.',
   'legacy RPC rejects unreviewed AI content'
 );
 select throws_ok(
-  $select public.check_study_question_answer(
-      (select id from public.study_questions where exam_name='ER SECURITY TEST reviewed AI'),
-      'A'
-    )$,
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST reviewed AI''), ''A'')',
   '22023',
   'Questão não elegível para correção.',
   'legacy RPC rejects unpublished reviewed AI content'
 );
 select throws_ok(
-  $select public.check_study_question_answer(
-      (select id from public.study_questions where exam_name='ER SECURITY TEST official exam'),
-      'a'
-    )$,
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST official exam''), ''a'')',
   '55000',
   'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
   'legacy RPC cannot reveal official exam answers without a server-issued attempt'
