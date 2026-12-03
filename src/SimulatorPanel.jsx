@@ -20,10 +20,61 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
   const [starting,setStarting]=useState(false);
   const [startError,setStartError]=useState("");
   const [finishError,setFinishError]=useState("");
+  const [recoveringAttempts,setRecoveringAttempts]=useState(false);
+  const [attemptRecoveryError,setAttemptRecoveryError]=useState("");
+  const [attemptRecoveryNonce,setAttemptRecoveryNonce]=useState(0);
   const [confirmFinish,setConfirmFinish]=useState(false);
   const finishLock=useRef(false);
   const current=run?.questions?.[run.currentIndex]||null;
   const answered=run?Object.keys(run.answers).length:0;
+
+  useEffect(()=>{
+    if(!initialRun||!run||run.finished||run.id!==initialRun.id)return undefined;
+    const missingQuestionIds=[...new Set(run.questions
+      .filter(question=>question.databaseId!==null&&question.databaseId!==undefined)
+      .map(question=>Number(question.databaseId))
+      .filter(id=>Number.isSafeInteger(id)&&id>0&&!run.attemptIds?.[String(id)]))];
+    if(!missingQuestionIds.length)return undefined;
+    if(!authClient?.rpc||!userId){
+      setAttemptRecoveryError("Entre na sua conta para recuperar as tentativas seguras deste simulado.");
+      setRecoveringAttempts(false);
+      return undefined;
+    }
+
+    let cancelled=false;
+    setRecoveringAttempts(true);
+    setAttemptRecoveryError("");
+    (async()=>{
+      try{
+        const {data,error}=await authClient.rpc("begin_study_question_answer_attempts",{
+          p_question_ids:missingQuestionIds
+        });
+        if(error)throw error;
+        const attempts=Array.isArray(data?.attempts)?data.attempts:[];
+        const attemptIds=Object.fromEntries(attempts.map(item=>[
+          String(item.question_id),String(item.attempt_id)
+        ]));
+        const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if(attempts.length!==missingQuestionIds.length||missingQuestionIds.some(id=>
+          !uuidPattern.test(attemptIds[String(id)]||"")
+        )){
+          throw new Error("O servidor não recuperou todas as tentativas deste simulado.");
+        }
+        if(!cancelled){
+          setRun(currentRun=>currentRun?.id===initialRun.id
+            ?{...currentRun,attemptIds:{...currentRun.attemptIds,...attemptIds}}
+            :currentRun);
+        }
+      }catch{
+        if(!cancelled)setAttemptRecoveryError(
+          "Não foi possível recuperar as tentativas seguras deste simulado. Confira sua conexão e tente novamente."
+        );
+      }finally{
+        if(!cancelled)setRecoveringAttempts(false);
+      }
+    })();
+    return ()=>{cancelled=true;};
+  },[initialRun?.id,run?.id,run?.attemptIds,authClient,userId,attemptRecoveryNonce]);
 
   const finish=useCallback(async(reason="manual")=>{
     if(!run||run.finished||finishLock.current)return;
@@ -153,7 +204,9 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
         <div className="simulator-question-main"><div className="question-meta"><span>{current.discipline}</span><span>{current.topic}</span><span>Questão {run.currentIndex+1} de {run.questions.length}</span></div>
           <h3>{current.prompt}</h3>
           <div className="question-options">{current.options.map(([label,value])=><button type="button" key={value} disabled={finishing} className={"option "+(run.answers[current.id]===value?"chosen":"")} onClick={()=>setAnswer(value)}>{label}</button>)}</div>
-          <div className="simulator-navigation"><button type="button" className="detail-btn" disabled={run.currentIndex===0||finishing} onClick={()=>setRun(old=>({...old,currentIndex:old.currentIndex-1}))}>Anterior</button><button type="button" className="detail-btn" disabled={run.currentIndex===run.questions.length-1||finishing} onClick={()=>setRun(old=>({...old,currentIndex:old.currentIndex+1}))}>Próxima</button><button type="button" className="primary-btn" disabled={finishing} onClick={requestFinish}>{finishing?"Corrigindo…":finishError?"Tentar corrigir novamente":"Finalizar e corrigir"}</button></div>
+          <div className="simulator-navigation"><button type="button" className="detail-btn" disabled={run.currentIndex===0||finishing} onClick={()=>setRun(old=>({...old,currentIndex:old.currentIndex-1}))}>Anterior</button><button type="button" className="detail-btn" disabled={run.currentIndex===run.questions.length-1||finishing} onClick={()=>setRun(old=>({...old,currentIndex:old.currentIndex+1}))}>Próxima</button><button type="button" className="primary-btn" disabled={finishing||recoveringAttempts||Boolean(attemptRecoveryError)} onClick={requestFinish}>{recoveringAttempts?"Preparando correção…":finishing?"Corrigindo…":finishError?"Tentar corrigir novamente":"Finalizar e corrigir"}</button></div>
+          {recoveringAttempts&&<p className="simulator-warning" role="status">Recuperando as tentativas seguras do simulado salvo…</p>}
+          {attemptRecoveryError&&<p className="answer bad" role="alert">{attemptRecoveryError} <button type="button" className="detail-btn" onClick={()=>setAttemptRecoveryNonce(value=>value+1)}>Tentar restaurar tentativas</button></p>}
           {confirmFinish&&!finishing&&<div className="simulator-finish-confirm" role="alertdialog" aria-label="Confirmar finalização do simulado"><strong>Você deixou {run.questions.length-answered} questão(ões) sem resposta.</strong><p>Se finalizar agora, as questões em branco serão contabilizadas como erros. Deseja continuar?</p><div><button type="button" className="detail-btn" onClick={()=>setConfirmFinish(false)}>Voltar à prova</button><button type="button" className="primary-btn" onClick={()=>{setConfirmFinish(false);void finish("manual");}}>Finalizar mesmo assim</button></div></div>}
           {finishError&&<p className="answer bad" role="alert">{finishError}</p>}
         </div>
