@@ -158,7 +158,7 @@ select throws_ok(
       (select attempt_id from answer_attempt_fixture)
     )$$,
   '42501',
-  'Tentativa inexistente, expirada ou vinculada a outra questão/conta.',
+  'Tentativa inexistente ou vinculada a outra questão/conta.',
   'a different authenticated user cannot consume another user attempt'
 );
 
