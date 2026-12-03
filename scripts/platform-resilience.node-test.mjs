@@ -763,6 +763,26 @@ test("carregamento do WebView é exibido pelo Compose e acompanha progresso e re
   assert.ok(!android.includes("private lateinit var progress: ProgressBar"));
   assert.ok(!android.includes("root.addView(progress"));
 });
+test("falhas de rede, HTTP, TLS e renderer encerram o indicador de carregamento do WebView", () => {
+  const networkStart = android.indexOf("override fun onReceivedError(");
+  const httpStart = android.indexOf("override fun onReceivedHttpError(", networkStart);
+  const sslStart = android.indexOf("override fun onReceivedSslError(", httpStart);
+  const rendererStart = android.indexOf("private fun recoverFromRendererTermination(");
+  const appHomeStart = android.indexOf("private fun appHomeUrl()", rendererStart);
+  assert.ok(networkStart >= 0 && httpStart > networkStart && sslStart > httpStart);
+  assert.ok(rendererStart >= 0 && appHomeStart > rendererStart);
+
+  const networkHandler = android.slice(networkStart, httpStart);
+  const httpHandler = android.slice(httpStart, sslStart);
+  const sslHandler = android.slice(sslStart, android.indexOf("override fun onRenderProcessGone(", sslStart));
+  const rendererRecovery = android.slice(rendererStart, appHomeStart);
+  for (const block of [networkHandler, httpHandler, sslHandler]) {
+    assert.ok(block.includes("nativeHeaderState.pageLoadProgress = 100"));
+    assert.ok(block.includes("nativeHeaderState.isPageLoading = false"));
+  }
+  assert.match(rendererRecovery, /if \(replacement == null\) \{[\s\S]*?pageLoadProgress = 100[\s\S]*?isPageLoading = false/);
+  assert.match(rendererRecovery, /catch \(error: Exception\) \{[\s\S]*?pageLoadProgress = 100[\s\S]*?isPageLoading = false/);
+});
 test("atualizador Android limita notificações de progresso a mudanças de percentual", () => {
   const start = appUpdate.indexOf("private fun downloadReleaseApk(");
   const end = appUpdate.indexOf("private fun openReleaseAssetConnection(", start);
