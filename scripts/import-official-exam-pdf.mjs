@@ -464,6 +464,11 @@ function parseQuestionStart(line, questionFormat = "multiple_choice") {
   return null;
 }
 
+export function hasQuestionStartMarkerInOcrText(text, questionFormat = "multiple_choice") {
+  return String(text || "").split(/\r?\n/u)
+    .some(line => Number(parseQuestionStart(line, questionFormat)?.number) > 0);
+}
+
 function isTrueFalseCommandLine(line) {
   return /^\s*(?:a respeito|no que se refere|acerca de|acerca da|acerca do|em relação|em relacao|com relação|com relacao|considerando|julgue|no tocante|quanto a|no âmbito|no ambito|a propósito|a proposito|relativamente|com base|de acordo com|à luz|a luz|diante de)\b/i.test(String(line || ""));
 }
@@ -1392,8 +1397,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
         let ocrRecovery = null;
-        const hasQuestionStartMarker = String(ocr.text || "").split(/\\r?\\n/u)
-          .some(line => Number(parseQuestionStart(line, questionFormat)?.number) > 0);
+        const hasQuestionStartMarker = hasQuestionStartMarkerInOcrText(ocr.text, questionFormat);
         const structuralRecoveryNeeded = Boolean(ocr.text)
           && (pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)
             || (Number(ocr.structuralQuestionCount) === 0 && Number(ocr.words) >= 100 && hasQuestionStartMarker));
