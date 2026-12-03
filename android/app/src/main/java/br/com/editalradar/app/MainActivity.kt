@@ -558,14 +558,12 @@ class MainActivity : ComponentActivity() {
                     nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
                     nativeHeaderState.statusTextColor =
                         if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
-                    )
                     nativeHeaderState.statusBackgroundColor =
                         if (isDarkThemeEnabled) {
                             if (online) Color.rgb(27, 60, 55) else Color.rgb(66, 49, 29)
                         } else {
                             if (online) Color.rgb(24, 105, 87) else Color.rgb(154, 91, 29)
                         }
-                    )
                     if (pendingFcmTokenDelivery) requestFcmToken()
                 } else if (attempt < 10) {
                     targetView.postDelayed(
@@ -636,7 +634,7 @@ class MainActivity : ComponentActivity() {
                 if (request?.isForMainFrame == true) {
                     if (!isInternetAvailable()) {
                         nativeHeaderState.statusText = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
-                        nativeHeaderState.statusBackgroundColor =Color.rgb(154, 91, 29))
+                        nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
                         webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
                     } else {
                         setStatusWarning("Não foi possível abrir esta página agora. Toque para tentar novamente.")
@@ -916,12 +914,12 @@ class MainActivity : ComponentActivity() {
         if (::contentRoot.isInitialized) contentRoot.setBackgroundColor(background)
         if (::webView.isInitialized) webView.setBackgroundColor(background)
         if (::nativeHeaderState.isInitialized) {
-            nativeHeaderState.statusTextColor =foreground)
-            nativeHeaderState.statusBackgroundColor =statusBackground)
+            nativeHeaderState.statusTextColor = foreground
+            nativeHeaderState.statusBackgroundColor = statusBackground
         }
         if (::nativeHeaderState.isInitialized) {
-            nativeHeaderState.updateTextColor =foreground)
-            nativeHeaderState.updateBackgroundColor =updateBackground)
+            nativeHeaderState.updateTextColor = foreground
+            nativeHeaderState.updateBackgroundColor = updateBackground
         }
         if (::progress.isInitialized) {
             progress.progressTintList = android.content.res.ColorStateList.valueOf(
@@ -965,7 +963,6 @@ class MainActivity : ComponentActivity() {
         nativeHeaderState.statusText = message
         nativeHeaderState.statusTextColor =
             if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
-        )
         nativeHeaderState.statusBackgroundColor =
             when {
                 isDarkThemeEnabled && severe -> Color.rgb(78, 43, 49)
@@ -973,7 +970,6 @@ class MainActivity : ComponentActivity() {
                 severe -> Color.rgb(154, 65, 45)
                 else -> Color.rgb(154, 91, 29)
             }
-        )
     }
 
     private fun requestNativeNotificationPermission() {
@@ -1330,14 +1326,13 @@ class MainActivity : ComponentActivity() {
         } else {
             "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
         }
-        nativeHeaderState.statusTextColor =if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE)
+        nativeHeaderState.statusTextColor = if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
         nativeHeaderState.statusBackgroundColor =
             if (isDarkThemeEnabled) {
                 if (online) Color.rgb(27, 60, 55) else Color.rgb(66, 49, 29)
             } else {
                 if (online) Color.rgb(24, 105, 87) else Color.rgb(154, 91, 29)
             }
-        )
 
         if (::webView.isInitialized) {
             if (connectivityChanged) {
