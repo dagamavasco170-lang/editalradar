@@ -92,7 +92,7 @@ export default function SimulatorPanel({questionBank,history=[],onComplete,userI
           if(question.databaseId){
             if(!selected)return {questionId:question.id,discipline:question.discipline,topic:question.topic,selected,answer:null,correct:false,explanation:"Questão não respondida."};
             if(!authClient?.rpc)throw new Error("Entre na sua conta para corrigir esta questão.");
-            const attemptId=run.attemptIds?.[String(question.databaseId)];
+            let attemptId=run.attemptIds?.[String(question.databaseId)];
             if(!attemptId)throw new Error("A tentativa segura desta questão não foi registrada. Inicie um novo simulado.");
             let checkResult=await authClient.rpc("check_study_question_answer",{
               p_question_id:question.databaseId,p_selected_answer:selected,p_attempt_id:attemptId
