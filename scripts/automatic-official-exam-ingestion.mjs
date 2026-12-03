@@ -864,6 +864,9 @@ export function validateQuestionForAutoPublication(question, answer, questionFor
   if (visualAnalysis.some(item => item?.requiresHumanReview === true || item?.visual_content_present === true || item?.status === "attention_required")) {
     reasons.push("análise visual identificou conteúdo que exige conferência humana");
   }
+  if (question?.source_page_context_requires_review === true) {
+    reasons.push("página contém bloco de contexto compartilhado ou marcador visual; revisão humana obrigatória");
+  }
   const notes = normalizeDocumentLabel(question?.review_notes || "");
   if (/imagem|figura|grafico|tabela|mapa|charge|tirinha|texto externo|extracao incompleta|revisao visual/.test(notes)) {
     reasons.push("possível dependência de conteúdo visual ou externo");
