@@ -622,7 +622,7 @@ function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionForm
   ).length;
   if (titleLike < Math.ceil(words.length * 0.6)) return false;
 
-  // A section label is only discarded after all five alternatives have been
+  // A section label is only discarded after at least four alternatives have been
   // read and when a real numbered question follows shortly. This avoids
   // deleting ordinary prose that happens to look like a title.
   for (let next = index + 1; next < Math.min(lines.length, index + 6); next += 1) {
