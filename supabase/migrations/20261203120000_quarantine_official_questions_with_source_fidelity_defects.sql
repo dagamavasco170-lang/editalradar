@@ -81,7 +81,7 @@ VALUES
   ('https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf',
    '2f5f68c6a7d0ac8751f7744526a0ba54fff9fdd9d4d8b060810cff78a4d5926c', 5, 24,
    'Questão depende do cartoon da página e alternativa E contém caractere residual de extração.'),
-  -- TCE-PE: section headings were concatenated to option E.
+  -- Additional DATAPREV: page headers/footers and extraction glyphs were appended to option E.
   ('https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf',
    '2f5f68c6a7d0ac8751f7744526a0ba54fff9fdd9d4d8b060810cff78a4d5926c', 6, 27,
    'Alternativa E absorveu o cabeçalho/rodapé do caderno DATAPREV.'),
@@ -142,6 +142,7 @@ VALUES
   ('https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf',
    '2f5f68c6a7d0ac8751f7744526a0ba54fff9fdd9d4d8b060810cff78a4d5926c', 15, 70,
    'Alternativa E contém caractere residual de extração ausente no PDF visual.'),
+  -- TCE-PE: section headings were concatenated to option E.
   ('https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf',
    '146988519185ab80b1dc37b5d5f80109ba5b135916336a962b67f114d99e74c2', 4, 9,
    'Alternativa E termina com o cabeçalho de seção Administração Pública.'),
