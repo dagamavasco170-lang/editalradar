@@ -114,16 +114,16 @@ begin
       from public.study_question_answer_attempts attempt
       where attempt.user_id = v_user_id
         and attempt.question_id = v_question_id
-        and attempt.expires_at > now()
       order by attempt.created_at desc
       limit 1
       for update;
 
-    if found and v_existing_checked_at is null then
-      -- Reuse any unconsumed token until it expires; never issue parallel tokens.
+    if found and v_existing_checked_at is null and v_existing_expires_at > now() then
+      -- Reuse any unconsumed, unexpired token; never issue parallel tokens.
       v_attempt_id := v_existing_id;
     else
-      if found and v_existing_checked_at > now() - interval '5 minutes' then
+      if found and v_existing_checked_at is not null
+         and v_existing_checked_at > now() - interval '5 minutes' then
         raise exception 'Esta questão já teve uma tentativa recente. Aguarde cinco minutos antes de tentar novamente.'
           using errcode = '55000';
       end if;
@@ -188,11 +188,13 @@ begin
       and question_id = p_question_id
     for update;
 
-  if not found or v_attempt.expires_at <= now() then
-    raise exception 'Tentativa inexistente, expirada ou vinculada a outra questão/conta.'
+  if not found then
+    raise exception 'Tentativa inexistente ou vinculada a outra questão/conta.'
       using errcode = '42501';
   end if;
 
+  -- A consumed attempt may be replayed after expiry, but only for the exact
+  -- same selection. This preserves idempotent retries after a lost response.
   if v_attempt.checked_at is not null then
     if v_attempt.selected_answer is distinct from v_selected then
       raise exception 'Esta tentativa já foi consumida por outra alternativa.'
@@ -203,6 +205,11 @@ begin
       'explanation', v_attempt.explanation,
       'replayed', true
     );
+  end if;
+
+  if v_attempt.expires_at <= now() then
+    raise exception 'Tentativa expirada sem uso. Inicie novamente a correção para renovar a tentativa.'
+      using errcode = 'P0001';
   end if;
 
   select a.answer, coalesce(a.explanation, '')
