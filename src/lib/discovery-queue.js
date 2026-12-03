@@ -3,14 +3,12 @@ export const DISCOVERY_QUEUE_MAX_ROWS = 5000;
 
 export function buildDiscoveryCursorFilter(cursor) {
   if (!cursor) return "";
-  const detectedAt = String(cursor.detected_at || "");
   const id = Number(cursor.id);
-  if (!Number.isFinite(Date.parse(detectedAt)) || !Number.isSafeInteger(id) || id < 1) {
+  if (!Number.isSafeInteger(id) || id < 1) {
     throw new Error("Cursor de descobertas inválido; leitura completa interrompida.");
   }
-  // Must match .order("detected_at", { ascending: false }).order("id", { ascending: false }).
-  return "detected_at.lt." + detectedAt
-    + ",and(detected_at.eq." + detectedAt + ",id.lt." + id + ")";
+  // The primary key is unique and monotonic; it gives a stable keyset order.
+  return "id.lt." + id;
 }
 
 export async function loadCompleteDiscoveryQueue(
@@ -41,10 +39,9 @@ export async function loadCompleteDiscoveryQueue(
       break;
     }
     const last = page[page.length - 1];
-    const nextCursor = { detected_at: last?.detected_at, id: last?.id };
+    const nextCursor = { id: last?.id };
     buildDiscoveryCursorFilter(nextCursor);
-    if (cursor && String(cursor.detected_at) === String(nextCursor.detected_at)
-      && Number(cursor.id) === Number(nextCursor.id)) {
+    if (cursor && Number(cursor.id) === Number(nextCursor.id)) {
       throw new Error("A paginação da fila não avançou; leitura completa interrompida.");
     }
     cursor = nextCursor;
