@@ -2,7 +2,7 @@
 -- All fixtures and attempt rows are rolled back at the end of the test.
 begin;
 
-select plan(12);
+select plan(13);
 
 insert into auth.users
   (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -127,6 +127,15 @@ select throws_ok(
 );
 
 reset role;
+
+select ok(
+  (
+    select expires_at - created_at >= interval '11 hours 59 minutes'
+    from public.study_question_answer_attempts
+    where id = (select attempt_id from answer_attempt_fixture)
+  ),
+  'server-issued attempts remain valid for at least twelve hours'
+);
 
 select ok(
   not has_function_privilege('anon','public.check_study_question_answer(bigint,text)','EXECUTE'),
