@@ -10,6 +10,9 @@ on:
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/test_structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
       - "src/OfficialExamImportAdmin.jsx"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
@@ -28,6 +31,9 @@ on:
       - "scripts/official-exam-sources.json"
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/test_structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
       - "supabase/functions/question-factory/**"
       - "supabase/migrations/*radar_ai_spacing_repair_budget.sql"
       - ".github/workflows/automatic-official-exam-ingestion.yml"
@@ -83,13 +89,23 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Configurar Python para extração tabular estruturada
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
       - name: Instalar Poppler e OCR em português
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng zip unzip
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-por tesseract-ocr-eng imagemagick zip unzip
+
+      - name: Instalar dependências do extrator tabular
+        run: python -m pip install --disable-pip-version-check -r scripts/requirements-pdf-structure.txt
 
       - name: Validar sintaxe e testes do importador autônomo
         run: |
+          python -m py_compile scripts/structured_answer_key_extractor.py
+          python -m unittest scripts/test_structured_answer_key_extractor.py
           node --check scripts/automatic-official-exam-ingestion.mjs
           node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
 
@@ -104,6 +120,23 @@ jobs:
         run: |
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
+
+      - name: Expor transcrições-alvo para auditoria literal
+        if: github.event_name == 'pull_request'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const report = JSON.parse(readFileSync(".cache/official-exam-ingestion-report.json", "utf8"));
+          const diagnostics = Array.isArray(report.documentDiagnostics) ? report.documentDiagnostics : [];
+          const targets = diagnostics.flatMap(item => Array.isArray(item.questionTranscriptionAudit) ? item.questionTranscriptionAudit : []);
+          for (const item of targets) {
+            const data = JSON.stringify(item).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+            console.log("::notice title=Auditoria literal Q" + item.questionNumber + "::" + data);
+          }
+          if (!targets.length) {
+            console.log("::warning title=Auditoria literal::Nenhuma das questões-alvo 28, 35 ou 36 apareceu na extração; verificar cobertura e manifesto.");
+          }
+          NODE
 
       - name: Executar ingestão agendada ou manual
         if: github.event_name != 'pull_request'
@@ -131,8 +164,11 @@ jobs:
         if: always()
         run: |
           if [ -f .cache/official-exam-ingestion-report.json ]; then
-            node -e "const r=require('./.cache/official-exam-ingestion-report.json'); console.log('Modo:',r.mode); console.log('Fontes:',r.sourcesChecked); console.log('Documentos:',r.documentsChecked); console.log('Questões extraídas:',r.questionsExtracted); console.log('Prontas para publicação:',r.readyToPublish); console.log('Pré-cadastradas na fila privada:',r.staged); console.log('Publicadas:',r.published); console.log('Duplicadas:',r.duplicates); console.log('Quarentena:',r.quarantined); console.log('Falhas:',r.failures.length);"
+            node -e 'const r=require("./.cache/official-exam-ingestion-report.json"); console.log("Modo:",r.mode); console.log("Fontes:",r.sourcesChecked); console.log("Documentos:",r.documentsChecked); console.log("Questões extraídas:",r.questionsExtracted); console.log("Prontas para publicação:",r.readyToPublish); console.log("Pré-cadastradas na fila privada:",r.staged); console.log("Publicadas:",r.published); console.log("Duplicadas:",r.duplicates); console.log("Quarentena:",r.quarantined); console.log("Falhas:",r.failures.length);'
             echo "Relatório completo anexado ao artefato ingestao-provas-oficiais desta execução." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node -e 'const report=require("./.cache/official-exam-ingestion-report.json"); const failures=Array.isArray(report.failures)?report.failures:[]; if(failures.length>0){ console.error("Quality gate: ingestão de PR com "+failures.length+" falha(s)."); for(const failure of failures) console.error("-",failure.error||failure.message||JSON.stringify(failure)); process.exit(1); } if(Number(report.documentsChecked||0)>0&&Number(report.questionsExtracted||0)===0){ console.error("Quality gate: documentos analisados, mas nenhuma questão extraída."); process.exit(1); }'
           fi
 
   finalize-ingestion-run:

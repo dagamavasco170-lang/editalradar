@@ -70,7 +70,20 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(path,3600);
      return {url:imageData?.signedUrl||null,page:pageNumbers[index]||row.source_page,path};
     }));
-    return {...row,source_page_image_urls:signed,source_page_image_url:signed[0]?.url||null,source_page_images_complete:paths.length>0&&paths.length===pageNumbers.length&&signed.every(image=>Boolean(image.url))};
+    const answerKeyExtraction=row.auto_validation_evidence?.answerKeyExtraction||null;
+    const answerKeyCell=answerKeyExtraction?.cellEvidence||null;
+    const answerKeyPage=Number(answerKeyCell?.page);
+    const answerKeyHash=String(answerKeyExtraction?.sourceSha256||"").toLowerCase();
+    let answerKeyCellImageUrl=null;
+    let answerKeyCellImagePath=null;
+    if(answerKeyExtraction?.requiresHumanReview===true
+      &&/^[a-f0-9]{64}$/.test(answerKeyHash)
+      &&Number.isInteger(answerKeyPage)&&answerKeyPage>=1&&answerKeyPage<=120){
+     answerKeyCellImagePath=answerKeyHash+"/page-"+String(answerKeyPage).padStart(4,"0")+".jpg";
+     const {data:imageData}=await authClient.storage.from("official-exam-question-images").createSignedUrl(answerKeyCellImagePath,3600);
+     answerKeyCellImageUrl=imageData?.signedUrl||null;
+    }
+    return {...row,source_page_image_urls:signed,source_page_image_url:signed[0]?.url||null,source_page_images_complete:paths.length>0&&paths.length===pageNumbers.length&&signed.every(image=>Boolean(image.url)),answer_key_cell_image_url:answerKeyCellImageUrl,answer_key_cell_image_path:answerKeyCellImagePath};
    }));
    setRows(hydrated);setTableReady(true);
   }catch(error){
@@ -187,7 +200,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
 
  const publish=async question=>{
   if(question.status==="quarantined"){
-   setMessage("Esta questão permanece em quarentena. O fluxo atual criaria uma nova linha e colidiria com a fingerprint/hash/página/número já vinculados ao registro preservado. É necessária uma remediação histórica específica, com snapshot imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.");
+   setMessage("Esta questão permanece em quarentena. A republicação exige remediação histórica com snapshot imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.");
    setKind("error");
    return;
   }
@@ -203,6 +216,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(question.source_page_images_complete!==true||!Array.isArray(question.source_page_image_urls)||question.source_page_image_urls.length===0||question.source_page_image_urls.some(image=>!image.url)){setMessage("Todas as imagens originais das páginas da questão precisam estar disponíveis para conferência.");setKind("error");return;}
   if(!/^[0-9a-f]{64}$/.test(String(question.source_document_sha256||""))||!isHttps(question.exam_pdf_url)){setMessage("A origem do PDF não possui URL e SHA-256 válidos.");setKind("error");return;}
   if(!isHttps(question.gabarito_source_url)||!/^[0-9a-f]{64}$/.test(String(question.gabarito_document_sha256||""))){setMessage("O gabarito definitivo e seu hash oficial precisam estar disponíveis.");setKind("error");return;}
+  if(question.auto_validation_evidence?.answerKeyExtraction?.requiresHumanReview===true&&!question.answer_key_cell_image_url){setMessage("A imagem arquivada da página do gabarito não está disponível para conferência. Abra o PDF oficial e recarregue a fila antes de liberar.");setKind("error");return;}
   if(!answer||!optionIds.includes(answer)){setMessage("Selecione o gabarito definitivo confirmado na publicação oficial.");setKind("error");return;}
   if(String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
@@ -252,7 +266,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
    const {error}=await authClient.from("study_exam_question_imports").update({
     status:"rejected",rights_review_status:"restricted",reviewed_by:userId,reviewed_at:now,
     review_notes:String(notes[String(question.id)]||"Reprovada na revisão administrativa.").slice(0,4000),updated_at:now
-   }).eq("id",question.id).in("status",["pending","quarantined"]);
+   }).eq("id",question.id).eq("status","pending");
    if(error)throw error;
    setRows(old=>old.filter(item=>String(item.id)!==String(question.id)));
    setMessage("Questão removida da fila de publicação.");
@@ -291,17 +305,27 @@ export default function OfficialExamImportAdmin({authClient,userId}){
       <span>Questão {question.source_question_number} · página {question.source_page}</span>
      </div>
      <div className="official-exam-meta"><span>{question.discipline}</span><span>{question.topic}</span><span>{rightsLabel(question.rights_basis)}</span></div>
-     {question.status==="quarantined"&&<div className="official-exam-quality-review warning" role="alert">
-      <strong>Quarentena ativa — questão fora do catálogo publicado</strong>
-      <span>A republicação nesta fila está bloqueada: o registro anterior e sua fingerprint continuam preservados. A remediação exige trilha imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.</span>
-     </div>}
-     {question.status==="quarantined"&&question.source_page_images_complete!==true&&<div className="auth-message error" role="status">As imagens originais desta questão ainda não estão arquivadas. A liberação permanece bloqueada; não corrija o texto por suposição.</div>}
      {question.quality_review&&<div className={"official-exam-quality-review "+(question.quality_review.status==="attention_required"?"warning":"success")} role="status">
       <strong>{question.quality_review.status==="attention_required"?"Revisão de qualidade necessária":"Verificações estruturais sem alertas"}</strong>
       <span>{question.quality_review.flags.length} alerta(s) · revisão humana obrigatória</span>
       {question.quality_review.flags.map((flag,index)=><div key={flag.code+"-"+index}><p><strong>{flag.code}:</strong> {flag.message}</p>{qualityFlagReferences(flag)&&<small>{qualityFlagReferences(flag)}</small>}</div>)}
      </div>}
      {Array.isArray(question.source_page_image_urls)&&question.source_page_image_urls.map((image,index)=><figure className="official-exam-page-preview" key={image.path||index}><a href={image.url} target="_blank" rel="noopener noreferrer"><img src={image.url} alt={"Página "+image.page+" da prova original"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Imagem original da página {image.page} · abra para ampliar</figcaption></figure>)}
+     {question.auto_validation_evidence?.answerKeyExtraction?.requiresHumanReview===true&&(()=>{
+      const extraction=question.auto_validation_evidence.answerKeyExtraction;
+      const cell=extraction.cellEvidence||{};
+      const section=extraction.section||{};
+      const boxLabel=bbox=>bbox?Object.entries(bbox).map(([key,value])=>key+": "+Number(value).toFixed(2)).join(" · "):"coordenadas não disponíveis";
+      return <div className="official-exam-quality-review warning" role="status">
+       <strong>Gabarito extraído por estrutura de tabela — revisão obrigatória</strong>
+       <p>Resposta candidata: <strong>{String(cell.rawAnswerToken||"não identificada")}</strong> · normalização: {String(cell.normalizedAnswer||"não disponível")}</p>
+       <p>Página oficial do gabarito: {Number(cell.page)||"não identificada"} · tabela: {String(cell.tableId||"não identificada")} · método: {String(cell.flavor||"não identificado")}</p>
+       <p>Cargo: {String(section.role||"não identificado")} · caderno: {String(section.bookletNumber||"não identificado")} · turno: {String(section.shift||"não identificado")}</p>
+       <small>Célula do número da questão: {boxLabel(cell.questionCellBBox)} · célula da resposta: {boxLabel(cell.answerCellBBox)}</small>
+       {question.answer_key_cell_image_url?<figure className="official-exam-page-preview"><a href={question.answer_key_cell_image_url} target="_blank" rel="noopener noreferrer"><img src={question.answer_key_cell_image_url} alt={"Página "+cell.page+" do gabarito oficial usada para localizar a resposta"} loading="lazy" style={{display:"block",width:"100%",maxWidth:"720px",height:"auto",margin:"0 auto",border:"1px solid var(--border-color,#d8dce5)",borderRadius:"8px"}}/></a><figcaption>Página original do gabarito definitivo {cell.page} · abra para ampliar e confira a célula indicada</figcaption></figure>:<p>A imagem da página do gabarito não está disponível; use o PDF oficial para conferência.</p>}
+       <small>Gabarito SHA-256: {String(extraction.sourceSha256||"não registrado")} · Esta alternativa ainda não foi validada visualmente.</small>
+      </div>;
+     })()}
      <label>Enunciado transcrito do PDF
       <textarea rows={5} value={editedPrompts[String(question.id)]??question.prompt} onChange={event=>setEditedPrompts(old=>({...old,[String(question.id)]:event.target.value}))} maxLength={5000}/>
      </label>
@@ -325,10 +349,11 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      </label>
      <label className="study-rights-confirm">
       <input type="checkbox" checked={!!confirmed[String(question.id)]} onChange={event=>setConfirmed(old=>({...old,[String(question.id)]:event.target.checked}))}/>
-      <span>Comparei diretamente com o PDF oficial e conferi integralmente a redação do enunciado, cada alternativa na ordem original, pontuação, acentuação, símbolos, tabelas e imagens da página, além da fonte do gabarito e dos direitos de reutilização. Não usei OCR ou IA como substitutos dessa conferência.</span>
+      <span>Comparei diretamente com os PDFs oficiais e conferi integralmente a redação do enunciado, cada alternativa na ordem original, pontuação, acentuação, símbolos, tabelas e imagens. Quando houver extração estrutural, também conferi visualmente a célula do gabarito indicada, incluindo página, número da questão, resposta, coordenadas e símbolo original. Confirmei a fonte do gabarito e os direitos de reutilização; não usei OCR ou IA como substitutos dessa conferência.</span>
      </label>
+     {question.status==="quarantined"&&<div className="official-exam-quality-review warning" role="alert"><strong>Quarentena ativa — questão fora do catálogo publicado</strong><span>A liberação permanece bloqueada até remediação histórica auditável.</span></div>}
      <div className="question-ai-review-actions">
-      <button type="button" className="primary-btn" disabled={question.status==="quarantined"||busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]||question.source_page_images_complete!==true} onClick={()=>publish(question)}>{question.status==="quarantined"?"Quarentena — remediação histórica pendente":busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
+      <button type="button" className="primary-btn" disabled={question.status==="quarantined"||busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
      </div>
     </article>;
