@@ -105,6 +105,7 @@ export function buildQuestionManifestDriftRows(questions, imports) {
 
   const driftRows = [];
   for (const question of rows) {
+    if (question?.published !== false || question?.review_status !== "manual_review") continue;
     const fingerprint = String(question?.source_fingerprint || "").trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(fingerprint)) continue;
     const candidates = byFingerprint.get(fingerprint) || [];
@@ -112,6 +113,23 @@ export function buildQuestionManifestDriftRows(questions, imports) {
     if (candidates.length !== 1) continue;
 
     const manifest = candidates[0];
+    const questionHash = String(question?.source_document_sha256 || "").trim().toLowerCase();
+    const manifestHash = String(manifest?.source_document_sha256 || "").trim().toLowerCase();
+    const questionPage = positiveInteger(question?.source_page);
+    const manifestPage = positiveInteger(manifest?.source_page);
+    const questionNumber = positiveInteger(question?.source_question_number);
+    const manifestQuestionNumber = positiveInteger(manifest?.source_question_number);
+    const questionYear = positiveInteger(question?.exam_year);
+    const manifestYear = positiveInteger(manifest?.exam_year);
+    const identityMatches = /^[a-f0-9]{64}$/.test(questionHash)
+      && questionHash === manifestHash
+      && questionPage !== null && questionPage === manifestPage
+      && questionNumber !== null && questionNumber === manifestQuestionNumber
+      && String(question?.board || "").trim() === String(manifest?.board || "").trim()
+      && String(question?.exam_name || "").trim() === String(manifest?.exam_name || "").trim()
+      && questionYear !== null && questionYear === manifestYear;
+    if (!identityMatches) continue;
+
     const questionPrompt = String(question?.prompt ?? "");
     const manifestPrompt = String(manifest?.prompt ?? "");
     const questionOptions = Array.isArray(question?.options) ? question.options : [];
@@ -124,8 +142,8 @@ export function buildQuestionManifestDriftRows(questions, imports) {
     const importId = positiveInteger(manifest?.id);
     if (questionId === null || importId === null) continue;
 
-    const hash = String(question?.source_document_sha256 || "").toLowerCase();
-    const page = positiveInteger(question?.source_page);
+    const hash = questionHash;
+    const page = questionPage;
     const classification = promptDiff && optionsDiff
       ? "prompt_and_options_differ"
       : promptDiff ? "prompt_differs" : "options_differ";
