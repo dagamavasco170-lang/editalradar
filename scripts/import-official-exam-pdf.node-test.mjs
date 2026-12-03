@@ -78,6 +78,43 @@ test("prefere OCR com questões e alternativas válidas a uma passagem de alta c
   assert.equal(selected.structuralOptionCount, 4);
 });
 
+test("número de telefone acima do limite oficial não divide questão nem vira item falso", () => {
+  const diagnostics = [];
+  const pages = [{
+    page: 4,
+    text: [
+      "3",
+      "Considerando o cartaz de denúncia apresentado, assinale a informação correta.",
+      "DISQUE DENÚNCIA",
+      "181",
+      "A) O telefone indicado permite comunicar uma ocorrência à autoridade competente.",
+      "B) O número indicado corresponde ao atendimento de emergência.",
+      "C) O cartaz informa exclusivamente um endereço eletrônico oficial.",
+      "D) A mensagem solicita o envio de documentos pessoais por telefone.",
+      "E) O cartaz apresenta um canal para denúncias.",
+      "4",
+      "Assinale a alternativa correta sobre o procedimento administrativo descrito.",
+      "A) A providência deve observar as regras legais aplicáveis ao caso concreto.",
+      "B) O procedimento dispensa motivação e publicidade dos atos administrativos.",
+      "C) A autoridade pode agir sem observar os limites de sua competência.",
+      "D) A decisão não precisa considerar os fatos apresentados no processo.",
+      "E) O ato administrativo é sempre imune a controle."
+    ].join("\n")
+  }];
+  const questions = parseExamPages(pages, documentHash, {
+    maxQuestionNumber: 100,
+    diagnostics,
+    preserveRejectedCandidates: true
+  });
+  assert.deepEqual(questions.map(item => item.source_question_number), [3, 4]);
+  assert.deepEqual(questions[0].options.map(item => item.id), ["a", "b", "c", "d", "e"]);
+  assert.match(questions[0].prompt, /181/);
+  assert.ok(diagnostics.some(item =>
+    item.questionNumber === 181
+      && item.rejectionReasons?.includes("question_number_exceeds_official_key_range")
+  ));
+});
+
 test("propaga menor confiança e páginas de OCR quando a questão atravessa páginas", () => {
   const pages = [
     {
