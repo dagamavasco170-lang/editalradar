@@ -35,6 +35,7 @@ describe("simulados com questões adicionais do banco",()=>{
     render(<SimulatorPanel questionBank={questions} authClient={authClient} userId="user-1" onComplete={onComplete}/>);
 
     fireEvent.click(screen.getByRole("button",{name:"Iniciar simulado"}));
+    await screen.findByRole("button",{name:"B. Alternativa B"});
     fireEvent.click(screen.getByRole("button",{name:"B. Alternativa B"}));
     fireEvent.click(screen.getByRole("button",{name:"Finalizar e corrigir"}));
     fireEvent.click(screen.getByRole("button",{name:"Finalizar mesmo assim"}));
@@ -81,6 +82,7 @@ describe("simulados com questões adicionais do banco",()=>{
     render(<SimulatorPanel questionBank={questions} authClient={authClient} userId="user-2"/>);
 
     fireEvent.click(screen.getByRole("button",{name:"Iniciar simulado"}));
+    await screen.findByRole("button",{name:"B. Alternativa B"});
     fireEvent.click(screen.getByRole("button",{name:"B. Alternativa B"}));
     fireEvent.click(screen.getByRole("button",{name:"Finalizar e corrigir"}));
     fireEvent.click(screen.getByRole("button",{name:"Finalizar mesmo assim"}));
