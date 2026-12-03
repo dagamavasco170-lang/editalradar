@@ -186,20 +186,20 @@ select is(
 );
 
 select throws_ok(
-  $select public.begin_study_question_answer_attempts(
+  $$select public.begin_study_question_answer_attempts(
       array[(select question_id from answer_attempt_fixture)]
-    )$,
+    )$$,
   '55000',
   'Esta questão já teve uma tentativa recente. Aguarde cinco minutos antes de tentar novamente.',
   'an expired but recently consumed attempt still enforces the cooldown'
 );
 
 select throws_ok(
-  $select public.check_study_question_answer(
+  $$select public.check_study_question_answer(
       (select question_id from answer_attempt_fixture),
       'b',
       (select attempt_id from answer_attempt_fixture)
-    )$,
+    )$$,
   '55000',
   'Esta tentativa já foi consumida por outra alternativa.',
   'expiry does not allow a consumed token to probe a different alternative'
@@ -245,11 +245,11 @@ set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","r
 set local request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
 
 select throws_ok(
-  $select public.check_study_question_answer(
+  $$select public.check_study_question_answer(
       (select question_id from answer_attempt_fixture),
       'a',
       (select attempt_id from answer_attempt_fixture)
-    )$,
+    )$$,
   'P0001',
   'Tentativa expirada sem uso. Inicie novamente a correção para renovar a tentativa.',
   'an expired unconsumed token is rejected with a recoverable error code'
