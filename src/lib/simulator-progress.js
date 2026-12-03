@@ -69,8 +69,12 @@ export function loadActiveSimulation(userId, questionBank = [], storage, now = D
       const validOptions = question?.options.map(option => Array.isArray(option) ? String(option[1]) : "").filter(Boolean) || [];
       if (ids.includes(String(questionId)) && validOptions.includes(String(selected))) answers[String(questionId)] = String(selected);
     }
+    const rawAttemptIds = source.attemptIds && typeof source.attemptIds === "object" && !Array.isArray(source.attemptIds) ? source.attemptIds : {};
+    const attemptIds = Object.fromEntries(Object.entries(rawAttemptIds).filter(([questionId, attemptId]) =>
+      /^\\d+$/.test(questionId) && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(attemptId))
+    ).map(([questionId, attemptId]) => [questionId, String(attemptId)]));
     return {
-      id: source.id, questions, answers, currentIndex: source.currentIndex,
+      id: source.id, questions, answers, attemptIds, currentIndex: source.currentIndex,
       startedAt: new Date(startedAt).toISOString(),
       deadlineAt: new Date(deadline).toISOString(),
       durationMinutes, finished: false
@@ -106,6 +110,7 @@ export function saveActiveSimulation(userId, run, storage) {
           };
         }),
         answers: run.answers,
+        attemptIds: run.attemptIds && typeof run.attemptIds === "object" ? run.attemptIds : {},
         currentIndex: run.currentIndex,
         startedAt: run.startedAt,
         deadlineAt: run.deadlineAt,
