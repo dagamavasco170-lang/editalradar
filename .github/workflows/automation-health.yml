@@ -28,9 +28,10 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
+            // Freshness SLAs apply only to workflows with an actual schedule.
+            // question-automation.yml is workflow_dispatch-only and remains paused by policy.
             const workflows = [
               { file: "source-monitor.yml", label: "Monitor de fontes", maxAgeHours: 12 },
-              { file: "question-automation.yml", label: "Automação de questões", maxAgeHours: 36 },
               { file: "dependency-autofix.yml", label: "Correções automáticas de dependências", maxAgeHours: 192 }
             ];
             const now = Date.now();
@@ -56,7 +57,7 @@ jobs:
                   run.head_branch === "main" &&
                   ["push", "workflow_dispatch", "schedule"].includes(run.event) &&
                   run.status === "completed" &&
-                  run.conclusion !== "success" &&
+                  ["failure", "timed_out", "startup_failure", "action_required"].includes(run.conclusion) &&
                   (now - new Date(run.created_at).getTime()) / 3600000 <= 24
                 )
                 .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
