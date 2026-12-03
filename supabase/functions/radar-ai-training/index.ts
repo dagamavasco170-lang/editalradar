@@ -173,7 +173,7 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
       throw new Error("A questão não possui revisão de direitos aprovada no registro de importação oficial.");
     }
     proofUrl = proofUrl || httpsUrl(imported.license_proof_url) || httpsUrl(question.source_url);
-    rightsNote = rightsNote || "Publicação oficial da banca com revisão de direitos aceita no EditalRadar; responsável confirmou autorização para uso em treinamento.";
+    if (rightsNote.length < 20) throw new Error("Registre a autorização específica para treinamento e seu escopo; publicação oficial, isoladamente, não substitui essa confirmação.");
   }
   if (question.origin === "exam_import" && rightsBasis === "own_content") {
     throw new Error("Uma questão importada de banca não pode ser declarada conteúdo próprio do EditalRadar.");
