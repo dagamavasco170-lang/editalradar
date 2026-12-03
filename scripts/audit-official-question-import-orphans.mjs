@@ -7,27 +7,37 @@ const BASE = normalizeSupabaseProjectUrl(process.env.SUPABASE_URL);
 const KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
 const HEADERS = { apikey: KEY, Authorization: "Bearer " + KEY };
 
+function toPositiveInteger(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
 export function classifyOrphan(question, imports, answerQuestionIds = new Set()) {
   const fingerprint = String(question?.source_fingerprint || "").toLowerCase();
   const hash = String(question?.source_document_sha256 || "").toLowerCase();
-  const page = Number(question?.source_page);
-  const questionNumber = Number(question?.source_question_number);
+  const page = toPositiveInteger(question?.source_page);
+  const questionNumber = toPositiveInteger(question?.source_question_number);
+  const examYear = toPositiveInteger(question?.exam_year);
+  const board = String(question?.board || "").trim();
+  const examName = String(question?.exam_name || "").trim();
   const fingerprintCandidates = imports.filter(row =>
     fingerprint && String(row?.fingerprint || "").toLowerCase() === fingerprint
   );
   const pageCandidates = imports.filter(row =>
     hash && /^[a-f0-9]{64}$/.test(hash)
     && String(row?.source_document_sha256 || "").toLowerCase() === hash
-    && Number(row?.source_page) === page
+    && toPositiveInteger(row?.source_page) === page
+    && page !== null
   );
   const metadataCandidates = pageCandidates.filter(row =>
-    String(row?.board || "").trim() === String(question?.board || "").trim()
-    && String(row?.exam_name || "").trim() === String(question?.exam_name || "").trim()
-    && Number(row?.exam_year) === Number(question?.exam_year)
+    board && String(row?.board || "").trim() === board
+    && examName && String(row?.exam_name || "").trim() === examName
+    && examYear !== null && toPositiveInteger(row?.exam_year) === examYear
   );
   const exactLocatorCandidates = metadataCandidates.filter(row =>
-    Number.isInteger(questionNumber)
-    && Number(row?.source_question_number) === questionNumber
+    questionNumber !== null
+    && toPositiveInteger(row?.source_question_number) === questionNumber
   );
 
   let classification = "no_document_page_candidate";
@@ -42,10 +52,10 @@ export function classifyOrphan(question, imports, answerQuestionIds = new Set())
     questionId: Number(question.id),
     board: question.board,
     examName: question.exam_name,
-    examYear: question.exam_year,
+    examYear: examYear,
     sourceDocumentSha256: hash || null,
-    sourcePage: Number.isInteger(page) ? page : null,
-    sourceQuestionNumber: Number.isInteger(questionNumber) ? questionNumber : null,
+    sourcePage: page,
+    sourceQuestionNumber: questionNumber,
     fingerprint: fingerprint || null,
     hasAnswer: answerQuestionIds.has(Number(question.id)),
     classification,
@@ -55,7 +65,7 @@ export function classifyOrphan(question, imports, answerQuestionIds = new Set())
     exactLocatorCandidateCount: exactLocatorCandidates.length,
     candidates: metadataCandidates.map(row => ({
       importId: Number(row.id),
-      questionNumber: Number(row.source_question_number),
+      questionNumber: toPositiveInteger(row.source_question_number),
       status: row.status,
       publishedQuestionId: row.published_question_id == null ? null : Number(row.published_question_id)
     })),
