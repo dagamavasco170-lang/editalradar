@@ -5,7 +5,7 @@ create table if not exists public.study_question_answer_attempts (
   user_id uuid not null references auth.users(id) on delete cascade,
   question_id bigint not null references public.study_questions(id) on delete cascade,
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null default (now() + interval '2 hours'),
+  expires_at timestamptz not null default (now() + interval '12 hours'),
   checked_at timestamptz,
   selected_answer text,
   is_correct boolean,
