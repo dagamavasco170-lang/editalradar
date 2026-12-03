@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SimulatorPanel from "./SimulatorPanel.jsx";
-import { clearActiveSimulation } from "./lib/simulator-progress.js";
+import { clearActiveSimulation, saveActiveSimulation } from "./lib/simulator-progress.js";
 
 afterEach(() => {
   cleanup();
@@ -53,6 +53,51 @@ describe("simulados com questões adicionais do banco",()=>{
       p_selected_answer:"b",
       p_attempt_id:expect.any(String)
     }));
+  });
+
+  it("recupera tentativas para um simulado salvo antes da proteção do servidor",async()=>{
+    const questions=generatedBank();
+    const authClient={rpc:vi.fn(async(name,args)=>{
+      if(name==="begin_study_question_answer_attempts"){
+        return {data:{attempts:args.p_question_ids.map((id,index)=>({
+          question_id:id,
+          attempt_id:"00000000-0000-4000-8000-"+String(index+1).padStart(12,"0")
+        }))},error:null};
+      }
+      return {data:{correct:args.p_selected_answer==="b",explanation:"Tentativa recuperada com segurança."},error:null};
+    })};
+    const userId="user-legacy-simulation";
+    const startedAt=new Date(Date.now()-60_000).toISOString();
+    const deadlineAt=new Date(Date.now()+30*60_000).toISOString();
+    saveActiveSimulation(userId,{
+      id:"sim-legacy-saved",
+      questions,
+      answers:{},
+      currentIndex:0,
+      startedAt,
+      deadlineAt,
+      durationMinutes:40,
+      finished:false
+    });
+
+    const onComplete=vi.fn();
+    render(<SimulatorPanel questionBank={questions} authClient={authClient} userId={userId} onComplete={onComplete}/>);
+
+    await waitFor(()=>expect(authClient.rpc).toHaveBeenCalledWith(
+      "begin_study_question_answer_attempts",
+      {p_question_ids:questions.map(question=>question.databaseId)}
+    ));
+    fireEvent.click(screen.getByRole("button",{name:"B. Alternativa B"}));
+    fireEvent.click(screen.getByRole("button",{name:"Finalizar e corrigir"}));
+    fireEvent.click(screen.getByRole("button",{name:"Finalizar mesmo assim"}));
+
+    await screen.findByText("1 de 20 acertos");
+    expect(authClient.rpc).toHaveBeenCalledWith("check_study_question_answer",expect.objectContaining({
+      p_question_id:questions[0].databaseId,
+      p_selected_answer:"b",
+      p_attempt_id:"00000000-0000-4000-8000-000000000001"
+    }));
+    expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
   it("não inicia o simulado quando o servidor não emite as tentativas",async()=>{
