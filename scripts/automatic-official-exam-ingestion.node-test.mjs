@@ -38,6 +38,7 @@ import {
   extractExamVariantFromText,
   normalizeSupabaseProjectUrl,
   createOfficialPageImageUploadTarget,
+  preserveDryRunPageImages,
   questionNeedsVisualReview,
   pageHasSharedContextOrVisualMarkers,
   parseExamVisionAnalysis,
@@ -46,6 +47,69 @@ import {
   classifyOfficialOcrConfidence
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+test("preserva todas as imagens de prova e gabarito em dry-run de PR com manifesto verificável", async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "exam-visual-evidence-"));
+  const previous = {
+    directory: process.env.EXAM_IMPORT_EVIDENCE_DIR,
+    event: process.env.GITHUB_EVENT_NAME,
+    runId: process.env.GITHUB_RUN_ID
+  };
+  try {
+    process.env.EXAM_IMPORT_EVIDENCE_DIR = path.join(temp, "evidence");
+    process.env.GITHUB_EVENT_NAME = "pull_request";
+    process.env.GITHUB_RUN_ID = "123456";
+    const proofImage = path.join(temp, "proof.jpg");
+    const keyImage = path.join(temp, "key.jpg");
+    await writeFile(proofImage, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(256, 7)]));
+    await writeFile(keyImage, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(128, 9)]));
+    const proofHash = "a".repeat(64);
+    const keyHash = "b".repeat(64);
+    const result = await preserveDryRunPageImages({
+      proofPageImages: new Map([[1, { imagePath: proofImage }]]),
+      answerKeyPageImages: new Map([[1, { imagePath: keyImage }]]),
+      proofHash, keyHash, proofUrl: "https://example.org/proof.pdf",
+      answerKeyUrl: "https://example.org/key.pdf", proofPageCount: 1, answerKeyPageCount: 1
+    });
+    assert.equal(result.proofPages, 1);
+    assert.equal(result.answerKeyPages, 1);
+    const manifest = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(result.directory, result.manifestPath), "utf8"));
+    assert.equal(manifest.runId, "123456");
+    assert.equal(manifest.proof.pages.length, 1);
+    assert.equal(manifest.answerKey.pages.length, 1);
+    assert.equal(manifest.proof.sha256, proofHash);
+  } finally {
+    if (previous.directory === undefined) delete process.env.EXAM_IMPORT_EVIDENCE_DIR; else process.env.EXAM_IMPORT_EVIDENCE_DIR = previous.directory;
+    if (previous.event === undefined) delete process.env.GITHUB_EVENT_NAME; else process.env.GITHUB_EVENT_NAME = previous.event;
+    if (previous.runId === undefined) delete process.env.GITHUB_RUN_ID; else process.env.GITHUB_RUN_ID = previous.runId;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("bloqueia arquivamento visual incompleto em vez de produzir evidência parcial", async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "exam-visual-evidence-incomplete-"));
+  const previous = {
+    directory: process.env.EXAM_IMPORT_EVIDENCE_DIR,
+    event: process.env.GITHUB_EVENT_NAME,
+    runId: process.env.GITHUB_RUN_ID
+  };
+  try {
+    process.env.EXAM_IMPORT_EVIDENCE_DIR = path.join(temp, "evidence");
+    process.env.GITHUB_EVENT_NAME = "pull_request";
+    process.env.GITHUB_RUN_ID = "123457";
+    await assert.rejects(() => preserveDryRunPageImages({
+      proofPageImages: new Map([[1, { imagePath: path.join(temp, "missing.jpg") }]]),
+      answerKeyPageImages: new Map(), proofHash: "c".repeat(64), keyHash: "d".repeat(64),
+      proofUrl: "https://example.org/proof.pdf", answerKeyUrl: "https://example.org/key.pdf",
+      proofPageCount: 2, answerKeyPageCount: 0
+    }), /Não foi possível arquivar todas as páginas proof/);
+  } finally {
+    if (previous.directory === undefined) delete process.env.EXAM_IMPORT_EVIDENCE_DIR; else process.env.EXAM_IMPORT_EVIDENCE_DIR = previous.directory;
+    if (previous.event === undefined) delete process.env.GITHUB_EVENT_NAME; else process.env.GITHUB_EVENT_NAME = previous.event;
+    if (previous.runId === undefined) delete process.env.GITHUB_RUN_ID; else process.env.GITHUB_RUN_ID = previous.runId;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
 
 test("classifica confiança OCR por faixas de risco e recuperação", () => {
   assert.equal(classifyOfficialOcrConfidence(99.2), "high_confidence_candidate");
