@@ -55,8 +55,8 @@ test("normaliza e restringe o destino REST a um projeto Supabase HTTPS", () => {
 test("rollback tenta import e questão para todos os pares, em ordem inversa", async () => {
   const calls = [];
   const pairs = [
-    { questionId: "q1", importId: "i1", object: "hash/page-0001.jpg" },
-    { questionId: "q2", importId: "i2", object: "hash/page-0002.jpg" },
+    { questionId: "q1", importId: "i1", object: "hash/page-0001.jpg", linked: true },
+    { questionId: "q2", importId: "i2", object: "hash/page-0002.jpg", linked: true },
   ];
   const failures = await rollbackLinkedPairs(pairs, async (path, options) => {
     calls.push({ path, options });
@@ -73,7 +73,7 @@ test("rollback tenta import e questão para todos os pares, em ordem inversa", a
 
 test("rollback reporta falha de compensação e continua os demais vínculos", async () => {
   const calls = [];
-  const pairs = [{ questionId: "q9", importId: "i9", object: "h/page-0009.jpg" }];
+  const pairs = [{ questionId: "q9", importId: "i9", object: "h/page-0009.jpg", linked: true }];
   const failures = await rollbackLinkedPairs(pairs, async (path) => {
     calls.push(path);
     if (path.includes("i9")) throw new Error("mock REST failure");
@@ -86,6 +86,32 @@ test("rollback reporta falha de compensação e continua os demais vínculos", a
   assert.match(failures[0].reason, /mock REST failure/);
 });
 
+
+test("rollback de importação não vinculada não gera falsa falha de compensação", async () => {
+  const calls = [];
+  const failures = await rollbackLinkedPairs([
+    { questionId: null, importId: "not-linked-21", object: "hash/page-0021.jpg", linked: false }
+  ], async path => {
+    calls.push(path);
+    return [];
+  });
+  assert.deepEqual(failures, []);
+  assert.equal(calls.length, 0);
+});
+
+test("rollback parcial limpa a questão já vinculada sem tentar alterar importação ainda não confirmada", async () => {
+  const calls = [];
+  const failures = await rollbackLinkedPairs([
+    { questionId: "published-22", importId: "import-22", object: "hash/page-0022.jpg", linked: false }
+  ], async path => {
+    calls.push(path);
+    return [{ id: "mock" }];
+  });
+  assert.deepEqual(failures, []);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /published-22/);
+  assert.doesNotMatch(calls[0], /import-22/);
+});
 
 test("rollback de item em quarentena compensa somente a linha de importação", async () => {
   const calls = [];
