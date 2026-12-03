@@ -101,6 +101,45 @@ describe("simulados com questões adicionais do banco",()=>{
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+  it("renova uma tentativa expirada automaticamente antes de corrigir",async()=>{
+    const questions=generatedBank();
+    let beginCalls=0;
+    let checkCalls=0;
+    const initialAttempt="00000000-0000-4000-8000-000000000001";
+    const renewedAttempt="00000000-0000-4000-8000-000000000099";
+    const authClient={rpc:vi.fn(async(name,args)=>{
+      if(name==="begin_study_question_answer_attempts"){
+        beginCalls++;
+        if(beginCalls===1){
+          return {data:{attempts:args.p_question_ids.map((id,index)=>({
+            question_id:id,
+            attempt_id:"00000000-0000-4000-8000-"+String(index+1).padStart(12,"0")
+          }))},error:null};
+        }
+        return {data:{attempts:[{question_id:args.p_question_ids[0],attempt_id:renewedAttempt}]},error:null};
+      }
+      checkCalls++;
+      if(checkCalls===1)return {data:null,error:{code:"P0001",message:"Tentativa expirada sem uso."}};
+      return {data:{correct:true,explanation:"Tentativa renovada com segurança."},error:null};
+    })};
+    const onComplete=vi.fn();
+    render(<SimulatorPanel questionBank={questions} authClient={authClient} userId="user-expired-attempt" onComplete={onComplete}/>);
+
+    fireEvent.click(screen.getByRole("button",{name:"Iniciar simulado"}));
+    await screen.findByRole("button",{name:"B. Alternativa B"});
+    fireEvent.click(screen.getByRole("button",{name:"B. Alternativa B"}));
+    fireEvent.click(screen.getByRole("button",{name:"Finalizar e corrigir"}));
+    fireEvent.click(screen.getByRole("button",{name:"Finalizar mesmo assim"}));
+
+    await screen.findByText("1 de 20 acertos");
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(beginCalls).toBe(2);
+    expect(checkCalls).toBe(2);
+    const checkCallsWithArgs=authClient.rpc.mock.calls.filter(([name])=>name==="check_study_question_answer");
+    expect(checkCallsWithArgs[0][1].p_attempt_id).toBe(initialAttempt);
+    expect(checkCallsWithArgs[1][1].p_attempt_id).toBe(renewedAttempt);
+  });
+
   it("não inicia o simulado quando o servidor não emite as tentativas",async()=>{
     const questions=generatedBank();
     const authClient={rpc:vi.fn(async()=>({data:null,error:{message:"Tentativa indisponível"}}))};
