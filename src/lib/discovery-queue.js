@@ -2,7 +2,7 @@ export const DISCOVERY_QUEUE_PAGE_SIZE = 500;
 export const DISCOVERY_QUEUE_MAX_ROWS = 5000;
 
 function timestampParts(value) {
-  const match = /^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d{1,9}))?(Z|[+-]\\d{2}:\\d{2})$/.exec(String(value || ""));
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(String(value || ""));
   if (!match) return null;
   const milliseconds = Date.parse(match[1] + match[3]);
   if (!Number.isFinite(milliseconds)) return null;
