@@ -291,6 +291,55 @@ test("recusa fallback com SHA, página ou número inválido", () => {
   assert.deepEqual(buildFallbackSourceRows([{ ...base, source_question_number: 0 }], []), []);
 });
 
+test("audita PDFs com concorrência limitada e mantém a ordem determinística do relatório", async () => {
+  const hashes = ["a", "b", "c"].map(char => char.repeat(64));
+  const urls = [
+    "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf",
+    "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-1.pdf",
+    "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-1.pdf"
+  ];
+  const rows = hashes.map((hash, index) => ({
+    published_question_id: 900 + index,
+    board: "FGV",
+    exam_name: "Documento " + index,
+    exam_year: 2026,
+    exam_pdf_url: urls[index],
+    source_document_sha256: hash,
+    source_page: 1,
+    source_question_number: 1
+  }));
+  let active = 0;
+  let maxActive = 0;
+  const report = await auditQuestionRecords([], rows, {
+    auditDocument: async document => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      const index = hashes.indexOf(document.hash);
+      await new Promise(resolve => setTimeout(resolve, (2 - index) * 15));
+      active -= 1;
+      return {
+        report: {
+          sha256: document.hash,
+          examName: document.examName,
+          importedRows: document.rows.length,
+          status: "completed_low_coverage",
+          sourceMatchedQuestions: 0,
+          questionsLocatedInSource: 0,
+          verifiedForCoverage: false,
+          manualReviews: 0
+        },
+        findings: []
+      };
+    }
+  });
+
+  assert.equal(maxActive, 2);
+  assert.deepEqual(report.documents.map(item => item.examName), [
+    "Documento 0", "Documento 1", "Documento 2"
+  ]);
+  assert.equal(report.summary.sourceDocuments, 3);
+});
+
 test("audita questão com fonte declarada mesmo sem vínculo em study_exam_question_imports", async () => {
   const officialUrl = "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf";
   const question = {
