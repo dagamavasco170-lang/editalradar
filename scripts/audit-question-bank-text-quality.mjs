@@ -87,13 +87,13 @@ export function selectManifestOfficialAnswerKeySection(examPdfUrl, sections) {
   let targetRole = "";
   let targetBooklet = "";
   let targetShift = "";
-  let match = target.match(/^(.+?)\\s*-\\s*(\\d{1,2})\\s*-\\s*turno\\s+([\\p{L}]+)$/iu);
+  let match = target.match(/^(.+?)\s*-\s*(\d{1,2})\s*-\s*turno\s+([\p{L}]+)$/iu);
   if (match) {
     targetRole = match[1];
     targetBooklet = String(Number(match[2]));
     targetShift = normalizeAuditAnswerKeyRole(match[3]);
   } else {
-    match = target.match(/^(.+?)\\s*-\\s*(?:tipo\\s*)?(\\d{1,2})$/iu);
+    match = target.match(/^(.+?)\s*-\s*(?:tipo\s*)?(\d{1,2})$/iu);
     if (!match) return null;
     targetRole = match[1];
     targetBooklet = String(Number(match[2]));
