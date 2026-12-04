@@ -10,6 +10,9 @@ on:
       - "scripts/question-audit-eval.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "scripts/automatic-official-exam-ingestion.mjs"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
+      - "scripts/official-exam-sources.json"
       - ".github/workflows/question-bank-text-quality-audit.yml"
 
 permissions:
