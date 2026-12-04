@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { constants as fsConstants } from "node:fs";
+import { constants as fsConstants, readFileSync } from "node:fs";
 import { mkdtemp, open, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,13 +44,21 @@ export function validateSupabaseBaseUrl(value) {
   return url;
 }
 
+const OFFICIAL_EXAM_SOURCE_METADATA = Object.freeze(
+  JSON.parse(readFileSync(new URL("./official-exam-sources.json", import.meta.url), "utf8"))
+);
+const OFFICIAL_EXAM_SOURCE_BY_PDF = new Map(
+  OFFICIAL_EXAM_SOURCE_METADATA
+    .filter(source => source?.exam_url && source?.answer_key_url)
+    .map(source => [String(source.exam_url), source])
+);
+
+export function getOfficialExamSourceMetadata(examPdfUrl) {
+  return OFFICIAL_EXAM_SOURCE_BY_PDF.get(String(examPdfUrl || "")) || null;
+}
+
 export function getKnownOfficialAnswerKeyUrl(examPdfUrl) {
-  switch (String(examPdfUrl || "")) {
-    case "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf":
-      return "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf";
-    default:
-      return null;
-  }
+  return getOfficialExamSourceMetadata(examPdfUrl)?.answer_key_url || null;
 }
 
 const normalizeAuditAnswerKeyRole = value => String(value || "")
@@ -68,6 +76,38 @@ export function selectKnownOfficialAnswerKeySection(examPdfUrl, answerKeyUrl, se
       && section?.answers instanceof Map
       && section.answers.size > 0;
   });
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function selectManifestOfficialAnswerKeySection(examPdfUrl, sections) {
+  const metadata = getOfficialExamSourceMetadata(examPdfUrl);
+  const target = String(metadata?.answer_key_section || "").trim();
+  if (!target || !Array.isArray(sections)) return null;
+
+  let targetRole = "";
+  let targetBooklet = "";
+  let targetShift = "";
+  let match = target.match(/^(.+?)\\s*-\\s*(\\d{1,2})\\s*-\\s*turno\\s+([\\p{L}]+)$/iu);
+  if (match) {
+    targetRole = match[1];
+    targetBooklet = String(Number(match[2]));
+    targetShift = normalizeAuditAnswerKeyRole(match[3]);
+  } else {
+    match = target.match(/^(.+?)\\s*-\\s*(?:tipo\\s*)?(\\d{1,2})$/iu);
+    if (!match) return null;
+    targetRole = match[1];
+    targetBooklet = String(Number(match[2]));
+  }
+
+  const normalizedRole = normalizeAuditAnswerKeyRole(targetRole);
+  const candidates = sections.filter(section =>
+    normalizeAuditAnswerKeyRole(section?.role) === normalizedRole
+    && String(Number(section?.bookletNumber)) === targetBooklet
+    && (!targetShift || normalizeAuditAnswerKeyRole(section?.shift) === targetShift)
+    && section?.answers instanceof Map
+    && section.answers.size > 0
+    && (!Array.isArray(section.conflicts) || section.conflicts.length === 0)
+  );
   return candidates.length === 1 ? candidates[0] : null;
 }
 
@@ -533,11 +573,13 @@ async function auditOfficialDocument(document, questionById) {
           throw new Error("O conteúdo e o rótulo não confirmaram o caráter definitivo do gabarito.");
         }
         const sections = parseOfficialAnswerKeyVariants(answerKeyText, "multiple_choice");
-        const selectedSection = selectAnswerKeySection(
-          { label: String(document.examName || "") + " Tipo 1", url: officialUrl },
-          { role_name: document.examName || "" },
-          sections
-        ) || selectKnownOfficialAnswerKeySection(officialUrl, answerKeyUrl, sections);
+        const selectedSection = getOfficialExamSourceMetadata(officialUrl)
+          ? selectManifestOfficialAnswerKeySection(officialUrl, sections)
+          : selectAnswerKeySection(
+            { label: String(document.examName || "") + " Tipo 1", url: officialUrl },
+            { role_name: document.examName || "" },
+            sections
+          ) || selectKnownOfficialAnswerKeySection(officialUrl, answerKeyUrl, sections);
         if (!selectedSection || !(selectedSection.answers instanceof Map) || selectedSection.answers.size === 0) {
           const sectionSummary = sections.slice(0, 20).map(section => ({
             role: String(section.role || "").slice(0, 120),
