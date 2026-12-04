@@ -56,7 +56,7 @@ Os avisos locais existentes continuam funcionando quando o aplicativo está aber
 
 ## Pacotes publicados
 
-- **Versão estável: 1.3.15 (versionCode 28).** A release `android-v1.3.15` foi publicada com APK e AAB assinados pela chave permanente; a atualização sobre `1.3.14` e a inicialização no emulador Android 10 foram validadas. Esta versão reforça a sincronização da conta: favoritos, alertas, tarefas e notificações ficam em fila local por usuário e são reenviados quando a conexão retorna.
+- **Versão estável publicada: 1.3.15 (versionCode 28).** **Versão em validação: 1.3.16 (versionCode 29), com release prevista `android-v1.3.16`**, com a base Compose introduzida na migração Android. O shell Compose ainda hospeda a tela legada em WebView; a substituição das telas por UI nativa será gradual e não deve ser anunciada como concluída até haver paridade funcional.
 - O APK é o pacote para instalação direta. O AAB fica disponível para uma eventual distribuição pela Play Store; a publicação na loja não é automática.
 - Builds debug são usados somente para verificação de CI quando a assinatura de produção não está disponível e não substituem a versão estável.
 
