@@ -908,6 +908,7 @@ export function isApprovedForQuestionReuse(record) {
 }
 
 export function isSourceEligibleForMode(record, mode) {
+  if (record?.audit_only === true) return false;
   if (!["dry-run", "stage", "publish"].includes(mode)) return false;
   return mode !== "publish" || isApprovedForQuestionReuse(record);
 }
