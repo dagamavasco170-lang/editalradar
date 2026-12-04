@@ -21,6 +21,7 @@ import {
   extractOfficialZipPdfEntries,
   extractOfficialSubpageLinks,
   fetchOfficialResource,
+  isDefinitiveAnswerKey,
   decodeHtmlEntities,
   isPublicIpAddress,
   pairExamWithAnswerKey,
@@ -1536,4 +1537,29 @@ test("fontes marcadas audit_only nunca entram na ingestão nem em staging/public
     assert.equal(isSourceEligibleForMode(auditOnlySource, mode), false);
   }
   assert.equal(isSourceEligibleForMode({ source_url: "https://conhecimento.fgv.br/concursos/pcpr26" }, "dry-run"), true);
+});
+
+
+test("reconhece gabaritos definitivos com flexão plural no nome oficial", () => {
+  assert.equal(isDefinitiveAnswerKey(
+    "https://conhecimento.fgv.br/sites/default/files/concursos/gabaritos-definitivos-v3.pdf"
+  ), true);
+  assert.equal(isDefinitiveAnswerKey(
+    "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf"
+  ), true);
+  assert.equal(isDefinitiveAnswerKey(
+    "https://conhecimento.fgv.br/sites/default/files/concursos/gabarito_definitivo_tce-pe_retificado-17.07.2026.pdf"
+  ), true);
+});
+
+test("não classifica gabarito provisório como definitivo mesmo quando há termo definitivo no contexto", () => {
+  assert.equal(isDefinitiveAnswerKey(
+    "https://exemplo.invalid/gabarito-provisorio-definitivo.pdf",
+    "",
+    "resultado definitivo"
+  ), false);
+  assert.equal(isDefinitiveAnswerKey(
+    "https://exemplo.invalid/gabarito-preliminar.pdf",
+    "resultado definitivo"
+  ), false);
 });
