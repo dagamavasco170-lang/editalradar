@@ -581,13 +581,15 @@ async function auditOfficialDocument(document, questionById) {
             sections
           ) || selectKnownOfficialAnswerKeySection(officialUrl, answerKeyUrl, sections);
         if (!selectedSection || !(selectedSection.answers instanceof Map) || selectedSection.answers.size === 0) {
-          const sectionSummary = sections.slice(0, 20).map(section => ({
+          const sectionSummary = sections.slice(0, 12).map(section => ({
             role: String(section.role || "").slice(0, 120),
             bookletNumber: section.bookletNumber,
-            parsedCount: section.parsedCount
+            shift: section.shift || "",
+            parsedCount: section.parsedCount,
+            sampleLines: (section.sampleLines || []).slice(0, 8)
           }));
-          throw new Error("Não foi possível associar uma única seção do gabarito ao cargo e Tipo 1. Seções reconhecidas: "
-            + JSON.stringify(sectionSummary).slice(0, 1200));
+          throw new Error("Não foi possível associar uma única seção do gabarito ao cargo e Tipo 1. Diagnóstico OCR por seção: "
+            + JSON.stringify(sectionSummary).slice(0, 3200));
         }
         definitiveAnswerMap = selectedSection.answers;
         report.officialAnswerKey = {
@@ -605,7 +607,7 @@ async function auditOfficialDocument(document, questionById) {
           sha256: null,
           selectedRole: null,
           bookletNumber: null,
-          error: String(answerKeyError?.message || answerKeyError).slice(0, 600)
+          error: String(answerKeyError?.message || answerKeyError).slice(0, 3600)
         };
       }
     }
