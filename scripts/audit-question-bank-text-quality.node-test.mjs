@@ -9,6 +9,7 @@ import {
   findMissingSourceQuestions,
   classifyMissingSourceQuestions,
   getKnownOfficialAnswerKeyUrl,
+  selectKnownOfficialAnswerKeySection,
   fetchAllAuditRows
 } from "./audit-question-bank-text-quality.mjs";
 import { selectAnswerKeySection } from "./automatic-official-exam-ingestion.mjs";
