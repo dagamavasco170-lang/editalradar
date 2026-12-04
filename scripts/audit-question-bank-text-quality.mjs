@@ -84,36 +84,75 @@ function authHeaders() {
   return headers;
 }
 
+export async function fetchAllAuditRows(endpoint, headers, {
+  fetchImpl = fetch,
+  pageSize = 1000,
+  maxRows = MAX_ROWS
+} = {}) {
+  if (!Number.isInteger(pageSize) || pageSize < 1 || !Number.isInteger(maxRows) || maxRows < 1) {
+    throw new Error("Parâmetros de paginação da auditoria inválidos.");
+  }
+  const rows = [];
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const limit = Math.min(pageSize, maxRows - offset);
+    const pageUrl = new URL(String(endpoint));
+    pageUrl.searchParams.set("limit", String(limit));
+    pageUrl.searchParams.set("offset", String(offset));
+    const response = await fetchImpl(pageUrl.href, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(60000)
+    });
+    const body = await response.text();
+    if (!response.ok) {
+      throw new Error("Supabase REST respondeu HTTP " + response.status + ": " + body.slice(0, 800));
+    }
+    const pageRows = body ? JSON.parse(body) : [];
+    if (!Array.isArray(pageRows)) throw new Error("Resposta inesperada ao paginar tabela da auditoria.");
+    rows.push(...pageRows);
+    if (pageRows.length < limit) return rows;
+  }
+
+  // Probe one extra row so exactly MAX_ROWS cannot silently hide a larger table.
+  const probeUrl = new URL(String(endpoint));
+  probeUrl.searchParams.set("limit", "1");
+  probeUrl.searchParams.set("offset", String(maxRows));
+  const probe = await fetchImpl(probeUrl.href, {
+    method: "GET",
+    headers,
+    signal: AbortSignal.timeout(60000)
+  });
+  const probeBody = await probe.text();
+  if (!probe.ok) {
+    throw new Error("Supabase REST respondeu HTTP " + probe.status + " ao verificar o limite da auditoria: " + probeBody.slice(0, 800));
+  }
+  const probeRows = probeBody ? JSON.parse(probeBody) : [];
+  if (!Array.isArray(probeRows)) throw new Error("Resposta inesperada ao verificar limite da auditoria.");
+  if (probeRows.length) {
+    throw new Error("A consulta atingiu o limite de segurança de " + maxRows + " linhas; auditoria interrompida para evitar cobertura parcial.");
+  }
+  return rows;
+}
+
 async function readTable(table) {
   const baseUrl = validateSupabaseBaseUrl(SUPABASE_URL);
   let endpoint;
   let select;
+  let order;
   if (table === "study_questions") {
     endpoint = new URL("/rest/v1/study_questions", baseUrl);
     select = TABLE_SELECTS.study_questions;
+    order = "id.asc";
   } else if (table === "study_exam_question_imports") {
     endpoint = new URL("/rest/v1/study_exam_question_imports", baseUrl);
     select = TABLE_SELECTS.study_exam_question_imports;
+    order = "published_question_id.asc,source_page.asc,source_question_number.asc";
   } else {
     throw new Error("Tabela fora da allowlist de auditoria.");
   }
   endpoint.searchParams.set("select", select);
-  endpoint.searchParams.set("limit", String(MAX_ROWS));
-  const response = await fetch(endpoint.href, {
-    method: "GET",
-    headers: authHeaders(),
-    signal: AbortSignal.timeout(60000)
-  });
-  const body = await response.text();
-  if (!response.ok) {
-    throw new Error("Supabase REST " + table + " respondeu HTTP " + response.status + ": " + body.slice(0, 800));
-  }
-  const rows = body ? JSON.parse(body) : [];
-  if (!Array.isArray(rows)) throw new Error("Resposta inesperada ao consultar " + table + ".");
-  if (rows.length >= MAX_ROWS) {
-    throw new Error("A consulta de " + table + " atingiu o limite de segurança de " + MAX_ROWS + " linhas; auditoria interrompida para evitar cobertura parcial.");
-  }
-  return rows;
+  endpoint.searchParams.set("order", order);
+  return fetchAllAuditRows(endpoint.href, authHeaders());
 }
 
 function stripWhitespace(value) {

@@ -8,9 +8,46 @@ import {
   buildFallbackSourceRows,
   findMissingSourceQuestions,
   classifyMissingSourceQuestions,
-  getKnownOfficialAnswerKeyUrl
+  getKnownOfficialAnswerKeyUrl,
+  fetchAllAuditRows
 } from "./audit-question-bank-text-quality.mjs";
 import { selectAnswerKeySection } from "./automatic-official-exam-ingestion.mjs";
+
+test("paginação percorre todas as páginas respeitando o limite REST de 1000", async () => {
+  const requested = [];
+  const fetchImpl = async url => {
+    const parsed = new URL(url);
+    const offset = Number(parsed.searchParams.get("offset"));
+    const limit = Number(parsed.searchParams.get("limit"));
+    requested.push({ offset, limit });
+    const data = offset === 0
+      ? Array.from({ length: 1000 }, (_, index) => ({ id: index + 1 }))
+      : Array.from({ length: 37 }, (_, index) => ({ id: 1001 + index }));
+    return { ok: true, status: 200, text: async () => JSON.stringify(data.slice(0, limit)) };
+  };
+  const rows = await fetchAllAuditRows("https://example.test/rest/v1/study_questions", {}, {
+    fetchImpl, pageSize: 1000, maxRows: 5000
+  });
+  assert.equal(rows.length, 1037);
+  assert.deepEqual(requested, [{ offset: 0, limit: 1000 }, { offset: 1000, limit: 1000 }]);
+});
+
+test("paginação interrompe com erro explícito quando ultrapassa o limite de segurança", async () => {
+  const fetchImpl = async url => {
+    const parsed = new URL(url);
+    const offset = Number(parsed.searchParams.get("offset"));
+    const limit = Number(parsed.searchParams.get("limit"));
+    const data = offset === 0 ? [{ id: 1 }, { id: 2 }]
+      : offset === 2 ? [{ id: 3 }] : [{ id: 4 }];
+    return { ok: true, status: 200, text: async () => JSON.stringify(data.slice(0, limit)) };
+  };
+  await assert.rejects(
+    fetchAllAuditRows("https://example.test/rest/v1/study_questions", {}, {
+      fetchImpl, pageSize: 2, maxRows: 3
+    }),
+    /limite de segurança de 3 linhas/
+  );
+});
 
 test("identifica números de questões do PDF oficial ausentes no banco", () => {
   const parsed = [
