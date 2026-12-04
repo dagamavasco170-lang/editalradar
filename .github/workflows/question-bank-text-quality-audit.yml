@@ -36,6 +36,14 @@ jobs:
         with:
           node-version: 22
 
+      - name: Configurar Python para extração tabular estruturada
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências do extrator tabular
+        run: python -m pip install --disable-pip-version-check -r scripts/requirements-pdf-structure.txt
+
       - name: Instalar Poppler e OCR em português
         run: |
           sudo apt-get update
