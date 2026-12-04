@@ -376,7 +376,7 @@ export function isDefinitiveAnswerKey(linkSignal, pageText = "", notes = "") {
   const linkEvidence = normalizeDocumentLabel(linkSignal);
   const contextEvidence = normalizeDocumentLabel([pageText, notes].join(" "));
   const preliminary = /\b(preliminar|provisorio|rascunho)\b/;
-  const definitive = /\b(definitivo|definitiva|final|pos recurso|apos recurso|resultado dos recursos)\b/;
+  const definitive = /\b(definitiv[oa]s?|finals?|pos recurso|apos recurso|resultado dos recursos)\b/;
 
   // O rótulo do próprio arquivo é a evidência mais específica. Notas genéricas
   // sobre etapas preliminares do concurso não anulam um PDF explicitamente final.
