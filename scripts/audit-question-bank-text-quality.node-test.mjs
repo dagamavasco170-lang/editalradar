@@ -506,13 +506,13 @@ test("seleciona exclusivamente seção oficial por cargo, tipo e turno", () => {
 
 test("parser FGV interpreta pares em linhas isoladas e asterisco como questão anulada", () => {
   const buildRows = (count, annulledNumbers) => Array.from({ length: count }, (_, index) =>
-    (index + 1) + "\\n" + (annulledNumbers.includes(index + 1) ? "*" : "B")
-  ).join("\\n");
+    (index + 1) + "\n" + (annulledNumbers.includes(index + 1) ? "*" : "B")
+  ).join("\n");
   const fixtures = [
-    { text: "Administração e Governança - 1\\n" + buildRows(70, [63]), expected: [63] },
-    { text: "Agente de Polícia Judiciária - 1 - Turno Tarde\\n" + buildRows(100, [49, 79]), expected: [49, 79] },
-    { text: "Analista de Controle Externo - Contas Públicas - 1 - Turno Manhã\\n" + buildRows(80, [7, 8, 41]), expected: [7, 8, 41] },
-    { text: "Bloco 1 - Seguridade Social: Saúde, Assistência Social e Previdência Social - TIPO 1\\n" + buildRows(70, [63]), expected: [63] }
+    { text: "Administração e Governança - 1\n" + buildRows(70, [63]), expected: [63] },
+    { text: "Agente de Polícia Judiciária - 1 - Turno Tarde\n" + buildRows(100, [49, 79]), expected: [49, 79] },
+    { text: "Analista de Controle Externo - Contas Públicas - 1 - Turno Manhã\n" + buildRows(80, [7, 8, 41]), expected: [7, 8, 41] },
+    { text: "Bloco 1 - Seguridade Social: Saúde, Assistência Social e Previdência Social - TIPO 1\n" + buildRows(70, [63]), expected: [63] }
   ];
   const expectedCounts = [70, 100, 80, 70];
   fixtures.forEach((fixture, index) => {
