@@ -1498,6 +1498,12 @@ export function shouldDiscoverOfficialCatalogSources(rows, filterValue = "") {
   return !allowed.every(url => localUrls.has(url));
 }
 
+export function rotateExamCandidates(exams, offset = 0) {
+  if (!Array.isArray(exams) || exams.length < 2) return Array.isArray(exams) ? [...exams] : [];
+  const normalizedOffset = ((Math.trunc(Number(offset) || 0) % exams.length) + exams.length) % exams.length;
+  return [...exams.slice(normalizedOffset), ...exams.slice(0, normalizedOffset)];
+}
+
 export function filterSourcesByConfiguredUrls(rows, filterValue = "") {
   const allowed = [...new Set(
     String(filterValue || "")
@@ -2786,7 +2792,22 @@ export async function runAutomaticOfficialExamIngestion({ mode = "dry-run", limi
         const { exams, keys } = resolveExamAndKeyLinks(record, expandedUniqueLinks, pageText);
         diagnostics.examCandidates = exams.length;
         diagnostics.definitiveAnswerKeyCandidates = keys.length;
-        for (const examLink of exams) {
+        const runNumber = Math.max(0, Number.parseInt(process.env.GITHUB_RUN_NUMBER || "0", 10) || 0);
+        const configuredOffset = process.env.EXAM_IMPORT_ROTATION_OFFSET;
+        const rotationOffset = configuredOffset == null || configuredOffset === ""
+          ? (runNumber * maxDocs) % Math.max(1, exams.length)
+          : Math.max(0, Number.parseInt(configuredOffset, 10) || 0) % Math.max(1, exams.length);
+        const rotatedExams = rotateExamCandidates(exams, rotationOffset);
+        const remainingCapacity = Math.max(0, maxDocs - report.documentsChecked);
+        const selectedExams = rotatedExams.slice(0, remainingCapacity);
+        diagnostics.rotation = {
+          strategy: "github_run_number_times_limit",
+          runNumber,
+          offset: rotationOffset,
+          selected: selectedExams.map(item => ({ label: item.label, url: item.url })),
+          deferred: rotatedExams.slice(selectedExams.length).map(item => ({ label: item.label, url: item.url }))
+        };
+        for (const examLink of selectedExams) {
           if (report.documentsChecked >= maxDocs) break;
           const keyLink = pairExamWithAnswerKey(examLink, keys, exams.length);
           if (!keyLink) {

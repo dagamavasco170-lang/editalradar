@@ -35,6 +35,7 @@ import {
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
+  rotateExamCandidates,
   shouldDiscoverOfficialCatalogSources,
   inferBoard,
   variantIdentity,
@@ -1496,4 +1497,28 @@ test("bloqueia aprovação automática quando a página contém contexto compart
   }, "a", "multiple_choice");
   assert.equal(result.approved, false);
   assert.equal(result.checks.noVisualDependency, false);
+});
+
+
+test("rotaciona cadernos deterministicamente entre execuções sem repetir sempre os primeiros", () => {
+  const exams = Array.from({ length: 12 }, (_, index) => ({ url: "https://example.org/prova-" + (index + 1) + ".pdf" }));
+  const first = rotateExamCandidates(exams, 3).slice(0, 3).map(item => item.url);
+  const second = rotateExamCandidates(exams, 6).slice(0, 3).map(item => item.url);
+  const third = rotateExamCandidates(exams, 9).slice(0, 3).map(item => item.url);
+  const fourth = rotateExamCandidates(exams, 0).slice(0, 3).map(item => item.url);
+  assert.equal(new Set([...first, ...second, ...third, ...fourth]).size, 12);
+  assert.deepEqual(rotateExamCandidates(exams, 15), rotateExamCandidates(exams, 3));
+  assert.deepEqual(rotateExamCandidates(exams, -1).map(item => item.url), [
+    "https://example.org/prova-12.pdf",
+    ...exams.slice(0, 11).map(item => item.url)
+  ]);
+});
+
+test("rotação preserva listas vazias, unitárias e não modifica o array original", () => {
+  assert.deepEqual(rotateExamCandidates([]), []);
+  const single = [{ url: "https://example.org/one.pdf" }];
+  assert.deepEqual(rotateExamCandidates(single, 4), single);
+  const exams = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  rotateExamCandidates(exams, 1);
+  assert.deepEqual(exams.map(item => item.id), [1, 2, 3]);
 });
