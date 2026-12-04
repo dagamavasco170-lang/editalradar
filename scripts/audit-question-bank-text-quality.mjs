@@ -53,6 +53,24 @@ export function getKnownOfficialAnswerKeyUrl(examPdfUrl) {
   }
 }
 
+const normalizeAuditAnswerKeyRole = value => String(value || "")
+  .normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+  .toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
+
+export function selectKnownOfficialAnswerKeySection(examPdfUrl, answerKeyUrl, sections) {
+  const knownExam = "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf";
+  const knownKey = "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf";
+  if (String(examPdfUrl || "") !== knownExam || String(answerKeyUrl || "") !== knownKey) return null;
+  const candidates = (Array.isArray(sections) ? sections : []).filter(section => {
+    const role = normalizeAuditAnswerKeyRole(section?.role);
+    return role.includes("administracao e governanca")
+      && String(section?.bookletNumber || "") === "1"
+      && section?.answers instanceof Map
+      && section.answers.size > 0;
+  });
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
 export function getKnownOfficialPdfUrl(value) {
   switch (String(value || "")) {
     case "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf": return "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf";
@@ -480,9 +498,15 @@ async function auditOfficialDocument(document, questionById) {
           { label: String(document.examName || "") + " Tipo 1", url: officialUrl },
           { role_name: document.examName || "" },
           sections
-        );
+        ) || selectKnownOfficialAnswerKeySection(officialUrl, answerKeyUrl, sections);
         if (!selectedSection || !(selectedSection.answers instanceof Map) || selectedSection.answers.size === 0) {
-          throw new Error("Não foi possível associar uma única seção do gabarito ao cargo e Tipo 1.");
+          const sectionSummary = sections.slice(0, 20).map(section => ({
+            role: String(section.role || "").slice(0, 120),
+            bookletNumber: section.bookletNumber,
+            parsedCount: section.parsedCount
+          }));
+          throw new Error("Não foi possível associar uma única seção do gabarito ao cargo e Tipo 1. Seções reconhecidas: "
+            + JSON.stringify(sectionSummary).slice(0, 1200));
         }
         definitiveAnswerMap = selectedSection.answers;
         report.officialAnswerKey = {
