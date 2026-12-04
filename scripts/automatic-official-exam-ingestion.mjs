@@ -1977,10 +1977,6 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       topic: record.topic || "Provas anteriores",
       role_name: record.role_name || "",
       question_format: questionFormat,
-      // The exact matched answer-key section is the authoritative upper bound
-      // for question numbering; never infer a cap from OCR or from another exam.
-      max_question_number: Math.max(0, ...[...parsedKey.answers.keys()]
-        .map(Number).filter(number => Number.isInteger(number) && number > 0)),
       source_url: record.source_url,
       exam_pdf_url: proof.url,
       rights_basis: "official_publication",
@@ -1988,45 +1984,6 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       source_terms_url: null,
       source_restrictions: ""
     };
-    stage = diagnostic.stage = "extract_exam_pdf";
-    // Reexecute o OCR pelo extrator do manifesto, que contém recuperação estrutural por recorte de colunas. A primeira passagem continua disponível para análise visual, mas não pode contornar essa recuperação via preExtractedPages.
-    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
-    diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
-    diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
-    const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
-    diagnostic.spacingRepairs = [];
-    if (mode === "publish") {
-      // Política gratuita: a ingestão automática não chama modelos externos.
-      // Itens com espaçamento suspeito são mantidos fora do dataset e passam
-      // pelo fluxo de quarentena abaixo, sem tentar "corrigir" texto por Gemini/API.
-      const repairBatch = buildRadarAiSpacingRepairBatch(parsingDiagnostics);
-      for (const { diagnostic: candidateDiagnostic } of repairBatch) {
-        candidateDiagnostic.spacingRepairStatus = "quarantined_free_only";
-        diagnostic.spacingRepairs.push({
-          page: candidateDiagnostic.page,
-          questionNumber: candidateDiagnostic.questionNumber,
-          status: "quarantined",
-          reasons: ["external_ai_spacing_repair_disabled_free_only"]
-        });
-      }
-    }
-    diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : diagnostic.extractedQuestions;
-    const spacingQuarantineCandidates = collectSuspiciousSpacingQuestionPositions(parsingDiagnostics);
-    diagnostic.spacingQuarantineCandidates = spacingQuarantineCandidates;
-    diagnostic.spacingQuarantined = [];
-    // Candidate text is never copied into CI logs or persisted in the run report.
-    diagnostic.questionParsingDiagnostics = parsingDiagnostics.map(({ repairCandidate, ...entry }) => entry);
-    if (spacingQuarantineCandidates.length) {
-      // Espaçamento suspeito é sinal de revisão. Não despublicar registros
-      // existentes nem descartar a extração: preserve o candidato pendente.
-      diagnostic.spacingQuarantined = spacingQuarantineCandidates.map(candidate => ({
-        page: candidate.page,
-        questionNumber: candidate.questionNumber,
-        quarantined: false,
-        action: "preserved_for_human_review",
-        reasons: ["suspicious_word_spacing"]
-      }));
-    }
     stage = diagnostic.stage = "extract_answer_key";
     const keyExtraction = answerKeyOcrExtraction;
     diagnostic.answerKeyPages = Number(keyExtraction.pageCount) || (Array.isArray(keyExtraction?.pages) ? keyExtraction.pages.length : null);
@@ -2139,6 +2096,49 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         throw error;
       }
       parsedKey = parseOfficialAnswerKey(definitiveText, questionFormat);
+    }
+    // Parse the exact definitive answer-key section before extracting the booklet.
+    // Its highest question number is the only allowed upper bound for OCR markers.
+    metadata.max_question_number = Math.max(0, ...[...parsedKey.answers.keys()]
+      .map(Number).filter(number => Number.isInteger(number) && number > 0));
+    stage = diagnostic.stage = "extract_exam_pdf";
+    // Reexecute o OCR pelo extrator do manifesto, que contém recuperação estrutural por recorte de colunas. A primeira passagem continua disponível para análise visual, mas não pode contornar essa recuperação via preExtractedPages.
+    const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
+    diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : 0;
+    diagnostic.extractionDiagnostics = Array.isArray(manifest?.extractionDiagnostics) ? manifest.extractionDiagnostics : [];
+    const parsingDiagnostics = Array.isArray(manifest?.questionParsingDiagnostics) ? manifest.questionParsingDiagnostics : [];
+    diagnostic.spacingRepairs = [];
+    if (mode === "publish") {
+      // Política gratuita: a ingestão automática não chama modelos externos.
+      // Itens com espaçamento suspeito são mantidos fora do dataset e passam
+      // pelo fluxo de quarentena abaixo, sem tentar "corrigir" texto por Gemini/API.
+      const repairBatch = buildRadarAiSpacingRepairBatch(parsingDiagnostics);
+      for (const { diagnostic: candidateDiagnostic } of repairBatch) {
+        candidateDiagnostic.spacingRepairStatus = "quarantined_free_only";
+        diagnostic.spacingRepairs.push({
+          page: candidateDiagnostic.page,
+          questionNumber: candidateDiagnostic.questionNumber,
+          status: "quarantined",
+          reasons: ["external_ai_spacing_repair_disabled_free_only"]
+        });
+      }
+    }
+    diagnostic.extractedQuestions = Array.isArray(manifest?.imports) ? manifest.imports.length : diagnostic.extractedQuestions;
+    const spacingQuarantineCandidates = collectSuspiciousSpacingQuestionPositions(parsingDiagnostics);
+    diagnostic.spacingQuarantineCandidates = spacingQuarantineCandidates;
+    diagnostic.spacingQuarantined = [];
+    // Candidate text is never copied into CI logs or persisted in the run report.
+    diagnostic.questionParsingDiagnostics = parsingDiagnostics.map(({ repairCandidate, ...entry }) => entry);
+    if (spacingQuarantineCandidates.length) {
+      // Espaçamento suspeito é sinal de revisão. Não despublicar registros
+      // existentes nem descartar a extração: preserve o candidato pendente.
+      diagnostic.spacingQuarantined = spacingQuarantineCandidates.map(candidate => ({
+        page: candidate.page,
+        questionNumber: candidate.questionNumber,
+        quarantined: false,
+        action: "preserved_for_human_review",
+        reasons: ["suspicious_word_spacing"]
+      }));
     }
     if (structuredAnswerKey) {
       if (!parsedKey.selectedSection) throw new Error("A extração tabular do gabarito exige associação inequívoca a cargo/caderno; nenhuma seção única foi selecionada.");
