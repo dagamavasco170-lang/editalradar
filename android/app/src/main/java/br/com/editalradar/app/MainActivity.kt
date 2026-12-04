@@ -2,6 +2,11 @@ package br.com.editalradar.app
 
 import android.Manifest
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.ComposeView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
@@ -44,6 +49,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -80,7 +86,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var webViewAssetLoader: WebViewAssetLoader? = null
     private lateinit var webViewBackCallback: OnBackPressedCallback
-    private lateinit var contentRoot: LinearLayout
+    private lateinit var contentRoot: FrameLayout
     private lateinit var nativeHeaderState: NativeHeaderState
     private lateinit var appUpdateManager: AppUpdateManager
     private var availableUpdate: AppUpdateRelease? = null
@@ -146,18 +152,42 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
-        }
-        contentRoot = root
         nativeHeaderState = NativeHeaderState()
+        contentRoot = FrameLayout(this).apply {
+            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+        }
 
         webView = WebView(this).apply {
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
-        root.setOnApplyWindowInsetsListener { view, insets ->
+        contentRoot.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        // Compose passa a controlar a hierarquia da tela; a WebView continua isolada
+        // em um contêiner substituível até que cada fluxo legado seja portado.
+        val composeRoot = ComposeView(this).apply {
+            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+            setContent {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    EditalRadarNativeHeader(
+                        state = nativeHeaderState,
+                        onRetry = { retryCurrentPage() },
+                        onUpdate = { checkForUpdates(manual = true) }
+                    )
+                    AndroidView(
+                        factory = { contentRoot },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
+            }
+        }
+        composeRoot.setOnApplyWindowInsetsListener { view, insets ->
             // O teclado usa SOFT_INPUT_ADJUST_RESIZE; não somar IME ao padding de barras.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val safeInsets = insets.getInsets(
@@ -173,19 +203,7 @@ class MainActivity : ComponentActivity() {
             }
             insets
         }
-
-        val composeHeader = ComposeView(this).apply {
-            setContent {
-                EditalRadarNativeHeader(
-                    state = nativeHeaderState,
-                    onRetry = { retryCurrentPage() },
-                    onUpdate = { checkForUpdates(manual = true) }
-                )
-            }
-        }
-        root.addView(composeHeader, LinearLayout.LayoutParams(-1, -2))
-        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        setContentView(composeRoot)
     }
     private fun maybeCheckForUpdates() {
         if (!isInternetAvailable()) return
@@ -735,7 +753,7 @@ class MainActivity : ComponentActivity() {
         webView = replacement
         webPageReady = false
         updateWebViewBackNavigation(canGoBack = false)
-        val layoutParams = oldLayoutParams ?: LinearLayout.LayoutParams(-1, 0, 1f)
+        val layoutParams = oldLayoutParams ?: FrameLayout.LayoutParams(-1, -1)
         val insertionIndex = if (oldIndex >= 0) {
             oldIndex.coerceIn(0, container.childCount)
         } else {
