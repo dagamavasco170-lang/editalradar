@@ -207,7 +207,7 @@ export function measureTextSpacing(value) {
   };
 }
 
-export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice") {
+export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice", { maxQuestionNumber = null } = {}) {
   const valid = (Array.isArray(candidates) ? candidates : [])
     .filter(candidate => candidate && typeof candidate.text === "string")
     .map(candidate => {
@@ -219,7 +219,7 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
       const parsed = parseExamPages(
         [{ page: 1, text: textForStructure }],
         "0".repeat(64),
-        { questionFormat, diagnostics }
+        { questionFormat, maxQuestionNumber, diagnostics }
       );
       const optionCount = parsed.reduce((sum, question) => sum + (question.options?.length || 0), 0);
       return { ...candidate, text: textForStructure, rawText: candidate.text, structuralQuestionCount: parsed.length, structuralOptionCount: optionCount };
@@ -642,7 +642,7 @@ function isTitleLikeSectionHeading(value) {
   return titleLike >= Math.ceil(words.length * 0.6);
 }
 
-function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice") {
+function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionFormat = "multiple_choice", maxQuestionNumber = null) {
   if (!isTitleLikeSectionHeading(lines[index])) return false;
 
   // A section label is only discarded after at least four alternatives have been
@@ -652,13 +652,16 @@ function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionForm
     const candidate = String(lines[next] || "").trim();
     if (!candidate) continue;
     const start = parseQuestionStart(candidate, questionFormat);
+    if (start?.number > 0 && Number.isInteger(Number(maxQuestionNumber)) && Number(maxQuestionNumber) > 0
+      && Number(start.number) > Number(maxQuestionNumber)) continue;
     if (start?.number > 0) {
       if (start.style === "bare_multiple_choice"
         && !hasQuestionOptionSequenceAfterNumber(lines, next, {
           questionFormat,
           allowNumberedMultipleChoice: true,
           allowBareOptions: true,
-          currentQuestionNumber: start.number
+          currentQuestionNumber: start.number,
+          maxQuestionNumber
         })) return false;
       return true;
     }
@@ -667,14 +670,16 @@ function isStandaloneSectionHeadingBeforeNextQuestion(lines, index, questionForm
   return false;
 }
 
-function parseQuestionStartAfterSectionHeading(lines, index, questionFormat, currentQuestionNumber) {
+function parseQuestionStartAfterSectionHeading(lines, index, questionFormat, currentQuestionNumber, maxQuestionNumber = null) {
   const line = String(lines[index] || "").trim().replace(/\s+/g, " ");
   const marker = /\s+(0*\d{1,3})\s+(\S.*)$/gu;
   let match;
   while ((match = marker.exec(line))) {
     const heading = line.slice(0, match.index).trim();
     const number = Number(match[1]);
-    if (number <= Number(currentQuestionNumber) || !isTitleLikeSectionHeading(heading)) continue;
+    if (number <= Number(currentQuestionNumber)
+      || (Number.isInteger(Number(maxQuestionNumber)) && Number(maxQuestionNumber) > 0 && number > Number(maxQuestionNumber))
+      || !isTitleLikeSectionHeading(heading)) continue;
 
     // A page section heading and the next FGV question marker can be merged
     // into one OCR line. Reconstruct only the numeric boundary after a
@@ -685,7 +690,8 @@ function parseQuestionStartAfterSectionHeading(lines, index, questionFormat, cur
       questionFormat,
       allowNumberedMultipleChoice: true,
       allowBareOptions: true,
-      currentQuestionNumber: number
+      currentQuestionNumber: number,
+      maxQuestionNumber
     })) continue;
     return { ...candidate, style: "bare_multiple_choice" };
   }
@@ -700,13 +706,16 @@ function parseBareOption(line) {
 function hasFollowingBareOptionSequence(lines, startIndex, {
   questionFormat = "multiple_choice",
   allowNumberedMultipleChoice = true,
-  allowBareOptions = true
+  allowBareOptions = true,
+  maxQuestionNumber = null
 } = {}) {
   let expected = "b";
   let matched = 0;
   const end = Math.min(lines.length, startIndex + MAX_BARE_QUESTION_LOOKAHEAD_LINES + 1);
   for (let index = startIndex + 1; index < end; index += 1) {
     const nextStart = parseQuestionStart(lines[index], questionFormat);
+    if (nextStart && Number.isInteger(Number(maxQuestionNumber)) && Number(maxQuestionNumber) > 0
+      && Number(nextStart.number) > Number(maxQuestionNumber)) continue;
     if (nextStart && (allowNumberedMultipleChoice || nextStart.style !== "multiple_choice")) break;
     const option = parseOption(lines[index]) || (allowBareOptions ? parseBareOption(lines[index]) : null);
     if (!option || option.id !== expected) continue;
@@ -721,6 +730,8 @@ function hasQuestionOptionSequenceAfterNumber(lines, startIndex, options = {}) {
   const end = Math.min(lines.length, startIndex + MAX_BARE_QUESTION_LOOKAHEAD_LINES + 1);
   for (let index = startIndex + 1; index < end; index += 1) {
     const nextStart = parseQuestionStart(lines[index], options.questionFormat || "multiple_choice");
+    if (nextStart && Number.isInteger(Number(options.maxQuestionNumber)) && Number(options.maxQuestionNumber) > 0
+      && Number(nextStart.number) > Number(options.maxQuestionNumber)) continue;
     if (nextStart && (options.allowNumberedMultipleChoice !== false || nextStart.style !== "multiple_choice")) {
       // Exam booklets often contain enumerated statements inside a prompt
       // (for example 1., 2), 3.). For a bare FGV question marker, small
@@ -744,9 +755,13 @@ export function parseExamPages(pages, documentSha256, {
   allowNumberedMultipleChoice = true,
   allowBareOptions = true,
   diagnostics = null,
-  preserveRejectedCandidates = false
+  preserveRejectedCandidates = false,
+  maxQuestionNumber = null
 } = {}) {
   const parsed = [];
+  const boundedMaximumQuestionNumber = Number.isInteger(Number(maxQuestionNumber)) && Number(maxQuestionNumber) > 0
+    ? Number(maxQuestionNumber)
+    : null;
   const seenFingerprints = new Set();
   const seenQuestionNumbers = new Set();
   let current = null;
@@ -959,14 +974,28 @@ export function parseExamPages(pages, documentSha256, {
       if (discursiveSectionStarted) continue;
       if (current && current.options.length >= 4
         && String(current.options.at(-1)?.text || "").trim().length >= 4
-        && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat)) {
+        && isStandaloneSectionHeadingBeforeNextQuestion(lines, lineIndex, questionFormat, boundedMaximumQuestionNumber)) {
         continue;
       }
       let start = current && current.options.length >= 4
         && String(current.options.at(-1)?.text || "").trim().length >= 4
-        ? parseQuestionStartAfterSectionHeading(lines, lineIndex, questionFormat, current.number)
+        ? parseQuestionStartAfterSectionHeading(lines, lineIndex, questionFormat, current.number, boundedMaximumQuestionNumber)
         : null;
       if (!start) start = parseQuestionStart(line, questionFormat);
+
+      // The matched official answer-key section defines the maximum valid
+      // question number. Larger OCR markers may be numbers inside posters,
+      // tables, contact details, or other visual source material.
+      if (start && boundedMaximumQuestionNumber && Number(start.number) > boundedMaximumQuestionNumber) {
+        addDiagnostic({
+          page: pageNumber,
+          questionNumber: Number(start.number),
+          startStyle: start.style || "multiple_choice",
+          accepted: false,
+          rejectionReasons: ["question_number_exceeds_official_key_range"]
+        });
+        start = null;
+      }
 
       if (start?.style === "multiple_choice" && !allowNumberedMultipleChoice) {
         addDiagnostic({
@@ -987,7 +1016,8 @@ export function parseExamPages(pages, documentSha256, {
       if (start?.style === "bare_multiple_choice"
         && !hasQuestionOptionSequenceAfterNumber(lines, lineIndex, {
           questionFormat, allowNumberedMultipleChoice, allowBareOptions,
-          currentQuestionNumber: start.number
+          currentQuestionNumber: start.number,
+          maxQuestionNumber: boundedMaximumQuestionNumber
         })) {
         addDiagnostic({
           page: pageNumber,
@@ -1082,7 +1112,10 @@ export function parseExamPages(pages, documentSha256, {
         const expectedId = String.fromCharCode(97 + current.options.length);
         const firstBareSequence = current.options.length === 0
           && bareOption?.id === "a"
-          && hasFollowingBareOptionSequence(lines, lineIndex, { questionFormat, allowNumberedMultipleChoice, allowBareOptions });
+          && hasFollowingBareOptionSequence(lines, lineIndex, {
+            questionFormat, allowNumberedMultipleChoice, allowBareOptions,
+            maxQuestionNumber: boundedMaximumQuestionNumber
+          });
         const nextBareOption = current.options.length > 0 && bareOption?.id === expectedId;
         if (firstBareSequence || nextBareOption) option = bareOption;
       }
@@ -1207,14 +1240,14 @@ export function ocrPreservesQuestionStructure(
   originalPage,
   ocrText,
   questionFormat = "multiple_choice",
-  { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}
+  { allowNumberedMultipleChoice = true, allowBareOptions = true, maxQuestionNumber = null } = {}
 ) {
   const collect = text => {
     const diagnostics = [];
     const parsed = parseExamPages(
       [{ page: Number(originalPage.page), text: String(text || "") }],
       "0".repeat(64),
-      { questionFormat, allowNumberedMultipleChoice, allowBareOptions, diagnostics }
+      { questionFormat, allowNumberedMultipleChoice, allowBareOptions, maxQuestionNumber, diagnostics }
     );
     const counts = new Map();
     for (const item of diagnostics) {
@@ -1302,8 +1335,12 @@ export function reconcileColumnRecovery(originalText, recoveredText, parseOption
   };
 }
 
-export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", { allowNumberedMultipleChoice = true, allowBareOptions = true } = {}) {
-  const recoveryParseOptions = { questionFormat, allowNumberedMultipleChoice, allowBareOptions };
+export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice", {
+  allowNumberedMultipleChoice = true,
+  allowBareOptions = true,
+  maxQuestionNumber = null
+} = {}) {
+  const recoveryParseOptions = { questionFormat, allowNumberedMultipleChoice, allowBareOptions, maxQuestionNumber };
   // O PDF é usado apenas como origem para renderização. Todas as imagens são
   // criadas antes de qualquer OCR; a transcrição vem exclusivamente dessas imagens.
   const info = command("pdfinfo", [pdfPath]);
@@ -1398,14 +1435,14 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // Alta confiança só encerra quando também há estrutura reconhecida.
         for (const psm of [3, 6, 11]) {
           runOcrPass(psm);
-          const best = selectBestImageOcrPass(ocrCandidates, questionFormat);
+          const best = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
           if (best.meanConfidence >= 96 && best.words >= 20 && best.structuralQuestionCount > 0) break;
         }
-        let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+        let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         // Recuperação adicional quando o OCR geral não encontra questões ou tem baixa confiança.
         if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
           for (const psm of [4, 12]) runOcrPass(psm);
-          ocr = selectBestImageOcrPass(ocrCandidates, questionFormat);
+          ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         }
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
@@ -1418,7 +1455,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           columnRecoveryPages += 1;
           try {
             const cropCandidates = recoverPageByColumns(rendered.page);
-            const bestCrop = cropCandidates.length ? selectBestImageOcrPass(cropCandidates, questionFormat) : null;
+            const bestCrop = cropCandidates.length ? selectBestImageOcrPass(cropCandidates, questionFormat, recoveryParseOptions) : null;
             if (bestCrop?.text) {
               const reconciliation = reconcileColumnRecovery(ocr.text, bestCrop.text, recoveryParseOptions);
               ocrRecovery = {
@@ -1549,7 +1586,11 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
     : await extractPdfPages(
       safePdfPath,
       metadata.question_format || "multiple_choice",
-      { allowNumberedMultipleChoice, allowBareOptions }
+      {
+        allowNumberedMultipleChoice,
+        allowBareOptions,
+        maxQuestionNumber: metadata.max_question_number ?? metadata.expected_question_count
+      }
     );
   const { pages, warnings, extractionSelection } = extracted;
   if (!pages.length || pages.some((page, index) => Number(page.page) !== index + 1)) {
@@ -1561,7 +1602,8 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
     allowNumberedMultipleChoice,
     allowBareOptions,
     diagnostics: questionParsingDiagnostics,
-    preserveRejectedCandidates: true
+    preserveRejectedCandidates: true,
+    maxQuestionNumber: metadata.max_question_number ?? metadata.expected_question_count
   });
   if (!questions.length) {
     throw new Error("Nenhum candidato de questão foi identificado. O PDF e as páginas sem reconhecimento precisam de revisão assistida.");
