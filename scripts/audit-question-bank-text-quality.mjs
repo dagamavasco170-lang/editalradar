@@ -881,6 +881,23 @@ async function fetchOfficialQuestionData() {
   return { questions, questionById, imports, groupedImports: groupDocuments(imports) };
 }
 
+async function mapWithConcurrency(items, concurrency, mapper) {
+  if (!Array.isArray(items) || !Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error("Parâmetros de concorrência da auditoria inválidos.");
+  }
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await mapper(items[index], index);
+    }
+  }));
+  return results;
+}
+
 export async function auditQuestionRecords(questions, importRows, { auditDocument = auditOfficialDocument } = {}) {
   const questionById = new Map(questions.map(question => [String(question.id), question]));
   const fallbackRows = buildFallbackSourceRows(questions, importRows);
@@ -897,8 +914,17 @@ export async function auditQuestionRecords(questions, importRows, { auditDocumen
   let manualReviewQuestions = 0;
   const manualReviewReportedQuestionIds = new Set();
   const whitespaceQuestionIds = new Set();
-  for (const document of documents) {
-    const audited = await auditDocument(document, questionById);
+  // PDFs são pesados (renderização + OCR + extração tabular). Dois workers
+  // reduzem o tempo total sem abrir dezenas de imagens/processos simultaneamente.
+  // mapWithConcurrency mantém os resultados na ordem original dos documentos.
+  const auditedDocuments = await mapWithConcurrency(
+    documents,
+    2,
+    document => auditDocument(document, questionById)
+  );
+  for (let index = 0; index < documents.length; index += 1) {
+    const document = documents[index];
+    const audited = auditedDocuments[index];
     documentReports.push(audited.report);
     sourceMatchedQuestions += Number(audited.report.sourceMatchedQuestions) || 0;
     manualReviewQuestions += Number(audited.report.manualReviews) || 0;
