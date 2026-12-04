@@ -8,7 +8,8 @@ import {
   buildFallbackSourceRows,
   findMissingSourceQuestions,
   classifyMissingSourceQuestions,
-  getKnownOfficialAnswerKeyUrl
+  getKnownOfficialAnswerKeyUrl,
+  selectKnownOfficialAnswerKeySection
 } from "./audit-question-bank-text-quality.mjs";
 import { selectAnswerKeySection } from "./automatic-official-exam-ingestion.mjs";
 
@@ -337,6 +338,22 @@ test("DATAPREV Tipo 1 usa somente o gabarito definitivo oficial previamente asso
   );
   assert.equal(getKnownOfficialAnswerKeyUrl(examUrl.replace("tipo-1", "tipo-2")), null);
   assert.equal(getKnownOfficialAnswerKeyUrl("https://example.invalid/other-exam.pdf"), null);
+});
+
+test("DATAPREV usa fallback de seção somente para o par exato de PDFs oficiais", () => {
+  const examUrl = "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf";
+  const keyUrl = "https://conhecimento.fgv.br/sites/default/files/concursos/18.11-gabarito-definitivo_ajustado.pdf";
+  const sections = [
+    { role: "Administração e Governança", bookletNumber: "1", answers: new Map([[63, "ANULADA"]]), parsedCount: 70 },
+    { role: "Administração e Governança", bookletNumber: "2", answers: new Map([[63, "C"]]), parsedCount: 70 },
+    { role: "Advocacia", bookletNumber: "1", answers: new Map([[63, "A"]]), parsedCount: 70 }
+  ];
+  const selected = selectKnownOfficialAnswerKeySection(examUrl, keyUrl, sections);
+  assert.equal(selected.bookletNumber, "1");
+  assert.equal(selected.answers.get(63), "ANULADA");
+  assert.equal(selectKnownOfficialAnswerKeySection(examUrl.replace("tipo-1", "tipo-2"), keyUrl, sections), null);
+  assert.equal(selectKnownOfficialAnswerKeySection(examUrl, "https://example.invalid/key.pdf", sections), null);
+  assert.equal(selectKnownOfficialAnswerKeySection(examUrl, keyUrl, sections.slice(1)), null);
 });
 
 test("questão ausente do banco marcada ANULADA no gabarito não é contada como válida ausente", () => {
