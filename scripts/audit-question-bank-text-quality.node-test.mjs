@@ -11,6 +11,8 @@ import {
   getKnownOfficialAnswerKeyUrl,
   selectKnownOfficialAnswerKeySection,
   selectManifestOfficialAnswerKeySection,
+  selectStructuredManifestAnswerKeySection,
+  buildStructuredOfficialAnswerMap,
   fetchAllAuditRows
 } from "./audit-question-bank-text-quality.mjs";
 import { selectAnswerKeySection, parseOfficialAnswerKeyVariants } from "./automatic-official-exam-ingestion.mjs";
@@ -504,4 +506,62 @@ test("parser FGV interpreta pares em linhas isoladas e asterisco como questão a
     for (const number of fixture.expected) assert.equal(sections[0].answers.get(number), "ANULADA");
     assert.equal(sections[0].answers.get(1), "B");
   });
+});
+
+
+test("extrator tabular seleciona apenas a seção DATAPREV única, completa e sem ambiguidades", async () => {
+  const exam = "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf";
+  const mappings = Array.from({ length: 70 }, (_, index) => ({
+    questionNumber: index + 1,
+    normalizedAnswer: index === 12 ? "ANULADA" : ["A", "B", "C", "D", "E"][index % 5]
+  }));
+  const section = {
+    role: "Administração e Governança",
+    bookletNumber: "1",
+    eligibleForParsing: true,
+    mappingCount: 70,
+    mappings,
+    pageNumbers: [1, 2, 3],
+    tableIds: ["table-1"],
+    duplicateNumbers: [],
+    conflictingNumbers: [],
+    ambiguityReasons: []
+  };
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [section]), section);
+  const answerMap = buildStructuredOfficialAnswerMap(section);
+  assert.equal(answerMap.size, 70);
+  assert.equal(answerMap.get(13), "ANULADA");
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [{ ...section, mappingCount: 69 }]), null);
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [{ ...section, ambiguityReasons: ["ambiguous_table"] }]), null);
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [section, section]), null);
+});
+
+test("extrator tabular exige cargo, tipo e turno exatos para TCE-PE", async () => {
+  const exam = "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf";
+  const section = {
+    role: "Analista de Controle Externo - Contas Públicas",
+    bookletNumber: "1",
+    shift: "Manhã",
+    eligibleForParsing: true,
+    mappingCount: 80,
+    mappings: Array.from({ length: 80 }, (_, index) => ({ questionNumber: index + 1, normalizedAnswer: "A" })),
+    pageNumbers: [1, 2],
+    tableIds: ["tce-1"],
+    duplicateNumbers: [],
+    conflictingNumbers: [],
+    ambiguityReasons: []
+  };
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [section]), section);
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [{ ...section, shift: "Tarde" }]), null);
+  assert.equal(selectStructuredManifestAnswerKeySection(exam, [{ ...section, mappings: section.mappings.slice(0, 79) }]), null);
+});
+
+test("mapa tabular rejeita número duplicado, resposta inválida ou quantidade divergente", async () => {
+  assert.equal(buildStructuredOfficialAnswerMap({ mappingCount: 2, mappings: [
+    { questionNumber: 1, normalizedAnswer: "A" },
+    { questionNumber: 1, normalizedAnswer: "B" }
+  ] }), null);
+  assert.equal(buildStructuredOfficialAnswerMap({ mappingCount: 1, mappings: [
+    { questionNumber: 1, normalizedAnswer: "?" }
+  ] }), null);
 });

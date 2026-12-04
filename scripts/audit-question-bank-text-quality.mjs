@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { constants as fsConstants, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, open, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -109,6 +110,58 @@ export function selectManifestOfficialAnswerKeySection(examPdfUrl, sections) {
     && (!Array.isArray(section.conflicts) || section.conflicts.length === 0)
   );
   return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function selectStructuredManifestAnswerKeySection(examPdfUrl, sections) {
+  const metadata = getOfficialExamSourceMetadata(examPdfUrl);
+  const target = String(metadata?.answer_key_section || "").trim();
+  const expectedCount = Number(metadata?.answer_key_expected_count);
+  if (!target || !Number.isInteger(expectedCount) || expectedCount < 5 || !Array.isArray(sections)) return null;
+
+  let targetRole = "";
+  let targetBooklet = "";
+  let targetShift = "";
+  let match = target.match(/^(.+?)\s*-\s*(\d{1,2})\s*-\s*turno\s+([\p{L}]+)$/iu);
+  if (match) {
+    targetRole = match[1];
+    targetBooklet = String(Number(match[2]));
+    targetShift = normalizeAuditAnswerKeyRole(match[3]);
+  } else {
+    match = target.match(/^(.+?)\s*-\s*(?:tipo\s*)?(\d{1,2})$/iu);
+    if (!match) return null;
+    targetRole = match[1];
+    targetBooklet = String(Number(match[2]));
+  }
+
+  const normalizedRole = normalizeAuditAnswerKeyRole(targetRole);
+  const candidates = sections.filter(section =>
+    normalizeAuditAnswerKeyRole(section?.role) === normalizedRole
+    && String(Number(section?.bookletNumber)) === targetBooklet
+    && (!targetShift || normalizeAuditAnswerKeyRole(section?.shift) === targetShift)
+    && section?.eligibleForParsing === true
+    && Array.isArray(section.mappings)
+    && section.mappings.length === expectedCount
+    && Number(section.mappingCount) === expectedCount
+    && (!Array.isArray(section.duplicateNumbers) || section.duplicateNumbers.length === 0)
+    && (!Array.isArray(section.conflictingNumbers) || section.conflictingNumbers.length === 0)
+    && (!Array.isArray(section.ambiguityReasons) || section.ambiguityReasons.length === 0)
+    && Array.isArray(section.pageNumbers)
+    && section.pageNumbers.length > 0
+  );
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function buildStructuredOfficialAnswerMap(section) {
+  if (!section || !Array.isArray(section.mappings) || !section.mappings.length) return null;
+  const answers = new Map();
+  for (const mapping of section.mappings) {
+    const number = Number(mapping?.questionNumber);
+    const answer = String(mapping?.normalizedAnswer || "").trim().toUpperCase();
+    if (!Number.isInteger(number) || number < 1 || number > 300
+      || !/^(?:[A-F]|ANULADA)$/u.test(answer) || answers.has(number)) return null;
+    answers.set(number, answer);
+  }
+  return answers.size === Number(section.mappingCount) ? answers : null;
 }
 
 export function getKnownOfficialPdfUrl(value) {
@@ -573,13 +626,66 @@ async function auditOfficialDocument(document, questionById) {
           throw new Error("O conteúdo e o rótulo não confirmaram o caráter definitivo do gabarito.");
         }
         const sections = parseOfficialAnswerKeyVariants(answerKeyText, "multiple_choice");
-        const selectedSection = getOfficialExamSourceMetadata(officialUrl)
-          ? selectManifestOfficialAnswerKeySection(officialUrl, sections)
-          : selectAnswerKeySection(
-            { label: String(document.examName || "") + " Tipo 1", url: officialUrl },
-            { role_name: document.examName || "" },
-            sections
-          ) || selectKnownOfficialAnswerKeySection(officialUrl, answerKeyUrl, sections);
+        let structuredDiagnostic = null;
+        let structuredSection = null;
+        const sourceMetadata = getOfficialExamSourceMetadata(officialUrl);
+        if (Number(sourceMetadata?.answer_key_expected_count) >= 5) {
+          try {
+            const structuredOutputPath = path.join(answerKeyDirectory, "structured-answer-key.json");
+            execFileSync("python3", [
+              new URL("./structured_answer_key_extractor.py", import.meta.url).pathname,
+              "--pdf", answerKeyPath,
+              "--output", structuredOutputPath,
+              "--question-format", "multiple_choice"
+            ], { encoding: "utf8", timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+            const structuredExtraction = JSON.parse(readFileSync(structuredOutputPath, "utf8"));
+            if (structuredExtraction?.source?.sha256 !== answerKeyHash) {
+              throw new Error("SHA-256 do extrator tabular diverge do PDF oficial baixado.");
+            }
+            structuredSection = selectStructuredManifestAnswerKeySection(officialUrl, structuredExtraction.sections);
+            structuredDiagnostic = {
+              extractor: structuredExtraction.extractor,
+              nativeTextPages: structuredExtraction.diagnostics?.nativeTextPages ?? 0,
+              tablesFound: structuredExtraction.diagnostics?.tablesFound ?? 0,
+              sectionsFound: structuredExtraction.diagnostics?.sectionsFound ?? 0,
+              mappableAnswers: structuredExtraction.diagnostics?.mappableAnswers ?? 0,
+              selectedSection: structuredSection ? {
+                role: structuredSection.role,
+                bookletNumber: structuredSection.bookletNumber,
+                shift: structuredSection.shift || "",
+                mappingCount: structuredSection.mappingCount,
+                pageNumbers: structuredSection.pageNumbers,
+                tableIds: structuredSection.tableIds
+              } : null
+            };
+          } catch (structuredError) {
+            structuredDiagnostic = { error: String(structuredError?.message || structuredError).slice(0, 1000) };
+          }
+        }
+        let selectedSection = null;
+        if (structuredSection) {
+          const structuredAnswers = buildStructuredOfficialAnswerMap(structuredSection);
+          if (structuredAnswers) {
+            selectedSection = {
+              role: structuredSection.role,
+              bookletNumber: structuredSection.bookletNumber,
+              shift: structuredSection.shift,
+              answers: structuredAnswers,
+              parsedCount: structuredAnswers.size,
+              conflicts: [],
+              extractionMethod: "pdfplumber-camelot-native-table-v1"
+            };
+          }
+        }
+        if (!selectedSection) {
+          selectedSection = sourceMetadata
+            ? selectManifestOfficialAnswerKeySection(officialUrl, sections)
+            : selectAnswerKeySection(
+              { label: String(document.examName || "") + " Tipo 1", url: officialUrl },
+              { role_name: document.examName || "" },
+              sections
+            ) || selectKnownOfficialAnswerKeySection(officialUrl, answerKeyUrl, sections);
+        }
         if (!selectedSection || !(selectedSection.answers instanceof Map) || selectedSection.answers.size === 0) {
           const sectionSummary = sections.slice(0, 12).map(section => ({
             role: String(section.role || "").slice(0, 120),
@@ -589,7 +695,7 @@ async function auditOfficialDocument(document, questionById) {
             sampleLines: (section.sampleLines || []).slice(0, 8)
           }));
           throw new Error("Não foi possível associar uma única seção do gabarito ao cargo e Tipo 1. Diagnóstico OCR por seção: "
-            + JSON.stringify(sectionSummary).slice(0, 3200));
+            + JSON.stringify({ sections: sectionSummary, structuredDiagnostic }).slice(0, 4200));
         }
         definitiveAnswerMap = selectedSection.answers;
         report.officialAnswerKey = {
@@ -598,7 +704,9 @@ async function auditOfficialDocument(document, questionById) {
           sha256: answerKeyHash,
           selectedRole: selectedSection.role,
           bookletNumber: selectedSection.bookletNumber,
-          parsedAnswers: selectedSection.parsedCount
+          parsedAnswers: selectedSection.parsedCount,
+          extractionMethod: selectedSection.extractionMethod || "text-line-parser",
+          ...(structuredDiagnostic ? { structuredDiagnostic } : {})
         };
       } catch (answerKeyError) {
         report.officialAnswerKey = {

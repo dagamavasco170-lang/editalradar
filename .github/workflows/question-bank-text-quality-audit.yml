@@ -10,6 +10,9 @@ on:
       - "scripts/question-audit-eval.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
       - "scripts/automatic-official-exam-ingestion.mjs"
+      - "scripts/structured_answer_key_extractor.py"
+      - "scripts/requirements-pdf-structure.txt"
+      - "scripts/official-exam-sources.json"
       - ".github/workflows/question-bank-text-quality-audit.yml"
 
 permissions:
@@ -35,6 +38,14 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
+
+      - name: Configurar Python para extração tabular estruturada
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências do extrator tabular
+        run: python -m pip install --disable-pip-version-check -r scripts/requirements-pdf-structure.txt
 
       - name: Instalar Poppler e OCR em português
         run: |
