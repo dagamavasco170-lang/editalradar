@@ -1522,3 +1522,18 @@ test("rotação preserva listas vazias, unitárias e não modifica o array origi
   rotateExamCandidates(exams, 1);
   assert.deepEqual(exams.map(item => item.id), [1, 2, 3]);
 });
+
+
+test("fontes marcadas audit_only nunca entram na ingestão nem em staging/publicação", () => {
+  const auditOnlySource = {
+    audit_only: true,
+    source_url: "https://conhecimento.fgv.br/concursos/pcpr26",
+    question_reuse_status: "approved",
+    question_reuse_basis: "official_publication",
+    published: true
+  };
+  for (const mode of ["dry-run", "stage", "publish"]) {
+    assert.equal(isSourceEligibleForMode(auditOnlySource, mode), false);
+  }
+  assert.equal(isSourceEligibleForMode({ source_url: "https://conhecimento.fgv.br/concursos/pcpr26" }, "dry-run"), true);
+});
