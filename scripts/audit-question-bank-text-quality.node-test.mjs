@@ -10,9 +10,10 @@ import {
   classifyMissingSourceQuestions,
   getKnownOfficialAnswerKeyUrl,
   selectKnownOfficialAnswerKeySection,
+  selectManifestOfficialAnswerKeySection,
   fetchAllAuditRows
 } from "./audit-question-bank-text-quality.mjs";
-import { selectAnswerKeySection } from "./automatic-official-exam-ingestion.mjs";
+import { selectAnswerKeySection, parseOfficialAnswerKeyVariants } from "./automatic-official-exam-ingestion.mjs";
 
 test("paginação percorre todas as páginas respeitando o limite REST de 1000", async () => {
   const requested = [];
@@ -447,4 +448,77 @@ test("não associa seção de gabarito quando cargo ou tipo do caderno divergem"
     { role_name: "Outro Cargo" },
     sections
   ), null);
+});
+
+
+test("resolve gabaritos definitivos do manifesto para PCPR, TCE-PE, CPNU2 e DATAPREV", () => {
+  const urls = [
+    ["https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf", "gabaritos-definitivos-v3.pdf"],
+    ["https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-4.pdf", "gabaritos-definitivos-v3.pdf"],
+    ["https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-2.pdf", "gabaritos-definitivos-v3.pdf"],
+    ["https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf", "gabarito_definitivo_tce-pe_retificado-17.07.2026.pdf"],
+    ["https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf", "cpnu_gabarito_oficial_definitivo_retificado_21.11.2025.pdf"],
+    ["https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf", "18.11-gabarito-definitivo_ajustado.pdf"]
+  ];
+  for (const [examUrl, expectedFile] of urls) {
+    assert.equal(getKnownOfficialAnswerKeyUrl(examUrl).split("/").at(-1), expectedFile);
+  }
+  assert.equal(getKnownOfficialAnswerKeyUrl("https://example.invalid/unknown.pdf"), null);
+});
+
+test("seleciona exclusivamente seção oficial por cargo, tipo e turno", () => {
+  const cases = [
+    {
+      url: "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf",
+      role: "Agente de Polícia Judiciária", booklet: "1", shift: "Turno Tarde"
+    },
+    {
+      url: "https://conhecimento.fgv.br/sites/default/files/concursos/cns101-delegado-de-policia-cns101-tipo-4.pdf",
+      role: "Delegado de Polícia", booklet: "4", shift: "Turno Tarde"
+    },
+    {
+      url: "https://conhecimento.fgv.br/sites/default/files/concursos/cns301-papiloscopista-policial-cns301-tipo-2.pdf",
+      role: "Papiloscopista Policial", booklet: "2", shift: "Turno Tarde"
+    },
+    {
+      url: "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-controle-externo-contas-publicascns101-tipo-1.pdf",
+      role: "Analista de Controle Externo - Contas Públicas", booklet: "1", shift: "Manhã"
+    },
+    {
+      url: "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf",
+      role: "Bloco 1 - Seguridade Social: Saúde, Assistência Social e Previdência Social", booklet: "1", shift: ""
+    },
+    {
+      url: "https://conhecimento.fgv.br/sites/default/files/concursos/analista-de-tecnologia-da-informacao-administracao-e-governanca-cns011-tipo-1.pdf",
+      role: "Administração e Governança", booklet: "1", shift: ""
+    }
+  ];
+  for (const item of cases) {
+    const sections = [
+      { role: item.role, bookletNumber: item.booklet, shift: item.shift, answers: new Map([[1, "A"]]), conflicts: [] },
+      { role: item.role, bookletNumber: item.booklet === "1" ? "2" : "1", shift: item.shift, answers: new Map([[1, "B"]]), conflicts: [] }
+    ];
+    const selected = selectManifestOfficialAnswerKeySection(item.url, sections);
+    assert.equal(selected?.bookletNumber, item.booklet, item.url);
+    assert.equal(selectManifestOfficialAnswerKeySection(item.url, sections.slice(1)), null);
+  }
+});
+
+test("parser FGV interpreta pares em linhas isoladas e asterisco como questão anulada", () => {
+  const buildRows = count => Array.from({ length: count }, (_, index) =>
+    (index + 1) + "\\n" + ([49, 63, 79].includes(index + 1) ? "*" : "B")
+  ).join("\\n");
+  const fixtures = [
+    "Administração e Governança - 1\\n" + buildRows(70),
+    "Agente de Polícia Judiciária - 1 - Turno Tarde\\n" + buildRows(100),
+    "Analista de Controle Externo - Contas Públicas - 1 - Turno Manhã\\n" + buildRows(80),
+    "Bloco 1 - Seguridade Social: Saúde, Assistência Social e Previdência Social - TIPO 1\\n" + buildRows(70)
+  ];
+  const expected = [70, 100, 80, 70];
+  fixtures.forEach((fixture, index) => {
+    const sections = parseOfficialAnswerKeyVariants(fixture, "multiple_choice");
+    assert.equal(sections.length, 1);
+    assert.equal(sections[0].parsedCount, expected[index]);
+    assert.equal(sections[0].answers.get(63), "ANULADA");
+  });
 });
