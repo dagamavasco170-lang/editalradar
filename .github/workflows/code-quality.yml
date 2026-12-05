@@ -66,7 +66,8 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
-          npx --yes --package prettier@3.5.3 --package @prettier/plugin-xml@3.4.2 prettier --plugin @prettier/plugin-xml --check "${files[@]}"
+          npm install --no-save --no-package-lock --ignore-scripts prettier@3.5.3 @prettier/plugin-xml@3.4.2
+          ./node_modules/.bin/prettier --plugin @prettier/plugin-xml --check "${files[@]}"
 
       - name: Validate web manifests and XML documents
         shell: bash
