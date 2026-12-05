@@ -52,16 +52,33 @@ jobs:
           echo "base=$base" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/changed-files.txt"
 
-      - name: Validate JavaScript, TypeScript, JSON, CSS, HTML and Markdown formatting
+      - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML, XML, SVG and Markdown formatting
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml|xml|svg)$' "$RUNNER_TEMP/changed-files.txt" || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed files for Prettier."
             exit 0
           fi
-          npx --yes prettier@3.5.3 --check "${files[@]}"
+          npx --yes --package prettier@3.5.3 --package @prettier/plugin-xml@3.4.2 prettier --plugin @prettier/plugin-xml --check "${files[@]}"
+
+      - name: Validate web manifests and XML documents
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t manifests < <(grep -Ei '\.webmanifest$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t xml_files < <(grep -Ei '\.(xml|svg)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          for file in "${manifests[@]}"; do
+            python3 -m json.tool "$file" >/dev/null
+          done
+          python3 - "${xml_files[@]}" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          for path in sys.argv[1:]:
+              ET.parse(path)
+              print(f"Valid XML: {path}")
+          PY
 
       - name: Validate JavaScript syntax
         shell: bash
@@ -86,18 +103,26 @@ jobs:
           fi
           deno lint "${files[@]}"
           deno check --no-lock "${files[@]}"
-      - name: Validate Python lint and formatting
+      - name: Validate Python and Jupyter notebook lint and formatting
         shell: bash
         run: |
           set -euo pipefail
           mapfile -t files < <(grep -Ei '\.py$' "$RUNNER_TEMP/changed-files.txt" || true)
-          if (("${#files[@]}" == 0)); then
-            echo "No changed Python files."
+          mapfile -t notebooks < <(grep -Ei '\.ipynb$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0 && "${#notebooks[@]}" == 0)); then
+            echo "No changed Python files or notebooks."
             exit 0
           fi
-          python -m pip install --disable-pip-version-check ruff==0.11.8
-          ruff check --output-format=github "${files[@]}"
-          ruff format --check "${files[@]}"
+          python -m pip install --disable-pip-version-check ruff==0.11.8 nbqa==1.9.1 nbformat==5.10.4
+          if (("${#files[@]}" > 0)); then
+            ruff check --output-format=github "${files[@]}"
+            ruff format --check "${files[@]}"
+          fi
+          for notebook in "${notebooks[@]}"; do
+            python -m nbformat validate "$notebook"
+            nbqa ruff check "$notebook"
+            nbqa ruff format --check "$notebook"
+          done
 
       - name: Validate Kotlin formatting
         shell: bash
@@ -151,6 +176,18 @@ jobs:
           go_bin="$(go env GOPATH)/bin"
           export PATH="$go_bin:$PATH"
           actionlint -color
+
+      - name: Set up Gradle for changed Android sources
+        if: contains(join(fromJSON('["android/"]'), ','), 'android/')
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 8.11.1
+
+      - name: Compile and lint changed Android Kotlin, Gradle and resources
+        if: contains(join(fromJSON('["android/"]'), ','), 'android/')
+        working-directory: android
+        timeout-minutes: 20
+        run: gradle lintDebug --no-daemon --max-workers=2
 
       - name: Publish changed-file validation summary
         if: always()
