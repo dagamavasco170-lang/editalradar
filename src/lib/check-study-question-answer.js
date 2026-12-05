@@ -1,17 +1,9 @@
 function isValidAttemptId(value) {
-  if (typeof value !== "string") return false;
+  if (typeof value !== "string" || !/^[0-9a-f-]+$/i.test(value)) {
+    return false;
+  }
 
-  const parts = value.split("-");
-  const expectedLengths = [8, 4, 4, 4, 12];
-
-  return (
-    parts.length === expectedLengths.length &&
-    parts.every(
-      (part, index) =>
-        part.length === expectedLengths[index] &&
-        /^[0-9a-f]+$/i.test(part),
-    )
-  );
+  return value.split("-").map((segment) => segment.length).join("-") === "8-4-4-4-12";
 }
 
 function normalizeExplanation(value) {
