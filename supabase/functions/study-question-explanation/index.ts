@@ -1,9 +1,15 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { consumeStudyQuestionExplanationRateLimit } from "./rate-limit.js";
-import { isTutorQuestionEligibleByRights } from "../radar-ai-tutor/validation.js";
-import { mapReviewedOfficialQuestion } from "../../../src/radar-ai/official-question-db-adapter.js";
-import { buildOfficialQuestionContext } from "../../../src/radar-ai/official-question-context.js";
+import {
+  isTutorQuestionEligibleByRights,
+} from "../radar-ai-tutor/validation.js";
+import {
+  mapReviewedOfficialQuestion,
+} from "../../../src/radar-ai/official-question-db-adapter.js";
+import {
+  buildOfficialQuestionContext,
+} from "../../../src/radar-ai/official-question-context.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
