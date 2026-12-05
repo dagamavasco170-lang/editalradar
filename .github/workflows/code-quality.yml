@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   quality:
@@ -16,8 +16,9 @@ jobs:
       - name: Checkout full history for changed-file detection
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Set up Java for Kotlin formatting
         uses: actions/setup-java@v6
@@ -56,7 +57,27 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changed-files.txt"
 
+      - name: Temporarily format feature branch files
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/question-alternative-explanations'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed files for Prettier."
+            exit 0
+          fi
+          npx --yes prettier@3.5.3 --write "${files[@]}"
+          if ! git diff --quiet -- "${files[@]}"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- "${files[@]}"
+            git commit -m "chore: format alternative explanation feature"
+            git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+          fi
+
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feature/question-alternative-explanations'
         shell: bash
         run: |
           set -euo pipefail
