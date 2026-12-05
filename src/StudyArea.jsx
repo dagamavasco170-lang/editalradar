@@ -2310,7 +2310,11 @@ export default function StudyArea({
                     }
                     onClick={check}
                   >
-                    {generatingExplanation ? "Preparando explicação…" : checking ? "Corrigindo…" : "Conferir resposta"}
+                    {generatingExplanation
+                      ? "Preparando explicação…"
+                      : checking
+                        ? "Corrigindo…"
+                        : "Conferir resposta"}
                   </button>
                   <button
                     className="detail-btn"
