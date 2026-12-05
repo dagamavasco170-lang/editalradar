@@ -5,7 +5,9 @@ const url = process.env.SUPABASE_RATE_LIMIT_URL;
 const serviceKey = process.env.SUPABASE_RATE_LIMIT_SERVICE_KEY;
 
 if (!url || !serviceKey) {
-  throw new Error("Local Supabase rate-limit integration credentials are missing.");
+  throw new Error(
+    "Local Supabase rate-limit integration credentials are missing.",
+  );
 }
 
 const supabase = createClient(url, serviceKey, {
@@ -24,7 +26,11 @@ const responses = await Promise.all(
 );
 
 for (const response of responses) {
-  assert.equal(response.error, null, "rate-limit RPC must complete without errors");
+  assert.equal(
+    response.error,
+    null,
+    "rate-limit RPC must complete without errors",
+  );
 }
 
 const allowed = responses.filter((response) => response.data === true).length;
@@ -42,7 +48,11 @@ const followUp = await supabase.rpc(
   },
 );
 assert.equal(followUp.error, null);
-assert.equal(followUp.data, false, "a later request must remain blocked in the same window");
+assert.equal(
+  followUp.data,
+  false,
+  "a later request must remain blocked in the same window",
+);
 
 const otherUser = await supabase.rpc(
   "consume_study_question_explanation_rate_limit",
@@ -53,6 +63,12 @@ const otherUser = await supabase.rpc(
   },
 );
 assert.equal(otherUser.error, null);
-assert.equal(otherUser.data, true, "another user must have an independent budget");
+assert.equal(
+  otherUser.data,
+  true,
+  "another user must have an independent budget",
+);
 
-console.log("PASS · 24 concurrent RPC calls admitted exactly 8 requests for one user.");
+console.log(
+  "PASS · 24 concurrent RPC calls admitted exactly 8 requests for one user.",
+);
