@@ -79,7 +79,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '\\.ts      - name: Validate Python lint and formatting
+          mapfile -t files < <(grep -Ei '[.]ts$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed TypeScript files."
+            exit 0
+          fi
+          deno lint "${files[@]}"
+          deno check --no-lock "${files[@]}"
+      - name: Validate Python lint and formatting
         shell: bash
         run: |
           set -euo pipefail
