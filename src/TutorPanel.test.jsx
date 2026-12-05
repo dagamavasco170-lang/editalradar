@@ -31,6 +31,32 @@ function submitQuestion(invoke) {
 }
 
 describe("Professor IA panel", () => {
+  it("automatically requests an explanation for every alternative when opened from a question", async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      data: {
+        ...approved,
+        answer: {
+          ...approved.answer,
+          pedagogy: { alternatives: [
+            { option: "A", analysis: "A alternativa A não corresponde ao fundamento." },
+            { option: "B", analysis: "A alternativa B corresponde ao fundamento." },
+          ] },
+        },
+      },
+      error: null,
+    });
+    render(<TutorPanel question={question} authClient={{ functions: { invoke } }} userId="user-1" hasAttempt autoExplain />);
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledOnce());
+    expect(invoke.mock.calls[0][1].body).toMatchObject({
+      questionId: 42,
+      history: [],
+    });
+    expect(invoke.mock.calls[0][1].body.message).toContain("cada alternativa");
+    expect(await screen.findByText("A alternativa A não corresponde ao fundamento.")).toBeTruthy();
+    expect(screen.getByText("A alternativa B corresponde ao fundamento.")).toBeTruthy();
+  });
+
   it("requires authentication before allowing a question", () => {
     render(<TutorPanel question={question} authClient={null} userId={null} hasAttempt />);
     expect(screen.getByText(/Entre na sua conta/)).toBeTruthy();
