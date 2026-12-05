@@ -104,8 +104,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t source_files < <(grep -Ei '\\.(js|jsx|mjs|ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
-          mapfile -t typed_files < <(grep -Ei '\\.(ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t source_files < <(grep -Ei '\.(js|jsx|mjs|ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t typed_files < <(grep -Ei '\.(ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
           if (("${#source_files[@]}" > 0)); then
             deno lint "${source_files[@]}"
           else
