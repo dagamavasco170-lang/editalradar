@@ -20,17 +20,17 @@ describe("generateStudyQuestionExplanation", () => {
       },
       error: null,
     });
-    await expect(generateStudyQuestionExplanation({ functions: { invoke } }, "42"))
+    await expect(generateStudyQuestionExplanation({ functions: { invoke } }, "42", "123e4567-e89b-42d3-a456-426614174000"))
       .resolves.toMatchObject({ summary: "Resumo." });
     expect(invoke).toHaveBeenCalledWith("study-question-explanation", {
-      body: { questionId: 42 },
+      body: { questionId: 42, attemptId: "123e4567-e89b-42d3-a456-426614174000" },
     });
   });
 
   it("rejects invalid or incomplete generated responses", async () => {
     await expect(generateStudyQuestionExplanation({}, 42)).rejects.toThrow();
     const invoke = vi.fn().mockResolvedValue({ data: { generated: false }, error: null });
-    await expect(generateStudyQuestionExplanation({ functions: { invoke } }, 42))
+    await expect(generateStudyQuestionExplanation({ functions: { invoke } }, 42, "123e4567-e89b-42d3-a456-426614174000"))
       .rejects.toThrow("passou na validação");
   });
 
