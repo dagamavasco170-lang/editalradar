@@ -51,8 +51,7 @@ export async function checkDatabaseStudyQuestionAnswer(
 
   return {
     correct: data.correct,
-    explanation:
-      typeof data.explanation === "string" ? data.explanation : "",
+    explanation: typeof data.explanation === "string" ? data.explanation : "",
     replayed: data.replayed === true,
   };
 }
