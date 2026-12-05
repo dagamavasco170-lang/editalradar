@@ -57,19 +57,18 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changed-files.txt"
 
-      - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML, XML, SVG and Markdown formatting
+      - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml|xml|svg)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed files for Prettier."
             exit 0
           fi
-          npm install --no-save --no-package-lock --ignore-scripts prettier@3.5.3 @prettier/plugin-xml@3.4.2
-          ./node_modules/.bin/prettier --plugin @prettier/plugin-xml --check "${files[@]}"
+          npx --yes prettier@3.5.3 --check "${files[@]}"
 
-      - name: Validate web manifests and XML documents
+      - name: Validate web manifests and XML formatting
         shell: bash
         run: |
           set -euo pipefail
@@ -78,13 +77,17 @@ jobs:
           for file in "${manifests[@]}"; do
             python3 -m json.tool "$file" >/dev/null
           done
-          python3 - "${xml_files[@]}" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-          for path in sys.argv[1:]:
-              ET.parse(path)
-              print(f"Valid XML: {path}")
-          PY
+          if (("${#xml_files[@]}" > 0)); then
+            sudo apt-get update
+            sudo apt-get install --yes libxml2-utils
+            for file in "${xml_files[@]}"; do
+              xmllint --noout "$file"
+              formatted="$(mktemp)"
+              xmllint --format "$file" > "$formatted"
+              diff -u "$file" "$formatted"
+              rm -f "$formatted"
+            done
+          fi
 
       - name: Validate JavaScript syntax
         shell: bash
