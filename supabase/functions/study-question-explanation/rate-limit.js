@@ -6,15 +6,19 @@ export async function consumeStudyQuestionExplanationRateLimit(
   service,
   userId,
 ) {
-  const { data, error } = await service.rpc(
-    "consume_study_question_explanation_rate_limit",
-    {
-      p_user_id: userId,
-      p_limit: 8,
-      p_window_seconds: 60,
-    },
-  );
+  try {
+    const { data, error } = await service.rpc(
+      "consume_study_question_explanation_rate_limit",
+      {
+        p_user_id: userId,
+        p_limit: 8,
+        p_window_seconds: 60,
+      },
+    );
 
-  if (error) return { allowed: false, unavailable: true };
-  return { allowed: data === true, unavailable: false };
+    if (error) return { allowed: false, unavailable: true };
+    return { allowed: data === true, unavailable: false };
+  } catch {
+    return { allowed: false, unavailable: true };
+  }
 }
