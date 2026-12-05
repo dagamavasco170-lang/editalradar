@@ -629,7 +629,7 @@ test("parser rejeita marcador acima do intervalo oficial sem tratá-lo como ques
     "(B) Alternativa B com texto suficiente para ser identificada.",
     "(C) Alternativa C com texto suficiente para ser identificada.",
     "(D) Alternativa D com texto suficiente para ser identificada."
-  ].join("\\n") }];
+  ].join("\n") }];
   const diagnostics = [];
   const parsed = parseExamPages(pages, "fixture-out-of-range", {
     questionFormat: "multiple_choice",
