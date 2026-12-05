@@ -26,7 +26,7 @@ const candidate = {
 
 describe("grounded tutor response validation", () => {
   it("accepts a response with literal evidence and matching reference", () => {
-    expect(validateTutorCandidate(candidate, source).passed).toBe(true);
+    expect(validateTutorCandidate(candidate, source, ["A", "B"]).passed).toBe(true);
   });
 
   it("rejects fabricated evidence", () => {
@@ -44,6 +44,23 @@ describe("grounded tutor response validation", () => {
       references: [{ sourceId: source.id, title: "Fonte falsa", url: "https://example.com/fake.pdf" }],
     }, source);
     expect(result.issues).toContain("missing-matched-references");
+  });
+
+  it("rejects an explanation that omits or duplicates an alternative", () => {
+    const omitted = validateTutorCandidate({
+      ...candidate,
+      pedagogy: { ...candidate.pedagogy, alternatives: [candidate.pedagogy.alternatives[0]] },
+    }, source, ["A", "B"]);
+    expect(omitted.issues).toContain("incomplete-alternative-analysis");
+
+    const duplicated = validateTutorCandidate({
+      ...candidate,
+      pedagogy: { ...candidate.pedagogy, alternatives: [
+        candidate.pedagogy.alternatives[0],
+        { option: "A", analysis: "Análise duplicada." },
+      ] },
+    }, source, ["A", "B"]);
+    expect(duplicated.issues).toContain("incomplete-alternative-analysis");
   });
 
   it("rejects incomplete pedagogical explanations", () => {
