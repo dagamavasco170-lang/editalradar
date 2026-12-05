@@ -39,7 +39,7 @@ export function isTutorQuestionEligibleByRights(question) {
   return false;
 }
 
-export function validateTutorCandidate(candidate, source) {
+export function validateTutorCandidate(candidate, source, expectedOptions = []) {
   const issues = [];
   const sourceId = String(source?.id ?? "");
   const sourceUrl = String(source?.url ?? "");
@@ -84,6 +84,16 @@ export function validateTutorCandidate(candidate, source) {
     || String(pedagogy.takeaway ?? "").trim().length < 12
     || String(pedagogy.nextStep ?? "").trim().length < 8) {
     issues.push("incomplete-pedagogical-explanation");
+  }
+  const expectedIds = expectedOptions.map(value => String(value ?? "").trim().toLocaleUpperCase("en-US")).filter(Boolean);
+  if (expectedIds.length) {
+    const actualIds = alternatives.map(item => String(item.option ?? "").trim().toLocaleUpperCase("en-US"));
+    const uniqueActualIds = new Set(actualIds);
+    if (actualIds.length !== expectedIds.length
+      || uniqueActualIds.size !== expectedIds.length
+      || expectedIds.some(id => !uniqueActualIds.has(id))) {
+      issues.push("incomplete-alternative-analysis");
+    }
   }
 
   return {
