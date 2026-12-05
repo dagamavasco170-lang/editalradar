@@ -5,6 +5,8 @@ const toHistory = messages => messages.slice(-6).map(message => ({
   content: message.content,
 }));
 
+const ALTERNATIVE_EXPLANATION_PROMPT = "Explique cada alternativa desta questão, uma por uma. Para cada ID de alternativa, informe se está correta ou incorreta e justifique com base exclusiva no enunciado, nas alternativas, no gabarito e na justificativa cadastrada. Use exatamente o ID de cada alternativa, não omita nem repita nenhuma. Se a justificativa disponível não permitir explicar uma opção, declare essa limitação sem inventar fundamento.";
+
 const terminalReviewMessages = {
   rejected: "A revisão encontrou uma afirmação contradita pela fonte. A explicação não foi liberada. Envie uma nova dúvida para solicitar outra análise.",
   insufficient_evidence: "As fontes disponíveis não foram suficientes para sustentar todas as afirmações. A explicação não foi liberada.",
@@ -29,7 +31,7 @@ async function invokeTutor(authClient, body) {
   throw cause;
 }
 
-export default function TutorPanel({ authClient, userId, question, hasAttempt = false }) {
+export default function TutorPanel({ authClient, userId, question, hasAttempt = false, autoExplain = false }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
@@ -48,9 +50,9 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
     setPending(false);
   }, [question?.databaseId, userId]);
 
-  const send = async event => {
+  const send = async (event, messageOverride) => {
     event.preventDefault();
-    const message = draft.trim();
+    const message = String(messageOverride ?? draft).trim();
     if (!message || pending) return;
     if (!authClient || !userId) {
       setError("Entre na sua conta para usar o Professor IA.");
@@ -108,6 +110,14 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
       if (contextRef.current.version === contextVersion) setPending(false);
     }
   };
+
+  const autoExplainKeyRef = useRef("");
+  useEffect(() => {
+    if (!autoExplain || !userId || !question?.databaseId || !hasAttempt) return;
+    if (autoExplainKeyRef.current === contextKey) return;
+    autoExplainKeyRef.current = contextKey;
+    void send({ preventDefault() {} }, ALTERNATIVE_EXPLANATION_PROMPT);
+  }, [autoExplain, contextKey, hasAttempt, question?.databaseId, userId]);
 
   const checkPending = async (pendingQuestion, pendingReviewId) => {
     if (!authClient || !userId || pending) return;
