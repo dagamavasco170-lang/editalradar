@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
       400,
     );
 
-  let actor: { userId: string; service: ReturnType<typeof createClient> };
+  let actor: { userId: string; service: ReturnType<typeof createClient<any>> };
   try {
     actor = await authenticate(req);
   } catch (error) {
