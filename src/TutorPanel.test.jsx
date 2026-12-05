@@ -250,7 +250,7 @@ describe("Professor IA panel", () => {
     const conflictResponse = {
       status: 409,
       clone: () => ({
-        json: async () => ({
+        json: () => ({
           status: "invalidated",
           error: "A fonte ou o conteúdo da questão mudou.",
         }),
@@ -289,7 +289,7 @@ describe("Professor IA panel", () => {
     const unavailableResponse = {
       status: 409,
       clone: () => ({
-        json: async () => ({
+        json: () => ({
           error: "Questão sem licença ou revisão suficiente.",
         }),
       }),
