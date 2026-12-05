@@ -278,7 +278,7 @@ Deno.serve(async (req: Request) => {
       "Se a pergunta exigir informação que não consta no contexto, diga que a fonte disponível não permite confirmar e não fabrique uma resposta.",
       "Toda afirmação factual relevante deve aparecer em claims com ao menos uma evidência literal exata retirada do texto da fonte, com sourceId informado.",
       "As citações devem ser trechos contínuos e literais de pelo menos oito caracteres. Não parafraseie dentro de quote.",
-      "Analise as alternativas disponíveis, sem inventar opções; inclua ao menos duas análises.",
+      "Analise TODAS as alternativas disponíveis, sem inventar opções. Retorne exatamente uma análise por alternativa, sem omitir nem repetir IDs. Use em cada item o ID exato da alternativa fornecido no contexto (inclusive 'certo'/'errado' quando aplicável). Explique por que a opção está correta ou incorreta com base no contexto verificável; se não houver base, declare a limitação.",
       "Retorne apenas JSON válido com: text, claims[{text,evidence[{sourceId,quote}]}], references[{sourceId,title,url}], pedagogy{steps[],alternatives[{option,analysis}],takeaway,nextStep}.",
       "A referência deve usar exatamente o sourceId e a URL fornecidos. Não use markdown fora das strings JSON.",
     ].join(" ");
@@ -322,7 +322,7 @@ Deno.serve(async (req: Request) => {
     try { result = JSON.parse(modelText); } catch { return json({ error: "O modelo retornou uma resposta em formato inválido." }, 502); }
 
     const source = { id: sourceId, title, url: sourceUrl, text: sourceText };
-    const validation = validateTutorCandidate(result, source);
+    const validation = validateTutorCandidate(result, source, options.map(option => option.id));
     if (!validation.passed) {
       return json({
         status: "blocked",
