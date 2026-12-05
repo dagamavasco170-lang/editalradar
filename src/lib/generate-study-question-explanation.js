@@ -1,4 +1,4 @@
-export async function generateStudyQuestionExplanation(authClient, questionId) {
+export async function generateStudyQuestionExplanation(authClient, questionId, attemptId) {
   if (!authClient?.functions?.invoke) {
     throw new Error("Serviço de explicações por IA indisponível.");
   }
@@ -6,9 +6,12 @@ export async function generateStudyQuestionExplanation(authClient, questionId) {
   if (!Number.isSafeInteger(normalizedQuestionId) || normalizedQuestionId <= 0) {
     throw new Error("Identificador de questão inválido.");
   }
+  if (typeof attemptId !== "string" || !/^[0-9a-f-]{36}$/i.test(attemptId)) {
+    throw new Error("Tentativa de correção inválida.");
+  }
   const { data, error } = await authClient.functions.invoke(
     "study-question-explanation",
-    { body: { questionId: normalizedQuestionId } },
+    { body: { questionId: normalizedQuestionId, attemptId } },
   );
   if (error) throw error;
   const value = data?.explanation;
