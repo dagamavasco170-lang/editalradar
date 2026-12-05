@@ -1,10 +1,3 @@
-const normalize = (value) =>
-  String(value ?? "")
-    .normalize("NFC")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .toLocaleLowerCase("pt-BR");
-
 const isHttpsUrl = (value) => {
   try {
     const url = new URL(String(value ?? ""));
@@ -93,7 +86,6 @@ export function validateTutorCandidate(
     };
   });
   for (const [index, claim] of claims.entries()) {
-    const evidence = Array.isArray(claim?.evidence) ? claim.evidence : [];
     const supported =
       typeof claim?.text === "string" &&
       claim.text.trim() &&
