@@ -65,6 +65,7 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
+          npx --yes prettier@3.5.3 .github/workflows/code-quality.yml | diff -u .github/workflows/code-quality.yml - || true
           npx --yes prettier@3.5.3 --check "${files[@]}"
 
       - name: Validate web manifests and XML formatting
