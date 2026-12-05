@@ -36,7 +36,11 @@ test(
   "returns a rate-limit denial without treating it as an infrastructure error",
   async () => {
     const result = await consumeStudyQuestionExplanationRateLimit(
-      { async rpc() { return { data: false, error: null }; } },
+      {
+        async rpc() {
+          return { data: false, error: null };
+        },
+      },
       "user-123",
     );
 
