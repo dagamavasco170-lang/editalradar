@@ -17,7 +17,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  code-quality:
+    name: Code formatting and static quality
+    uses: ./.github/workflows/code-quality.yml
+
   validate-and-lock:
+    needs: code-quality
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
