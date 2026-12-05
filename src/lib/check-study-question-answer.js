@@ -31,7 +31,9 @@ export async function checkDatabaseStudyQuestionAnswer(
       attempt.attempt_id,
     )
   ) {
-    throw new Error("O servidor não emitiu uma tentativa válida para esta questão.");
+    throw new Error(
+      "O servidor não emitiu uma tentativa válida para esta questão.",
+    );
   }
 
   const { data, error } = await authClient.rpc(
@@ -49,7 +51,8 @@ export async function checkDatabaseStudyQuestionAnswer(
 
   return {
     correct: data.correct,
-    explanation: typeof data.explanation === "string" ? data.explanation : "",
+    explanation:
+      typeof data.explanation === "string" ? data.explanation : "",
     replayed: data.replayed === true,
   };
 }
