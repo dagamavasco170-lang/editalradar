@@ -36,6 +36,13 @@ function takeRateLimit(userId: string) {
     (time) => now - time < 60_000,
   );
   if (recent.length >= 8) return false;
+  if (windows.size > 5000) {
+    for (const [key, timestamps] of windows) {
+      if (!timestamps.some((timestamp) => now - timestamp < 60_000)) {
+        windows.delete(key);
+      }
+    }
+  }
   recent.push(now);
   windows.set(userId, recent);
   return true;
@@ -309,9 +316,19 @@ Deno.serve(async (req: Request) => {
       );
     }
     const strings = ["summary", "concept", "reasoning", "takeaway", "caveat"];
+    const minimumLengths: Record<string, number> = {
+      summary: 20,
+      concept: 20,
+      reasoning: 40,
+      takeaway: 15,
+      caveat: 0,
+    };
     if (
       strings.some(
-        (key) => typeof result?.[key] !== "string" || result[key].length > 2500,
+        (key) =>
+          typeof result?.[key] !== "string" ||
+          result[key].trim().length < minimumLengths[key] ||
+          result[key].length > 2500,
       )
     ) {
       return json(
