@@ -35,6 +35,7 @@ describe("checkDatabaseStudyQuestionAnswer", () => {
       correct: true,
       explanation: "Explicação oficial.",
       replayed: false,
+      attemptId,
     });
 
     expect(client.rpc).toHaveBeenNthCalledWith(
