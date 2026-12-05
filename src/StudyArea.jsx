@@ -37,6 +37,7 @@ import {
 } from "./radar-ai/question-tutor-integration.js";
 import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
+import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
 
 const SimulatorPanel = React.lazy(() => import("./SimulatorPanel.jsx"));
 const ExamSourcesPanel = React.lazy(() => import("./ExamSourcesPanel.jsx"));
@@ -918,20 +919,13 @@ export default function StudyArea({
         if (!activeUserId)
           throw new Error("Entre na sua conta para corrigir esta questão.");
 
-        const { data, error } = await authClient.rpc(
-          "check_study_question_answer",
-          {
-            p_question_id: question.databaseId,
-            p_selected_answer: answer,
-          },
+        const result = await checkDatabaseStudyQuestionAnswer(
+          authClient,
+          question.databaseId,
+          answer,
         );
-        if (error) throw error;
-        if (!data || typeof data.correct !== "boolean")
-          throw new Error(
-            "Gabarito indisponível para esta questão. Avise a administração.",
-          );
-        correct = data.correct;
-        explanation = data.explanation || "";
+        correct = result.correct;
+        explanation = result.explanation;
       } else {
         correct = answer === question.answer;
         explanation = question.explanation || "";
