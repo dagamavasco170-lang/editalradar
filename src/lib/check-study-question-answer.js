@@ -1,6 +1,10 @@
 const ATTEMPT_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function normalizeExplanation(value) {
+  return typeof value === "string" ? value : "";
+}
+
 export async function checkDatabaseStudyQuestionAnswer(
   authClient,
   questionId,
@@ -58,12 +62,9 @@ export async function checkDatabaseStudyQuestionAnswer(
     throw new Error("Gabarito indisponível para esta questão.");
   }
 
-  const explanation =
-    typeof data.explanation === "string" ? data.explanation : "";
-
   return {
     correct: data.correct,
-    explanation,
+    explanation: normalizeExplanation(data.explanation),
     replayed: data.replayed === true,
   };
 }
