@@ -65,8 +65,7 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
-          npx --yes prettier@3.5.3 --write "${files[@]}"
-git diff -- scripts/study-question-explanation-rate-limit.node-test.mjs supabase/functions/study-question-explanation/index.ts
+          npx --yes prettier@3.5.3 --check "${files[@]}"
 
       - name: Validate web manifests and XML formatting
         shell: bash
