@@ -54,7 +54,8 @@ Deno.serve(async (req: Request) => {
     return json({ error: "JSON inválido." }, 400);
   }
   const questionId = Number(body?.questionId);
-  if (!Number.isSafeInteger(questionId) || questionId <= 0) return json({ error: "Questão inválida." }, 400);
+  const attemptId = typeof body?.attemptId === "string" ? body.attemptId : "";
+  if (!Number.isSafeInteger(questionId) || questionId <= 0 || !/^[0-9a-f-]{36}$/i.test(attemptId)) return json({ error: "Questão ou tentativa inválida." }, 400);
 
   const authorization = req.headers.get("Authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
@@ -72,15 +73,18 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   try {
-    const { data: progress, error: progressError } = await service.from("user_data")
-      .select("question_progress").eq("user_id", userId).maybeSingle();
-    if (progressError) throw progressError;
-    const attempts = Array.isArray(progress?.question_progress?.attempts) ? progress.question_progress.attempts : [];
-    const hasAttempt = attempts.some((item: any) =>
-      [String(questionId), "licensed-" + questionId].includes(String(item?.questionId ?? "")) &&
-      typeof item?.correct === "boolean"
-    );
-    if (!hasAttempt) return json({ error: "Confira a resposta antes de solicitar a explicação." }, 403);
+    const { data: checkedAttempt, error: attemptError } = await service
+      .from("study_question_answer_attempts")
+      .select("id,question_id,user_id,checked_at,is_correct")
+      .eq("id", attemptId)
+      .eq("question_id", questionId)
+      .eq("user_id", userId)
+      .not("checked_at", "is", null)
+      .maybeSingle();
+    if (attemptError) throw attemptError;
+    if (!checkedAttempt || typeof checkedAttempt.is_correct !== "boolean") {
+      return json({ error: "Confira a resposta antes de solicitar a explicação." }, 403);
+    }
 
     const { data: question, error: questionError } = await service.from("study_questions")
       .select("id,discipline,topic,board,exam_name,exam_year,prompt,options,source_url,published,origin,review_status,license_status,license_proof_url,rights_basis")
