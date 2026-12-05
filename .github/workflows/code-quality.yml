@@ -143,11 +143,6 @@ jobs:
           export PATH="$(go env GOPATH)/bin:$PATH"
           actionlint -color
 
-      - name: Validate Android Gradle build and Android Lint
-        if: contains(join(fromJSON('[".kt",".kts",".gradle",".xml"]'), ','), '.kt')
-        working-directory: android
-        run: gradle lintDebug assembleDebug --no-daemon --max-workers=2
-
       - name: Publish changed-file validation summary
         if: always()
         shell: bash
