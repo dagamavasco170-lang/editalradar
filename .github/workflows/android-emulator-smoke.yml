@@ -43,7 +43,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  code-quality:
+    name: Verificações de formatação e qualidade estática
+    uses: ./.github/workflows/code-quality.yml
+
   smoke:
+    needs: code-quality
     name: Install and launch on Android 10 emulator
     runs-on: ubuntu-latest
     timeout-minutes: 40
