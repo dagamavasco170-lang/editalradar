@@ -50,6 +50,11 @@ jobs:
           git diff --name-only --diff-filter=ACMR "$base"...HEAD > "$RUNNER_TEMP/changed-files.txt"
           printf 'Detected %s changed files.\n' "$(wc -l < "$RUNNER_TEMP/changed-files.txt")"
           echo "base=$base" >> "$GITHUB_OUTPUT"
+          if grep -q '^android/' "$RUNNER_TEMP/changed-files.txt"; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
           cat "$RUNNER_TEMP/changed-files.txt"
 
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML, XML, SVG and Markdown formatting
@@ -178,13 +183,13 @@ jobs:
           actionlint -color
 
       - name: Set up Gradle for changed Android sources
-        if: contains(join(fromJSON('["android/"]'), ','), 'android/')
+        if: steps.changed.outputs.android == 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 8.11.1
 
       - name: Compile and lint changed Android Kotlin, Gradle and resources
-        if: contains(join(fromJSON('["android/"]'), ','), 'android/')
+        if: steps.changed.outputs.android == 'true'
         working-directory: android
         timeout-minutes: 20
         run: gradle lintDebug --no-daemon --max-workers=2
