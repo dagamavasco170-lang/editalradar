@@ -1,7 +1,18 @@
-const ATTEMPT_ID_PATTERN = new RegExp(
-  "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-  "i",
-);
+function isValidAttemptId(value) {
+  if (typeof value !== "string") return false;
+
+  const parts = value.split("-");
+  const expectedLengths = [8, 4, 4, 4, 12];
+
+  return (
+    parts.length === expectedLengths.length &&
+    parts.every(
+      (part, index) =>
+        part.length === expectedLengths[index] &&
+        /^[0-9a-f]+$/i.test(part),
+    )
+  );
+}
 
 function normalizeExplanation(value) {
   return typeof value === "string" ? value : "";
@@ -41,10 +52,7 @@ export async function checkDatabaseStudyQuestionAnswer(
     (item) => Number(item?.question_id) === normalizedQuestionId,
   );
 
-  if (
-    typeof attempt?.attempt_id !== "string" ||
-    !ATTEMPT_ID_PATTERN.test(attempt.attempt_id)
-  ) {
+  if (!isValidAttemptId(attempt?.attempt_id)) {
     throw new Error(
       "O servidor não emitiu uma tentativa válida para esta questão.",
     );
