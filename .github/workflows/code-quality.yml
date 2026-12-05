@@ -127,7 +127,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes shellcheck
           go install mvdan.cc/sh/v3/cmd/shfmt@v3.11.0
-          export PATH="$(go env GOPATH)/bin:$PATH"
+          go_bin="$(go env GOPATH)/bin"
+          export PATH="$go_bin:$PATH"
           shellcheck "${files[@]}"
           shfmt -d "${files[@]}"
 
@@ -136,7 +137,8 @@ jobs:
         run: |
           set -euo pipefail
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          export PATH="$(go env GOPATH)/bin:$PATH"
+          go_bin="$(go env GOPATH)/bin"
+          export PATH="$go_bin:$PATH"
           actionlint -color
 
       - name: Publish changed-file validation summary
