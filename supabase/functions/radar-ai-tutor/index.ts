@@ -234,7 +234,11 @@ Deno.serve(async (req: Request) => {
           .eq("question_id", questionId)
           .maybeSingle();
       if (officialAnswerError) throw officialAnswerError;
-      let automationRun: { id: string; mode: string; status: string } | null = null;
+      let automationRun: {
+        id: string;
+        mode: string;
+        status: string;
+      } | null = null;
       if (
         question.review_status === "auto_approved" &&
         importReview?.automation_run_id
