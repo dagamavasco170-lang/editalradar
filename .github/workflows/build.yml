@@ -15,6 +15,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  code-quality:
+    name: Verificações de formatação e qualidade estática
+    uses: ./.github/workflows/code-quality.yml
+
   test:
     name: Testes automatizados
     permissions:
@@ -42,10 +46,10 @@ jobs:
 
   build:
     name: Compilar aplicação
+    needs: [test, code-quality]
     permissions:
       contents: read
       pages: write
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -96,7 +100,7 @@ jobs:
   supabase-migrations-dry-run:
     name: Validar histórico remoto de migrations (somente leitura)
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, code-quality]
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -140,7 +144,7 @@ jobs:
   supabase-migrations:
     name: Aplicar migrations no Supabase
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, code-quality]
     permissions:
       contents: read
     runs-on: ubuntu-24.04

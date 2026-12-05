@@ -7,7 +7,12 @@ permissions:
   contents: read
 
 jobs:
+  code-quality:
+    name: Verificações de formatação e qualidade estática
+    uses: ./.github/workflows/code-quality.yml
+
   build-apk:
+    needs: code-quality
     name: Build debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
