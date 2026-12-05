@@ -28,25 +28,6 @@ const anonKey =
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const geminiKey = Deno.env.get("GEMINI_API_KEY") || "";
 const model = "gemini-3.1-flash-lite";
-const windows = new Map<string, number[]>();
-
-function takeRateLimit(userId: string) {
-  const now = Date.now();
-  const recent = (windows.get(userId) || []).filter(
-    (time) => now - time < 60_000,
-  );
-  if (recent.length >= 8) return false;
-  if (windows.size > 5000) {
-    for (const [key, timestamps] of windows) {
-      if (!timestamps.some((timestamp) => now - timestamp < 60_000)) {
-        windows.delete(key);
-      }
-    }
-  }
-  recent.push(now);
-  windows.set(userId, recent);
-  return true;
-}
 
 function normalizeOptions(value: unknown) {
   if (!Array.isArray(value)) return [];
@@ -104,16 +85,31 @@ Deno.serve(async (req: Request) => {
   if (authError || !authData?.user)
     return json({ error: "Sessão inválida ou expirada." }, 401);
   const userId = authData.user.id;
-  if (!takeRateLimit(userId))
-    return json(
-      { error: "Limite temporário atingido. Aguarde um minuto." },
-      429,
-    );
-
   const service = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   try {
+    const { data: rateLimitAllowed, error: rateLimitError } = await service.rpc(
+      "consume_study_question_explanation_rate_limit",
+      {
+        p_user_id: userId,
+        p_limit: 8,
+        p_window_seconds: 60,
+      },
+    );
+    if (rateLimitError) {
+      console.error("study-question-explanation rate limit unavailable");
+      return json(
+        { error: "A geração de explicações está temporariamente indisponível." },
+        503,
+      );
+    }
+    if (rateLimitAllowed !== true) {
+      return json(
+        { error: "Limite temporário atingido. Aguarde um minuto." },
+        429,
+      );
+    }
     const { data: checkedAttempt, error: attemptError } = await service
       .from("study_question_answer_attempts")
       .select("id,question_id,user_id,checked_at,is_correct")
