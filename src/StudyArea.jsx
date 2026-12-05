@@ -984,10 +984,17 @@ export default function StudyArea({
   const randomQuestion = () => {
     if (filtered.length < 2) return;
     const choices = filtered.map((_, i) => i).filter((i) => i !== index);
-    const randomValues = globalThis.crypto?.getRandomValues?.(
-      new Uint32Array(1),
-    );
-    setIndex(choices[randomValues ? randomValues[0] % choices.length : 0]);
+    const cryptoApi = globalThis.crypto;
+    let choiceIndex = 0;
+    if (cryptoApi?.getRandomValues) {
+      const mask = 2 ** Math.ceil(Math.log2(choices.length)) - 1;
+      const randomValues = new Uint32Array(1);
+      do {
+        cryptoApi.getRandomValues(randomValues);
+        choiceIndex = randomValues[0] & mask;
+      } while (choiceIndex >= choices.length);
+    }
+    setIndex(choices[choiceIndex]);
     setAnswer("");
     setChecked(false);
     setAnswerFeedback(null);
