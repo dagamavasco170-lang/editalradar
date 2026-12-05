@@ -158,7 +158,7 @@ jobs:
             echo "No changed Deno Edge Function files."
           fi
           if (("${#typed_files[@]}" > 0)); then
-            deno check --no-lock "${typed_files[@]}"
+            deno check --no-lock --node-modules-dir=auto "${typed_files[@]}"
           else
             echo "No changed TypeScript files for type checking."
           fi
