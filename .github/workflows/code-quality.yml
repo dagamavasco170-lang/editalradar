@@ -79,7 +79,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '\\.ts        shell: bash
+          mapfile -t files < <(grep -Ei '\\.ts      - name: Validate Python lint and formatting
+        shell: bash
         run: |
           set -euo pipefail
           mapfile -t files < <(grep -Ei '\.py$' "$RUNNER_TEMP/changed-files.txt" || true)
@@ -161,7 +162,6 @@ jobs:
           fi
           deno lint "${files[@]}"
           deno check --no-lock "${files[@]}"
-
       - name: Validate Python lint and formatting
         shell: bash
         run: |
