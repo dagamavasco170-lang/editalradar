@@ -17,8 +17,6 @@ concurrency:
 jobs:
   code-quality:
     name: Verificações de formatação e qualidade estática
-    permissions:
-      contents: write
     uses: ./.github/workflows/code-quality.yml
 
   test:
