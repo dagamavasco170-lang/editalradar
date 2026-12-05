@@ -51,14 +51,11 @@ export async function checkDatabaseStudyQuestionAnswer(
     );
   }
 
-  const { data, error } = await authClient.rpc(
-    "check_study_question_answer",
-    {
-      p_question_id: normalizedQuestionId,
-      p_selected_answer: selectedAnswer,
-      p_attempt_id: attempt.attempt_id,
-    },
-  );
+  const { data, error } = await authClient.rpc("check_study_question_answer", {
+    p_question_id: normalizedQuestionId,
+    p_selected_answer: selectedAnswer,
+    p_attempt_id: attempt.attempt_id,
+  });
   if (error) throw error;
 
   if (!data || typeof data.correct !== "boolean") {
