@@ -38,6 +38,10 @@ import {
 import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
+import {
+  formatStudyQuestionExplanation,
+  generateStudyQuestionExplanation,
+} from "./lib/generate-study-question-explanation.js";
 
 const SimulatorPanel = React.lazy(() => import("./SimulatorPanel.jsx"));
 const ExamSourcesPanel = React.lazy(() => import("./ExamSourcesPanel.jsx"));
@@ -165,6 +169,7 @@ export default function StudyArea({
   const [answer, setAnswer] = useState("");
   const [checked, setChecked] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [generatingExplanation, setGeneratingExplanation] = useState(false);
   const [answerFeedback, setAnswerFeedback] = useState(null);
   const [alternativeTutorOpen, setAlternativeTutorOpen] = useState(false);
   const [adaptiveFeedback, setAdaptiveFeedback] = useState(null);
@@ -925,7 +930,19 @@ export default function StudyArea({
           answer,
         );
         correct = result.correct;
-        explanation = result.explanation;
+        setGeneratingExplanation(true);
+        try {
+          const generated = await generateStudyQuestionExplanation(
+            authClient,
+            question.databaseId,
+          );
+          explanation = formatStudyQuestionExplanation(generated);
+        } catch {
+          explanation =
+            "O Professor IA não conseguiu gerar uma explicação segura agora. Tente novamente mais tarde; o resultado da correção permanece válido.";
+        } finally {
+          setGeneratingExplanation(false);
+        }
       } else {
         correct = answer === question.answer;
         explanation = question.explanation || "";
@@ -958,7 +975,11 @@ export default function StudyArea({
           currentLevel: question.difficulty,
         }),
       );
-      setAnswerFeedback({ correct, explanation });
+      setAnswerFeedback({
+        correct,
+        explanation,
+        generatedExplanation: Boolean(question.databaseId && explanation),
+      });
       setChecked(true);
     } catch (error) {
       setAnswerFeedback({
@@ -966,6 +987,7 @@ export default function StudyArea({
       });
     } finally {
       setChecking(false);
+      setGeneratingExplanation(false);
     }
   };
   const next = () => {
@@ -2338,9 +2360,16 @@ export default function StudyArea({
                           {answerFeedback?.correct ? "✓ Acertou" : "↻ Revisão"}
                         </span>
                       </div>
-                      <p>
-                        {answerFeedback?.explanation ||
-                          "Esta questão ainda não possui uma explicação detalhada cadastrada. Revise o conceito do assunto e consulte seu material de referência."}
+                      {answerFeedback?.generatedExplanation && (
+                        <small className="question-ai-explanation-label">
+                          Explicação pedagógica gerada pelo Professor IA
+                        </small>
+                      )}
+                      <p style={{ whiteSpace: "pre-line" }}>
+                        {generatingExplanation
+                          ? "O Professor IA está preparando a explicação desta questão…"
+                          : answerFeedback?.explanation ||
+                            "Esta questão ainda não possui uma explicação detalhada cadastrada. Revise o conceito do assunto e consulte seu material de referência."}
                       </p>
                       <div className="question-review-tip">
                         <strong>Como aproveitar esta revisão</strong>
