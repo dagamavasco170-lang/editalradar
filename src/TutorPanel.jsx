@@ -113,11 +113,11 @@ export default function TutorPanel({ authClient, userId, question, hasAttempt = 
 
   const autoExplainKeyRef = useRef("");
   useEffect(() => {
-    if (!autoExplain || !userId || !question?.databaseId || !hasAttempt) return;
+    if (!autoExplain || !authClient || !userId || !question?.databaseId || !hasAttempt) return;
     if (autoExplainKeyRef.current === contextKey) return;
     autoExplainKeyRef.current = contextKey;
     void send({ preventDefault() {} }, ALTERNATIVE_EXPLANATION_PROMPT);
-  }, [autoExplain, contextKey, hasAttempt, question?.databaseId, userId]);
+  }, [autoExplain, authClient, contextKey, hasAttempt, question?.databaseId, userId]);
 
   const checkPending = async (pendingQuestion, pendingReviewId) => {
     if (!authClient || !userId || pending) return;
