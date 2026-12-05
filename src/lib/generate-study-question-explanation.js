@@ -1,9 +1,16 @@
-export async function generateStudyQuestionExplanation(authClient, questionId, attemptId) {
+export async function generateStudyQuestionExplanation(
+  authClient,
+  questionId,
+  attemptId,
+) {
   if (!authClient?.functions?.invoke) {
     throw new Error("Serviço de explicações por IA indisponível.");
   }
   const normalizedQuestionId = Number(questionId);
-  if (!Number.isSafeInteger(normalizedQuestionId) || normalizedQuestionId <= 0) {
+  if (
+    !Number.isSafeInteger(normalizedQuestionId) ||
+    normalizedQuestionId <= 0
+  ) {
     throw new Error("Identificador de questão inválido.");
   }
   if (typeof attemptId !== "string" || !/^[0-9a-f-]{36}$/i.test(attemptId)) {
@@ -24,7 +31,9 @@ export async function generateStudyQuestionExplanation(authClient, questionId, a
     !Array.isArray(value.alternatives) ||
     typeof value.takeaway !== "string"
   ) {
-    throw new Error(data?.error || "A explicação gerada não passou na validação.");
+    throw new Error(
+      data?.error || "A explicação gerada não passou na validação.",
+    );
   }
   return value;
 }
@@ -35,7 +44,9 @@ export function formatStudyQuestionExplanation(value) {
     "Conceito cobrado\n" + value.concept,
     "Como resolver\n" + value.reasoning,
     "Análise das alternativas\n" +
-      value.alternatives.map((item) => item.id + ") " + item.explanation).join("\n"),
+      value.alternatives
+        .map((item) => item.id + ") " + item.explanation)
+        .join("\n"),
     "Para memorizar\n" + value.takeaway,
   ];
   if (value.caveat?.trim()) sections.push("Atenção\n" + value.caveat.trim());
