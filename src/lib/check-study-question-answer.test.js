@@ -13,8 +13,20 @@ function clientWith(...responses) {
 describe("checkDatabaseStudyQuestionAnswer", () => {
   it("emits a server attempt before checking the selected answer", async () => {
     const client = clientWith(
-      { data: { attempts: [{ question_id: questionId, attempt_id: attemptId }] }, error: null },
-      { data: { correct: true, explanation: "Explicação oficial.", replayed: false }, error: null },
+      {
+        data: {
+          attempts: [{ question_id: questionId, attempt_id: attemptId }],
+        },
+        error: null,
+      },
+      {
+        data: {
+          correct: true,
+          explanation: "Explicação oficial.",
+          replayed: false,
+        },
+        error: null,
+      },
     );
 
     await expect(
@@ -52,7 +64,9 @@ describe("checkDatabaseStudyQuestionAnswer", () => {
 
   it("rejects a missing or malformed server attempt", async () => {
     const client = clientWith({
-      data: { attempts: [{ question_id: questionId, attempt_id: "invalid" }] },
+      data: {
+        attempts: [{ question_id: questionId, attempt_id: "invalid" }],
+      },
       error: null,
     });
     await expect(
@@ -63,7 +77,12 @@ describe("checkDatabaseStudyQuestionAnswer", () => {
 
   it("rejects malformed answer-check responses", async () => {
     const client = clientWith(
-      { data: { attempts: [{ question_id: questionId, attempt_id: attemptId }] }, error: null },
+      {
+        data: {
+          attempts: [{ question_id: questionId, attempt_id: attemptId }],
+        },
+        error: null,
+      },
       { data: { explanation: "sem resultado" }, error: null },
     );
     await expect(
