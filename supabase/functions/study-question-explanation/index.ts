@@ -104,8 +104,7 @@ Deno.serve(async (req: Request) => {
       console.error("study-question-explanation rate limit unavailable");
       return json(
         {
-          error:
-            "A geração de explicações está temporariamente indisponível.",
+          error: "A geração de explicações está temporariamente indisponível.",
         },
         503,
       );
