@@ -43,7 +43,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  code-quality:
+    name: Verificações de formatação e qualidade estática
+    uses: ./.github/workflows/code-quality.yml
+
   android-build:
+    needs: code-quality
     name: Build Android app
     permissions:
       contents: read
