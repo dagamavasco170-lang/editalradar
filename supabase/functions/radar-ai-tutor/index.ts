@@ -251,12 +251,14 @@ Deno.serve(async (req: Request) => {
         if (runError) throw runError;
         automationRun = run;
       }
-      const mapped = mapReviewedOfficialQuestion(
-        question,
-        importReview,
-        officialAnswer,
-        automationRun,
-      );
+      const mapped = (
+        mapReviewedOfficialQuestion as unknown as (
+          question: unknown,
+          importReview: unknown,
+          answerRecord: unknown,
+          automationRun: { id: string; mode: string; status: string } | null,
+        ) => ReturnType<typeof mapReviewedOfficialQuestion>
+      )(question, importReview, officialAnswer, automationRun);
       if (!mapped)
         return json(
           {
