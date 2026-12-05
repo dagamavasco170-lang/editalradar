@@ -936,6 +936,7 @@ export default function StudyArea({
           const generated = await generateStudyQuestionExplanation(
             authClient,
             question.databaseId,
+            result.attemptId,
           );
           explanation = formatStudyQuestionExplanation(generated);
           generatedExplanation = true;
