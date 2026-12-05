@@ -339,7 +339,7 @@ jobs:
           cp android/app/build/outputs/bundle/release/app-release.aab "release-assets/EditalRadar-Android-v${APP_VERSION}.aab"
           test -s "release-assets/EditalRadar-Android-v${APP_VERSION}.apk"
           test -s "release-assets/EditalRadar-Android-v${APP_VERSION}.aab"
-          (cd release-assets && sha256sum *.apk *.aab > SHA256SUMS.txt)
+          (cd release-assets && sha256sum -- *.apk *.aab > SHA256SUMS.txt)
 
       - name: Prepare verification artifact without publishing a release
         if: steps.signing.outputs.ready != 'true'
@@ -350,7 +350,7 @@ jobs:
           mkdir -p release-assets
           cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/EditalRadar-Android-v${APP_VERSION}-verification-only.apk"
           cp android/app/build/outputs/bundle/debug/app-debug.aab "release-assets/EditalRadar-Android-v${APP_VERSION}-verification-only.aab"
-          (cd release-assets && sha256sum *.apk *.aab > SHA256SUMS.txt)
+          (cd release-assets && sha256sum -- *.apk *.aab > SHA256SUMS.txt)
           echo "Build de verificação. Não instalar sobre versões existentes nem distribuir como atualização." > release-assets/README.txt
 
       - name: Upload build artifacts
