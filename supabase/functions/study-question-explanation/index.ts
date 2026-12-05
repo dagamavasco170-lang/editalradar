@@ -91,6 +91,11 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Esta questão não possui revisão e direitos suficientes para explicação por IA." }, 409);
     }
 
+    const { data: answer, error: answerError } = await service.from("study_question_answers")
+      .select("answer").eq("question_id", questionId).maybeSingle();
+    if (answerError) throw answerError;
+    if (!answer?.answer) return json({ error: "Gabarito oficial indisponível para fundamentar a explicação." }, 409);
+
     let officialContext: string | null = null;
     if (question.origin === "exam_import") {
       const { data: importReview, error: importReviewError } = await service
@@ -109,7 +114,7 @@ Deno.serve(async (req: Request) => {
         if (runError) throw runError;
         automationRun = run;
       }
-      const mapped = mapReviewedOfficialQuestion(question, importReview, null, automationRun);
+      const mapped = mapReviewedOfficialQuestion(question, importReview, answer, automationRun);
       if (!mapped) {
         return json({ error: "A proveniência desta questão oficial não passou pela validação do Professor IA." }, 409);
       }
@@ -120,10 +125,6 @@ Deno.serve(async (req: Request) => {
       officialContext = grounded.serializedContext;
     }
 
-    const { data: answer, error: answerError } = await service.from("study_question_answers")
-      .select("answer").eq("question_id", questionId).maybeSingle();
-    if (answerError) throw answerError;
-    if (!answer?.answer) return json({ error: "Gabarito oficial indisponível para fundamentar a explicação." }, 409);
     const options = normalizeOptions(question.options);
     const answerId = String(answer.answer).trim().toUpperCase();
     if (options.length < 2 || !options.some((option) => option.id.toUpperCase() === answerId)) {
