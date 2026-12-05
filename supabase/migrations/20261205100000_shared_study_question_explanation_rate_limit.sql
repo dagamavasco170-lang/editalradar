@@ -1,25 +1,29 @@
--- Shared, atomic sliding-window rate limit for AI question explanations.
+-- Shared sliding-window rate limit for AI question explanations.
 -- The private event ledger is shared by all Edge Function isolates.
 create table if not exists private.study_question_explanation_rate_limit_events (
-  id bigint generated always as identity primary key,
-  user_id uuid not null,
-  created_at timestamptz not null default clock_timestamp()
+    id bigint generated always as identity primary key,
+    user_id uuid not null,
+    created_at timestamptz not null default clock_timestamp()
 );
 
-create index if not exists study_question_explanation_rate_limit_user_created_idx
-  on private.study_question_explanation_rate_limit_events (user_id, created_at desc);
+create index if not exists
+    study_question_explanation_rate_limit_user_created_idx
+on private.study_question_explanation_rate_limit_events (
+    user_id, created_at desc
+);
 
 create index if not exists study_question_explanation_rate_limit_created_idx
-  on private.study_question_explanation_rate_limit_events (created_at);
+on private.study_question_explanation_rate_limit_events (created_at);
 
-alter table private.study_question_explanation_rate_limit_events enable row level security;
+alter table
+    private.study_question_explanation_rate_limit_events enable row level security;
 revoke all on table private.study_question_explanation_rate_limit_events
-  from public, anon, authenticated, service_role;
+from public, anon, authenticated, service_role;
 
 create or replace function public.consume_study_question_explanation_rate_limit(
-  p_user_id uuid,
-  p_limit integer default 8,
-  p_window_seconds integer default 60
+    p_user_id uuid,
+    p_limit integer default 8,
+    p_window_seconds integer default 60
 )
 returns boolean
 language plpgsql
@@ -81,10 +85,14 @@ begin
 end;
 $function$;
 
-revoke all on function public.consume_study_question_explanation_rate_limit(uuid, integer, integer)
-  from public, anon, authenticated;
-grant execute on function public.consume_study_question_explanation_rate_limit(uuid, integer, integer)
-  to service_role;
+revoke all on function public.consume_study_question_explanation_rate_limit(
+    uuid, integer, integer
+)
+from public, anon, authenticated;
+grant execute on function public.consume_study_question_explanation_rate_limit(
+    uuid, integer, integer
+)
+to service_role;
 
 comment on table private.study_question_explanation_rate_limit_events is
-  'Private per-user event ledger for the atomic sliding-window rate limit on AI study question explanations.';
+'Private sliding-window rate-limit events for AI study explanations.';
