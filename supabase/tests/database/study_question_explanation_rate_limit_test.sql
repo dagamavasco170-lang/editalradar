@@ -49,8 +49,7 @@ select ok(
   'limiter serializes concurrent requests for the same user across workers'
 );
 
--- Two independent callers (representing separate Edge Function isolates) share
--- the same database-backed counter. The ninth request is rejected.
+-- Repeated calls share the same database-backed counter. The ninth is rejected.
 select is(
   (select count(*)::integer
    from generate_series(1, 8) as request_number
@@ -58,7 +57,7 @@ select is(
      '45600000-0000-4000-8000-000000000001'::uuid, 8, 60
    )),
   8,
-  'eight calls from separate callers are accepted within the shared window'
+  'eight calls are accepted within the shared database window'
 );
 
 select ok(
