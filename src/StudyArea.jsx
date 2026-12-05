@@ -920,6 +920,7 @@ export default function StudyArea({
     try {
       let correct = false,
         explanation = "";
+      let generatedExplanation = false;
       if (question.databaseId) {
         if (!activeUserId)
           throw new Error("Entre na sua conta para corrigir esta questão.");
@@ -937,6 +938,7 @@ export default function StudyArea({
             question.databaseId,
           );
           explanation = formatStudyQuestionExplanation(generated);
+          generatedExplanation = true;
         } catch {
           explanation =
             "O Professor IA não conseguiu gerar uma explicação segura agora. Tente novamente mais tarde; o resultado da correção permanece válido.";
@@ -978,7 +980,7 @@ export default function StudyArea({
       setAnswerFeedback({
         correct,
         explanation,
-        generatedExplanation: Boolean(question.databaseId && explanation),
+        generatedExplanation,
       });
       setChecked(true);
     } catch (error) {
@@ -2307,7 +2309,7 @@ export default function StudyArea({
                     }
                     onClick={check}
                   >
-                    {checking ? "Corrigindo…" : "Conferir resposta"}
+                    {generatingExplanation ? "Preparando explicação…" : checking ? "Corrigindo…" : "Conferir resposta"}
                   </button>
                   <button
                     className="detail-btn"
