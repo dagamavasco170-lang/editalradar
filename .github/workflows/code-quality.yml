@@ -1,0 +1,160 @@
+name: Code formatting and static quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Formatting, lint and syntax checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout full history for changed-file detection
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Java for Kotlin formatting
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Go for actionlint and shfmt
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.24.2"
+
+      - name: Detect files changed in this build
+        id: changed
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            base="$PR_BASE_SHA"
+          elif [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            base="$BEFORE_SHA"
+          else
+            base="HEAD^"
+          fi
+          git diff --name-only --diff-filter=ACMR "$base"...HEAD > "$RUNNER_TEMP/changed-files.txt"
+          printf 'Detected %s changed files.\n' "$(wc -l < "$RUNNER_TEMP/changed-files.txt")"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/changed-files.txt"
+
+      - name: Validate JavaScript, TypeScript, JSON, CSS, HTML and Markdown formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed files for Prettier."
+            exit 0
+          fi
+          npx --yes prettier@3.5.3 --check "${files[@]}"
+
+      - name: Validate JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          for file in "${files[@]}"; do
+            node --check "$file"
+          done
+
+      - name: Validate Python lint and formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.py$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed Python files."
+            exit 0
+          fi
+          python -m pip install --disable-pip-version-check ruff==0.11.8
+          ruff check --output-format=github "${files[@]}"
+          ruff format --check "${files[@]}"
+
+      - name: Validate Kotlin formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.(kt|kts)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed Kotlin files."
+            exit 0
+          fi
+          curl --fail --silent --show-error --location \
+            https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint \
+            --output "$RUNNER_TEMP/ktlint"
+          chmod +x "$RUNNER_TEMP/ktlint"
+          "$RUNNER_TEMP/ktlint" --relative "${files[@]}"
+
+      - name: Validate SQL style and lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.sql$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed SQL files."
+            exit 0
+          fi
+          python -m pip install --disable-pip-version-check sqlfluff==3.4.2
+          sqlfluff lint --dialect postgres "${files[@]}"
+
+      - name: Validate shell scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.sh$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed shell scripts."
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.11.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          shellcheck "${files[@]}"
+          shfmt -d "${files[@]}"
+
+      - name: Validate every GitHub Actions workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          actionlint -color
+
+      - name: Validate Android Gradle build and Android Lint
+        if: contains(join(fromJSON('[".kt",".kts",".gradle",".xml"]'), ','), '.kt')
+        working-directory: android
+        run: gradle lintDebug assembleDebug --no-daemon --max-workers=2
+
+      - name: Publish changed-file validation summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Code quality checks"
+            echo
+            echo "Changed files were checked with language-specific formatters, linters and syntax validators."
+            echo "Existing files outside the change set are not mass-reformatted by CI."
+          } >> "$GITHUB_STEP_SUMMARY"
