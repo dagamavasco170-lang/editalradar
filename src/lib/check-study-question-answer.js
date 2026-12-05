@@ -66,5 +66,6 @@ export async function checkDatabaseStudyQuestionAnswer(
     correct: data.correct,
     explanation: normalizeExplanation(data.explanation),
     replayed: data.replayed === true,
+    attemptId: attempt.attempt_id,
   };
 }
