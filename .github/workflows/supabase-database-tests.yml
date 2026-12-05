@@ -96,6 +96,7 @@ jobs:
 
           ready=false
           for attempt in $(seq 1 45); do
+            echo "Waiting for local Edge Functions ($attempt/45)"
             http_status="$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' \
               --request POST "$api_url/functions/v1/radar-ai-claim-review" \
               --header "apikey: $publishable_key" \
