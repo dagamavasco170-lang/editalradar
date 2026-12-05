@@ -97,17 +97,23 @@ jobs:
       - name: Set up Deno for TypeScript checks
         uses: denoland/setup-deno@v2
 
-      - name: Validate TypeScript lint and types
+      - name: Validate JavaScript, JSX and TypeScript lint and types
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '[.]ts$' "$RUNNER_TEMP/changed-files.txt" || true)
-          if (("${#files[@]}" == 0)); then
-            echo "No changed TypeScript files."
-            exit 0
+          mapfile -t source_files < <(grep -Ei '\\.(js|jsx|mjs|ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t typed_files < <(grep -Ei '\\.(ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#source_files[@]}" > 0)); then
+            deno lint "${source_files[@]}"
+          else
+            echo "No changed JavaScript, JSX or TypeScript files."
           fi
-          deno lint "${files[@]}"
-          deno check --no-lock "${files[@]}"
+          if (("${#typed_files[@]}" > 0)); then
+            deno check --no-lock "${typed_files[@]}"
+          else
+            echo "No changed TypeScript files for type checking."
+          fi
+
       - name: Validate Python and Jupyter notebook lint and formatting
         shell: bash
         run: |
