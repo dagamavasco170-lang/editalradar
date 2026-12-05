@@ -45,12 +45,28 @@ test(
 );
 
 test(
-  "fails closed when the database rate limiter is unavailable",
+  "fails closed when the database rate limiter returns an error",
   async () => {
     const result = await consumeStudyQuestionExplanationRateLimit(
       {
         async rpc() {
           return { data: null, error: new Error("database unavailable") };
+        },
+      },
+      "user-123",
+    );
+
+    assert.deepEqual(result, { allowed: false, unavailable: true });
+  },
+);
+
+test(
+  "fails closed when the RPC transport throws",
+  async () => {
+    const result = await consumeStudyQuestionExplanationRateLimit(
+      {
+        async rpc() {
+          throw new Error("network unavailable");
         },
       },
       "user-123",
