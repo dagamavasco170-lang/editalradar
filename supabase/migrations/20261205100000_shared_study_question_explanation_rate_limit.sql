@@ -27,7 +27,7 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_cutoff timestamptz;
   v_request_count bigint;
 begin
@@ -46,6 +46,8 @@ begin
     )
   );
 
+  -- Take the timestamp after acquiring the per-user lock, not before waiting.
+  v_now := pg_catalog.clock_timestamp();
   v_cutoff := v_now - pg_catalog.make_interval(secs => p_window_seconds);
 
   -- Opportunistic bounded cleanup prevents inactive users' old events accumulating.
