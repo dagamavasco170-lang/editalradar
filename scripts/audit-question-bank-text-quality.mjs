@@ -62,6 +62,11 @@ export function getKnownOfficialAnswerKeyUrl(examPdfUrl) {
   return getOfficialExamSourceMetadata(examPdfUrl)?.answer_key_url || null;
 }
 
+export function getOfficialQuestionNumberLimit(examPdfUrl) {
+  const expectedCount = Number(getOfficialExamSourceMetadata(examPdfUrl)?.answer_key_expected_count);
+  return Number.isInteger(expectedCount) && expectedCount > 0 ? expectedCount : null;
+}
+
 const normalizeAuditAnswerKeyRole = value => String(value || "")
   .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
   .toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
@@ -601,7 +606,11 @@ async function auditOfficialDocument(document, questionById) {
     const parsed = parseExamPages(extraction.pages, actualHash, {
       questionFormat: "multiple_choice",
       allowNumberedMultipleChoice: true,
-      allowBareOptions: false
+      allowBareOptions: false,
+      // O inventário oficial define o intervalo válido (ex.: PCPR = 1–100).
+      // Evita contar cabeçalhos/artefatos OCR como questões, sem descartá-los
+      // silenciosamente: parseExamPages registra o candidato rejeitado no diagnóstico.
+      maxQuestionNumber: getOfficialQuestionNumberLimit(officialUrl)
     });
     report.parsedQuestions = parsed.length;
 

@@ -9,6 +9,7 @@ import {
   findMissingSourceQuestions,
   classifyMissingSourceQuestions,
   getKnownOfficialAnswerKeyUrl,
+  getOfficialQuestionNumberLimit,
   selectKnownOfficialAnswerKeySection,
   selectManifestOfficialAnswerKeySection,
   selectStructuredManifestAnswerKeySection,
@@ -613,4 +614,29 @@ test("mapa tabular rejeita número duplicado, resposta inválida ou quantidade d
   assert.equal(buildStructuredOfficialAnswerMap({ mappingCount: 1, mappings: [
     { questionNumber: 1, normalizedAnswer: "?" }
   ] }), null);
+});
+
+test("usa a quantidade oficial de questões como limite de numeração por PDF", () => {
+  const pcpr = "https://conhecimento.fgv.br/sites/default/files/concursos/cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf";
+  assert.equal(getOfficialQuestionNumberLimit(pcpr), 100);
+  assert.equal(getOfficialQuestionNumberLimit("https://example.test/unknown.pdf"), null);
+});
+
+test("parser rejeita marcador acima do intervalo oficial sem tratá-lo como questão", () => {
+  const pages = [{ page: 4, text: [
+    "181", "Texto que não deve iniciar uma questão objetiva por estar fora do gabarito.",
+    "(A) Alternativa A com texto suficiente para ser identificada.",
+    "(B) Alternativa B com texto suficiente para ser identificada.",
+    "(C) Alternativa C com texto suficiente para ser identificada.",
+    "(D) Alternativa D com texto suficiente para ser identificada."
+  ].join("\n") }];
+  const diagnostics = [];
+  const parsed = parseExamPages(pages, "fixture-out-of-range", {
+    questionFormat: "multiple_choice",
+    maxQuestionNumber: 100,
+    diagnostics
+  });
+  assert.equal(parsed.length, 0);
+  assert.ok(diagnostics.some(item => item.questionNumber === 181
+    && item.rejectionReasons?.includes("question_number_exceeds_official_key_range")));
 });
