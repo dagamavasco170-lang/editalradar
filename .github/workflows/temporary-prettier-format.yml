@@ -1,0 +1,30 @@
+name: Temporary feature formatting
+on:
+  push:
+    branches:
+      - feature/question-alternative-explanations
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.event.head_commit.message == 'temp: run prettier'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: feature/question-alternative-explanations
+          persist-credentials: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Format changed feature files
+        run: npx --yes prettier@3.5.3 --write src/StudyArea.jsx src/TutorPanel.jsx src/TutorPanel.test.jsx supabase/functions/radar-ai-tutor/index.ts supabase/functions/radar-ai-tutor/validation.js supabase/functions/radar-ai-tutor/validation.test.js
+      - name: Commit formatting
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/StudyArea.jsx src/TutorPanel.jsx src/TutorPanel.test.jsx supabase/functions/radar-ai-tutor/index.ts supabase/functions/radar-ai-tutor/validation.js supabase/functions/radar-ai-tutor/validation.test.js
+            git commit -m "chore: format alternative explanation feature"
+            git push origin HEAD:feature/question-alternative-explanations
+          fi
