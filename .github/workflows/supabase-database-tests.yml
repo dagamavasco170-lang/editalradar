@@ -81,6 +81,11 @@ jobs:
           test -n "$publishable_key" || { echo "::error::Local Supabase publishable/anon key missing."; exit 1; }
           test -n "$secret_key" || { echo "::error::Local Supabase secret/service-role key missing."; exit 1; }
 
+          echo "Run concurrent shared rate-limit integration test"
+          SUPABASE_RATE_LIMIT_URL="$api_url" \
+            SUPABASE_RATE_LIMIT_SERVICE_KEY="$secret_key" \
+              node scripts/study-question-explanation-rate-limit.integration.mjs
+
           functions_env="$RUNNER_TEMP/radar-ai-functions.env"
           {
             printf 'SUPABASE_URL=%s\n' "$api_url"
