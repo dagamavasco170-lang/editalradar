@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { consumeStudyQuestionExplanationRateLimit } from "./rate-limit.js";
 import { isTutorQuestionEligibleByRights } from "../radar-ai-tutor/validation.js";
 import { mapReviewedOfficialQuestion } from "../../../src/radar-ai/official-question-db-adapter.js";
 import { buildOfficialQuestionContext } from "../../../src/radar-ai/official-question-context.js";
@@ -89,22 +90,18 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   try {
-    const { data: rateLimitAllowed, error: rateLimitError } = await service.rpc(
-      "consume_study_question_explanation_rate_limit",
-      {
-        p_user_id: userId,
-        p_limit: 8,
-        p_window_seconds: 60,
-      },
+    const rateLimit = await consumeStudyQuestionExplanationRateLimit(
+      service,
+      userId,
     );
-    if (rateLimitError) {
+    if (rateLimit.unavailable) {
       console.error("study-question-explanation rate limit unavailable");
       return json(
         { error: "A geração de explicações está temporariamente indisponível." },
         503,
       );
     }
-    if (rateLimitAllowed !== true) {
+    if (!rateLimit.allowed) {
       return json(
         { error: "Limite temporário atingido. Aguarde um minuto." },
         429,
