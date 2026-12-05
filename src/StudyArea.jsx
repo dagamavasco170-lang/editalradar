@@ -936,6 +936,7 @@ export default function StudyArea({
         correct = answer === question.answer;
         explanation = question.explanation || "";
       }
+      if (question.databaseId) setQuestionSyncStatus("syncing");
       updateQuestionProgress((current) => ({
         ...current,
         attempts: [
@@ -2391,22 +2392,30 @@ export default function StudyArea({
                       </div>
                       {alternativeTutorOpen &&
                         (question.databaseId ? (
-                          <React.Suspense
-                            fallback={
-                              <section className="panel radar-tutor-panel">
-                                <p>Preparando análise das alternativas…</p>
-                              </section>
-                            }
-                          >
-                            <TutorPanel
-                              key={question.databaseId}
-                              authClient={authClient}
-                              userId={activeUserId}
-                              question={question}
-                              hasAttempt={Boolean(questionAttempt)}
-                              autoExplain
-                            />
-                          </React.Suspense>
+                          questionSyncStatus === "synced" ? (
+                            <React.Suspense
+                              fallback={
+                                <section className="panel radar-tutor-panel">
+                                  <p>Preparando análise das alternativas…</p>
+                                </section>
+                              }
+                            >
+                              <TutorPanel
+                                key={question.databaseId}
+                                authClient={authClient}
+                                userId={activeUserId}
+                                question={question}
+                                hasAttempt={Boolean(questionAttempt)}
+                                autoExplain
+                              />
+                            </React.Suspense>
+                          ) : (
+                            <p className="radar-tutor-notice" role="status">
+                              {questionSyncStatus === "local"
+                                ? "A tentativa foi salva localmente, mas ainda não foi sincronizada. A análise do Professor IA exige o registro seguro no servidor."
+                                : "Registrando sua tentativa com segurança… A explicação será solicitada assim que a sincronização terminar."}
+                            </p>
+                          )
                         ) : (
                           <p className="radar-tutor-notice" role="status">
                             Esta questão autoral ainda não está vinculada a uma
