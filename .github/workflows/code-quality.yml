@@ -88,6 +88,52 @@ jobs:
             done
           fi
 
+      - name: Validate environment examples and Python dependency declarations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t env_files < <(grep -Ei '(^|/)\.env\.example$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t requirement_files < <(grep -Ei '(^|/)requirements[^/]*\.txt$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#env_files[@]}" == 0 && "${#requirement_files[@]}" == 0)); then
+            echo "No changed environment examples or Python requirements files."
+            exit 0
+          fi
+          python -m pip install --disable-pip-version-check packaging==25.0
+          python - "${env_files[@]}" -- "${requirement_files[@]}" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          from packaging.requirements import Requirement
+
+          separator = sys.argv.index("--")
+          env_files = [Path(value) for value in sys.argv[1:separator]]
+          requirement_files = [Path(value) for value in sys.argv[separator + 1:]]
+          assignment = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
+
+          for path in env_files:
+              seen = set()
+              for number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  line = raw_line.strip()
+                  if not line or line.startswith("#"):
+                      continue
+                  if not assignment.fullmatch(line):
+                      raise SystemExit(f"{path}:{number}: invalid environment assignment")
+                  key = line.split("=", 1)[0]
+                  if key in seen:
+                      raise SystemExit(f"{path}:{number}: duplicate environment key {key}")
+                  seen.add(key)
+
+          for path in requirement_files:
+              for number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  line = raw_line.strip()
+                  if not line or line.startswith("#") or line.startswith(("-r ", "--requirement ")):
+                      continue
+                  try:
+                      Requirement(line)
+                  except Exception as error:
+                      raise SystemExit(f"{path}:{number}: invalid requirement: {error}") from error
+          PY
+
       - name: Validate JavaScript syntax
         shell: bash
         run: |
