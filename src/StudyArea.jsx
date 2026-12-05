@@ -2345,9 +2345,8 @@ export default function StudyArea({
                       role="status"
                     >
                       {answerFeedback?.correct
-                        ? "Resposta correta. "
-                        : "Resposta incorreta. "}
-                      {answerFeedback?.explanation}
+                        ? "Resposta correta."
+                        : "Resposta incorreta."}
                     </p>
                     <section
                       className="question-review-card"
