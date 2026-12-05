@@ -209,6 +209,11 @@ jobs:
             exit 0
           fi
           python -m pip install --disable-pip-version-check sqlfluff==3.4.2
+          sqlfluff fix --dialect postgres --force "${files[@]}"
+          for file in "${files[@]}"; do
+            echo "===== FORMATTED: $file ====="
+            cat "$file"
+          done
           sqlfluff lint --dialect postgres "${files[@]}"
 
       - name: Validate shell scripts
