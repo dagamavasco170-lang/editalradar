@@ -3,7 +3,8 @@ function isValidAttemptId(value) {
     return false;
   }
 
-  return value.split("-").map((segment) => segment.length).join("-") === "8-4-4-4-12";
+  const segmentLengths = value.split("-").map((segment) => segment.length);
+  return segmentLengths.join("-") === "8-4-4-4-12";
 }
 
 function normalizeExplanation(value) {
