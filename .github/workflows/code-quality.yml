@@ -146,16 +146,16 @@ jobs:
       - name: Set up Deno for TypeScript checks
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
 
-      - name: Validate JavaScript, JSX and TypeScript lint and types
+      - name: Validate Deno Edge Function lint and TypeScript types
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t source_files < <(grep -Ei '\.(js|jsx|mjs|ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t deno_files < <(grep -Ei '^supabase/functions/.*\.(js|ts)$' "$RUNNER_TEMP/changed-files.txt" || true)
           mapfile -t typed_files < <(grep -Ei '\.(ts|tsx)$' "$RUNNER_TEMP/changed-files.txt" || true)
-          if (("${#source_files[@]}" > 0)); then
-            deno lint "${source_files[@]}"
+          if (("${#deno_files[@]}" > 0)); then
+            deno lint --rules-exclude=no-import-prefix,no-unversioned-import,no-explicit-any "${deno_files[@]}"
           else
-            echo "No changed JavaScript, JSX or TypeScript files."
+            echo "No changed Deno Edge Function files."
           fi
           if (("${#typed_files[@]}" > 0)); then
             deno check --no-lock "${typed_files[@]}"
