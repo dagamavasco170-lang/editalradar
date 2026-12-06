@@ -2336,11 +2336,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         : coverage < MIN_GABARITO_COVERAGE
           ? "cobertura do gabarito definitivo abaixo de 100%"
           : "validação global do caderno não aprovada";
-      for (const item of output) {
-        item.evidence.autoPublishEligible = false;
-        item.evidence.questionNumberSetComplete = false;
-        item.evidence.manualReviewReasons = [...new Set([...(item.evidence.manualReviewReasons || []), reason])];
-      }
+      reconcileBookletEligibility(report, output, reason);
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
@@ -2361,7 +2357,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         }
       }
     } else {
-      report.readyToPublish += output.length;
+      report.readyToPublish += countAutoPublishEligibleQuestions(output);
     }
     diagnostic.questionTranscriptionAudit = questions
       .filter(question => [28, 35, 36].includes(Number(question.source_question_number)))
@@ -2388,10 +2384,19 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.status = output.length
       ? (mode === "publish" ? (output.some(item => item.evidence.autoPublishEligible) ? "auto_publishing_verified_subset" : "manual_review_required") : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
       : "quarantined";
-    diagnostic.eligibleQuestions = output.length;
+    const autoPublishEligibleQuestions = countAutoPublishEligibleQuestions(output);
+    diagnostic.candidateQuestions = output.length;
+    diagnostic.eligibleQuestions = autoPublishEligibleQuestions;
+    diagnostic.autoPublishEligibleQuestions = autoPublishEligibleQuestions;
     diagnostic.coverage = Number(coverage.toFixed(4));
     report.documentDiagnostics.push(diagnostic);
-    return { status: output.length ? "eligible" : "quarantined", extracted: questions.length, eligible: output.length, coverage };
+    return {
+      status: autoPublishEligibleQuestions > 0 ? "eligible" : "quarantined",
+      extracted: questions.length,
+      candidates: output.length,
+      eligible: autoPublishEligibleQuestions,
+      coverage
+    };
   } catch (error) {
     diagnostic.stage = stage;
     diagnostic.status = "failed";
@@ -2675,6 +2680,39 @@ export function recordQuestionDisposition(report, { autoPublishEligible, officia
   } else {
     report.quarantined += 1;
   }
+}
+
+export function countAutoPublishEligibleQuestions(items) {
+  return (Array.isArray(items) ? items : [])
+    .filter(item => item?.evidence?.autoPublishEligible === true).length;
+}
+
+export function reconcileBookletEligibility(report, items, reason) {
+  let newlyQuarantined = 0;
+  for (const item of Array.isArray(items) ? items : []) {
+    const wasEligible = item?.evidence?.autoPublishEligible === true;
+    if (wasEligible) {
+      recordQuestionDisposition(report, {
+        autoPublishEligible: false,
+        officialAnswer: item.answer
+      });
+      report.quarantineReasons.push({
+        booklet: item.evidence.proofUrl || null,
+        question: item.question?.source_question_number ?? null,
+        reasons: [reason]
+      });
+      newlyQuarantined += 1;
+    }
+    if (item?.evidence) {
+      item.evidence.autoPublishEligible = false;
+      item.evidence.questionNumberSetComplete = false;
+      item.evidence.manualReviewReasons = [...new Set([
+        ...(item.evidence.manualReviewReasons || []),
+        reason
+      ])];
+    }
+  }
+  return newlyQuarantined;
 }
 
 function createReport(mode) {
