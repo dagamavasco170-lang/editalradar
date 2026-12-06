@@ -348,7 +348,10 @@ class MainActivity : ComponentActivity() {
                         apkFile.delete()
                         themedAlertDialogBuilder()
                             .setTitle("Atualização inválida")
-                            .setMessage("O arquivo recebido não corresponde à versão oficial esperada. Nenhuma alteração foi feita no aplicativo.")
+                            .setMessage(
+                                    "O arquivo recebido não corresponde à versão oficial esperada. " +
+                                        "Nenhuma alteração foi feita no aplicativo.",
+                                )
                             .setPositiveButton("Entendi", null)
                             .show()
                         return@onSuccess
@@ -377,7 +380,11 @@ class MainActivity : ComponentActivity() {
 
             themedAlertDialogBuilder()
                 .setTitle("Permitir instalação")
-                .setMessage("Para concluir a atualização, permita que o EditalRadar instale sua própria atualização. O Android mostrará essa autorização uma única vez.")
+                .setMessage(
+                    "Para concluir a atualização, permita que o EditalRadar instale " +
+                        "sua própria atualização. O Android mostrará essa autorização " +
+                        "uma única vez.",
+                )
                 .setPositiveButton("Abrir configurações") { _, _ ->
                     try {
                         val settingsIntent = Intent(
@@ -512,7 +519,11 @@ class MainActivity : ComponentActivity() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                 if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
                     val source = consoleMessage.sourceId().substringAfterLast('/').take(100)
-                    dispatchWebDiagnostic("error", "android_webview_console_error", "JavaScript error in $source:${consoleMessage.lineNumber()}")
+                    dispatchWebDiagnostic(
+                        "error",
+                        "android_webview_console_error",
+                        "JavaScript error in $source:${consoleMessage.lineNumber()}",
+                    )
                     val debugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
                     val safeDetails = if (debugBuild) {
                         consoleMessage.message()
@@ -656,13 +667,19 @@ class MainActivity : ComponentActivity() {
                         "EditalRadarWebView",
                         "Resource load error ${error?.errorCode} at $failedPath; mainFrame=${request.isForMainFrame}"
                     )
-                    dispatchWebDiagnostic("warn", "android_webview_load_error", "WebView load error ${error?.errorCode}; mainFrame=${request.isForMainFrame}")
+                    dispatchWebDiagnostic(
+                        "warn",
+                        "android_webview_load_error",
+                        "WebView load error ${error?.errorCode}; mainFrame=${request.isForMainFrame}",
+                    )
                 }
                 if (request?.isForMainFrame == true) {
                     nativeHeaderState.pageLoadProgress = 100
                     nativeHeaderState.isPageLoading = false
                     if (!isInternetAvailable()) {
-                        nativeHeaderState.statusText = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
+                        nativeHeaderState.statusText =
+                            "Sem conexão. Algumas informações já carregadas ainda podem estar " +
+                                "disponíveis. Toque para tentar novamente."
                         nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
                         webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
                     } else {
