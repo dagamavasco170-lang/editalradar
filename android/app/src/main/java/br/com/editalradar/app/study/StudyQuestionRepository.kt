@@ -27,8 +27,7 @@ object StudyQuestionStateReducer {
             StudyQuestionUiState.Content(question = question)
         }
 
-    fun failed(message: String): StudyQuestionUiState =
-        StudyQuestionUiState.Error(message = message)
+    fun failed(message: String): StudyQuestionUiState = StudyQuestionUiState.Error(message = message)
 
     fun select(
         current: StudyQuestionUiState,
