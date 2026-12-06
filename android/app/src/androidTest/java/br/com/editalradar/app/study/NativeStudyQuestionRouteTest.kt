@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -34,7 +35,7 @@ class NativeStudyQuestionRouteTest {
         composeRule.runOnIdle { gate.complete(sampleQuestion()) }
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
-        composeRule.onNodeWithText("A. Alternativa A").performClick()
+        composeRule.onNodeWithText("A. Alternativa A").performScrollTo().performClick()
         composeRule.onNodeWithText("Responder").performClick()
 
         composeRule.waitUntil(5_000) {
