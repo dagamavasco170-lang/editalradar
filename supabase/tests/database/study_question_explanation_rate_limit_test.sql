@@ -39,7 +39,8 @@ select ok(
     )
     and not has_function_privilege(
         'authenticated',
-        'public.consume_study_question_explanation_rate_limit(uuid,integer,integer)',
+        'public.consume_study_question_explanation_rate_limit('
+        || 'uuid,integer,integer)',
         'EXECUTE'
     ),
     'anonymous and authenticated roles cannot execute the limiter'
@@ -60,7 +61,10 @@ select ok(
         from pg_proc
         where
             oid
-            = 'public.consume_study_question_explanation_rate_limit(uuid,integer,integer)'::regprocedure
+            = (
+                'public.consume_study_question_explanation_rate_limit('
+                || 'uuid,integer,integer)'
+            )::regprocedure
     ),
     'limiter runs as SECURITY DEFINER'
 );
@@ -93,8 +97,8 @@ select is(
         from generate_series(1, 8) as request_number
         where public.consume_study_question_explanation_rate_limit(
             '45600000-0000-4000-8000-000000000001'::uuid,
-            8,
-            60
+        8,
+        60
         )
     ),
     8,
@@ -151,7 +155,9 @@ select is(
 );
 
 select throws_ok(
-    $$select public.consume_study_question_explanation_rate_limit(null, 8, 60)$$,
+    $select public.consume_study_question_explanation_rate_limit(
+    null, 8, 60
+)$,
     '22023',
     'invalid study question explanation rate limit arguments',
     'null user identifiers fail closed'
