@@ -9,6 +9,7 @@ import { copyFile, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "n
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { countAutoPublishEligibleQuestions, reconcileBookletEligibility } from "./official-exam-readiness.mjs";
 import { concursos } from "../src/data/concursos.js";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
 import { hasSuspiciousWordSpacing, importPdfToManifest, normalizeQuestionText, parseTesseractTsv, scoreTextSpacingQuality, selectBestImageOcrPass, sha256 } from "./import-official-exam-pdf.mjs";
@@ -103,6 +104,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && evidence.answerKeyType === "official_final"
     && Number(evidence.gabaritoCoverage) === 1
     && evidence.questionNumberSetComplete === true
+    && evidence.bookletGatePassed !== false
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
     && evidence.sourceHostValidated === true
@@ -112,6 +114,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
   const humanApproved = common
     && Boolean(review.reviewed_by && review.reviewed_at)
     && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
+    && evidence.bookletGatePassed !== false
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
     && evidence.sourceHostValidated === true
@@ -2274,8 +2277,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         reasons: uniqueManualReasons
       });
       if (!autoPublishEligible) {
-        recordQuestionDisposition(report, { autoPublishEligible, officialAnswer });
-        report.quarantineReasons.push({
+        recordQuestionDisposition(report, {
+          autoPublishEligible,
+          officialAnswer,
           booklet: examLink.url,
           question: question.source_question_number,
           reasons: uniqueManualReasons
@@ -2336,11 +2340,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         : coverage < MIN_GABARITO_COVERAGE
           ? "cobertura do gabarito definitivo abaixo de 100%"
           : "validação global do caderno não aprovada";
-      for (const item of output) {
-        item.evidence.autoPublishEligible = false;
-        item.evidence.questionNumberSetComplete = false;
-        item.evidence.manualReviewReasons = [...new Set([...(item.evidence.manualReviewReasons || []), reason])];
-      }
+      reconcileBookletEligibility(report, output, reason);
     }
     if ((mode === "stage" || mode === "publish") && output.length) {
       diagnostic.originalPageImagesStored = imagePathsByPage.size;
@@ -2360,9 +2360,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           else if (published === "duplicate") report.duplicates += 1;
         }
       }
-    } else {
-      report.readyToPublish += output.length;
     }
+    report.readyToPublish += countAutoPublishEligibleQuestions(output);
     diagnostic.questionTranscriptionAudit = questions
       .filter(question => [28, 35, 36].includes(Number(question.source_question_number)))
       .map(question => ({
@@ -2385,13 +2384,34 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     report.processedDocuments += 1;
     report.questionsExtracted += questions.length;
     diagnostic.stage = "completed";
-    diagnostic.status = output.length
-      ? (mode === "publish" ? (output.some(item => item.evidence.autoPublishEligible) ? "auto_publishing_verified_subset" : "manual_review_required") : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
-      : "quarantined";
-    diagnostic.eligibleQuestions = output.length;
+    const autoPublishEligibleQuestions = countAutoPublishEligibleQuestions(output);
+    diagnostic.status = autoPublishEligibleQuestions > 0
+      ? (mode === "publish"
+        ? "auto_publishing_verified_subset"
+        : (autoPublishEligibleQuestions < output.length ? "eligible_with_quarantine" : "eligible"))
+      : output.length > 0 && mode === "stage"
+        ? "staged_for_manual_review"
+        : output.length > 0 && mode === "publish"
+          ? "manual_review_required"
+          : "quarantined";
+    diagnostic.candidateQuestions = output.length;
+    diagnostic.eligibleQuestions = autoPublishEligibleQuestions;
+    diagnostic.autoPublishEligibleQuestions = autoPublishEligibleQuestions;
     diagnostic.coverage = Number(coverage.toFixed(4));
     report.documentDiagnostics.push(diagnostic);
-    return { status: output.length ? "eligible" : "quarantined", extracted: questions.length, eligible: output.length, coverage };
+    return {
+      status: autoPublishEligibleQuestions > 0
+        ? "eligible"
+        : output.length > 0 && mode === "stage"
+          ? "staged_for_manual_review"
+          : output.length > 0 && mode === "publish"
+            ? "manual_review_required"
+            : "quarantined",
+      extracted: questions.length,
+      candidates: output.length,
+      eligible: autoPublishEligibleQuestions,
+      coverage
+    };
   } catch (error) {
     diagnostic.stage = stage;
     diagnostic.status = "failed";
@@ -2498,6 +2518,8 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
 async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
   const importId = await stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage);
   if (!importId) return "duplicate";
+  // A failed whole-booklet gate is a hard stop, including for previously human-reviewed imports.
+  if (item?.evidence?.bookletGatePassed === false) return "staged";
 
   const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
     + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
@@ -2668,13 +2690,23 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
   return applied;
 }
 
-export function recordQuestionDisposition(report, { autoPublishEligible, officialAnswer }) {
-  if (autoPublishEligible) return;
-  if (!officialAnswer || String(officialAnswer).toUpperCase() === "ANULADA") {
+export function recordQuestionDisposition(report, {
+  autoPublishEligible,
+  officialAnswer,
+  booklet = null,
+  question = null,
+  reasons = []
+}) {
+  if (autoPublishEligible) return "eligible";
+  const normalizedAnswer = String(officialAnswer ?? "").trim().toUpperCase();
+  if (!normalizedAnswer || normalizedAnswer === "ANULADA") {
     report.annulledOrMissing += 1;
-  } else {
-    report.quarantined += 1;
+    return "annulled_or_missing";
   }
+  report.quarantined += 1;
+  report.quarantineReasons ||= [];
+  report.quarantineReasons.push({ booklet, question, reasons });
+  return "quarantined";
 }
 
 function createReport(mode) {

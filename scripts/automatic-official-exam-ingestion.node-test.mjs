@@ -70,13 +70,37 @@ test("aplica correções literais somente ao PDF DATAPREV com hash e posição d
   assert.match(questions[0].source_transcription_correction.originalOcrSha256, /^[0-9a-f]{64}$/);
 });
 
-test("separa questões anuladas ou sem gabarito das demais questões em quarentena", () => {
-  const report = { quarantined: 0, annulledOrMissing: 0 };
-  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: "ANULADA" });
-  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: null });
-  recordQuestionDisposition(report, { autoPublishEligible: false, officialAnswer: "c" });
+test("separa questões anuladas ou sem gabarito dos motivos de quarentena", () => {
+  const report = { quarantined: 0, annulledOrMissing: 0, quarantineReasons: [] };
+  recordQuestionDisposition(report, {
+    autoPublishEligible: false,
+    officialAnswer: " ANULADA ",
+    booklet: "proof.pdf",
+    question: 63,
+    reasons: ["questão anulada"]
+  });
+  recordQuestionDisposition(report, {
+    autoPublishEligible: false,
+    officialAnswer: null,
+    booklet: "proof.pdf",
+    question: 64,
+    reasons: ["sem gabarito"]
+  });
+  recordQuestionDisposition(report, {
+    autoPublishEligible: false,
+    officialAnswer: "c",
+    booklet: "proof.pdf",
+    question: 65,
+    reasons: ["OCR exige revisão"]
+  });
   recordQuestionDisposition(report, { autoPublishEligible: true, officialAnswer: "A" });
-  assert.deepEqual(report, { quarantined: 1, annulledOrMissing: 2 });
+  assert.equal(report.quarantined, 1);
+  assert.equal(report.annulledOrMissing, 2);
+  assert.deepEqual(report.quarantineReasons, [{
+    booklet: "proof.pdf",
+    question: 65,
+    reasons: ["OCR exige revisão"]
+  }]);
   assert.equal(report.quarantined + report.annulledOrMissing, 3);
 });
 
@@ -1271,6 +1295,16 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true }, allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
+  assert.equal(
+    canAutoPublishOfficialQuestion({
+      ...review,
+      auto_validation_evidence: {
+        ...review.auto_validation_evidence,
+        bookletGatePassed: false,
+      },
+    }),
+    false,
+  );
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
 });
 

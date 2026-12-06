@@ -108,7 +108,7 @@ jobs:
           python -m py_compile scripts/structured_answer_key_extractor.py
           python -m unittest scripts/test_structured_answer_key_extractor.py
           node --check scripts/automatic-official-exam-ingestion.mjs
-          node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
+          node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/official-exam-readiness.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
 
       - name: Executar dry-run de PR sem credenciais Supabase
         if: github.event_name == 'pull_request'
@@ -174,7 +174,7 @@ jobs:
         if: always()
         run: |
           if [ -f .cache/official-exam-ingestion-report.json ]; then
-            node -e 'const r=require("./.cache/official-exam-ingestion-report.json"); console.log("Modo:",r.mode); console.log("Fontes:",r.sourcesChecked); console.log("Documentos:",r.documentsChecked); console.log("Questões extraídas:",r.questionsExtracted); console.log("Prontas para publicação:",r.readyToPublish); console.log("Pré-cadastradas na fila privada:",r.staged); console.log("Publicadas:",r.published); console.log("Duplicadas:",r.duplicates); console.log("Quarentena:",r.quarantined); console.log("Falhas:",r.failures.length);'
+            node -e 'const r=require("./.cache/official-exam-ingestion-report.json"); console.log("Modo:",r.mode); console.log("Fontes:",r.sourcesChecked); console.log("Documentos:",r.documentsChecked); console.log("Questões extraídas:",r.questionsExtracted); console.log("Elegíveis para publicação automática:",r.readyToPublish); console.log("Pré-cadastradas na fila privada:",r.staged); console.log("Publicadas:",r.published); console.log("Duplicadas:",r.duplicates); console.log("Quarentena:",r.quarantined); console.log("Anuladas/sem gabarito:",r.annulledOrMissing); console.log("Falhas:",r.failures.length);'
             echo "Relatório completo anexado ao artefato ingestao-provas-oficiais desta execução." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
