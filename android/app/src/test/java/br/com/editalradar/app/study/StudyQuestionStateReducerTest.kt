@@ -77,11 +77,12 @@ class StudyQuestionStateReducerTest {
 
     @Test
     fun disabledSubmissionCannotChangeSelection() {
-        val disabled = StudyQuestionUiState.Content(
-            question = question,
-            selectedOptionId = "A",
-            submissionEnabled = false,
-        )
+        val disabled =
+            StudyQuestionUiState.Content(
+                question = question,
+                selectedOptionId = "A",
+                submissionEnabled = false,
+            )
 
         assertSame(disabled, StudyQuestionStateReducer.select(disabled, "B"))
     }
