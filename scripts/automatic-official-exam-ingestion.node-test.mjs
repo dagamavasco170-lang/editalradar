@@ -1273,7 +1273,10 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
   assert.equal(canAutoPublishOfficialQuestion(review), true);
   assert.equal(canAutoPublishOfficialQuestion({
     ...review,
-    auto_validation_evidence: { ...review.auto_validation_evidence, bookletGatePassed: false }
+    auto_validation_evidence: {
+      ...review.auto_validation_evidence,
+      bookletGatePassed: false,
+    },
   }), false);
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
 });
