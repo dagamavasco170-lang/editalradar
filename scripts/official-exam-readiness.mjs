@@ -1,6 +1,6 @@
 export function countAutoPublishEligibleQuestions(items) {
   return (Array.isArray(items) ? items : []).filter(
-    item => item?.evidence?.autoPublishEligible === true
+    (item) => item?.evidence?.autoPublishEligible === true
   ).length;
 }
 
