@@ -6,7 +6,6 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -171,7 +170,7 @@ class NativeStudyQuestionRouteTest {
     @Test
     fun backActionDisposesNativeRouteAndCancelsPendingLoad() {
         val loadCancelled = AtomicBoolean(false)
-        var visible by mutableStateOf(true)
+        val visible = mutableStateOf(true)
         val repository =
             FakeStudyQuestionRepository(
                 questionResult = {
@@ -182,18 +181,18 @@ class NativeStudyQuestionRouteTest {
             )
 
         composeRule.setContent {
-            if (visible) {
+            if (visible.value) {
                 NativeStudyQuestionRoute(
                     questionId = 42L,
                     repository = repository,
-                    onBack = { visible = false },
+                    onBack = { visible.value = false },
                 )
             }
         }
 
         composeRule.onNodeWithText("Voltar").performClick()
         composeRule.waitUntil(5_000) { loadCancelled.get() }
-        composeRule.runOnIdle { assertEquals(false, visible) }
+        composeRule.runOnIdle { assertEquals(false, visible.value) }
     }
 
     @Test
