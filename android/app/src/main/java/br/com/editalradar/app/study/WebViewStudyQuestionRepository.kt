@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Authenticated repository adapter that delegates all Supabase work to the existing
@@ -15,7 +15,7 @@ class WebViewStudyQuestionRepository(
         action: String,
         payload: JSONObject,
         onResult: (JSONObject) -> Unit,
-    ) -> Unit,
+    ) -> (() -> Unit),
 ) : StudyQuestionRepository {
     override suspend fun getQuestion(questionId: Long): StudyQuestion? {
         require(questionId > 0) { "Identificador de questão inválido." }
@@ -83,8 +83,8 @@ class WebViewStudyQuestionRepository(
         action: String,
         payload: JSONObject,
     ): JSONObject? =
-        suspendCoroutine { continuation ->
-            requestBridge(action, payload) { envelope ->
+        suspendCancellableCoroutine { continuation ->
+            val cancelRequest = requestBridge(action, payload) { envelope ->
                 if (!envelope.optBoolean("ok", false)) {
                     continuation.resumeWithException(
                         IllegalStateException(
@@ -106,6 +106,7 @@ class WebViewStudyQuestionRepository(
                     }
                 }
             }
+            continuation.invokeOnCancellation { cancelRequest() }
         }
 
     private fun JSONObject.toStudyQuestion(): StudyQuestion {
