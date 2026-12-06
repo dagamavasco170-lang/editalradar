@@ -992,11 +992,11 @@ class MainActivity : ComponentActivity() {
         action: String,
         payload: JSONObject,
         onResult: (JSONObject) -> Unit
-    ) {
+    ): () -> Unit {
         val allowedActions = setOf("get_question", "begin_answer_attempts", "check_answer")
         if (action !in allowedActions || !isTrustedWebPageReady()) {
             onResult(JSONObject().put("ok", false).put("error", "Sessão de estudo indisponível."))
-            return
+            return {}
         }
 
         val requestId = UUID.randomUUID().toString()
@@ -1017,6 +1017,10 @@ class MainActivity : ComponentActivity() {
         val script = "window.dispatchEvent(new CustomEvent('editalradar:native-study-request'," +
             "{detail:$detail}));"
         postToTrustedWebPage(script)
+        return {
+            pendingStudyBridgeCallbacks.remove(requestId)
+            pendingStudyBridgeTimeouts.remove(requestId)?.let(studyBridgeHandler::removeCallbacks)
+        }
     }
 
     private fun handleStudyBridgeResponse(message: JSONObject) {
