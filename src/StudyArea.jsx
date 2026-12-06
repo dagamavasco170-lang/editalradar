@@ -843,7 +843,9 @@ export default function StudyArea({
         detail.selectedOptionId.length > 64 ||
         typeof detail.correct !== "boolean" ||
         typeof detail.attemptId !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(detail.attemptId) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          detail.attemptId,
+        ) ||
         !["exam_import", "ai_generated", "licensed"].includes(detail.origin)
       ) {
         return;
@@ -872,7 +874,8 @@ export default function StudyArea({
                 correct: detail.correct,
                 at: new Date().toISOString(),
                 source:
-                  detail.origin === "exam_import" || detail.origin === "licensed"
+                  detail.origin === "exam_import" ||
+                  detail.origin === "licensed"
                     ? "prova-real"
                     : "autoral-gerada",
               },
