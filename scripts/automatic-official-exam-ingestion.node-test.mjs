@@ -8,8 +8,10 @@ import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
   canAutoPublishOfficialQuestion,
+  countAutoPublishEligibleQuestions,
   deriveIngestionRunId,
   recordQuestionDisposition,
+  reconcileBookletEligibility,
   applyVerifiedSourceTranscriptionCorrections,
   VERIFIED_DATAPREV_PROOF_SHA256,
   mergeImportWithHumanFidelityReview,
@@ -78,6 +80,50 @@ test("separa questões anuladas ou sem gabarito das demais questões em quarente
   recordQuestionDisposition(report, { autoPublishEligible: true, officialAnswer: "A" });
   assert.deepEqual(report, { quarantined: 1, annulledOrMissing: 2 });
   assert.equal(report.quarantined + report.annulledOrMissing, 3);
+});
+
+test("não conta candidatos em quarentena como elegíveis para publicação automática", () => {
+  const candidates = [
+    { evidence: { autoPublishEligible: false } },
+    { evidence: { autoPublishEligible: false } },
+    { evidence: { autoPublishEligible: false } }
+  ];
+  assert.equal(countAutoPublishEligibleQuestions(candidates), 0);
+});
+
+test("conta somente o subconjunto explicitamente elegível após a validação", () => {
+  const candidates = [
+    { evidence: { autoPublishEligible: true } },
+    { evidence: { autoPublishEligible: false } },
+    { evidence: { autoPublishEligible: true } },
+    { evidence: { autoPublishEligible: false } }
+  ];
+  assert.equal(countAutoPublishEligibleQuestions(candidates), 2);
+});
+
+test("bloqueio global do caderno move apenas elegíveis restantes para quarentena sem dupla contagem", () => {
+  const report = { quarantined: 1, annulledOrMissing: 0, quarantineReasons: [] };
+  const candidates = [
+    {
+      question: { source_question_number: 1 },
+      answer: "a",
+      evidence: { autoPublishEligible: true, manualReviewReasons: [] }
+    },
+    {
+      question: { source_question_number: 2 },
+      answer: "b",
+      evidence: { autoPublishEligible: false, manualReviewReasons: ["revisão visual"] }
+    }
+  ];
+
+  const moved = reconcileBookletEligibility(report, candidates, "cobertura global incompleta");
+  assert.equal(moved, 1);
+  assert.equal(countAutoPublishEligibleQuestions(candidates), 0);
+  assert.equal(report.quarantined, 2);
+  assert.equal(report.annulledOrMissing, 0);
+  assert.equal(report.quarantineReasons.length, 1);
+  assert.deepEqual(candidates.map(item => item.evidence.questionNumberSetComplete), [false, false]);
+  assert.ok(candidates.every(item => item.evidence.manualReviewReasons.includes("cobertura global incompleta")));
 });
 
 test("preserva todas as imagens de prova e gabarito em dry-run de PR com manifesto verificável", async () => {
