@@ -1,16 +1,25 @@
 package br.com.editalradar.app.study
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,6 +131,87 @@ class NativeStudyQuestionRouteTest {
     }
 
     @Test
+    fun timedOutAnswerCanRetryWithTheSameServerAttempt() {
+        val repository =
+            FakeStudyQuestionRepository(
+                checkResult = { calls ->
+                    if (calls == 1) {
+                        throw IllegalStateException("Tempo limite excedido.")
+                    }
+                    StudyAnswerCheckResult(
+                        correct = true,
+                        explanation = "Explicação do servidor.",
+                        replayed = true,
+                    )
+                },
+            )
+
+        composeRule.setContent {
+            NativeStudyQuestionRoute(
+                questionId = 42L,
+                repository = repository,
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
+        composeRule.onNodeWithText("a. Alternativa A").performClick()
+        composeRule.onNodeWithText("Responder").performClick()
+        composeRule.onNodeWithText("Tempo limite excedido.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Responder").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Resposta correta").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals(2, repository.checkCalls)
+        assertEquals(listOf("server-attempt", "server-attempt"), repository.checkedAttemptIds)
+    }
+
+    @Test
+    fun backActionDisposesNativeRouteAndCancelsPendingLoad() {
+        val loadCancelled = AtomicBoolean(false)
+        var visible by mutableStateOf(true)
+        val repository =
+            FakeStudyQuestionRepository(
+                questionResult = {
+                    suspendCancellableCoroutine { continuation ->
+                        continuation.invokeOnCancellation { loadCancelled.set(true) }
+                    }
+                },
+            )
+
+        composeRule.setContent {
+            if (visible) {
+                NativeStudyQuestionRoute(
+                    questionId = 42L,
+                    repository = repository,
+                    onBack = { visible = false },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Voltar").performClick()
+        composeRule.waitUntil(5_000) { loadCancelled.get() }
+        composeRule.runOnIdle { assertEquals(false, visible) }
+    }
+
+    @Test
+    fun cancellingRepositoryRequestCancelsBridgeRequest() = runBlocking {
+        val bridgeCancelled = AtomicBoolean(false)
+        val repository =
+            WebViewStudyQuestionRepository { _, _, _ ->
+                { bridgeCancelled.set(true) }
+            }
+
+        val request = launch { repository.getQuestion(42L) }
+        yield()
+        request.cancelAndJoin()
+
+        assertTrue(bridgeCancelled.get())
+    }
+
+    @Test
     fun backActionReturnsToPreviousScreen() {
         var backCalled = false
         composeRule.setContent {
@@ -141,10 +231,19 @@ class NativeStudyQuestionRouteTest {
         private val attemptsResult: (Int) -> List<StudyAnswerAttempt> = {
             listOf(StudyAnswerAttempt(42L, "server-attempt"))
         },
+        private val checkResult: (Int) -> StudyAnswerCheckResult = {
+            StudyAnswerCheckResult(
+                correct = true,
+                explanation = "Explicação do servidor.",
+                replayed = false,
+            )
+        },
     ) : StudyQuestionRepository {
         var questionCalls = 0
         private var attemptCalls = 0
         var checkedOptionId: String? = null
+        var checkCalls = 0
+        val checkedAttemptIds = mutableListOf<String>()
 
         override suspend fun getQuestion(questionId: Long): StudyQuestion? {
             questionCalls += 1
@@ -162,11 +261,9 @@ class NativeStudyQuestionRouteTest {
             attemptId: String,
         ): StudyAnswerCheckResult {
             checkedOptionId = selectedOptionId
-            return StudyAnswerCheckResult(
-                correct = true,
-                explanation = "Explicação do servidor.",
-                replayed = false,
-            )
+            checkedAttemptIds += attemptId
+            checkCalls += 1
+            return checkResult(checkCalls)
         }
     }
 }
