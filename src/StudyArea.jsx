@@ -2240,28 +2240,28 @@ export default function StudyArea({
                 {Number.isSafeInteger(Number(question.databaseId)) &&
                   Number(question.databaseId) > 0 &&
                   isAndroidApp() && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      sendNativeMessage("open_native_study_question", {
-                        questionId: Number(question.databaseId),
-                      })
-                    }
-                    aria-label="Abrir esta questão na tela nativa do Android"
-                    style={{
-                      minHeight: 48,
-                      padding: "10px 16px",
-                      borderRadius: 10,
-                      border: "1px solid var(--border, #cbd5e1)",
-                      background: "var(--surface, transparent)",
-                      color: "inherit",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Abrir questão na tela nativa
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendNativeMessage("open_native_study_question", {
+                          questionId: Number(question.databaseId),
+                        })
+                      }
+                      aria-label="Abrir esta questão na tela nativa do Android"
+                      style={{
+                        minHeight: 48,
+                        padding: "10px 16px",
+                        borderRadius: 10,
+                        border: "1px solid var(--border, #cbd5e1)",
+                        background: "var(--surface, transparent)",
+                        color: "inherit",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Abrir questão na tela nativa
+                    </button>
+                  )}
                 <h3>{question.prompt}</h3>
                 <div
                   className="question-options"
