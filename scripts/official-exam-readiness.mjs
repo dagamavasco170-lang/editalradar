@@ -9,17 +9,18 @@ export function reconcileBookletEligibility(report, items, reason) {
   for (const item of Array.isArray(items) ? items : []) {
     const wasEligible = item?.evidence?.autoPublishEligible === true;
     if (wasEligible) {
-      if (!item.answer || String(item.answer).toUpperCase() === "ANULADA") {
+      const officialAnswer = String(item.answer ?? "").toUpperCase();
+      if (!officialAnswer || officialAnswer === "ANULADA") {
         report.annulledOrMissing += 1;
       } else {
         report.quarantined += 1;
+        report.quarantineReasons.push({
+          booklet: item.evidence.proofUrl || null,
+          question: item.question?.source_question_number ?? null,
+          reasons: [reason]
+        });
+        newlyQuarantined += 1;
       }
-      report.quarantineReasons.push({
-        booklet: item.evidence.proofUrl || null,
-        question: item.question?.source_question_number ?? null,
-        reasons: [reason]
-      });
-      newlyQuarantined += 1;
     }
     if (item?.evidence) {
       item.evidence.autoPublishEligible = false;
