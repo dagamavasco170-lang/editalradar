@@ -75,4 +75,5 @@ test("questões anuladas ou sem gabarito permanecem separadas da quarentena", ()
 
   assert.equal(report.quarantined, 0);
   assert.equal(report.annulledOrMissing, 2);
+  assert.equal(report.quarantineReasons.length, 0);
 });
