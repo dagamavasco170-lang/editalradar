@@ -90,6 +90,21 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Exportar formatação Prettier para revisão temporária
+        if: github.event_name == 'pull_request'
+        run: |
+          npx --yes prettier@3.5.3 --write scripts/automatic-official-exam-ingestion.mjs scripts/automatic-official-exam-ingestion.node-test.mjs
+          mkdir -p .cache/prettier
+          cp scripts/automatic-official-exam-ingestion.mjs scripts/automatic-official-exam-ingestion.node-test.mjs .cache/prettier/
+
+      - name: Anexar arquivos formatados temporários
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: prettier-formatted-files
+          path: .cache/prettier/
+          retention-days: 1
+
       - name: Configurar Python para extração tabular estruturada
         uses: actions/setup-python@v7
         with:
