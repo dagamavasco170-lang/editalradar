@@ -104,6 +104,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && evidence.answerKeyType === "official_final"
     && Number(evidence.gabaritoCoverage) === 1
     && evidence.questionNumberSetComplete === true
+    && evidence.bookletGatePassed !== false
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
     && evidence.sourceHostValidated === true
@@ -2509,6 +2510,8 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
 async function stageAndPublish(record, item, proof, answerKeyFile, runId, imagePathsByPage = new Map()) {
   const importId = await stageExamQuestion(record, item, proof, answerKeyFile, runId, imagePathsByPage);
   if (!importId) return "duplicate";
+  // A failed whole-booklet gate is a hard stop, including for previously human-reviewed imports.
+  if (item?.evidence?.bookletGatePassed === false) return "staged";
 
   const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
     + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
