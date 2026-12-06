@@ -1,5 +1,3 @@
-import { sendNativeMessage } from "./android-bridge.js";
-
 const REQUEST_EVENT = "editalradar:native-study-request";
 const MAX_QUESTION_IDS = 80;
 const MAX_RESPONSE_CHARS = 32_000;
@@ -40,7 +38,7 @@ function isUuid(value) {
   );
 }
 
-function sendResponse(requestId, ok, data, error) {
+function sendResponse(windowObject, requestId, ok, data, error) {
   const response = {
     action: "study_response",
     requestId,
@@ -56,14 +54,14 @@ function sendResponse(requestId, ok, data, error) {
   };
   const serialized = JSON.stringify(response);
   if (serialized.length > MAX_RESPONSE_CHARS) {
-    sendNativeMessage("study_response", {
+    windowObject.EditalRadarNative.postMessage(JSON.stringify({
       requestId,
       ok: false,
       error: "Resposta excede o limite permitido.",
-    });
+    }));
     return;
   }
-  sendNativeMessage("study_response", response);
+  windowObject.EditalRadarNative.postMessage(serialized);
 }
 
 async function getQuestion(authClient, payload) {
@@ -181,9 +179,9 @@ export function installAndroidStudyBridge({
       } else {
         throw new Error("Operação de estudo não permitida.");
       }
-      sendResponse(requestId, true, data);
+      sendResponse(windowObject, requestId, true, data);
     } catch (error) {
-      sendResponse(requestId, false, null, error?.message || error);
+      sendResponse(windowObject, requestId, false, null, error?.message || error);
     }
   };
 
