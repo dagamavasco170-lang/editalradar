@@ -32,7 +32,11 @@ test("conta somente o subconjunto explicitamente elegível", () => {
 test(
   "bloqueio global move elegíveis restantes para quarentena sem dupla contagem",
   () => {
-    const report = { quarantined: 1, annulledOrMissing: 0, quarantineReasons: [] };
+    const report = {
+      quarantined: 1,
+      annulledOrMissing: 0,
+      quarantineReasons: [],
+    };
     const candidates = [
       {
         question: { source_question_number: 1 },
@@ -66,7 +70,9 @@ test(
     );
     assert.ok(
       candidates.every((item) =>
-        item.evidence.manualReviewReasons.includes("cobertura global incompleta"),
+        item.evidence.manualReviewReasons.includes(
+          "cobertura global incompleta",
+        ),
       ),
     );
   },
@@ -75,7 +81,11 @@ test(
 test(
   "questões anuladas ou sem gabarito permanecem separadas da quarentena",
   () => {
-    const report = { quarantined: 0, annulledOrMissing: 0, quarantineReasons: [] };
+    const report = {
+      quarantined: 0,
+      annulledOrMissing: 0,
+      quarantineReasons: [],
+    };
     const candidates = [
       {
         question: { source_question_number: 63 },
