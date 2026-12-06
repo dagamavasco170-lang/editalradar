@@ -1,4 +1,6 @@
 package br.com.editalradar.app
+import br.com.editalradar.app.study.StudyQuestionRepository
+import br.com.editalradar.app.study.WebViewStudyQuestionRepository
 
 import android.Manifest
 import androidx.activity.ComponentActivity
@@ -109,6 +111,9 @@ class MainActivity : ComponentActivity() {
     private val studyBridgeHandler = Handler(Looper.getMainLooper())
     private val pendingStudyBridgeCallbacks = mutableMapOf<String, (JSONObject) -> Unit>()
     private val pendingStudyBridgeTimeouts = mutableMapOf<String, Runnable>()
+    internal val studyQuestionRepository: StudyQuestionRepository by lazy {
+        WebViewStudyQuestionRepository(::requestNativeStudyOperation)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
