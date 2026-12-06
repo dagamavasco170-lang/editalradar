@@ -1,6 +1,6 @@
 export function countAutoPublishEligibleQuestions(items) {
   return (Array.isArray(items) ? items : []).filter(
-    (item) => item?.evidence?.autoPublishEligible === true
+    (item) => item?.evidence?.autoPublishEligible === true,
   ).length;
 }
 
@@ -17,7 +17,7 @@ export function reconcileBookletEligibility(report, items, reason) {
         report.quarantineReasons.push({
           booklet: item.evidence.proofUrl || null,
           question: item.question?.source_question_number ?? null,
-          reasons: [reason]
+          reasons: [reason],
         });
         newlyQuarantined += 1;
       }
@@ -26,7 +26,7 @@ export function reconcileBookletEligibility(report, items, reason) {
       item.evidence.autoPublishEligible = false;
       item.evidence.questionNumberSetComplete = false;
       item.evidence.manualReviewReasons = [
-        ...new Set([...(item.evidence.manualReviewReasons || []), reason])
+        ...new Set([...(item.evidence.manualReviewReasons || []), reason]),
       ];
     }
   }
