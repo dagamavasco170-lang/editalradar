@@ -2,7 +2,6 @@ package br.com.editalradar.app.study
 
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
