@@ -1,0 +1,159 @@
+import { sendNativeMessage } from "./android-bridge.js";
+
+const REQUEST_EVENT = "editalradar:native-study-request";
+const MAX_QUESTION_IDS = 80;
+const MAX_RESPONSE_CHARS = 32_000;
+const QUESTION_COLUMNS = [
+  "id",
+  "discipline",
+  "topic",
+  "difficulty",
+  "board",
+  "exam_name",
+  "exam_year",
+  "prompt",
+  "options",
+  "source_url",
+  "rights_holder",
+  "license_status",
+  "license_proof_url",
+  "rights_basis",
+  "source_document_sha256",
+  "source_page",
+  "source_question_number",
+  "source_fingerprint",
+  "source_page_image_path",
+  "origin",
+  "review_status",
+].join(", ");
+
+function isPositiveSafeInteger(value) {
+  return Number.isSafeInteger(Number(value)) && Number(value) > 0;
+}
+
+function isUuid(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function sendResponse(requestId, ok, data, error) {
+  const response = {
+    action: "study_response",
+    requestId,
+    ok,
+    ...(ok ? { data } : { error: String(error || "Operação de estudo indisponível.").slice(0, 240) }),
+  };
+  const serialized = JSON.stringify(response);
+  if (serialized.length > MAX_RESPONSE_CHARS) {
+    sendNativeMessage("study_response", {
+      requestId,
+      ok: false,
+      error: "Resposta excede o limite permitido.",
+    });
+    return;
+  }
+  sendNativeMessage("study_response", response);
+}
+
+async function getQuestion(authClient, payload) {
+  const questionId = Number(payload?.questionId);
+  if (!isPositiveSafeInteger(questionId)) throw new Error("Identificador de questão inválido.");
+  const { data, error } = await authClient
+    .from("study_questions")
+    .select(QUESTION_COLUMNS)
+    .eq("id", questionId)
+    .eq("published", true)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+
+async function beginAnswerAttempts(authClient, payload) {
+  const ids = payload?.questionIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_QUESTION_IDS ||
+      ids.some((id) => !isPositiveSafeInteger(id))) {
+    throw new Error("Lista de questões inválida.");
+  }
+  const questionIds = [...new Set(ids.map(Number))];
+  const { data, error } = await authClient.rpc(
+    "begin_study_question_answer_attempts",
+    { p_question_ids: questionIds },
+  );
+  if (error) throw error;
+  const attempts = Array.isArray(data?.attempts) ? data.attempts : [];
+  return {
+    attempts: attempts
+      .filter((item) => isPositiveSafeInteger(item?.question_id) && isUuid(item?.attempt_id))
+      .map((item) => ({
+        questionId: Number(item.question_id),
+        attemptId: item.attempt_id,
+      })),
+  };
+}
+
+async function checkAnswer(authClient, payload) {
+  const questionId = Number(payload?.questionId);
+  const selectedAnswer = payload?.selectedOptionId;
+  const attemptId = payload?.attemptId;
+  if (!isPositiveSafeInteger(questionId)) throw new Error("Identificador de questão inválido.");
+  if (typeof selectedAnswer !== "string" || !selectedAnswer.trim() || selectedAnswer.length > 64) {
+    throw new Error("Alternativa selecionada inválida.");
+  }
+  if (!isUuid(attemptId)) throw new Error("Tentativa emitida pelo servidor inválida.");
+  const { data, error } = await authClient.rpc("check_study_question_answer", {
+    p_question_id: questionId,
+    p_selected_answer: selectedAnswer,
+    p_attempt_id: attemptId,
+  });
+  if (error) throw error;
+  if (!data || typeof data.correct !== "boolean") {
+    throw new Error("Resposta de correção inválida.");
+  }
+  return {
+    correct: data.correct,
+    explanation: typeof data.explanation === "string" ? data.explanation : "",
+    replayed: data.replayed === true,
+  };
+}
+
+export function installAndroidStudyBridge({
+  authClient,
+  windowObject = typeof window === "undefined" ? null : window,
+} = {}) {
+  if (!windowObject?.addEventListener || !authClient?.from || !authClient?.rpc) {
+    return () => {};
+  }
+
+  const handleRequest = async (event) => {
+    const detail = event?.detail;
+    const requestId = detail?.requestId;
+    const action = detail?.action;
+    const payload = detail?.payload && typeof detail.payload === "object" ? detail.payload : {};
+    if (typeof requestId !== "string" || !/^[a-zA-Z0-9-]{1,64}$/.test(requestId)) return;
+
+    try {
+      let data;
+      if (action === "get_question") {
+        data = await getQuestion(authClient, payload);
+      } else if (action === "begin_answer_attempts") {
+        data = await beginAnswerAttempts(authClient, payload);
+      } else if (action === "check_answer") {
+        data = await checkAnswer(authClient, payload);
+      } else {
+        throw new Error("Operação de estudo não permitida.");
+      }
+      sendResponse(requestId, true, data);
+    } catch (error) {
+      sendResponse(requestId, false, null, error?.message || error);
+    }
+  };
+
+  windowObject.addEventListener(REQUEST_EVENT, handleRequest);
+  return () => windowObject.removeEventListener(REQUEST_EVENT, handleRequest);
+}
+
+export const androidStudyBridgeProtocol = Object.freeze({
+  requestEvent: REQUEST_EVENT,
+  questionColumns: QUESTION_COLUMNS,
+  maxQuestionIds: MAX_QUESTION_IDS,
+});
