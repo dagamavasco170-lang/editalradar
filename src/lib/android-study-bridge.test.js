@@ -113,6 +113,31 @@ describe("ponte Android para operações de estudo", () => {
     bridge.cleanup();
   });
 
+  it("mantém o identificador de resposta quando o payload excede o limite", async () => {
+    const oversizedRow = { id: 42, prompt: "x".repeat(33_000) };
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: oversizedRow,
+      error: null,
+    });
+    const eqPublished = vi.fn(() => ({ maybeSingle }));
+    const eqId = vi.fn(() => ({ eq: eqPublished }));
+    const select = vi.fn(() => ({ eq: eqId }));
+    const bridge = setup({ from: vi.fn(() => ({ select })), rpc: vi.fn() });
+
+    await bridge.dispatch({
+      requestId: "request-oversized",
+      action: "get_question",
+      payload: { questionId: 42 },
+    });
+
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
+      action: "study_response",
+      requestId: "request-oversized",
+      ok: false,
+    });
+    bridge.cleanup();
+  });
+
   it("rejeita ações desconhecidas e tentativas inventadas", async () => {
     const rpc = vi.fn();
     const bridge = setup({ from: vi.fn(), rpc });
