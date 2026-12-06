@@ -4,7 +4,7 @@
 -- It never publishes a question by itself.
 
 create table if not exists
-    public.study_exam_question_import_remediation_audit (
+public.study_exam_question_import_remediation_audit (
     id bigint generated always as identity primary key,
     import_id bigint not null,
     question_id bigint not null,
@@ -17,7 +17,7 @@ create table if not exists
 );
 
 alter table public.study_exam_question_import_remediation_audit
-    enable row level security;
+enable row level security;
 drop policy if exists study_exam_remediation_audit_admin_read
 on public.study_exam_question_import_remediation_audit;
 create policy study_exam_remediation_audit_admin_read
