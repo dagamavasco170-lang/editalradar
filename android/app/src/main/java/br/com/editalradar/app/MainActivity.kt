@@ -1521,6 +1521,7 @@ class MainActivity : ComponentActivity() {
 
     private fun retryCurrentPage() {
         if (!::webView.isInitialized) return
+        webView.settings.allowContentAccess = false
         webView.settings.cacheMode = if (isInternetAvailable()) {
             WebSettings.LOAD_DEFAULT
         } else {
