@@ -6,10 +6,19 @@ const attemptId = "123e4567-e89b-42d3-a456-426614174000";
 function setup(authClient) {
   const listeners = new Map();
   const postMessage = vi.fn();
+  const dispatchEvent = vi.fn((event) => listeners.get(event.type)?.(event));
+  class CustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init.detail;
+    }
+  }
   const windowObject = {
     EditalRadarNative: { postMessage },
     addEventListener: vi.fn((name, callback) => listeners.set(name, callback)),
     removeEventListener: vi.fn((name) => listeners.delete(name)),
+    dispatchEvent,
+    CustomEvent,
   };
   const cleanup = installAndroidStudyBridge({ authClient, windowObject });
   return {
@@ -17,13 +26,7 @@ function setup(authClient) {
     postMessage,
     dispatch: async (detail) =>
       listeners.get("editalradar:native-study-request")?.({ detail }),
-    dispatchEvent: vi.fn((event) => listeners.get(event.type)?.(event)),
-    CustomEvent: class CustomEvent {
-      constructor(type, init) {
-        this.type = type;
-        this.detail = init.detail;
-      }
-    },
+    dispatchEvent,
   };
 }
 
