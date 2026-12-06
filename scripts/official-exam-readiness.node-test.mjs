@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   countAutoPublishEligibleQuestions,
-  reconcileBookletEligibility
+  reconcileBookletEligibility,
 } from "./official-exam-readiness.mjs";
 
 test(
@@ -11,11 +11,11 @@ test(
     const candidates = [
       { evidence: { autoPublishEligible: false } },
       { evidence: { autoPublishEligible: false } },
-      { evidence: { autoPublishEligible: false } }
+      { evidence: { autoPublishEligible: false } },
     ];
 
     assert.equal(countAutoPublishEligibleQuestions(candidates), 0);
-  }
+  },
 );
 
 test("conta somente o subconjunto explicitamente elegível", () => {
@@ -23,7 +23,7 @@ test("conta somente o subconjunto explicitamente elegível", () => {
     { evidence: { autoPublishEligible: true } },
     { evidence: { autoPublishEligible: false } },
     { evidence: { autoPublishEligible: true } },
-    { evidence: { autoPublishEligible: false } }
+    { evidence: { autoPublishEligible: false } },
   ];
 
   assert.equal(countAutoPublishEligibleQuestions(candidates), 2);
@@ -37,22 +37,22 @@ test(
       {
         question: { source_question_number: 1 },
         answer: "a",
-        evidence: { autoPublishEligible: true, manualReviewReasons: [] }
+        evidence: { autoPublishEligible: true, manualReviewReasons: [] },
       },
       {
         question: { source_question_number: 2 },
         answer: "b",
         evidence: {
           autoPublishEligible: false,
-          manualReviewReasons: ["revisão visual"]
-        }
-      }
+          manualReviewReasons: ["revisão visual"],
+        },
+      },
     ];
 
     const moved = reconcileBookletEligibility(
       report,
       candidates,
-      "cobertura global incompleta"
+      "cobertura global incompleta",
     );
 
     assert.equal(moved, 1);
@@ -62,14 +62,14 @@ test(
     assert.equal(report.quarantineReasons.length, 1);
     assert.deepEqual(
       candidates.map((item) => item.evidence.questionNumberSetComplete),
-      [false, false]
+      [false, false],
     );
     assert.ok(
       candidates.every((item) =>
-        item.evidence.manualReviewReasons.includes("cobertura global incompleta")
-      )
+        item.evidence.manualReviewReasons.includes("cobertura global incompleta"),
+      ),
     );
-  }
+  },
 );
 
 test(
@@ -80,13 +80,13 @@ test(
       {
         question: { source_question_number: 63 },
         answer: "ANULADA",
-        evidence: { autoPublishEligible: true, manualReviewReasons: [] }
+        evidence: { autoPublishEligible: true, manualReviewReasons: [] },
       },
       {
         question: { source_question_number: 64 },
         answer: null,
-        evidence: { autoPublishEligible: true, manualReviewReasons: [] }
-      }
+        evidence: { autoPublishEligible: true, manualReviewReasons: [] },
+      },
     ];
 
     reconcileBookletEligibility(report, candidates, "bloqueio global");
@@ -94,5 +94,5 @@ test(
     assert.equal(report.quarantined, 0);
     assert.equal(report.annulledOrMissing, 2);
     assert.equal(report.quarantineReasons.length, 0);
-  }
+  },
 );
