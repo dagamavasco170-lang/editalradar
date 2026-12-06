@@ -13,7 +13,9 @@ export function sendNativeMessage(action, payload = {}) {
     !isAndroidApp() ||
     typeof action !== "string" ||
     !action.trim()
-  ) return false;
+  ) {
+    return false;
+  }
 
   try {
     window[BRIDGE_NAME].postMessage(
