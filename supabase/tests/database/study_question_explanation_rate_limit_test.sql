@@ -161,9 +161,9 @@ select is(
 );
 
 select throws_ok(
-    $select public.consume_study_question_explanation_rate_limit(
+    $statement$select public.consume_study_question_explanation_rate_limit(
         null, 8, 60
-    )$,
+    )$statement$,
     '22023',
     'invalid study question explanation rate limit arguments',
     'null user identifiers fail closed'
