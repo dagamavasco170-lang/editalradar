@@ -184,7 +184,16 @@ fun NativeStudyQuestionRoute(
                             error = null
                             scope.launch {
                                 try {
-                                    result = repository.checkAnswer(questionId, selected, attempt)
+                                    val attempt = attemptId ?: return@launch
+                                    val checked = repository.checkAnswer(questionId, selected, attempt)
+                                    result = checked
+                                    repository.recordAnswerProgress(
+                                        questionId = questionId,
+                                        selectedOptionId = selected,
+                                        correct = checked.correct,
+                                        origin = question?.origin ?: "licensed",
+                                        attemptId = attempt,
+                                    )
                                 } catch (exception: CancellationException) {
                                     throw exception
                                 } catch (exception: Exception) {
