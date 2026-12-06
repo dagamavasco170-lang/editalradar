@@ -2380,10 +2380,12 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     report.processedDocuments += 1;
     report.questionsExtracted += questions.length;
     diagnostic.stage = "completed";
-    diagnostic.status = output.length
-      ? (mode === "publish" ? (output.some(item => item.evidence.autoPublishEligible) ? "auto_publishing_verified_subset" : "manual_review_required") : (bookletGate.mode === "validated_subset" ? "eligible_with_quarantine" : "eligible"))
-      : "quarantined";
     const autoPublishEligibleQuestions = countAutoPublishEligibleQuestions(output);
+    diagnostic.status = autoPublishEligibleQuestions > 0
+      ? (mode === "publish"
+        ? "auto_publishing_verified_subset"
+        : (autoPublishEligibleQuestions < output.length ? "eligible_with_quarantine" : "eligible"))
+      : "quarantined";
     diagnostic.candidateQuestions = output.length;
     diagnostic.eligibleQuestions = autoPublishEligibleQuestions;
     diagnostic.autoPublishEligibleQuestions = autoPublishEligibleQuestions;
