@@ -1,13 +1,14 @@
 -- Shared sliding-window rate limit for AI question explanations.
 -- The private event ledger is shared by all Edge Function isolates.
-create table if not exists private.study_question_explanation_rate_limit_events (
+create table if not exists
+private.study_question_explanation_rate_limit_events (
     id bigint generated always as identity primary key,
     user_id uuid not null,
     created_at timestamptz not null default clock_timestamp()
 );
 
 create index if not exists
-    study_question_explanation_rate_limit_user_created_idx
+study_question_explanation_rate_limit_user_created_idx
 on private.study_question_explanation_rate_limit_events (
     user_id, created_at desc
 );
@@ -16,7 +17,7 @@ create index if not exists study_question_explanation_rate_limit_created_idx
 on private.study_question_explanation_rate_limit_events (created_at);
 
 alter table
-    private.study_question_explanation_rate_limit_events enable row level security;
+private.study_question_explanation_rate_limit_events enable row level security;
 revoke all on table private.study_question_explanation_rate_limit_events
 from public, anon, authenticated, service_role;
 
