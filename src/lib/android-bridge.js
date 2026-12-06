@@ -1,3 +1,6 @@
+import { supabase } from "./supabaseClient.js";
+import { installAndroidStudyBridge } from "./android-study-bridge.js";
+
 const BRIDGE_NAME = "EditalRadarNative";
 
 export function isAndroidApp() {
@@ -14,4 +17,11 @@ export function sendNativeMessage(action, payload = {}) {
   } catch {
     return false;
   }
+}
+
+if (
+  typeof window !== "undefined" &&
+  typeof window.EditalRadarNative?.postMessage === "function"
+) {
+  installAndroidStudyBridge({ authClient: supabase, windowObject: window });
 }
