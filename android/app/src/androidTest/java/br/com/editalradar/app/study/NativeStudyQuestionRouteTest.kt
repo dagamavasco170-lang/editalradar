@@ -91,8 +91,7 @@ class NativeStudyQuestionRouteTest {
         composeRule
             .onNodeWithText(
                 "Não foi possível iniciar uma tentativa autenticada para esta questão.",
-            )
-            .assertIsDisplayed()
+            ).assertIsDisplayed()
         composeRule.onNodeWithText("Gerar nova tentativa").performClick()
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
