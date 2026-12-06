@@ -114,6 +114,7 @@ export function canAutoPublishOfficialQuestion(review = {}) {
   const humanApproved = common
     && Boolean(review.reviewed_by && review.reviewed_at)
     && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
+    && evidence.bookletGatePassed !== false
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
     && evidence.sourceHostValidated === true
