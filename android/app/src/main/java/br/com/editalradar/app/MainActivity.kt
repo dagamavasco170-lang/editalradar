@@ -1,7 +1,5 @@
 package br.com.editalradar.app
 
-// ktlint-disable
-// MainActivity has pre-existing formatting debt; keep unrelated legacy code unchanged.
 import android.Manifest
 import android.app.AlertDialog
 import android.app.Notification
@@ -28,7 +26,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.ContextThemeWrapper
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -69,10 +66,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
 import java.io.FileInputStream
 import java.util.UUID
-import org.json.JSONObject
-
-// ktlint-disable
-// MainActivity has pre-existing formatting debt; keep unrelated legacy code unchanged.
+import org.json.JSONObject // ktlint-disable
 
 class MainActivity : ComponentActivity() {
     companion object {
