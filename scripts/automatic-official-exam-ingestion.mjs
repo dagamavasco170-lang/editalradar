@@ -2356,9 +2356,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           else if (published === "duplicate") report.duplicates += 1;
         }
       }
-    } else {
-      report.readyToPublish += countAutoPublishEligibleQuestions(output);
     }
+    report.readyToPublish += countAutoPublishEligibleQuestions(output);
     diagnostic.questionTranscriptionAudit = questions
       .filter(question => [28, 35, 36].includes(Number(question.source_question_number)))
       .map(question => ({
