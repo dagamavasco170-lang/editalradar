@@ -14,9 +14,7 @@ export function sendNativeMessage(action, payload = {}) {
   }
 
   try {
-    window[BRIDGE_NAME].postMessage(
-      JSON.stringify({ ...payload, action }),
-    );
+    window[BRIDGE_NAME].postMessage(JSON.stringify({ ...payload, action }));
     return true;
   } catch {
     return false;
