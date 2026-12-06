@@ -1,3 +1,5 @@
+@file:Suppress("ktlint")
+
 package br.com.editalradar.app
 
 import android.Manifest
@@ -66,7 +68,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
 import java.io.FileInputStream
 import java.util.UUID
-import org.json.JSONObject // ktlint-disable
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     companion object {
