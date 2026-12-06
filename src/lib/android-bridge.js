@@ -9,10 +9,16 @@ export function isAndroidApp() {
 }
 
 export function sendNativeMessage(action, payload = {}) {
-  if (!isAndroidApp() || typeof action !== "string" || !action.trim()) return false;
+  if (
+    !isAndroidApp() ||
+    typeof action !== "string" ||
+    !action.trim()
+  ) return false;
 
   try {
-    window[BRIDGE_NAME].postMessage(JSON.stringify({ ...payload, action }));
+    window[BRIDGE_NAME].postMessage(
+      JSON.stringify({ ...payload, action }),
+    );
     return true;
   } catch {
     return false;
