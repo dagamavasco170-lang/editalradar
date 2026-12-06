@@ -44,12 +44,13 @@ fun StudyQuestionScreen(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = 20.dp,
-            end = 16.dp,
-            bottom = 40.dp,
-        ),
+        contentPadding =
+            PaddingValues(
+                start = 16.dp,
+                top = 20.dp,
+                end = 16.dp,
+                bottom = 40.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
@@ -126,15 +127,16 @@ fun StudyQuestionScreen(
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
-                border = BorderStroke(
-                    width = 1.dp,
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                ),
+                border =
+                    BorderStroke(
+                        width = 1.dp,
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                    ),
             ) {
                 Row(
                     modifier =
