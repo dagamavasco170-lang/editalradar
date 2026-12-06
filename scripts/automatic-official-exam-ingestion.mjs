@@ -2398,7 +2398,13 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.coverage = Number(coverage.toFixed(4));
     report.documentDiagnostics.push(diagnostic);
     return {
-      status: autoPublishEligibleQuestions > 0 ? "eligible" : "quarantined",
+      status: autoPublishEligibleQuestions > 0
+        ? "eligible"
+        : output.length > 0 && mode === "stage"
+          ? "staged_for_manual_review"
+          : output.length > 0 && mode === "publish"
+            ? "manual_review_required"
+            : "quarantined",
       extracted: questions.length,
       candidates: output.length,
       eligible: autoPublishEligibleQuestions,
@@ -2684,7 +2690,7 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
 
 export function recordQuestionDisposition(report, { autoPublishEligible, officialAnswer }) {
   if (autoPublishEligible) return;
-  if (!officialAnswer || String(officialAnswer).toUpperCase() === "ANULADA") {
+  if (!String(officialAnswer ?? "").trim() || String(officialAnswer).trim().toUpperCase() === "ANULADA") {
     report.annulledOrMissing += 1;
   } else {
     report.quarantined += 1;
