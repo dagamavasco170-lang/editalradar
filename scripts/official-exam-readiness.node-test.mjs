@@ -63,6 +63,10 @@ test("bloqueio global move elegíveis restantes para quarentena sem dupla contag
     candidates.map((item) => item.evidence.questionNumberSetComplete),
     [false, false],
   );
+  assert.deepEqual(
+    candidates.map((item) => item.evidence.bookletGatePassed),
+    [false, false],
+  );
   assert.ok(
     candidates.every((item) =>
       item.evidence.manualReviewReasons.includes("cobertura global incompleta"),
