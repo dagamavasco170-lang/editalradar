@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -23,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(AndroidJUnit4::class)
 class NativeStudyQuestionRouteTest {
@@ -197,7 +197,8 @@ class NativeStudyQuestionRouteTest {
     }
 
     @Test
-    fun cancellingRepositoryRequestCancelsBridgeRequest() = runBlocking {
+    fun cancellingRepositoryRequestCancelsBridgeRequest() =
+        runBlocking {
         val bridgeCancelled = AtomicBoolean(false)
         val repository =
             WebViewStudyQuestionRepository { _, _, _ ->
