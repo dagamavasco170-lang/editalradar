@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -50,9 +51,12 @@ fun NativeStudyQuestionRoute(
     var submitting by remember(questionId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(questionId, repository) {
+    suspend fun loadQuestion() {
         loading = true
         error = null
+        attemptId = null
+        selectedOptionId = null
+        result = null
         try {
             question = repository.getQuestion(questionId)
             if (question == null) {
@@ -67,12 +71,18 @@ fun NativeStudyQuestionRoute(
                     error = "Não foi possível iniciar uma tentativa autenticada para esta questão."
                 }
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             error = exception.message?.take(240)
                 ?: "Não foi possível carregar a questão."
         } finally {
             loading = false
         }
+    }
+
+    LaunchedEffect(questionId, repository) {
+        loadQuestion()
     }
 
     MaterialTheme {
@@ -113,6 +123,12 @@ fun NativeStudyQuestionRoute(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(error ?: "Questão indisponível.")
+                        OutlinedButton(
+                            onClick = { scope.launch { loadQuestion() } },
+                            enabled = !loading,
+                        ) {
+                            Text(if (loading) "Carregando…" else "Tentar novamente")
+                        }
                         OutlinedButton(onClick = onBack) { Text("Voltar ao estudo") }
                     }
                 } else {
@@ -125,12 +141,24 @@ fun NativeStudyQuestionRoute(
                     )
 
                     if (error != null) {
-                        Text(
-                            text = error!!,
+                        Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = error!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (attemptId == null) {
+                                OutlinedButton(
+                                    onClick = { scope.launch { loadQuestion() } },
+                                    enabled = !loading,
+                                ) {
+                                    Text(if (loading) "Carregando…" else "Gerar nova tentativa")
+                                }
+                            }
+                        }
                     }
                     result?.let { checked ->
                         Column(
@@ -157,6 +185,8 @@ fun NativeStudyQuestionRoute(
                             scope.launch {
                                 try {
                                     result = repository.checkAnswer(questionId, selected, attempt)
+                                } catch (exception: CancellationException) {
+                                    throw exception
                                 } catch (exception: Exception) {
                                     error = exception.message?.take(240)
                                         ?: "Não foi possível corrigir a resposta."
