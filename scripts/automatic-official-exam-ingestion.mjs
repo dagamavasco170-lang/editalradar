@@ -2386,7 +2386,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       ? (mode === "publish"
         ? "auto_publishing_verified_subset"
         : (autoPublishEligibleQuestions < output.length ? "eligible_with_quarantine" : "eligible"))
-      : "quarantined";
+      : output.length > 0 && mode === "stage"
+        ? "staged_for_manual_review"
+        : output.length > 0 && mode === "publish"
+          ? "manual_review_required"
+          : "quarantined";
     diagnostic.candidateQuestions = output.length;
     diagnostic.eligibleQuestions = autoPublishEligibleQuestions;
     diagnostic.autoPublishEligibleQuestions = autoPublishEligibleQuestions;
