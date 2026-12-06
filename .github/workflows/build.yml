@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_production:
+        description: "Autoriza migrations e publicação das Edge Functions e do GitHub Pages."
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -97,8 +103,8 @@ jobs:
         with:
           path: ./dist
 
-  supabase-migrations-dry-run:
-    name: Validar histórico remoto de migrations (somente leitura)
+  supabase-migrations-preflight:
+    name: Pré-validar histórico remoto de migrations (somente leitura)
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: [test, code-quality]
     permissions:
@@ -124,7 +130,7 @@ jobs:
           version: 3.4.0
       - name: Inicializar configuração do Supabase
         run: supabase init
-      - name: Validar versões atuais do histórico remoto (somente leitura)
+      - name: Conferir versões esperadas no histórico remoto (somente leitura)
         run: |
           migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD")"
           for version in \
@@ -143,8 +149,11 @@ jobs:
 
   supabase-migrations:
     name: Aplicar migrations no Supabase
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [test, code-quality]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_production &&
+      github.ref == 'refs/heads/main'
+    needs: [test, code-quality, supabase-migrations-preflight]
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -189,7 +198,10 @@ jobs:
 
   supabase-functions:
     name: Publicar Edge Functions no Supabase
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_production &&
+      github.ref == 'refs/heads/main'
     needs: [build, supabase-migrations]
     permissions:
       contents: read
@@ -272,7 +284,10 @@ jobs:
 
   deploy:
     name: Publicar no GitHub Pages
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_production &&
+      github.ref == 'refs/heads/main'
     needs: [build, supabase-migrations, supabase-functions]
     permissions:
       contents: read
@@ -324,7 +339,10 @@ jobs:
 
   vercel-production-test:
     name: Verificar produção na Vercel (opcional)
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_production &&
+      github.ref == 'refs/heads/main'
     needs: deploy
     permissions:
       contents: read
