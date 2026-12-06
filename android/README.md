@@ -84,6 +84,7 @@ gradle assembleDebug bundleDebug --no-daemon
 ```
 
 Saídas:
+
 - `app/build/outputs/apk/debug/app-debug.apk`
 - `app/build/outputs/bundle/debug/app-debug.aab`
 
