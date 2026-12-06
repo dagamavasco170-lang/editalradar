@@ -318,8 +318,11 @@ select ok(
       and p.oid not in (
         'public.begin_study_question_answer_attempts(bigint[])'::regprocedure,
         'public.check_study_question_answer(bigint,text,uuid)'::regprocedure,
-        'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure
-        , 'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+        'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure,
+        (
+          'public.remediate_study_exam_question_import(' ||
+          'bigint,text,jsonb,text,text,text,text[],boolean)'
+        )::regprocedure
       )
   ),
   'authenticated cannot execute unexpected public SECURITY DEFINER functions'
