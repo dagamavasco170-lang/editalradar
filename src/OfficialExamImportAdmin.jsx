@@ -323,11 +323,6 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  };
 
  const publish=async question=>{
-  if(question.status==="quarantined"){
-   setMessage("Esta questão permanece em quarentena. A republicação exige remediação histórica com snapshot imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.");
-   setKind("error");
-   return;
-  }
   const questionId=String(question.id);
   const answer=answers[questionId]||"";
   const prompt=editedPrompts[questionId]??String(question.prompt??"");
@@ -345,6 +340,31 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
   if(question.rights_basis!=="official_publication"||question.official_release_verified!==true){setMessage("A autopublicação exige prova oficial divulgada e direitos aprovados sob o fundamento de publicação oficial.");setKind("error");return;}
+  if(question.status==="quarantined"){
+   setBusyId(String(question.id));setMessage("");
+   try{
+    const imagePaths=question.source_page_image_urls.map(image=>String(image.path||"")).filter(Boolean);
+    const {data,error}=await authClient.rpc("remediate_study_exam_question_import",{
+     p_import_id:Number(question.id),
+     p_prompt:prompt,
+     p_options:options.map(option=>({id:String(option.id||"").toLowerCase(),text:String(option.text||"")})),
+     p_answer:String(answer).toLowerCase(),
+     p_explanation:String(explanations[questionId]||"").trim(),
+     p_review_notes:String(notes[questionId]||"").trim(),
+     p_source_page_image_paths:imagePaths,
+     p_admin_confirmation:true
+    });
+    if(error)throw error;
+    if(!data)throw new Error("A remediação não retornou a questão vinculada.");
+    setMessage("Remediação registrada com snapshot imutável e fingerprint recalculada. A questão voltou à fila pendente; atualize e registre a aprovação administrativa em uma segunda conferência. Ainda não foi publicada.");
+    setKind("success");
+    await refresh();
+   }catch(error){
+    setMessage(error?.message||"Não foi possível registrar a remediação auditável.");
+    setKind("error");
+   }finally{setBusyId("");}
+   return;
+  }
   setBusyId(String(question.id));setMessage("");
   try{
    const exactPayload=JSON.stringify({
@@ -477,7 +497,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
      </label>
      {question.status==="quarantined"&&<div className="official-exam-quality-review warning" role="alert"><strong>Quarentena ativa — questão fora do catálogo publicado</strong><span>A liberação permanece bloqueada até remediação histórica auditável.</span></div>}
      <div className="question-ai-review-actions">
-      <button type="button" className="primary-btn" disabled={question.status==="quarantined"||busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":"Registrar conferência e liberar publicação"}</button>
+      <button type="button" className="primary-btn" disabled={busyId===String(question.id)||!confirmed[String(question.id)]||!answers[String(question.id)]} onClick={()=>publish(question)}>{busyId===String(question.id)?"Registrando…":question.status==="quarantined"?"Registrar remediação auditável":"Registrar conferência e liberar publicação"}</button>
       <button type="button" className="detail-btn" disabled={busyId===String(question.id)} onClick={()=>reject(question)}>Reprovar</button>
      </div>
     </article>;
