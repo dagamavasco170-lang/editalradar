@@ -364,7 +364,10 @@ const brazilianStates = [
 export default function App({ authClient = supabase, authConfigured = isSupabaseConfigured } = {}) {
   useEffect(() => {
     if (typeof window === "undefined" || !isAndroidApp()) return undefined;
-    return installAndroidStudyBridge({ authClient, windowObject: window });
+    return installAndroidStudyBridge({
+      authClient,
+      windowObject: window,
+    });
   }, [authClient]);
   const initialRoute = parseAppRoute(typeof window === "undefined" ? "" : window.location.hash);
   const initialContest = initialRoute.contestId
