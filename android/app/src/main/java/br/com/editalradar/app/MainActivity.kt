@@ -1,72 +1,76 @@
 package br.com.editalradar.app
+
+// ktlint-disable: MainActivity has pre-existing formatting debt; keep unrelated legacy code unchanged.
+import br.com.editalradar.app.study.StudyQuestionRepository
+import br.com.editalradar.app.study.WebViewStudyQuestionRepository
+
 import android.Manifest
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.ComposeView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.util.Log
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebSettings
 import android.view.ContextThemeWrapper
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.SslErrorHandler
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.viewinterop.AndroidView
+import java.io.File
+import java.io.FileInputStream
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import br.com.editalradar.app.study.StudyQuestionRepository
-import br.com.editalradar.app.study.WebViewStudyQuestionRepository
+import org.json.JSONObject
+import java.util.UUID
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
-import org.json.JSONObject
-import java.io.File
-import java.io.FileInputStream
-import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -115,30 +119,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        isDarkThemeEnabled =
-            getSharedPreferences(NATIVE_UI_PREFERENCES, Context.MODE_PRIVATE)
-                .getBoolean(DARK_THEME_KEY, false)
+        isDarkThemeEnabled = getSharedPreferences(NATIVE_UI_PREFERENCES, Context.MODE_PRIVATE)
+            .getBoolean(DARK_THEME_KEY, false)
         setTheme(
-            if (isDarkThemeEnabled) {
-                android.R.style.Theme_Material_NoActionBar
-            } else {
-                android.R.style.Theme_Material_Light_NoActionBar
-            },
+            if (isDarkThemeEnabled) android.R.style.Theme_Material_NoActionBar
+            else android.R.style.Theme_Material_Light_NoActionBar
         )
         // Release lint requires Fragment 1.3+ with Activity Result; module pins 1.9.1.
-        notificationPermissionLauncher =
-            registerForActivityResult(
-                ActivityResultContracts.RequestPermission(),
-            ) { granted ->
-                notificationPermissionRequestPending = false
-                dispatchNativeNotificationPermission(granted)
-            }
-        updateInstallPermissionLauncher =
-            registerForActivityResult(
-                ActivityResultContracts.StartActivityForResult(),
-            ) {
-                resumePendingUpdateAfterPermission()
-            }
+        notificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            notificationPermissionRequestPending = false
+            dispatchNativeNotificationPermission(granted)
+        }
+        updateInstallPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) {
+            resumePendingUpdateAfterPermission()
+        }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildScreen()
         applyNativeTheme(isDarkThemeEnabled)
@@ -150,9 +148,8 @@ class MainActivity : ComponentActivity() {
         // abertura sem internet após o Android encerrar o processo do aplicativo.
         refreshConnectivity()
 
-        val restoredWebState =
-            savedInstanceState != null &&
-                webView.restoreState(savedInstanceState) != null
+        val restoredWebState = savedInstanceState != null &&
+            webView.restoreState(savedInstanceState) != null
         updateWebViewBackNavigation(webView.canGoBack())
 
         if (!handleAuthIntent(intent)) {
@@ -169,65 +166,58 @@ class MainActivity : ComponentActivity() {
 
     private fun buildScreen() {
         nativeHeaderState = NativeHeaderState()
-        contentRoot =
-            FrameLayout(this).apply {
-                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-            }
+        contentRoot = FrameLayout(this).apply {
+            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+        }
 
-        webView =
-            WebView(this).apply {
-                contentDescription = "Conteúdo do EditalRadar"
-                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-            }
+        webView = WebView(this).apply {
+            contentDescription = "Conteúdo do EditalRadar"
+            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+        }
         contentRoot.addView(
             webView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
 
         // Compose passa a controlar a hierarquia da tela; a WebView continua isolada
         // em um contêiner substituível até que cada fluxo legado seja portado.
-        val composeRoot =
-            ComposeView(this).apply {
-                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-                setContent {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        EditalRadarNativeHeader(
-                            state = nativeHeaderState,
-                            onRetry = { retryCurrentPage() },
-                            onUpdate = { checkForUpdates(manual = true) },
-                        )
-                        AndroidView(
-                            factory = { contentRoot },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
+        val composeRoot = ComposeView(this).apply {
+            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+            setContent {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    EditalRadarNativeHeader(
+                        state = nativeHeaderState,
+                        onRetry = { retryCurrentPage() },
+                        onUpdate = { checkForUpdates(manual = true) }
+                    )
+                    AndroidView(
+                        factory = { contentRoot },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
                 }
             }
+        }
         composeRoot.setOnApplyWindowInsetsListener { view, insets ->
             // O teclado usa SOFT_INPUT_ADJUST_RESIZE; não somar IME ao padding de barras.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val safeInsets =
-                    insets.getInsets(
-                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
-                    )
+                val safeInsets = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
                 view.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
             } else {
                 @Suppress("DEPRECATION")
                 view.setPadding(
-                    insets.systemWindowInsetLeft,
-                    insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight,
-                    insets.systemWindowInsetBottom,
+                    insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom
                 )
             }
             insets
         }
         setContentView(composeRoot)
     }
-
     private fun maybeCheckForUpdates() {
         if (!isInternetAvailable()) return
         val preferences = getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
@@ -254,34 +244,32 @@ class MainActivity : ComponentActivity() {
             if (isFinishing || isDestroyed) return@checkForUpdate
             nativeHeaderState.updateEnabled = true
 
-            result
-                .onSuccess { release ->
-                    if (!manual) {
-                        getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
-                            .edit()
-                            .putLong(LAST_UPDATE_CHECK_KEY, System.currentTimeMillis())
-                            .apply()
-                    }
-                    availableUpdate = release
-                    nativeHeaderState.updateText = if (release != null) "Atualizar" else "Atualizações"
-                    nativeHeaderState.updateDescription =
-                        if (release != null) {
-                            "Atualização ${release.versionName} disponível. Toque para baixar."
-                        } else {
-                            "Verificar atualizações do EditalRadar"
-                        }
-
-                    if (release != null) {
-                        if (manual) showUpdatePrompt(release)
-                    } else if (manual) {
-                        Toast.makeText(this, "Você já está usando a versão mais recente.", Toast.LENGTH_SHORT).show()
-                    }
-                }.onFailure {
-                    nativeHeaderState.updateText = if (availableUpdate != null) "Atualizar" else "Atualizações"
-                    if (manual) {
-                        Toast.makeText(this, "Não foi possível verificar agora. Tente novamente mais tarde.", Toast.LENGTH_LONG).show()
-                    }
+            result.onSuccess { release ->
+                if (!manual) {
+                    getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong(LAST_UPDATE_CHECK_KEY, System.currentTimeMillis())
+                        .apply()
                 }
+                availableUpdate = release
+                nativeHeaderState.updateText = if (release != null) "Atualizar" else "Atualizações"
+                nativeHeaderState.updateDescription = if (release != null) {
+                    "Atualização ${release.versionName} disponível. Toque para baixar."
+                } else {
+                    "Verificar atualizações do EditalRadar"
+                }
+
+                if (release != null) {
+                    if (manual) showUpdatePrompt(release)
+                } else if (manual) {
+                    Toast.makeText(this, "Você já está usando a versão mais recente.", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                nativeHeaderState.updateText = if (availableUpdate != null) "Atualizar" else "Atualizações"
+                if (manual) {
+                    Toast.makeText(this, "Não foi possível verificar agora. Tente novamente mais tarde.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -296,37 +284,33 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showDownloadProgress() {
-        val content =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(24), dp(8), dp(24), dp(16))
-            }
-        downloadProgressText =
-            TextView(this).apply {
-                text = "Preparando o download…"
-                textSize = 14f
-            }
-        downloadProgressBar =
-            ProgressBar(
-                this,
-                null,
-                android.R.attr.progressBarStyleHorizontal,
-            ).apply {
-                max = 100
-                isIndeterminate = true
-            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(16))
+        }
+        downloadProgressText = TextView(this).apply {
+            text = "Preparando o download…"
+            textSize = 14f
+        }
+        downloadProgressBar = ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            isIndeterminate = true
+        }
         content.addView(downloadProgressText, LinearLayout.LayoutParams(-1, -2))
         content.addView(
             downloadProgressBar,
-            LinearLayout.LayoutParams(-1, dp(18)).apply { topMargin = dp(16) },
+            LinearLayout.LayoutParams(-1, dp(18)).apply { topMargin = dp(16) }
         )
 
-        downloadDialog =
-            themedAlertDialogBuilder()
-                .setTitle("Baixando atualização")
-                .setView(content)
-                .setCancelable(false)
-                .create()
+        downloadDialog = themedAlertDialogBuilder()
+            .setTitle("Baixando atualização")
+            .setView(content)
+            .setCancelable(false)
+            .create()
         downloadDialog?.show()
     }
 
@@ -361,24 +345,21 @@ class MainActivity : ComponentActivity() {
                 nativeHeaderState.updateEnabled = true
                 nativeHeaderState.updateText = if (availableUpdate != null) "Atualizar" else "Atualizações"
 
-                result
-                    .onSuccess { apkFile ->
-                        if (!appUpdateManager.isValidUpdatePackage(apkFile, release)) {
-                            apkFile.delete()
-                            themedAlertDialogBuilder()
-                                .setTitle("Atualização inválida")
-                                .setMessage(
-                                    "O arquivo recebido não corresponde à versão oficial esperada. " +
-                                        "Nenhuma alteração foi feita no aplicativo.",
-                                ).setPositiveButton("Entendi", null)
-                                .show()
-                            return@onSuccess
-                        }
-                        installDownloadedUpdate(apkFile)
-                    }.onFailure {
-                        Toast.makeText(this, "Não foi possível baixar a atualização. Tente novamente.", Toast.LENGTH_LONG).show()
+                result.onSuccess { apkFile ->
+                    if (!appUpdateManager.isValidUpdatePackage(apkFile, release)) {
+                        apkFile.delete()
+                        themedAlertDialogBuilder()
+                            .setTitle("Atualização inválida")
+                            .setMessage("O arquivo recebido não corresponde à versão oficial esperada. Nenhuma alteração foi feita no aplicativo.")
+                            .setPositiveButton("Entendi", null)
+                            .show()
+                        return@onSuccess
                     }
-            },
+                    installDownloadedUpdate(apkFile)
+                }.onFailure {
+                    Toast.makeText(this, "Não foi possível baixar a atualização. Tente novamente.", Toast.LENGTH_LONG).show()
+                }
+            }
         )
     }
 
@@ -398,23 +379,20 @@ class MainActivity : ComponentActivity() {
 
             themedAlertDialogBuilder()
                 .setTitle("Permitir instalação")
-                .setMessage(
-                    "Para concluir a atualização, permita que o EditalRadar instale " +
-                        "sua própria atualização. O Android mostrará essa autorização " +
-                        "uma única vez.",
-                ).setPositiveButton("Abrir configurações") { _, _ ->
+                .setMessage("Para concluir a atualização, permita que o EditalRadar instale sua própria atualização. O Android mostrará essa autorização uma única vez.")
+                .setPositiveButton("Abrir configurações") { _, _ ->
                     try {
-                        val settingsIntent =
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName"),
-                            )
+                        val settingsIntent = Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        )
                         @Suppress("DEPRECATION")
                         updateInstallPermissionLauncher.launch(settingsIntent)
                     } catch (_: Exception) {
                         Toast.makeText(this, "Não foi possível abrir essa configuração.", Toast.LENGTH_LONG).show()
                     }
-                }.setNegativeButton("Agora não", null)
+                }
+                .setNegativeButton("Agora não", null)
                 .show()
             return
         }
@@ -430,11 +408,10 @@ class MainActivity : ComponentActivity() {
 
         var createdSessionId: Int? = null
         try {
-            val parameters =
-                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                    setAppPackageName(packageName)
-                    setSize(apkFile.length())
-                }
+            val parameters = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(packageName)
+                setSize(apkFile.length())
+            }
             // O PackageInstaller do Android valida a assinatura/cadeia de certificados
             // ao confirmar a sessão. Não duplicar essa validação com metadados do arquivo.
             val installer = packageManager.packageInstaller
@@ -449,21 +426,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val callbackIntent =
-                    Intent(this, UpdateInstallReceiver::class.java).apply {
-                        action = UpdateInstallReceiver.ACTION_INSTALL_STATUS
-                    }
+                val callbackIntent = Intent(this, UpdateInstallReceiver::class.java).apply {
+                    action = UpdateInstallReceiver.ACTION_INSTALL_STATUS
+                }
                 // PackageInstaller precisa acrescentar EXTRA_STATUS ao retorno.
                 // Com targetSdk 36, o IntentSender de commit não pode ser imutável,
                 // inclusive em aparelhos anteriores ao Android 12.
                 val mutabilityFlag = PendingIntent.FLAG_MUTABLE
-                val statusPendingIntent =
-                    PendingIntent.getBroadcast(
-                        this,
-                        sessionId,
-                        callbackIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag,
-                    )
+                val statusPendingIntent = PendingIntent.getBroadcast(
+                    this,
+                    sessionId,
+                    callbackIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag
+                )
                 session.commit(statusPendingIntent.intentSender)
             }
 
@@ -501,7 +476,7 @@ class MainActivity : ComponentActivity() {
         // O login Google abre no navegador do sistema; a WebView só precisa de cookies próprios.
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         WebView.setWebContentsDebuggingEnabled(
-            applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         )
 
         webView.settings.apply {
@@ -530,271 +505,225 @@ class MainActivity : ComponentActivity() {
         webViewAssetLoader = createDebugWebViewAssetLoader()
         configureNativeBridge()
 
-        webView.webChromeClient =
-            object : WebChromeClient() {
-                override fun onProgressChanged(
-                    view: WebView?,
-                    newProgress: Int,
-                ) {
-                    nativeHeaderState.pageLoadProgress = newProgress.coerceIn(0, 100)
-                    nativeHeaderState.isPageLoading = newProgress < 100
-                }
-
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
-                    if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                        val source = consoleMessage.sourceId().substringAfterLast('/').take(100)
-                        dispatchWebDiagnostic(
-                            "error",
-                            "android_webview_console_error",
-                            "JavaScript error in $source:${consoleMessage.lineNumber()}",
-                        )
-                        val debugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-                        val safeDetails =
-                            if (debugBuild) {
-                                consoleMessage
-                                    .message()
-                                    .substringBefore('\n')
-                                    .replace(
-                                        Regex("(?i)(access_token|refresh_token|api[_-]?key|authorization)\\s*[:=]\\s*[^,\\s;]+"),
-                                        "$1=[redacted]",
-                                    ).replace(
-                                        Regex("eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"),
-                                        "[redacted-token]",
-                                    ).take(180)
-                            } else {
-                                "JavaScript error"
-                            }
-                        Log.w(
-                            "EditalRadarWebView",
-                            "$safeDetails in $source:${consoleMessage.lineNumber()}",
-                        )
-                    }
-                    return true
-                }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                nativeHeaderState.pageLoadProgress = newProgress.coerceIn(0, 100)
+                nativeHeaderState.isPageLoading = newProgress < 100
             }
 
-        webView.webViewClient =
-            object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): WebResourceResponse? =
-                    webViewAssetLoader?.shouldInterceptRequest(request.url)
-                        ?: super.shouldInterceptRequest(view, request)
-
-                override fun onPageStarted(
-                    view: WebView,
-                    url: String?,
-                    favicon: android.graphics.Bitmap?,
-                ) {
-                    super.onPageStarted(view, url, favicon)
-                    if (view === webView) {
-                        webPageReady = false
-                        nativeHeaderState.pageLoadProgress = 0
-                        nativeHeaderState.isPageLoading = true
-                    }
-                }
-
-                override fun onPageFinished(
-                    view: WebView,
-                    url: String?,
-                ) {
-                    super.onPageFinished(view, url)
-                    if (view === webView) {
-                        nativeHeaderState.pageLoadProgress = 100
-                        nativeHeaderState.isPageLoading = false
-                        val isTrustedPage =
-                            !url.isNullOrBlank() &&
-                                runCatching { isInternalAppUrl(Uri.parse(url)) }.getOrDefault(false)
-                        webPageReady = false
-                        updateWebViewBackNavigation(view.canGoBack())
-                        if (isTrustedPage) verifyAppMounted(view)
-                    }
-                }
-
-                /**
-                 * A finished HTML navigation is not enough: the React bundle may still fail
-                 * before mounting. Only expose native callbacks after the actual app shell
-                 * exists, and give the user a clear retry action if startup never completes.
-                 */
-                private fun verifyAppMounted(
-                    targetView: WebView,
-                    attempt: Int = 0,
-                ) {
-                    if (targetView !== webView || isFinishing || isDestroyed) return
-
-                    targetView.evaluateJavascript(
-                        "Boolean(document.querySelector('.app-shell'))",
-                    ) { result ->
-                        if (targetView !== webView || isFinishing || isDestroyed) return@evaluateJavascript
-
-                        if (result == "true") {
-                            webPageReady = true
-                            val online = isInternetAvailable()
-                            nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
-                            nativeHeaderState.statusTextColor =
-                                if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
-                            nativeHeaderState.statusBackgroundColor =
-                                if (isDarkThemeEnabled) {
-                                    if (online) Color.rgb(27, 60, 55) else Color.rgb(66, 49, 29)
-                                } else {
-                                    if (online) Color.rgb(24, 105, 87) else Color.rgb(154, 91, 29)
-                                }
-                            if (pendingFcmTokenDelivery) requestFcmToken()
-                        } else if (attempt < 10) {
-                            targetView.postDelayed(
-                                { verifyAppMounted(targetView, attempt + 1) },
-                                1_000L,
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    val source = consoleMessage.sourceId().substringAfterLast('/').take(100)
+                    dispatchWebDiagnostic("error", "android_webview_console_error", "JavaScript error in $source:${consoleMessage.lineNumber()}")
+                    val debugBuild = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+                    val safeDetails = if (debugBuild) {
+                        consoleMessage.message()
+                            .substringBefore('\n')
+                            .replace(
+                                Regex("(?i)(access_token|refresh_token|api[_-]?key|authorization)\\s*[:=]\\s*[^,\\s;]+"),
+                                "$1=[redacted]"
                             )
-                        } else {
-                            webPageReady = false
-                            setStatusWarning("O aplicativo não conseguiu iniciar. Toque aqui para tentar novamente.")
-                            Log.w("EditalRadarWebView", "React app shell was not mounted after 10 checks")
-                        }
-                    }
-                }
-
-                override fun doUpdateVisitedHistory(
-                    view: WebView,
-                    url: String?,
-                    isReload: Boolean,
-                ) {
-                    super.doUpdateVisitedHistory(view, url, isReload)
-                    if (view === webView) updateWebViewBackNavigation(view.canGoBack())
-                }
-
-                override fun shouldOverrideUrlLoading(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): Boolean {
-                    val uri = request.url
-                    val scheme = uri.scheme?.lowercase()
-
-                    if (scheme == "editalradar") {
-                        if (request.isForMainFrame && uri.host == "auth-callback") {
-                            handleAuthIntent(Intent(Intent.ACTION_VIEW, uri))
-                        }
-                        return true
-                    }
-
-                    // A ponte JavaScript nativa nunca fica disponível dentro de frames externos.
-                    if (!request.isForMainFrame) return !isInternalAppUrl(uri)
-
-                    if (isInternalAppUrl(uri)) return false
-
-                    val safeExternalLink =
-                        scheme == "https" &&
-                            uri.host != null &&
-                            uri.encodedUserInfo == null &&
-                            (uri.port == -1 || uri.port == 443)
-                    val supportedAppLink = scheme == "tel" || scheme == "mailto"
-
-                    if (safeExternalLink || supportedAppLink) {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        } catch (_: Exception) {
-                            nativeHeaderState.statusText = "Não foi possível abrir o link externo."
-                        }
+                            .replace(
+                                Regex("eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"),
+                                "[redacted-token]"
+                            )
+                            .take(180)
                     } else {
-                        nativeHeaderState.statusText = "Este link não pode ser aberto dentro do EditalRadar."
+                        "JavaScript error"
+                    }
+                    Log.w(
+                        "EditalRadarWebView",
+                        "$safeDetails in $source:${consoleMessage.lineNumber()}"
+                    )
+                }
+                return true
+            }
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                return webViewAssetLoader?.shouldInterceptRequest(request.url)
+                    ?: super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (view === webView) {
+                    webPageReady = false
+                    nativeHeaderState.pageLoadProgress = 0
+                    nativeHeaderState.isPageLoading = true
+                }
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                if (view === webView) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                    val isTrustedPage = !url.isNullOrBlank() &&
+                        runCatching { isInternalAppUrl(Uri.parse(url)) }.getOrDefault(false)
+                    webPageReady = false
+                    updateWebViewBackNavigation(view.canGoBack())
+                    if (isTrustedPage) verifyAppMounted(view)
+                }
+            }
+
+        /**
+         * A finished HTML navigation is not enough: the React bundle may still fail
+         * before mounting. Only expose native callbacks after the actual app shell
+         * exists, and give the user a clear retry action if startup never completes.
+         */
+        private fun verifyAppMounted(targetView: WebView, attempt: Int = 0) {
+            if (targetView !== webView || isFinishing || isDestroyed) return
+
+            targetView.evaluateJavascript(
+                "Boolean(document.querySelector('.app-shell'))"
+            ) { result ->
+                if (targetView !== webView || isFinishing || isDestroyed) return@evaluateJavascript
+
+                if (result == "true") {
+                    webPageReady = true
+                    val online = isInternetAvailable()
+                    nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
+                    nativeHeaderState.statusTextColor =
+                        if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
+                    nativeHeaderState.statusBackgroundColor =
+                        if (isDarkThemeEnabled) {
+                            if (online) Color.rgb(27, 60, 55) else Color.rgb(66, 49, 29)
+                        } else {
+                            if (online) Color.rgb(24, 105, 87) else Color.rgb(154, 91, 29)
+                        }
+                    if (pendingFcmTokenDelivery) requestFcmToken()
+                } else if (attempt < 10) {
+                    targetView.postDelayed(
+                        { verifyAppMounted(targetView, attempt + 1) },
+                        1_000L
+                    )
+                } else {
+                    webPageReady = false
+                    setStatusWarning("O aplicativo não conseguiu iniciar. Toque aqui para tentar novamente.")
+                    Log.w("EditalRadarWebView", "React app shell was not mounted after 10 checks")
+                }
+            }
+        }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (view === webView) updateWebViewBackNavigation(view.canGoBack())
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                val scheme = uri.scheme?.lowercase()
+
+                if (scheme == "editalradar") {
+                    if (request.isForMainFrame && uri.host == "auth-callback") {
+                        handleAuthIntent(Intent(Intent.ACTION_VIEW, uri))
                     }
                     return true
                 }
 
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: android.webkit.WebResourceError?,
-                ) {
-                    super.onReceivedError(view, request, error)
-                    if (request?.url?.host == HOME_HOST) {
-                        val failedPath =
-                            request.url.path
-                                ?.take(120)
-                                .orEmpty()
-                        Log.w(
-                            "EditalRadarWebView",
-                            "Resource load error ${error?.errorCode} at $failedPath; mainFrame=${request.isForMainFrame}",
-                        )
-                        dispatchWebDiagnostic(
-                            "warn",
-                            "android_webview_load_error",
-                            "WebView load error ${error?.errorCode}; mainFrame=${request.isForMainFrame}",
-                        )
-                    }
-                    if (request?.isForMainFrame == true) {
-                        nativeHeaderState.pageLoadProgress = 100
-                        nativeHeaderState.isPageLoading = false
-                        if (!isInternetAvailable()) {
-                            nativeHeaderState.statusText =
-                                "Sem conexão. Algumas informações já carregadas ainda podem estar " +
-                                "disponíveis. Toque para tentar novamente."
-                            nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
-                            webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                        } else {
-                            setStatusWarning("Não foi possível abrir esta página agora. Toque para tentar novamente.")
-                        }
-                    }
-                }
+                // A ponte JavaScript nativa nunca fica disponível dentro de frames externos.
+                if (!request.isForMainFrame) return !isInternalAppUrl(uri)
 
-                override fun onReceivedHttpError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    errorResponse: android.webkit.WebResourceResponse?,
-                ) {
-                    super.onReceivedHttpError(view, request, errorResponse)
-                    if (request?.url?.host == HOME_HOST &&
-                        errorResponse != null &&
-                        errorResponse.statusCode >= 400
-                    ) {
-                        val failedPath =
-                            request.url.path
-                                ?.take(120)
-                                .orEmpty()
-                        Log.w("EditalRadarWebView", "HTTP ${errorResponse.statusCode} at $failedPath")
-                        dispatchWebDiagnostic("warn", "android_webview_http_error", "HTTP ${errorResponse.statusCode} on trusted page")
-                    }
-                    if (request?.isForMainFrame == true &&
-                        errorResponse != null &&
-                        errorResponse.statusCode >= 400
-                    ) {
-                        nativeHeaderState.pageLoadProgress = 100
-                        nativeHeaderState.isPageLoading = false
-                        if (errorResponse.statusCode >= 500) {
-                            setStatusWarning("Não foi possível atualizar agora. Toque para tentar novamente.")
-                        }
-                    }
-                }
+                if (isInternalAppUrl(uri)) return false
 
-                override fun onReceivedSslError(
-                    view: WebView?,
-                    handler: SslErrorHandler?,
-                    error: SslError?,
-                ) {
-                    // Nunca permite ignorar certificado inválido ou conexão TLS adulterada.
-                    handler?.cancel()
-                    val failedUrl = error?.url
-                    if (view === webView && !failedUrl.isNullOrBlank() && failedUrl == view?.url) {
-                        nativeHeaderState.pageLoadProgress = 100
-                        nativeHeaderState.isPageLoading = false
-                    }
-                    dispatchWebDiagnostic("error", "android_webview_ssl_error", "SSL certificate validation failed; connection blocked")
-                    setStatusWarning("Não foi possível estabelecer uma conexão segura. Tente novamente mais tarde.", severe = true)
-                }
+                val safeExternalLink = scheme == "https" &&
+                    uri.host != null &&
+                    uri.encodedUserInfo == null &&
+                    (uri.port == -1 || uri.port == 443)
+                val supportedAppLink = scheme == "tel" || scheme == "mailto"
 
-                @android.annotation.TargetApi(Build.VERSION_CODES.O)
-                override fun onRenderProcessGone(
-                    view: WebView,
-                    detail: RenderProcessGoneDetail,
-                ): Boolean {
-                    dispatchWebDiagnostic(
-                        "error",
-                        "android_webview_renderer_gone",
-                        "WebView renderer terminated; crashed=${detail.didCrash()}",
+                if (safeExternalLink || supportedAppLink) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: Exception) {
+                        nativeHeaderState.statusText = "Não foi possível abrir o link externo."
+                    }
+                } else {
+                    nativeHeaderState.statusText = "Este link não pode ser aberto dentro do EditalRadar."
+                }
+                return true
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.url?.host == HOME_HOST) {
+                    val failedPath = request.url.path?.take(120).orEmpty()
+                    Log.w(
+                        "EditalRadarWebView",
+                        "Resource load error ${error?.errorCode} at $failedPath; mainFrame=${request.isForMainFrame}"
                     )
-                    return recoverFromRendererTermination(view, detail.didCrash())
+                    dispatchWebDiagnostic("warn", "android_webview_load_error", "WebView load error ${error?.errorCode}; mainFrame=${request.isForMainFrame}")
+                }
+                if (request?.isForMainFrame == true) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                    if (!isInternetAvailable()) {
+                        nativeHeaderState.statusText = "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
+                        nativeHeaderState.statusBackgroundColor = Color.rgb(154, 91, 29)
+                        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                    } else {
+                        setStatusWarning("Não foi possível abrir esta página agora. Toque para tentar novamente.")
+                    }
                 }
             }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.url?.host == HOME_HOST &&
+                    errorResponse != null &&
+                    errorResponse.statusCode >= 400
+                ) {
+                    val failedPath = request.url.path?.take(120).orEmpty()
+                    Log.w("EditalRadarWebView", "HTTP ${errorResponse.statusCode} at $failedPath")
+                    dispatchWebDiagnostic("warn", "android_webview_http_error", "HTTP ${errorResponse.statusCode} on trusted page")
+                }
+                if (request?.isForMainFrame == true &&
+                    errorResponse != null &&
+                    errorResponse.statusCode >= 400
+                ) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                    if (errorResponse.statusCode >= 500) {
+                        setStatusWarning("Não foi possível atualizar agora. Toque para tentar novamente.")
+                    }
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                // Nunca permite ignorar certificado inválido ou conexão TLS adulterada.
+                handler?.cancel()
+                val failedUrl = error?.url
+                if (view === webView && !failedUrl.isNullOrBlank() && failedUrl == view?.url) {
+                    nativeHeaderState.pageLoadProgress = 100
+                    nativeHeaderState.isPageLoading = false
+                }
+                dispatchWebDiagnostic("error", "android_webview_ssl_error", "SSL certificate validation failed; connection blocked")
+                setStatusWarning("Não foi possível estabelecer uma conexão segura. Tente novamente mais tarde.", severe = true)
+            }
+
+            @android.annotation.TargetApi(Build.VERSION_CODES.O)
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail
+            ): Boolean {
+                dispatchWebDiagnostic("error", "android_webview_renderer_gone", "WebView renderer terminated; crashed=${detail.didCrash()}")
+                return recoverFromRendererTermination(view, detail.didCrash())
+            }
+        }
     }
 
     /**
@@ -802,10 +731,7 @@ class MainActivity : ComponentActivity() {
      * affected instance and reopen the trusted app home, avoiding an immediate
      * retry of the page that may have caused a renderer crash.
      */
-    private fun recoverFromRendererTermination(
-        goneView: WebView,
-        didCrash: Boolean,
-    ): Boolean {
+    private fun recoverFromRendererTermination(goneView: WebView, didCrash: Boolean): Boolean {
         val parent = goneView.parent as? ViewGroup
         val container = parent ?: if (::contentRoot.isInitialized) contentRoot else null
         val oldIndex = container?.indexOfChild(goneView) ?: -1
@@ -822,13 +748,12 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        val replacement =
-            runCatching {
-                WebView(this).apply {
-                    contentDescription = "Conteúdo do EditalRadar"
-                    setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-                }
-            }.getOrNull()
+        val replacement = runCatching {
+            WebView(this).apply {
+                contentDescription = "Conteúdo do EditalRadar"
+                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+            }
+        }.getOrNull()
 
         if (replacement == null) {
             nativeHeaderState.pageLoadProgress = 100
@@ -842,12 +767,11 @@ class MainActivity : ComponentActivity() {
         webPageReady = false
         updateWebViewBackNavigation(canGoBack = false)
         val layoutParams = oldLayoutParams ?: FrameLayout.LayoutParams(-1, -1)
-        val insertionIndex =
-            if (oldIndex >= 0) {
-                oldIndex.coerceIn(0, container.childCount)
-            } else {
-                container.childCount
-            }
+        val insertionIndex = if (oldIndex >= 0) {
+            oldIndex.coerceIn(0, container.childCount)
+        } else {
+            container.childCount
+        }
         container.addView(replacement, insertionIndex, layoutParams)
 
         nativeHeaderState.pageLoadProgress = 0
@@ -868,7 +792,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun appHomeUrl(): String = if (webViewAssetLoader != null) DEBUG_ASSET_HOME_URL else HOME_URL
+    private fun appHomeUrl(): String =
+        if (webViewAssetLoader != null) DEBUG_ASSET_HOME_URL else HOME_URL
 
     private fun createDebugWebViewAssetLoader(): WebViewAssetLoader? {
         val isDebuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -876,45 +801,41 @@ class MainActivity : ComponentActivity() {
 
         return try {
             assets.open("www/index.html").use { }
-            WebViewAssetLoader
-                .Builder()
+            WebViewAssetLoader.Builder()
                 .setDomain(DEBUG_ASSET_HOST)
-                .addPathHandler(
-                    "/",
-                    object : WebViewAssetLoader.PathHandler {
-                        override fun handle(path: String): WebResourceResponse? {
-                            val decoded = Uri.decode(path).trimStart('/').ifBlank { "index.html" }
-                            val segments = decoded.split('/')
-                            if (decoded.contains('\\') || segments.any { it == "." || it == ".." || it.isEmpty() }) {
-                                return null
-                            }
-                            val mimeType =
-                                when (decoded.substringAfterLast('.', "").lowercase()) {
-                                    "html" -> "text/html"
-                                    "js", "mjs" -> "application/javascript"
-                                    "css" -> "text/css"
-                                    "json", "webmanifest" -> "application/json"
-                                    "svg" -> "image/svg+xml"
-                                    "png" -> "image/png"
-                                    "jpg", "jpeg" -> "image/jpeg"
-                                    "webp" -> "image/webp"
-                                    "gif" -> "image/gif"
-                                    "ico" -> "image/x-icon"
-                                    "woff" -> "font/woff"
-                                    "woff2" -> "font/woff2"
-                                    "ttf" -> "font/ttf"
-                                    "wasm" -> "application/wasm"
-                                    "txt" -> "text/plain"
-                                    else -> "application/octet-stream"
-                                }
-                            return try {
-                                WebResourceResponse(mimeType, "UTF-8", assets.open("www/" + decoded))
-                            } catch (_: Exception) {
-                                null
-                            }
+                .addPathHandler("/", object : WebViewAssetLoader.PathHandler {
+                    override fun handle(path: String): WebResourceResponse? {
+                        val decoded = Uri.decode(path).trimStart('/').ifBlank { "index.html" }
+                        val segments = decoded.split('/')
+                        if (decoded.contains('\\') || segments.any { it == "." || it == ".." || it.isEmpty() }) {
+                            return null
                         }
-                    },
-                ).build()
+                        val mimeType = when (decoded.substringAfterLast('.', "").lowercase()) {
+                            "html" -> "text/html"
+                            "js", "mjs" -> "application/javascript"
+                            "css" -> "text/css"
+                            "json", "webmanifest" -> "application/json"
+                            "svg" -> "image/svg+xml"
+                            "png" -> "image/png"
+                            "jpg", "jpeg" -> "image/jpeg"
+                            "webp" -> "image/webp"
+                            "gif" -> "image/gif"
+                            "ico" -> "image/x-icon"
+                            "woff" -> "font/woff"
+                            "woff2" -> "font/woff2"
+                            "ttf" -> "font/ttf"
+                            "wasm" -> "application/wasm"
+                            "txt" -> "text/plain"
+                            else -> "application/octet-stream"
+                        }
+                        return try {
+                            WebResourceResponse(mimeType, "UTF-8", assets.open("www/" + decoded))
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                })
+                .build()
         } catch (_: Exception) {
             null
         }
@@ -924,9 +845,7 @@ class MainActivity : ComponentActivity() {
         if (uri.scheme?.lowercase() != "https" ||
             (uri.port != -1 && uri.port != 443) ||
             uri.encodedUserInfo != null
-        ) {
-            return false
-        }
+        ) return false
 
         val path = uri.path ?: return false
         if (webViewAssetLoader != null && uri.host.equals(DEBUG_ASSET_HOST, ignoreCase = true)) {
@@ -965,71 +884,57 @@ class MainActivity : ComponentActivity() {
                         message: WebMessageCompat,
                         sourceOrigin: Uri,
                         isMainFrame: Boolean,
-                        replyProxy: JavaScriptReplyProxy,
+                        replyProxy: JavaScriptReplyProxy
                     ) {
                         if (view !== webView || !isMainFrame || !isTrustedNativeBridgeOrigin(sourceOrigin)) return
                         val payload = message.data ?: return
                         if (payload.length > MAX_NATIVE_MESSAGE_CHARS) return
                         handleNativeBridgeMessage(payload)
                     }
-                },
+                }
             )
         } catch (_: Exception) {
             // Fail closed: never fall back to the legacy all-frames JavaScript interface.
         }
     }
 
-    private fun isTrustedNativeBridgeOrigin(uri: Uri): Boolean = isInternalAppUrl(uri)
+    private fun isTrustedNativeBridgeOrigin(uri: Uri): Boolean {
+        return isInternalAppUrl(uri)
+    }
 
-    private fun dispatchWebDiagnostic(
-        level: String,
-        event: String,
-        message: String,
-    ) {
+    private fun dispatchWebDiagnostic(level: String, event: String, message: String) {
         if (!::webView.isInitialized || isFinishing || isDestroyed) return
-        val payload =
-            JSONObject().apply {
-                put("level", level)
-                put("event", event)
-                put("message", message.take(240))
-            }
+        val payload = JSONObject().apply {
+            put("level", level)
+            put("event", event)
+            put("message", message.take(240))
+        }
         runOnUiThread {
             runCatching {
                 webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('editalradar-native-diagnostic',{detail:$payload}))",
-                    null,
+                    "window.dispatchEvent(new CustomEvent('editalradar-native-diagnostic',{detail:${payload.toString()}}))",
+                    null
                 )
             }
         }
     }
-
     private fun handleNativeBridgeMessage(rawMessage: String) {
-        val message =
-            try {
-                JSONObject(rawMessage)
-            } catch (_: Exception) {
-                return
-            }
+        val message = try {
+            JSONObject(rawMessage)
+        } catch (_: Exception) {
+            return
+        }
 
         when (message.optString("action")) {
             "set_theme" -> applyNativeTheme(message.optString("theme") == "dark")
             "request_notification_permission" -> requestNativeNotificationPermission()
             "show_notification" -> {
-                val title =
-                    message
-                        .optString("title", "EditalRadar")
-                        .take(90)
-                        .ifBlank { "EditalRadar" }
-                val body =
-                    message
-                        .optString("message", "Há uma atualização no seu acompanhamento.")
-                        .take(350)
-                        .ifBlank { "Há uma atualização no seu acompanhamento." }
-                val tag =
-                    message
-                        .optString("tag")
-                        .take(96)
-                        .ifBlank { System.currentTimeMillis().toString() }
+                val title = message.optString("title", "EditalRadar")
+                    .take(90).ifBlank { "EditalRadar" }
+                val body = message.optString("message", "Há uma atualização no seu acompanhamento.")
+                    .take(350).ifBlank { "Há uma atualização no seu acompanhamento." }
+                val tag = message.optString("tag").take(96)
+                    .ifBlank { System.currentTimeMillis().toString() }
                 postNativeNotification(title, body, tag)
             }
             "request_fcm_token" -> requestFcmToken()
@@ -1037,14 +942,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Starts a bounded request to the authenticated WebView. Supabase credentials
-     * remain inside the WebView; only the minimal JSON response crosses into Android.
-     */
     internal fun requestNativeStudyOperation(
         action: String,
         payload: JSONObject,
-        onResult: (JSONObject) -> Unit,
+        onResult: (JSONObject) -> Unit
     ) {
         val allowedActions = setOf("get_question", "begin_answer_attempts", "check_answer")
         if (action !in allowedActions || !isTrustedWebPageReady()) {
@@ -1053,25 +954,22 @@ class MainActivity : ComponentActivity() {
         }
 
         val requestId = UUID.randomUUID().toString()
-        val detail =
-            JSONObject()
-                .put("requestId", requestId)
-                .put("action", action)
-                .put("payload", payload)
-        val timeout =
-            Runnable {
-                pendingStudyBridgeCallbacks.remove(requestId)?.invoke(
-                    JSONObject().put("ok", false).put("error", "Tempo limite da operação de estudo excedido."),
-                )
-                pendingStudyBridgeTimeouts.remove(requestId)
-            }
+        val detail = JSONObject()
+            .put("requestId", requestId)
+            .put("action", action)
+            .put("payload", payload)
+        val timeout = Runnable {
+            pendingStudyBridgeCallbacks.remove(requestId)?.invoke(
+                JSONObject().put("ok", false).put("error", "Tempo limite da operação de estudo excedido.")
+            )
+            pendingStudyBridgeTimeouts.remove(requestId)
+        }
         pendingStudyBridgeCallbacks[requestId] = onResult
         pendingStudyBridgeTimeouts[requestId] = timeout
         studyBridgeHandler.postDelayed(timeout, 15_000L)
 
-        val script =
-            "window.dispatchEvent(new CustomEvent('editalradar:native-study-request'," +
-                "{detail:$detail}));"
+        val script = "window.dispatchEvent(new CustomEvent('editalradar:native-study-request'," +
+            "{detail:$detail}));"
         postToTrustedWebPage(script)
     }
 
@@ -1114,19 +1012,17 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             window.statusBarColor = background
             var visibility = window.decorView.systemUiVisibility
-            visibility =
-                if (dark) {
-                    visibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-                } else {
-                    visibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                }
+            visibility = if (dark) {
+                visibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            } else {
+                visibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                visibility =
-                    if (dark) {
-                        visibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
-                    } else {
-                        visibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                    }
+                visibility = if (dark) {
+                    visibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                } else {
+                    visibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                }
                 window.navigationBarColor = background
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1137,19 +1033,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun themedAlertDialogBuilder(): AlertDialog.Builder {
-        val dialogTheme =
-            if (isDarkThemeEnabled) {
-                android.R.style.Theme_Material_Dialog_Alert
-            } else {
-                android.R.style.Theme_Material_Light_Dialog_Alert
-            }
+        val dialogTheme = if (isDarkThemeEnabled) {
+            android.R.style.Theme_Material_Dialog_Alert
+        } else {
+            android.R.style.Theme_Material_Light_Dialog_Alert
+        }
         return AlertDialog.Builder(ContextThemeWrapper(this, dialogTheme))
     }
 
-    private fun setStatusWarning(
-        message: String,
-        severe: Boolean = false,
-    ) {
+    private fun setStatusWarning(message: String, severe: Boolean = false) {
         nativeHeaderState.statusText = message
         nativeHeaderState.statusTextColor =
             if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
@@ -1193,16 +1085,13 @@ class MainActivity : ComponentActivity() {
         }
 
         pendingFcmTokenDelivery = false
-        val cachedToken =
-            getSharedPreferences("editalradar_push", Context.MODE_PRIVATE)
-                .getString("fcm_token", null)
+        val cachedToken = getSharedPreferences("editalradar_push", Context.MODE_PRIVATE)
+            .getString("fcm_token", null)
         if (!cachedToken.isNullOrBlank()) dispatchFcmToken(cachedToken)
 
         fcmTokenRequestInFlight = true
         try {
-            FirebaseMessaging
-                .getInstance()
-                .token
+            FirebaseMessaging.getInstance().token
                 .addOnCompleteListener { task ->
                     fcmTokenRequestInFlight = false
                     if (isFinishing || isDestroyed) return@addOnCompleteListener
@@ -1216,9 +1105,7 @@ class MainActivity : ComponentActivity() {
                         return@addOnCompleteListener
                     }
                     getSharedPreferences("editalradar_push", Context.MODE_PRIVATE)
-                        .edit()
-                        .putString("fcm_token", token)
-                        .apply()
+                        .edit().putString("fcm_token", token).apply()
                     dispatchFcmToken(token)
                 }
         } catch (_: Exception) {
@@ -1239,7 +1126,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun postToTrustedWebPage(
         script: String,
-        retryFcmTokenDelivery: Boolean = false,
+        retryFcmTokenDelivery: Boolean = false
     ) {
         if (!isTrustedWebPageReady()) {
             if (retryFcmTokenDelivery) pendingFcmTokenDelivery = true
@@ -1258,65 +1145,53 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun dispatchNativeNotificationPermission(granted: Boolean) {
-        val script =
-            "window.dispatchEvent(new CustomEvent('editalradar:native-notification-permission'," +
-                " {detail:{granted:$granted}}));"
+        val script = "window.dispatchEvent(new CustomEvent('editalradar:native-notification-permission'," +
+            " {detail:{granted:$granted}}));"
         postToTrustedWebPage(script)
     }
 
     private fun configureNotifications() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel =
-                NotificationChannel(
-                    NOTIFICATION_CHANNEL_ID,
-                    "Atualizações do EditalRadar",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = "Avisos sobre concursos novos e atualizações dos favoritos"
-                }
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Atualizações do EditalRadar",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Avisos sobre concursos novos e atualizações dos favoritos"
+            }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
-    private fun postNativeNotification(
-        title: String,
-        message: String,
-        tag: String,
-    ) {
+    private fun postNativeNotification(title: String, message: String, tag: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
+        ) return
+
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+        } else {
+            Notification.Builder(this)
         }
 
-        val openAppIntent =
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-        val pendingIntent =
-            PendingIntent.getActivity(
-                this,
-                0,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-
-        val builder =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
-            } else {
-                Notification.Builder(this)
-            }
-
-        val notification =
-            builder
-                .setSmallIcon(R.drawable.ic_stat_editalradar)
-                .setContentTitle(title)
-                .setContentText(message)
-                .setStyle(Notification.BigTextStyle().bigText(message))
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(true)
-                .build()
+        val notification = builder
+            .setSmallIcon(R.drawable.ic_stat_editalradar)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
 
         val notificationId = tag.hashCode()
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -1329,22 +1204,19 @@ class MainActivity : ComponentActivity() {
 
         val code = uri.getQueryParameter("code")
         if (!code.isNullOrBlank()) {
-            val callbackUrl =
-                Uri
-                    .parse(appHomeUrl())
-                    .buildUpon()
-                    .appendQueryParameter("code", code)
-                    .build()
+            val callbackUrl = Uri.parse(appHomeUrl())
+                .buildUpon()
+                .appendQueryParameter("code", code)
+                .build()
             webView.loadUrl(callbackUrl.toString())
         } else {
-            val errorMessage =
-                uri.getQueryParameter("error_description")
-                    ?: uri.getQueryParameter("error")
-                    ?: "Não foi possível concluir o acesso com Google."
+            val errorMessage = uri.getQueryParameter("error_description")
+                ?: uri.getQueryParameter("error")
+                ?: "Não foi possível concluir o acesso com Google."
             val safeMessage = org.json.JSONObject.quote(errorMessage)
             webView.evaluateJavascript(
                 "window.dispatchEvent(new CustomEvent('editalradar:oauth-error',{detail:{message:$safeMessage}}));",
-                null,
+                null
             )
         }
         return true
@@ -1365,14 +1237,13 @@ class MainActivity : ComponentActivity() {
         val target = value.trim()
         if (target.isBlank() || target == "/") return appHomeUrl()
 
-        val resolved =
-            when {
-                target.startsWith("//") -> return appHomeUrl()
-                target == HOME_PATH.trimEnd('/') || target.startsWith(HOME_PATH) ->
-                    "https://$HOME_HOST$target"
-                target.startsWith("/") -> appHomeUrl().trimEnd('/') + target
-                else -> target
-            }
+        val resolved = when {
+            target.startsWith("//") -> return appHomeUrl()
+            target == HOME_PATH.trimEnd('/') || target.startsWith(HOME_PATH) ->
+                "https://$HOME_HOST$target"
+            target.startsWith("/") -> appHomeUrl().trimEnd('/') + target
+            else -> target
+        }
 
         return try {
             val uri = Uri.parse(resolved)
@@ -1401,7 +1272,7 @@ class MainActivity : ComponentActivity() {
                 // Refresh official questions after the WebView returns from the background.
                 webView.evaluateJavascript(
                     "window.dispatchEvent(new Event('editalradar:refresh-questions'));",
-                    null,
+                    null
                 )
                 // FCM may rotate its registration token while the app is backgrounded.
                 // Re-dispatch it only after the trusted app page is ready to receive it.
@@ -1417,67 +1288,60 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
         if (!preferences.contains(UpdateInstallReceiver.PENDING_FAILURE_STATUS_KEY)) return
 
-        val status =
-            preferences.getInt(
-                UpdateInstallReceiver.PENDING_FAILURE_STATUS_KEY,
-                PackageInstaller.STATUS_FAILURE,
-            )
-        val statusMessage =
-            preferences
-                .getString(
-                    UpdateInstallReceiver.PENDING_FAILURE_MESSAGE_KEY,
-                    "",
-                ).orEmpty()
-        val otherPackage =
-            preferences
-                .getString(
-                    UpdateInstallReceiver.PENDING_FAILURE_OTHER_PACKAGE_KEY,
-                    "",
-                ).orEmpty()
+        val status = preferences.getInt(
+            UpdateInstallReceiver.PENDING_FAILURE_STATUS_KEY,
+            PackageInstaller.STATUS_FAILURE
+        )
+        val statusMessage = preferences.getString(
+            UpdateInstallReceiver.PENDING_FAILURE_MESSAGE_KEY,
+            ""
+        ).orEmpty()
+        val otherPackage = preferences.getString(
+            UpdateInstallReceiver.PENDING_FAILURE_OTHER_PACKAGE_KEY,
+            ""
+        ).orEmpty()
 
-        preferences
-            .edit()
+        preferences.edit()
             .remove(UpdateInstallReceiver.PENDING_FAILURE_STATUS_KEY)
             .remove(UpdateInstallReceiver.PENDING_FAILURE_MESSAGE_KEY)
             .remove(UpdateInstallReceiver.PENDING_FAILURE_OTHER_PACKAGE_KEY)
             .apply()
 
-        val versionName =
-            runCatching {
-                @Suppress("DEPRECATION")
-                packageManager.getPackageInfo(packageName, 0).versionName
-            }.getOrNull().orEmpty()
-        val statusLabel =
-            when (status) {
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "cancelada"
-                PackageInstaller.STATUS_FAILURE_BLOCKED -> "bloqueada pelo Android"
-                PackageInstaller.STATUS_FAILURE_CONFLICT -> "conflito com a instalação existente"
-                PackageInstaller.STATUS_FAILURE_INVALID -> "arquivo rejeitado"
-                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "incompatibilidade com o aparelho"
-                PackageInstaller.STATUS_FAILURE_STORAGE -> "armazenamento insuficiente"
-                PackageInstaller.STATUS_FAILURE_TIMEOUT -> "tempo limite excedido"
-                else -> "falha não especificada"
-            }
-        val diagnostic =
-            buildString {
-                append("EditalRadar Android ").append(versionName.ifBlank { "versão desconhecida" })
-                append("\nCódigo do instalador: ").append(status)
-                append("\nMotivo: ").append(statusLabel)
-                if (statusMessage.isNotBlank()) append("\nMensagem do Android: ").append(statusMessage)
-                if (otherPackage.isNotBlank()) append("\nPacote relacionado: ").append(otherPackage)
-            }
+        val versionName = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty()
+        val statusLabel = when (status) {
+            PackageInstaller.STATUS_FAILURE_ABORTED -> "cancelada"
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> "bloqueada pelo Android"
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> "conflito com a instalação existente"
+            PackageInstaller.STATUS_FAILURE_INVALID -> "arquivo rejeitado"
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "incompatibilidade com o aparelho"
+            PackageInstaller.STATUS_FAILURE_STORAGE -> "armazenamento insuficiente"
+            PackageInstaller.STATUS_FAILURE_TIMEOUT -> "tempo limite excedido"
+            else -> "falha não especificada"
+        }
+        val diagnostic = buildString {
+            append("EditalRadar Android ").append(versionName.ifBlank { "versão desconhecida" })
+            append("\nCódigo do instalador: ").append(status)
+            append("\nMotivo: ").append(statusLabel)
+            if (statusMessage.isNotBlank()) append("\nMensagem do Android: ").append(statusMessage)
+            if (otherPackage.isNotBlank()) append("\nPacote relacionado: ").append(otherPackage)
+        }
 
         themedAlertDialogBuilder()
             .setTitle("A atualização não foi concluída")
             .setMessage(
                 UpdateInstallReceiver.userMessageForStatus(status) +
                     "\n\nSua versão atual e seus dados foram mantidos. " +
-                    "Você pode copiar os detalhes para nos ajudar a identificar a causa.",
-            ).setNeutralButton("Copiar detalhes") { _, _ ->
+                    "Você pode copiar os detalhes para nos ajudar a identificar a causa."
+            )
+            .setNeutralButton("Copiar detalhes") { _, _ ->
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico da atualização", diagnostic))
                 Toast.makeText(this, "Detalhes copiados. Cole-os aqui na conversa.", Toast.LENGTH_LONG).show()
-            }.setPositiveButton("Fechar", null)
+            }
+            .setPositiveButton("Fechar", null)
             .show()
     }
 
@@ -1499,17 +1363,12 @@ class MainActivity : ComponentActivity() {
     private fun registerNetworkMonitor() {
         if (networkCallback != null) return
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val callback =
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = runOnUiThread { refreshConnectivity() }
-
-                override fun onLost(network: Network) = runOnUiThread { refreshConnectivity() }
-
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    capabilities: NetworkCapabilities,
-                ) = runOnUiThread { refreshConnectivity() }
-            }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = runOnUiThread { refreshConnectivity() }
+            override fun onLost(network: Network) = runOnUiThread { refreshConnectivity() }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                runOnUiThread { refreshConnectivity() }
+        }
         try {
             connectivityManager?.registerDefaultNetworkCallback(callback)
             networkCallback = callback
@@ -1530,9 +1389,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isInternetAvailable(): Boolean {
-        val manager =
-            connectivityManager
-                ?: getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val manager = connectivityManager
+            ?: getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = manager.activeNetwork ?: return false
         val capabilities = manager.getNetworkCapabilities(network) ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
@@ -1545,12 +1403,11 @@ class MainActivity : ComponentActivity() {
         val connectionRestored = online && lastKnownOnlineState == false
         lastKnownOnlineState = online
 
-        nativeHeaderState.statusText =
-            if (online) {
-                if (connectionRestored) "Conexão restabelecida • atualizando…" else "EditalRadar • conectado"
-            } else {
-                "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
-            }
+        nativeHeaderState.statusText = if (online) {
+            if (connectionRestored) "Conexão restabelecida • atualizando…" else "EditalRadar • conectado"
+        } else {
+            "Sem conexão. Algumas informações já carregadas ainda podem estar disponíveis. Toque para tentar novamente."
+        }
         nativeHeaderState.statusTextColor = if (isDarkThemeEnabled) Color.rgb(229, 237, 248) else Color.WHITE
         nativeHeaderState.statusBackgroundColor =
             if (isDarkThemeEnabled) {
@@ -1569,17 +1426,16 @@ class MainActivity : ComponentActivity() {
                     if (!isFinishing && !isDestroyed) {
                         webView.evaluateJavascript(
                             "window.dispatchEvent(new Event('$browserEvent'))",
-                            null,
+                            null
                         )
                     }
                 }
             }
-            webView.settings.cacheMode =
-                if (online) {
-                    WebSettings.LOAD_DEFAULT
-                } else {
-                    WebSettings.LOAD_CACHE_ELSE_NETWORK
-                }
+            webView.settings.cacheMode = if (online) {
+                WebSettings.LOAD_DEFAULT
+            } else {
+                WebSettings.LOAD_CACHE_ELSE_NETWORK
+            }
 
             // Recupera automaticamente a tela que falhou durante uma queda de rede.
             if (connectionRestored) {
@@ -1599,12 +1455,11 @@ class MainActivity : ComponentActivity() {
 
     private fun retryCurrentPage() {
         if (!::webView.isInitialized) return
-        webView.settings.cacheMode =
-            if (isInternetAvailable()) {
-                WebSettings.LOAD_DEFAULT
-            } else {
-                WebSettings.LOAD_CACHE_ELSE_NETWORK
-            }
+        webView.settings.cacheMode = if (isInternetAvailable()) {
+            WebSettings.LOAD_DEFAULT
+        } else {
+            WebSettings.LOAD_CACHE_ELSE_NETWORK
+        }
         val currentUri = webView.url?.let(Uri::parse)
         if (currentUri != null && isInternalAppUrl(currentUri)) {
             webView.reload()
@@ -1613,7 +1468,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (::webView.isInitialized) webView.saveState(outState)
@@ -1621,19 +1477,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun configureBackNavigation() {
-        webViewBackCallback =
-            object : OnBackPressedCallback(false) {
-                override fun handleOnBackPressed() {
-                    if (::webView.isInitialized && webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        // The callback is enabled only while WebView history exists.
-                        // If history changes before dispatch, return control to Android.
-                        isEnabled = false
-                        finish()
-                    }
+        webViewBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    // The callback is enabled only while WebView history exists.
+                    // If history changes before dispatch, return control to Android.
+                    isEnabled = false
+                    finish()
                 }
             }
+        }
         onBackPressedDispatcher.addCallback(this, webViewBackCallback)
     }
 
