@@ -1500,6 +1500,12 @@ class MainActivity : ComponentActivity() {
         webPageReady = false
         pendingFcmTokenDelivery = false
         fcmTokenRequestInFlight = false
+        pendingStudyBridgeTimeouts.values.forEach(studyBridgeHandler::removeCallbacks)
+        pendingStudyBridgeTimeouts.clear()
+        pendingStudyBridgeCallbacks.values.forEach { callback ->
+            callback(JSONObject().put("ok", false).put("error", "Aplicativo encerrado."))
+        }
+        pendingStudyBridgeCallbacks.clear()
 
         if (::appUpdateManager.isInitialized) appUpdateManager.close()
         downloadDialog?.dismiss()
