@@ -1,7 +1,9 @@
 package br.com.editalradar.app.study
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.dp
  * content space so the last option/source detail remains reachable above fixed
  * app navigation, including when the device uses gesture navigation.
  */
+@Suppress("ktlint:standard:function-naming")
 @Composable
 fun StudyQuestionScreen(
     question: StudyQuestion,
@@ -41,7 +44,7 @@ fun StudyQuestionScreen(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+        contentPadding = PaddingValues(
             start = 16.dp,
             top = 20.dp,
             end = 16.dp,
@@ -50,10 +53,16 @@ fun StudyQuestionScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    text = listOfNotNull(question.subject, question.examName, question.year?.toString())
-                        .joinToString(" • "),
+                    text =
+                        listOfNotNull(
+                            question.subject,
+                            question.examName,
+                            question.year?.toString(),
+                        ).joinToString(" • "),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -74,10 +83,11 @@ fun StudyQuestionScreen(
             ) {
                 Text(
                     text = question.statement,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                        .semantics { heading() },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                            .semantics { heading() },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
@@ -94,35 +104,45 @@ fun StudyQuestionScreen(
             )
         }
 
-        items(question.options, key = { it.id }) { option ->
+        items(
+            items = question.options,
+            key = { option -> option.id },
+        ) { option ->
             val selected = selectedOptionId == option.id
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(
-                        selected = selected,
-                        enabled = selectionEnabled,
-                        role = Role.RadioButton,
-                        onClick = { onOptionSelected(option.id) },
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = selected,
+                            enabled = selectionEnabled,
+                            role = Role.RadioButton,
+                            onClick = { onOptionSelected(option.id) },
+                        ),
                 shape = MaterialTheme.shapes.medium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                border = androidx.compose.foundation.BorderStroke(
+                color =
+                    if (selected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                border = BorderStroke(
                     width = 1.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant,
+                    color =
+                        if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
                 ),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(min = 48.dp)
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .widthIn(min = 48.dp)
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
@@ -132,9 +152,10 @@ fun StudyQuestionScreen(
                     )
                     Text(
                         text = "${option.label}. ${option.text}",
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -143,17 +164,22 @@ fun StudyQuestionScreen(
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = "Fonte oficial",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = buildString {
-                        append(question.source.documentTitle)
-                        question.source.pageNumber?.let { append(" • página ").append(it) }
-                    },
+                    text =
+                        buildString {
+                            append(question.source.documentTitle)
+                            question.source.pageNumber?.let {
+                                append(" • página ").append(it)
+                            }
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

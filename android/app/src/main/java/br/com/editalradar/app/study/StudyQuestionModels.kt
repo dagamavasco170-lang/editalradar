@@ -47,11 +47,16 @@ data class StudyAnswerSubmission(
 
 sealed interface StudyQuestionUiState {
     data object Loading : StudyQuestionUiState
+
     data object Empty : StudyQuestionUiState
+
     data class Content(
         val question: StudyQuestion,
         val selectedOptionId: String? = null,
         val submissionEnabled: Boolean = true,
     ) : StudyQuestionUiState
-    data class Error(val message: String) : StudyQuestionUiState
+
+    data class Error(
+        val message: String,
+    ) : StudyQuestionUiState
 }

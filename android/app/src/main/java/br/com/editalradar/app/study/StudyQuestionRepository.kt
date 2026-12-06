@@ -7,7 +7,9 @@ package br.com.editalradar.app.study
  */
 interface StudyQuestionRepository {
     suspend fun getQuestion(questionId: String): StudyQuestion?
+
     suspend fun getAnswerKey(questionId: String): OfficialAnswerKey?
+
     suspend fun submitAnswer(submission: StudyAnswerSubmission)
 }
 
@@ -19,11 +21,15 @@ object StudyQuestionStateReducer {
     fun loading(): StudyQuestionUiState = StudyQuestionUiState.Loading
 
     fun loaded(question: StudyQuestion?): StudyQuestionUiState =
-        if (question == null) StudyQuestionUiState.Empty
-        else StudyQuestionUiState.Content(question = question)
+        if (question == null) {
+            StudyQuestionUiState.Empty
+        } else {
+            StudyQuestionUiState.Content(question = question)
+        }
 
-    fun failed(message: String): StudyQuestionUiState =
-        StudyQuestionUiState.Error(message = message)
+    fun failed(
+        message: String,
+    ): StudyQuestionUiState = StudyQuestionUiState.Error(message = message)
 
     fun select(
         current: StudyQuestionUiState,
@@ -32,7 +38,9 @@ object StudyQuestionStateReducer {
         if (current !is StudyQuestionUiState.Content || !current.submissionEnabled) {
             return current
         }
-        if (current.question.options.none { it.id == optionId }) return current
+        if (current.question.options.none { it.id == optionId }) {
+            return current
+        }
         return current.copy(selectedOptionId = optionId)
     }
 }
