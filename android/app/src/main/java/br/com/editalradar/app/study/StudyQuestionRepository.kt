@@ -1,16 +1,31 @@
 package br.com.editalradar.app.study
 
 /**
- * Boundary to the current question bank. Implementations must rely on the existing
- * Supabase schema/RLS and the authenticated user's session; never embed service-role
- * credentials in the Android client.
+ * Boundary to the existing Supabase question bank.
+ *
+ * Implementations must use the current user's authenticated access token and let
+ * database grants/RLS enforce visibility. Never ship a service-role key in Android.
+ * The answer table is not a client-readable data source: correctness is returned only
+ * by the server-issued, single-use answer-attempt RPC flow.
  */
 interface StudyQuestionRepository {
-    suspend fun getQuestion(questionId: String): StudyQuestion?
+    suspend fun getQuestion(questionId: Long): StudyQuestion?
 
-    suspend fun getAnswerKey(questionId: String): OfficialAnswerKey?
+    /**
+     * Requests server-owned attempts for one or more questions (maximum 80).
+     * The database binds every attempt to auth.uid(); callers must not fabricate IDs.
+     */
+    suspend fun beginAnswerAttempts(questionIds: List<Long>): List<StudyAnswerAttempt>
 
-    suspend fun submitAnswer(submission: StudyAnswerSubmission)
+    /**
+     * Consumes the matching server-issued attempt and returns the authoritative result.
+     * A retry with the same selection is idempotent; changing the selection is rejected.
+     */
+    suspend fun checkAnswer(
+        questionId: Long,
+        selectedOptionId: String,
+        attemptId: String,
+    ): StudyAnswerCheckResult
 }
 
 /**
