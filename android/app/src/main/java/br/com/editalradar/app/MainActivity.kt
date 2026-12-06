@@ -79,7 +79,8 @@ class MainActivity : ComponentActivity() {
         private const val DEBUG_ASSET_HOME_URL = "https://appassets.androidplatform.net/"
         private const val HOME_PATH = "/editalradar/"
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
-        private const val MAX_NATIVE_MESSAGE_CHARS = 32_768
+        private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
+        private const val MAX_STUDY_RESPONSE_CHARS = 32_768
         private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         private const val UPDATE_PREFERENCES = "editalradar_app_updates"
         private const val LAST_UPDATE_CHECK_KEY = "last_update_check"
@@ -887,7 +888,14 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (view !== webView || !isMainFrame || !isTrustedNativeBridgeOrigin(sourceOrigin)) return
                         val payload = message.data ?: return
-                        if (payload.length > MAX_NATIVE_MESSAGE_CHARS) return
+                        if (payload.length > MAX_STUDY_RESPONSE_CHARS) return
+                        val action = runCatching { JSONObject(payload).optString("action") }.getOrNull() ?: return
+                        val maxChars = if (action == "study_response") {
+                            MAX_STUDY_RESPONSE_CHARS
+                        } else {
+                            MAX_NATIVE_MESSAGE_CHARS
+                        }
+                        if (payload.length > maxChars) return
                         handleNativeBridgeMessage(payload)
                     }
                 }
