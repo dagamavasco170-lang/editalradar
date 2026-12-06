@@ -37,8 +37,8 @@ class NativeStudyQuestionRouteTest {
         composeRule.runOnIdle { gate.complete(sampleQuestion()) }
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("A. Alternativa A"))
-        composeRule.onNodeWithText("A. Alternativa A").performClick()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("a. Alternativa A"))
+        composeRule.onNodeWithText("a. Alternativa A").performClick()
         composeRule.onNodeWithText("Responder").performClick()
 
         composeRule.waitUntil(5_000) {
@@ -98,7 +98,7 @@ class NativeStudyQuestionRouteTest {
         composeRule.onNodeWithText("Gerar nova tentativa").performClick()
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
-        composeRule.onNodeWithText("A. Alternativa A").performClick()
+        composeRule.onNodeWithText("a. Alternativa A").performClick()
         composeRule.onNodeWithText("Responder").assertIsDisplayed()
     }
 
