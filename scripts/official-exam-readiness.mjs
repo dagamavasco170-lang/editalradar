@@ -9,7 +9,9 @@ export function reconcileBookletEligibility(report, items, reason) {
   for (const item of Array.isArray(items) ? items : []) {
     const wasEligible = item?.evidence?.autoPublishEligible === true;
     if (wasEligible) {
-      const officialAnswer = String(item.answer ?? "").trim().toUpperCase();
+      const officialAnswer = String(item.answer ?? "")
+        .trim()
+        .toUpperCase();
       if (!officialAnswer || officialAnswer === "ANULADA") {
         report.annulledOrMissing += 1;
       } else {
