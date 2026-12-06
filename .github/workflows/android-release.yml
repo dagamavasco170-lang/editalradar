@@ -222,6 +222,12 @@ jobs:
         timeout-minutes: 15
         run: gradle lintRelease --no-daemon --max-workers=2
 
+      - name: Run Android unit tests on pull requests
+        if: github.event_name == 'pull_request'
+        working-directory: android
+        timeout-minutes: 15
+        run: gradle testDebugUnitTest --no-daemon --max-workers=2
+
       - name: Build permanently signed APK and AAB
         if: steps.signing.outputs.ready == 'true'
         working-directory: android
