@@ -47,8 +47,9 @@ class NativeStudyQuestionRouteTest {
 
     @Test
     fun expiredSessionIsShownAndCanBeRetried() {
-        val repository = FakeStudyQuestionRepository(
-            questionResult = { throw IllegalStateException("Sessão expirada.") },
+        val repository =
+            FakeStudyQuestionRepository(
+                questionResult = { throw IllegalStateException("Sessão expirada.") },
         )
 
         composeRule.setContent {
@@ -68,8 +69,9 @@ class NativeStudyQuestionRouteTest {
 
     @Test
     fun missingServerAttemptCanBeRegenerated() {
-        val repository = FakeStudyQuestionRepository(
-            attemptsResult = { calls ->
+        val repository =
+            FakeStudyQuestionRepository(
+                attemptsResult = { calls ->
                 if (calls == 1) emptyList() else listOf(StudyAnswerAttempt(42L, "server-attempt"))
             },
         )
@@ -82,9 +84,10 @@ class NativeStudyQuestionRouteTest {
             )
         }
 
-        composeRule.onNodeWithText(
-            "Não foi possível iniciar uma tentativa autenticada para esta questão.",
-        ).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                "Não foi possível iniciar uma tentativa autenticada para esta questão.",
+            ).assertIsDisplayed()
         composeRule.onNodeWithText("Gerar nova tentativa").performClick()
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
@@ -146,7 +149,8 @@ private fun sampleQuestion() =
     StudyQuestion(
         id = 42L,
         statement = "Enunciado oficial  sem normalizar.",
-        options = listOf(
+        options =
+            listOf(
             StudyQuestionOption(id = "a", text = "Alternativa A"),
             StudyQuestionOption(id = "b", text = "Alternativa B"),
         ),
@@ -156,7 +160,8 @@ private fun sampleQuestion() =
         year = 2026,
         origin = "PDF oficial",
         reviewStatus = "approved",
-        source = OfficialQuestionSource(
+        source =
+            OfficialQuestionSource(
             sourceUrl = "https://example.org/prova.pdf",
             rightsHolder = "Instituição responsável",
             licenseStatus = "authorized",
