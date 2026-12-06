@@ -83,13 +83,24 @@ begin
 
   if char_length(btrim(coalesce(p_prompt, ''))) < 20
      or char_length(p_prompt) > 5000
-     or jsonb_typeof(p_options) <> 'array'
-     or jsonb_array_length(p_options) < 2
-     or jsonb_array_length(p_options) > 6
      or char_length(coalesce(p_explanation, '')) > 5000
      or char_length(btrim(coalesce(p_review_notes, ''))) < 80
      or char_length(p_review_notes) > 3800 then
-    raise exception 'Enunciado, alternativas ou justificativa de remediação fora dos limites.'
+    raise exception 'Enunciado ou justificativa de remediação fora dos limites.'
+      using errcode = '22023';
+  end if;
+
+  if p_options is null or jsonb_typeof(p_options) is distinct from 'array' then
+    raise exception 'As alternativas precisam ser informadas em uma lista JSON.'
+      using errcode = '22023';
+  end if;
+
+  if jsonb_array_length(p_options) < 2
+     or jsonb_array_length(p_options) > 6
+     or (select count(distinct lower(coalesce(option_row.value ->> 'id', '')))
+           from jsonb_array_elements(p_options) option_row(value))
+        <> jsonb_array_length(p_options) then
+    raise exception 'Quantidade ou identificadores de alternativas inválidos.'
       using errcode = '22023';
   end if;
 
@@ -156,7 +167,8 @@ begin
       using errcode = '22023';
   end if;
 
-  if coalesce(array_length(p_source_page_image_paths, 1), 0) < 1 then
+  if p_source_page_image_paths is null
+     or coalesce(array_length(p_source_page_image_paths, 1), 0) < 1 then
     raise exception 'A imagem original da página precisa estar arquivada para remediação.'
       using errcode = '22023';
   end if;
