@@ -906,7 +906,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isTrustedNativeBridgeOrigin(uri: Uri): Boolean {
-        return isInternalAppUrl(uri)
+        if (uri.scheme?.lowercase() != "https" ||
+            (uri.port != -1 && uri.port != 443) ||
+            uri.encodedUserInfo != null
+        ) return false
+
+        val host = uri.host ?: return false
+        return host.equals(HOME_HOST, ignoreCase = true) ||
+            (webViewAssetLoader != null && host.equals(DEBUG_ASSET_HOST, ignoreCase = true))
     }
 
     private fun dispatchWebDiagnostic(level: String, event: String, message: String) {
