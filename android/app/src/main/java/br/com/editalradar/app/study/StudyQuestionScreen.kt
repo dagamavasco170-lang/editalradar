@@ -62,13 +62,13 @@ fun StudyQuestionScreen(
                         listOfNotNull(
                             question.subject,
                             question.examName,
-                            question.year?.toString(),
+                            question.year.toString(),
                         ).joinToString(" • "),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = question.institution.orEmpty(),
+                    text = question.institution,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -153,7 +153,7 @@ fun StudyQuestionScreen(
                         enabled = selectionEnabled,
                     )
                     Text(
-                        text = "${option.label}. ${option.text}",
+                        text = "${option.id}. ${option.text}",
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -177,21 +177,22 @@ fun StudyQuestionScreen(
                 Text(
                     text =
                         buildString {
-                            append(question.source.documentTitle)
+                            append(question.source.sourceUrl)
                             question.source.pageNumber?.let {
                                 append(" • página ").append(it)
+                            }
+                            question.source.questionNumber?.let {
+                                append(" • questão ").append(it)
                             }
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!question.source.transcriptionVerified) {
-                    Text(
-                        text = "Transcrição aguardando conferência com o PDF oficial.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                Text(
+                    text = "Responsável pela fonte: ${question.source.rightsHolder}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
