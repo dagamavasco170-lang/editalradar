@@ -284,11 +284,13 @@ jobs:
 
   deploy:
     name: Publicar no GitHub Pages
+    # Publica o frontend em todo push validado na main. Migrations e Edge Functions
+    # continuam protegidas pelo workflow_dispatch + release_production.
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      inputs.release_production &&
-      github.ref == 'refs/heads/main'
-    needs: [build, supabase-migrations, supabase-functions]
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.release_production))
+    needs: [build]
     permissions:
       contents: read
       pages: write
