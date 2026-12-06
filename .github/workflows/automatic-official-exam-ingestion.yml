@@ -90,7 +90,6 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-
       - name: Configurar Python para extração tabular estruturada
         uses: actions/setup-python@v7
         with:
