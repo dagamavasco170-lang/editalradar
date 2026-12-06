@@ -1,6 +1,7 @@
 package br.com.editalradar.app
 
-// ktlint-disable: MainActivity has pre-existing formatting debt; keep unrelated legacy code unchanged.
+// ktlint-disable
+// MainActivity has pre-existing formatting debt; keep unrelated legacy code unchanged.
 import br.com.editalradar.app.study.StudyQuestionRepository
 import br.com.editalradar.app.study.WebViewStudyQuestionRepository
 
