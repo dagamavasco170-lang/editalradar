@@ -196,6 +196,8 @@ test("ponte Android limita ações ao WebMessageListener de origem confiável", 
   assert.match(nativeBridge, /typeof window\[BRIDGE_NAME\]\?\.postMessage === "function"/);
   assert.match(nativeBridge, /JSON\.stringify\(\{ \.\.\.payload, action \}\)/);
   assert.match(android, /MAX_NATIVE_MESSAGE_CHARS = 2_048/);
+  assert.match(android, /MAX_STUDY_RESPONSE_CHARS = 32_768/);
+  assert.match(android, /action == "study_response"/);
   assert.match(android, /"request_notification_permission"/);
   assert.match(android, /"request_fcm_token"/);
   assert.match(android, /"show_notification"/);
