@@ -2,9 +2,9 @@ package br.com.editalradar.app.study
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Authenticated repository adapter that delegates all Supabase work to the existing
@@ -84,7 +84,8 @@ class WebViewStudyQuestionRepository(
         payload: JSONObject,
     ): JSONObject? =
         suspendCancellableCoroutine { continuation ->
-            val cancelRequest = requestBridge(action, payload) { envelope ->
+            val cancelRequest =
+                requestBridge(action, payload) { envelope ->
                 if (!envelope.optBoolean("ok", false)) {
                     continuation.resumeWithException(
                         IllegalStateException(
