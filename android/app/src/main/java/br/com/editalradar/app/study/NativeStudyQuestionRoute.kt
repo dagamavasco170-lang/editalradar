@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
  * receives only the question ID and server-issued attempt ID; it never reads an
  * answer key or handles Supabase credentials.
  */
+@Suppress("ktlint:standard:function-naming")
 @Composable
 fun NativeStudyQuestionRoute(
     questionId: Long,
@@ -57,8 +58,11 @@ fun NativeStudyQuestionRoute(
             if (question == null) {
                 error = "Questão não encontrada ou indisponível para estudo."
             } else {
-                attemptId = repository.beginAnswerAttempts(listOf(questionId))
-                    .firstOrNull { it.questionId == questionId }?.attemptId
+                attemptId =
+                    repository
+                        .beginAnswerAttempts(listOf(questionId))
+                        .firstOrNull { it.questionId == questionId }
+                        ?.attemptId
                 if (attemptId == null) {
                     error = "Não foi possível iniciar uma tentativa autenticada para esta questão."
                 }
