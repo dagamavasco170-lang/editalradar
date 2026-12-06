@@ -61,11 +61,11 @@ test(
     assert.equal(report.annulledOrMissing, 0);
     assert.equal(report.quarantineReasons.length, 1);
     assert.deepEqual(
-      candidates.map(item => item.evidence.questionNumberSetComplete),
+      candidates.map((item) => item.evidence.questionNumberSetComplete),
       [false, false]
     );
     assert.ok(
-      candidates.every(item =>
+      candidates.every((item) =>
         item.evidence.manualReviewReasons.includes("cobertura global incompleta")
       )
     );
