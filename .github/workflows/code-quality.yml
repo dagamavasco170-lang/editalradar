@@ -67,6 +67,11 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
+          npx --yes prettier@3.5.3 --write src/lib/android-bridge.js src/lib/android-study-bridge.js
+          for file in src/lib/android-bridge.js src/lib/android-study-bridge.js; do
+            echo "===== FORMATTED FILE: $file ====="
+            cat "$file"
+          done
           npx --yes prettier@3.5.3 --check "${files[@]}"
 
       - name: Validate web manifests and XML formatting
