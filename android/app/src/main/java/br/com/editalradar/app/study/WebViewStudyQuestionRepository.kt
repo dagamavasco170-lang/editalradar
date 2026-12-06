@@ -1,8 +1,8 @@
 package br.com.editalradar.app.study
 
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -86,27 +86,27 @@ class WebViewStudyQuestionRepository(
         suspendCancellableCoroutine { continuation ->
             val cancelRequest =
                 requestBridge(action, payload) { envelope ->
-                if (!envelope.optBoolean("ok", false)) {
-                    continuation.resumeWithException(
-                        IllegalStateException(
-                            envelope.optString("error").ifBlank {
-                                "Operação de estudo indisponível."
-                            },
-                        ),
-                    )
-                } else {
-                    val value = envelope.opt("data")
-                    if (value == null || value == JSONObject.NULL) {
-                        continuation.resume(null)
-                    } else if (value is JSONObject) {
-                        continuation.resume(value)
-                    } else {
+                    if (!envelope.optBoolean("ok", false)) {
                         continuation.resumeWithException(
-                            IllegalStateException("Formato de resposta de estudo inválido."),
+                            IllegalStateException(
+                                envelope.optString("error").ifBlank {
+                                    "Operação de estudo indisponível."
+                                },
+                            ),
                         )
+                    } else {
+                        val value = envelope.opt("data")
+                        if (value == null || value == JSONObject.NULL) {
+                            continuation.resume(null)
+                        } else if (value is JSONObject) {
+                            continuation.resume(value)
+                        } else {
+                            continuation.resumeWithException(
+                                IllegalStateException("Formato de resposta de estudo inválido."),
+                            )
+                        }
                     }
                 }
-            }
             continuation.invokeOnCancellation { cancelRequest() }
         }
 
