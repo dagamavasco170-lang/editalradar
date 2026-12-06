@@ -9,11 +9,7 @@ export function isAndroidApp() {
 }
 
 export function sendNativeMessage(action, payload = {}) {
-  if (
-    !isAndroidApp() ||
-    typeof action !== "string" ||
-    !action.trim()
-  ) {
+  if (!isAndroidApp() || typeof action !== "string" || !action.trim()) {
     return false;
   }
 
