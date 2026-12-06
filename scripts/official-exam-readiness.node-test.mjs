@@ -83,7 +83,7 @@ test("questões anuladas ou sem gabarito permanecem separadas da quarentena", ()
   const candidates = [
     {
       question: { source_question_number: 63 },
-      answer: "ANULADA",
+      answer: " ANULADA ",
       evidence: { autoPublishEligible: true, manualReviewReasons: [] },
     },
     {
