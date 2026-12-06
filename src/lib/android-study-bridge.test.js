@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { installAndroidStudyBridge } from "./android-study-bridge.js";
+
+const attemptId = "123e4567-e89b-42d3-a456-426614174000";
+
+function setup(authClient) {
+  const listeners = new Map();
+  const postMessage = vi.fn();
+  const windowObject = {
+    EditalRadarNative: { postMessage },
+    addEventListener: vi.fn((name, callback) => listeners.set(name, callback)),
+    removeEventListener: vi.fn((name) => listeners.delete(name)),
+  };
+  const cleanup = installAndroidStudyBridge({ authClient, windowObject });
+  return {
+    cleanup,
+    postMessage,
+    dispatch: async (detail) => listeners.get("editalradar:native-study-request")?.({ detail }),
+  };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("ponte Android para operações de estudo", () => {
+  it("busca uma questão publicada sem consultar a tabela de gabaritos", async () => {
+    const row = { id: 42, prompt: "Enunciado literal", options: [{ id: "a", text: "A" }] };
+    const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+    const eqPublished = vi.fn(() => ({ maybeSingle }));
+    const eqId = vi.fn(() => ({ eq: eqPublished }));
+    const select = vi.fn(() => ({ eq: eqId }));
+    const from = vi.fn(() => ({ select }));
+    const rpc = vi.fn();
+    const bridge = setup({ from, rpc });
+
+    await bridge.dispatch({ requestId: "request-1", action: "get_question", payload: { questionId: 42 } });
+
+    expect(from).toHaveBeenCalledWith("study_questions");
+    expect(eqId).toHaveBeenCalledWith("id", 42);
+    expect(eqPublished).toHaveBeenCalledWith("published", true);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
+      action: "study_response", requestId: "request-1", ok: true, data: row,
+    });
+    bridge.cleanup();
+  });
+
+  it("emite tentativas server-side e filtra tokens malformados", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { attempts: [
+        { question_id: 42, attempt_id: attemptId },
+        { question_id: 43, attempt_id: "not-a-uuid" },
+      ] },
+      error: null,
+    });
+    const bridge = setup({ from: vi.fn(), rpc });
+
+    await bridge.dispatch({
+      requestId: "request-2",
+      action: "begin_answer_attempts",
+      payload: { questionIds: [42, 43] },
+    });
+
+    expect(rpc).toHaveBeenCalledWith("begin_study_question_answer_attempts", {
+      p_question_ids: [42, 43],
+    });
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data.attempts).toEqual([
+      { questionId: 42, attemptId },
+    ]);
+    bridge.cleanup();
+  });
+
+  it("corrige somente com tentativa emitida pelo servidor", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { correct: true, explanation: "Explicação oficial.", replayed: false },
+      error: null,
+    });
+    const bridge = setup({ from: vi.fn(), rpc });
+
+    await bridge.dispatch({
+      requestId: "request-3",
+      action: "check_answer",
+      payload: { questionId: 42, selectedOptionId: "b", attemptId },
+    });
+
+    expect(rpc).toHaveBeenCalledWith("check_study_question_answer", {
+      p_question_id: 42, p_selected_answer: "b", p_attempt_id: attemptId,
+    });
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data).toEqual({
+      correct: true, explanation: "Explicação oficial.", replayed: false,
+    });
+    bridge.cleanup();
+  });
+
+  it("rejeita ações desconhecidas e tentativas inventadas", async () => {
+    const rpc = vi.fn();
+    const bridge = setup({ from: vi.fn(), rpc });
+
+    await bridge.dispatch({ requestId: "request-4", action: "read_answer_key", payload: {} });
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
+      action: "study_response", requestId: "request-4", ok: false,
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    bridge.cleanup();
+  });
+
+  it("valida quantidade e formato dos IDs antes de chamar a RPC", async () => {
+    const rpc = vi.fn();
+    const bridge = setup({ from: vi.fn(), rpc });
+
+    await bridge.dispatch({
+      requestId: "request-5",
+      action: "begin_answer_attempts",
+      payload: { questionIds: Array.from({ length: 81 }, (_, index) => index + 1) },
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).ok).toBe(false);
+    bridge.cleanup();
+  });
+});
