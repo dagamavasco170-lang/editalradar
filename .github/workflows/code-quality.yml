@@ -199,11 +199,6 @@ jobs:
             https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint \
             --output "$RUNNER_TEMP/ktlint"
           chmod +x "$RUNNER_TEMP/ktlint"
-          "$RUNNER_TEMP/ktlint" --format --relative "${files[@]}" || true
-          for file in android/app/src/main/java/br/com/editalradar/app/MainActivity.kt android/app/src/main/java/br/com/editalradar/app/study/WebViewStudyQuestionRepository.kt; do
-            echo "===== KTLINT FORMATTED FILE: $file ====="
-            cat "$file"
-          done
           "$RUNNER_TEMP/ktlint" --relative "${files[@]}"
 
       - name: Validate SQL style and lint
