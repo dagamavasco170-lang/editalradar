@@ -46,10 +46,7 @@ function sendResponse(windowObject, requestId, ok, data, error) {
     ...(ok
       ? { data }
       : {
-          error: String(error || "Operação de estudo indisponível.").slice(
-            0,
-            240,
-          ),
+          error: String(error || "Operação de estudo indisponível.").slice(0, 240),
         }),
   };
   const serialized = JSON.stringify(response);
@@ -142,8 +139,7 @@ async function checkAnswer(authClient, payload) {
   }
   return {
     correct: data.correct,
-    explanation:
-      typeof data.explanation === "string" ? data.explanation : "",
+    explanation: typeof data.explanation === "string" ? data.explanation : "",
     replayed: data.replayed === true,
   };
 }
