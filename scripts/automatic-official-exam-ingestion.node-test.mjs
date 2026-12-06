@@ -1271,6 +1271,10 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true }, allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
+  assert.equal(canAutoPublishOfficialQuestion({
+    ...review,
+    auto_validation_evidence: { ...review.auto_validation_evidence, bookletGatePassed: false }
+  }), false);
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
 });
 
