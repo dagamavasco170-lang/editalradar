@@ -199,18 +199,18 @@ class NativeStudyQuestionRouteTest {
     @Test
     fun cancellingRepositoryRequestCancelsBridgeRequest() =
         runBlocking {
-        val bridgeCancelled = AtomicBoolean(false)
-        val repository =
-            WebViewStudyQuestionRepository { _, _, _ ->
-                { bridgeCancelled.set(true) }
-            }
+            val bridgeCancelled = AtomicBoolean(false)
+            val repository =
+                WebViewStudyQuestionRepository { _, _, _ ->
+                    { bridgeCancelled.set(true) }
+                }
 
-        val request = launch { repository.getQuestion(42L) }
-        yield()
-        request.cancelAndJoin()
+            val request = launch { repository.getQuestion(42L) }
+            yield()
+            request.cancelAndJoin()
 
-        assertTrue(bridgeCancelled.get())
-    }
+            assertTrue(bridgeCancelled.get())
+        }
 
     @Test
     fun backActionReturnsToPreviousScreen() {
