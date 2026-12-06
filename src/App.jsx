@@ -19,7 +19,6 @@ import { parseBrazilianNumber } from "./lib/brazilian-numbers.js";
 import { buildCsv } from "./lib/csv-export.js";
 import { buildContestChangeHistory, describeContestHistoryEntry, formatContestHistoryDate } from "./lib/admin-history.js";
 import { isAndroidApp, sendNativeMessage } from "./lib/android-bridge.js";
-import { installAndroidStudyBridge } from "./lib/android-study-bridge.js";
 import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopic, discoveryKindLabel, discoveryPriorityLabel, discoveryTopicLabel, discoveryStatusLabel, filterDiscoveries, sortDiscoveriesByPriority, countDiscoveriesByStatus } from "./lib/discovery-filters.js";
 import { buildDiscoveryCursorFilter, loadCompleteDiscoveryQueue } from "./lib/discovery-queue.js";
 import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
@@ -362,13 +361,6 @@ const brazilianStates = [
 ];
 
 export default function App({ authClient = supabase, authConfigured = isSupabaseConfigured } = {}) {
-  useEffect(() => {
-    if (typeof window === "undefined" || !isAndroidApp()) return undefined;
-    return installAndroidStudyBridge({
-      authClient,
-      windowObject: window,
-    });
-  }, [authClient]);
   const initialRoute = parseAppRoute(typeof window === "undefined" ? "" : window.location.hash);
   const initialContest = initialRoute.contestId
     ? concursos.find((item) => String(item.id) === initialRoute.contestId) || null
