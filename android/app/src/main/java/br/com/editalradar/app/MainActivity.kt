@@ -31,6 +31,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -62,6 +64,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import java.util.UUID
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 
@@ -73,7 +76,7 @@ class MainActivity : ComponentActivity() {
         private const val DEBUG_ASSET_HOME_URL = "https://appassets.androidplatform.net/"
         private const val HOME_PATH = "/editalradar/"
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
-        private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
+        private const val MAX_NATIVE_MESSAGE_CHARS = 32_768
         private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         private const val UPDATE_PREFERENCES = "editalradar_app_updates"
         private const val LAST_UPDATE_CHECK_KEY = "last_update_check"
@@ -103,6 +106,9 @@ class MainActivity : ComponentActivity() {
     private var fcmTokenRequestInFlight = false
     private var pendingFcmTokenDelivery = false
     private var isDarkThemeEnabled = false
+    private val studyBridgeHandler = Handler(Looper.getMainLooper())
+    private val pendingStudyBridgeCallbacks = mutableMapOf<String, (JSONObject) -> Unit>()
+    private val pendingStudyBridgeTimeouts = mutableMapOf<String, Runnable>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -925,7 +931,51 @@ class MainActivity : ComponentActivity() {
                 postNativeNotification(title, body, tag)
             }
             "request_fcm_token" -> requestFcmToken()
+            "study_response" -> handleStudyBridgeResponse(message)
         }
+    }
+
+    /**
+     * Starts a bounded request to the authenticated WebView. Supabase credentials
+     * remain inside the WebView; only the minimal JSON response crosses into Android.
+     */
+    internal fun requestNativeStudyOperation(
+        action: String,
+        payload: JSONObject,
+        onResult: (JSONObject) -> Unit
+    ) {
+        val allowedActions = setOf("get_question", "begin_answer_attempts", "check_answer")
+        if (action !in allowedActions || !isTrustedWebPageReady()) {
+            onResult(JSONObject().put("ok", false).put("error", "Sessão de estudo indisponível."))
+            return
+        }
+
+        val requestId = UUID.randomUUID().toString()
+        val detail = JSONObject()
+            .put("requestId", requestId)
+            .put("action", action)
+            .put("payload", payload)
+        val timeout = Runnable {
+            pendingStudyBridgeCallbacks.remove(requestId)?.invoke(
+                JSONObject().put("ok", false).put("error", "Tempo limite da operação de estudo excedido.")
+            )
+            pendingStudyBridgeTimeouts.remove(requestId)
+        }
+        pendingStudyBridgeCallbacks[requestId] = onResult
+        pendingStudyBridgeTimeouts[requestId] = timeout
+        studyBridgeHandler.postDelayed(timeout, 15_000L)
+
+        val script = "window.dispatchEvent(new CustomEvent('editalradar:native-study-request'," +
+            "{detail:$detail}));"
+        postToTrustedWebPage(script)
+    }
+
+    private fun handleStudyBridgeResponse(message: JSONObject) {
+        val requestId = message.optString("requestId")
+        if (requestId.isBlank() || requestId.length > 64) return
+        val callback = pendingStudyBridgeCallbacks.remove(requestId) ?: return
+        pendingStudyBridgeTimeouts.remove(requestId)?.let(studyBridgeHandler::removeCallbacks)
+        callback(message)
     }
 
     private fun applyNativeTheme(dark: Boolean) {
