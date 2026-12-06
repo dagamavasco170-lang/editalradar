@@ -49,10 +49,17 @@ class NativeStudyQuestionRouteTest {
     }
 
     @Test
-    fun expiredSessionIsShownAndCanBeRetried() {
+    fun expiredSessionCanRecoverAndAnswerAfterRetry() {
+        var loadAttempts = 0
         val repository =
             FakeStudyQuestionRepository(
-                questionResult = { throw IllegalStateException("Sessão expirada.") },
+                questionResult = {
+                    loadAttempts += 1
+                    if (loadAttempts == 1) {
+                        throw IllegalStateException("Sessão expirada.")
+                    }
+                    sampleQuestion()
+                },
             )
 
         composeRule.setContent {
@@ -66,12 +73,19 @@ class NativeStudyQuestionRouteTest {
         composeRule.onNodeWithText("Sessão expirada.").assertIsDisplayed()
         composeRule.onNodeWithText("Tentar novamente").performClick()
 
-        composeRule.waitUntil(5_000) { repository.questionCalls >= 2 }
-        composeRule.onNodeWithText("Sessão expirada.").assertIsDisplayed()
+        composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
+        composeRule.onNodeWithText("a. Alternativa A").performClick()
+        composeRule.onNodeWithText("Responder").performClick()
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Resposta correta").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(2, repository.questionCalls)
+        assertEquals("a", repository.checkedOptionId)
     }
 
     @Test
-    fun missingServerAttemptCanBeRegenerated() {
+    fun missingServerAttemptCanBeRegeneratedAndUsed() {
         val repository =
             FakeStudyQuestionRepository(
                 attemptsResult = { calls ->
@@ -99,7 +113,12 @@ class NativeStudyQuestionRouteTest {
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
         composeRule.onNodeWithText("a. Alternativa A").performClick()
-        composeRule.onNodeWithText("Responder").assertIsDisplayed()
+        composeRule.onNodeWithText("Responder").performClick()
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Resposta correta").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals("a", repository.checkedOptionId)
     }
 
     @Test
