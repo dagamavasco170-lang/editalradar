@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextClick
 import androidx.compose.ui.test.waitUntil
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -36,7 +35,7 @@ class NativeStudyQuestionRouteTest {
         composeRule.runOnIdle { gate.complete(sampleQuestion()) }
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
-        composeRule.onNodeWithText("A. Alternativa A").performTextClick()
+        composeRule.onNodeWithText("A. Alternativa A").performClick()
         composeRule.onNodeWithText("Responder").performClick()
 
         composeRule.waitUntil(5_000) {
