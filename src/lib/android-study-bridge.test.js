@@ -15,7 +15,8 @@ function setup(authClient) {
   return {
     cleanup,
     postMessage,
-    dispatch: async (detail) => listeners.get("editalradar:native-study-request")?.({ detail }),
+    dispatch: async (detail) =>
+      listeners.get("editalradar:native-study-request")?.({ detail }),
   };
 }
 
@@ -23,7 +24,11 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("ponte Android para operações de estudo", () => {
   it("busca uma questão publicada sem consultar a tabela de gabaritos", async () => {
-    const row = { id: 42, prompt: "Enunciado literal", options: [{ id: "a", text: "A" }] };
+    const row = {
+      id: 42,
+      prompt: "Enunciado literal",
+      options: [{ id: "a", text: "A" }],
+    };
     const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
     const eqPublished = vi.fn(() => ({ maybeSingle }));
     const eqId = vi.fn(() => ({ eq: eqPublished }));
@@ -32,24 +37,33 @@ describe("ponte Android para operações de estudo", () => {
     const rpc = vi.fn();
     const bridge = setup({ from, rpc });
 
-    await bridge.dispatch({ requestId: "request-1", action: "get_question", payload: { questionId: 42 } });
+    await bridge.dispatch({
+      requestId: "request-1",
+      action: "get_question",
+      payload: { questionId: 42 },
+    });
 
     expect(from).toHaveBeenCalledWith("study_questions");
     expect(eqId).toHaveBeenCalledWith("id", 42);
     expect(eqPublished).toHaveBeenCalledWith("published", true);
     expect(rpc).not.toHaveBeenCalled();
     expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
-      action: "study_response", requestId: "request-1", ok: true, data: row,
+      action: "study_response",
+      requestId: "request-1",
+      ok: true,
+      data: row,
     });
     bridge.cleanup();
   });
 
   it("emite tentativas server-side e filtra tokens malformados", async () => {
     const rpc = vi.fn().mockResolvedValue({
-      data: { attempts: [
-        { question_id: 42, attempt_id: attemptId },
-        { question_id: 43, attempt_id: "not-a-uuid" },
-      ] },
+      data: {
+        attempts: [
+          { question_id: 42, attempt_id: attemptId },
+          { question_id: 43, attempt_id: "not-a-uuid" },
+        ],
+      },
       error: null,
     });
     const bridge = setup({ from: vi.fn(), rpc });
@@ -63,15 +77,19 @@ describe("ponte Android para operações de estudo", () => {
     expect(rpc).toHaveBeenCalledWith("begin_study_question_answer_attempts", {
       p_question_ids: [42, 43],
     });
-    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data.attempts).toEqual([
-      { questionId: 42, attemptId },
-    ]);
+    expect(
+      JSON.parse(bridge.postMessage.mock.calls[0][0]).data.attempts,
+    ).toEqual([{ questionId: 42, attemptId }]);
     bridge.cleanup();
   });
 
   it("corrige somente com tentativa emitida pelo servidor", async () => {
     const rpc = vi.fn().mockResolvedValue({
-      data: { correct: true, explanation: "Explicação oficial.", replayed: false },
+      data: {
+        correct: true,
+        explanation: "Explicação oficial.",
+        replayed: false,
+      },
       error: null,
     });
     const bridge = setup({ from: vi.fn(), rpc });
@@ -83,10 +101,14 @@ describe("ponte Android para operações de estudo", () => {
     });
 
     expect(rpc).toHaveBeenCalledWith("check_study_question_answer", {
-      p_question_id: 42, p_selected_answer: "b", p_attempt_id: attemptId,
+      p_question_id: 42,
+      p_selected_answer: "b",
+      p_attempt_id: attemptId,
     });
     expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data).toEqual({
-      correct: true, explanation: "Explicação oficial.", replayed: false,
+      correct: true,
+      explanation: "Explicação oficial.",
+      replayed: false,
     });
     bridge.cleanup();
   });
@@ -95,9 +117,15 @@ describe("ponte Android para operações de estudo", () => {
     const rpc = vi.fn();
     const bridge = setup({ from: vi.fn(), rpc });
 
-    await bridge.dispatch({ requestId: "request-4", action: "read_answer_key", payload: {} });
+    await bridge.dispatch({
+      requestId: "request-4",
+      action: "read_answer_key",
+      payload: {},
+    });
     expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
-      action: "study_response", requestId: "request-4", ok: false,
+      action: "study_response",
+      requestId: "request-4",
+      ok: false,
     });
     expect(rpc).not.toHaveBeenCalled();
     bridge.cleanup();
@@ -110,7 +138,9 @@ describe("ponte Android para operações de estudo", () => {
     await bridge.dispatch({
       requestId: "request-5",
       action: "begin_answer_attempts",
-      payload: { questionIds: Array.from({ length: 81 }, (_, index) => index + 1) },
+      payload: {
+        questionIds: Array.from({ length: 81 }, (_, index) => index + 1),
+      },
     });
     expect(rpc).not.toHaveBeenCalled();
     expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).ok).toBe(false);
