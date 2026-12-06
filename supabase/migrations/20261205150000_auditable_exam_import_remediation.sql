@@ -16,6 +16,12 @@ create table if not exists public.study_exam_question_import_remediation_audit (
 );
 
 alter table public.study_exam_question_import_remediation_audit enable row level security;
+drop policy if exists study_exam_remediation_audit_admin_read
+  on public.study_exam_question_import_remediation_audit;
+create policy study_exam_remediation_audit_admin_read
+  on public.study_exam_question_import_remediation_audit
+  for select to authenticated
+  using (coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin');
 revoke all on public.study_exam_question_import_remediation_audit from anon, authenticated;
 grant select on public.study_exam_question_import_remediation_audit to authenticated;
 
@@ -49,7 +55,7 @@ create or replace function public.remediate_study_exam_question_import(
 returns bigint
 language plpgsql
 security definer
-set search_path = pg_catalog, public, storage, auth
+set search_path = pg_catalog, public, storage, auth, extensions
 as $function$
 declare
   v_import public.study_exam_question_imports%rowtype;
@@ -201,12 +207,6 @@ begin
       using errcode = '23505';
   end if;
 
-  select to_jsonb(v_import),
-         to_jsonb(v_question),
-         (select to_jsonb(answer_row)
-            from public.study_question_answers answer_row
-           where answer_row.question_id = v_question.id)
-    into v_snapshot;
   v_snapshot := jsonb_build_object(
     'import', to_jsonb(v_import),
     'question', to_jsonb(v_question),
