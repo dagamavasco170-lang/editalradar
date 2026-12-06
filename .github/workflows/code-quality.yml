@@ -261,4 +261,3 @@ jobs:
             echo "Changed files were checked with language-specific formatters, linters and syntax validators."
             echo "Existing files outside the change set are not mass-reformatted by CI."
           } >> "$GITHUB_STEP_SUMMARY"
- "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|src/styles\.css)
