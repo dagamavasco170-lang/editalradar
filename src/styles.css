@@ -4823,3 +4823,17 @@ html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-col
 .radar-tutor-form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .radar-tutor-error{margin:0;padding:10px 12px;border-radius:8px;background:#fff1f0;color:#9f312b;font-size:12px;line-height:1.5}
 @media(max-width:600px){.radar-tutor-panel{padding:13px}.radar-tutor-panel .panel-head{align-items:flex-start;flex-direction:column}.radar-tutor-message.user{margin-left:3%}.radar-tutor-form-actions{align-items:stretch;flex-direction:column}.radar-tutor-form-actions button{width:100%}}
+
+
+/* Professor IA: contraste nos cartoes em tema claro e escuro. */
+.radar-tutor-question,.radar-tutor-empty,.radar-tutor-notice,.radar-tutor-pending,.radar-tutor-message,.radar-tutor-evidence>div,.radar-tutor-evidence blockquote,.radar-tutor-takeaway,.radar-tutor-next{color:#26384b}
+.radar-tutor-question{background:#f5f8fc}
+.radar-tutor-question strong,.radar-tutor-message>strong{color:#20364d}
+.radar-tutor-question p,.radar-tutor-message>p{color:#33485f}
+.radar-tutor-question small,.radar-tutor-form small,.radar-tutor-limitation{color:#52677f}
+html[data-theme="dark"] .radar-tutor-question,html[data-theme="dark"] .radar-tutor-empty,html[data-theme="dark"] .radar-tutor-notice,html[data-theme="dark"] .radar-tutor-pending,html[data-theme="dark"] .radar-tutor-message,html[data-theme="dark"] .radar-tutor-evidence>div,html[data-theme="dark"] .radar-tutor-evidence blockquote,html[data-theme="dark"] .radar-tutor-takeaway,html[data-theme="dark"] .radar-tutor-next{color:#e5edf8!important;background:#1a2b40!important;border-color:#354b66}
+html[data-theme="dark"] .radar-tutor-question strong,html[data-theme="dark"] .radar-tutor-message>strong{color:#f0f5ff!important}
+html[data-theme="dark"] .radar-tutor-question p,html[data-theme="dark"] .radar-tutor-message>p,html[data-theme="dark"] .radar-tutor-detail,html[data-theme="dark"] .radar-tutor-evidence,html[data-theme="dark"] .radar-tutor-takeaway,html[data-theme="dark"] .radar-tutor-next{color:#e0eaf7!important}
+html[data-theme="dark"] .radar-tutor-question small,html[data-theme="dark"] .radar-tutor-form small,html[data-theme="dark"] .radar-tutor-limitation{color:#bdcce0!important}
+html[data-theme="dark"] .radar-tutor-evidence summary,html[data-theme="dark"] .radar-tutor-message>a{color:#a9c9ff!important}
+html[data-theme="dark"] .radar-tutor-form{border-top-color:#354b66}
