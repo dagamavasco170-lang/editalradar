@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_production:
+        description: 'Autoriza aplicar migrations e publicar Edge Functions e GitHub Pages em produção.'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -143,7 +149,7 @@ jobs:
 
   supabase-migrations:
     name: Aplicar migrations no Supabase
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_production == true && github.ref == 'refs/heads/main'
     needs: [test, code-quality]
     permissions:
       contents: read
@@ -189,7 +195,7 @@ jobs:
 
   supabase-functions:
     name: Publicar Edge Functions no Supabase
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_production == true && github.ref == 'refs/heads/main'
     needs: [build, supabase-migrations]
     permissions:
       contents: read
@@ -272,7 +278,7 @@ jobs:
 
   deploy:
     name: Publicar no GitHub Pages
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_production == true && github.ref == 'refs/heads/main'
     needs: [build, supabase-migrations, supabase-functions]
     permissions:
       contents: read
@@ -324,7 +330,7 @@ jobs:
 
   vercel-production-test:
     name: Verificar produção na Vercel (opcional)
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_production == true && github.ref == 'refs/heads/main'
     needs: deploy
     permissions:
       contents: read
