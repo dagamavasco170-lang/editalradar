@@ -49,7 +49,8 @@ select ok(
 select ok(
     has_function_privilege(
         'service_role',
-        'public.consume_study_question_explanation_rate_limit(uuid,integer,integer)',
+        'public.consume_study_question_explanation_rate_limit('
+        || 'uuid,integer,integer)',
         'EXECUTE'
     ),
     'service role can execute the limiter'
@@ -74,8 +75,10 @@ select ok(
         select proconfig @> array['search_path=""']::text []
         from pg_proc
         where
-            oid
-            = 'public.consume_study_question_explanation_rate_limit(uuid,integer,integer)'::regprocedure
+            oid = (
+                'public.consume_study_question_explanation_rate_limit('
+                || 'uuid,integer,integer)'
+            )::regprocedure
     ),
     'limiter pins an empty search_path'
 );
@@ -84,7 +87,10 @@ select ok(
     position(
         'pg_advisory_xact_lock'
         in pg_get_functiondef(
-            'public.consume_study_question_explanation_rate_limit(uuid,integer,integer)'::regprocedure
+            (
+                'public.consume_study_question_explanation_rate_limit('
+                || 'uuid,integer,integer)'
+            )::regprocedure
         )
     ) > 0,
     'limiter serializes concurrent requests for the same user across workers'
@@ -97,8 +103,8 @@ select is(
         from generate_series(1, 8) as request_number
         where public.consume_study_question_explanation_rate_limit(
             '45600000-0000-4000-8000-000000000001'::uuid,
-        8,
-        60
+            8,
+            60
         )
     ),
     8,
@@ -115,8 +121,8 @@ select ok(
 select ok(
     public.consume_study_question_explanation_rate_limit(
         '45600000-0000-4000-8000-000000000002'::uuid,
-            8,
-            60
+        8,
+        60
     ),
     'one user does not consume another user rate-limit budget'
 );
@@ -136,8 +142,8 @@ values
 select ok(
     public.consume_study_question_explanation_rate_limit(
         '45600000-0000-4000-8000-000000000003'::uuid,
-            8,
-            60
+        8,
+        60
     ),
     'an event outside the sliding window does not block a new request'
 );
@@ -156,8 +162,8 @@ select is(
 
 select throws_ok(
     $select public.consume_study_question_explanation_rate_limit(
-    null, 8, 60
-)$,
+        null, 8, 60
+    )$,
     '22023',
     'invalid study question explanation rate limit arguments',
     'null user identifiers fail closed'
