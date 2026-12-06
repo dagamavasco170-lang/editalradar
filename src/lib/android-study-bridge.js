@@ -59,6 +59,7 @@ function sendResponse(windowObject, requestId, ok, data, error) {
   if (serialized.length > MAX_RESPONSE_CHARS) {
     windowObject.EditalRadarNative.postMessage(
       JSON.stringify({
+        action: "study_response",
         requestId,
         ok: false,
         error: "Resposta excede o limite permitido.",
