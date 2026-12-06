@@ -56,12 +56,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import br.com.editalradar.app.study.NativeStudyQuestionRoute
 import br.com.editalradar.app.study.StudyQuestionRepository
 import br.com.editalradar.app.study.WebViewStudyQuestionRepository
 import com.google.firebase.FirebaseApp
@@ -91,6 +93,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var nativeStudyComposeView: ComposeView
+    private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
     private lateinit var webViewBackCallback: OnBackPressedCallback
     private lateinit var contentRoot: FrameLayout
@@ -176,6 +180,25 @@ class MainActivity : ComponentActivity() {
         }
         contentRoot.addView(
             webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        nativeStudyComposeView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                nativeStudyQuestionId.value?.let { questionId ->
+                    NativeStudyQuestionRoute(
+                        questionId = questionId,
+                        repository = studyQuestionRepository,
+                        onBack = { closeNativeStudyQuestion() }
+                    )
+                }
+            }
+        }
+        contentRoot.addView(
+            nativeStudyComposeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -952,6 +975,15 @@ class MainActivity : ComponentActivity() {
                 postNativeNotification(title, body, tag)
             }
             "request_fcm_token" -> requestFcmToken()
+            "open_native_study_question" -> {
+                val rawQuestionId = message.opt("questionId")
+                if (rawQuestionId is Number) {
+                    val questionId = rawQuestionId.toLong()
+                    if (questionId > 0L && rawQuestionId.toDouble() == questionId.toDouble()) {
+                        showNativeStudyQuestion(questionId)
+                    }
+                }
+            }
             "study_response" -> handleStudyBridgeResponse(message)
         }
     }
@@ -993,6 +1025,22 @@ class MainActivity : ComponentActivity() {
         val callback = pendingStudyBridgeCallbacks.remove(requestId) ?: return
         pendingStudyBridgeTimeouts.remove(requestId)?.let(studyBridgeHandler::removeCallbacks)
         callback(message)
+    }
+
+    private fun showNativeStudyQuestion(questionId: Long) {
+        if (!isTrustedWebPageReady() || !::nativeStudyComposeView.isInitialized) return
+        nativeStudyQuestionId.value = questionId
+        webView.visibility = View.GONE
+        nativeStudyComposeView.visibility = View.VISIBLE
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun closeNativeStudyQuestion() {
+        if (!::nativeStudyComposeView.isInitialized) return
+        nativeStudyComposeView.visibility = View.GONE
+        nativeStudyQuestionId.value = null
+        if (::webView.isInitialized) webView.visibility = View.VISIBLE
+        updateWebViewBackNavigation(::webView.isInitialized && webView.canGoBack())
     }
 
     private fun applyNativeTheme(dark: Boolean) {
@@ -1493,7 +1541,9 @@ class MainActivity : ComponentActivity() {
     private fun configureBackNavigation() {
         webViewBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (::webView.isInitialized && webView.canGoBack()) {
+                if (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE) {
+                    closeNativeStudyQuestion()
+                } else if (::webView.isInitialized && webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     // The callback is enabled only while WebView history exists.
@@ -1508,7 +1558,8 @@ class MainActivity : ComponentActivity() {
 
     private fun updateWebViewBackNavigation(canGoBack: Boolean) {
         if (::webViewBackCallback.isInitialized) {
-            webViewBackCallback.isEnabled = canGoBack
+            webViewBackCallback.isEnabled = canGoBack ||
+                (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE)
         }
     }
 
