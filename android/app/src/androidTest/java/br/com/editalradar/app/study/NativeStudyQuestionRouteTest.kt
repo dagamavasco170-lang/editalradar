@@ -50,7 +50,7 @@ class NativeStudyQuestionRouteTest {
         val repository =
             FakeStudyQuestionRepository(
                 questionResult = { throw IllegalStateException("Sessão expirada.") },
-        )
+            )
 
         composeRule.setContent {
             NativeStudyQuestionRoute(
@@ -72,9 +72,13 @@ class NativeStudyQuestionRouteTest {
         val repository =
             FakeStudyQuestionRepository(
                 attemptsResult = { calls ->
-                if (calls == 1) emptyList() else listOf(StudyAnswerAttempt(42L, "server-attempt"))
-            },
-        )
+                    if (calls == 1) {
+                        emptyList()
+                    } else {
+                        listOf(StudyAnswerAttempt(42L, "server-attempt"))
+                    }
+                },
+            )
 
         composeRule.setContent {
             NativeStudyQuestionRoute(
@@ -87,7 +91,8 @@ class NativeStudyQuestionRouteTest {
         composeRule
             .onNodeWithText(
                 "Não foi possível iniciar uma tentativa autenticada para esta questão.",
-            ).assertIsDisplayed()
+            )
+            .assertIsDisplayed()
         composeRule.onNodeWithText("Gerar nova tentativa").performClick()
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
@@ -151,9 +156,9 @@ private fun sampleQuestion() =
         statement = "Enunciado oficial  sem normalizar.",
         options =
             listOf(
-            StudyQuestionOption(id = "a", text = "Alternativa A"),
-            StudyQuestionOption(id = "b", text = "Alternativa B"),
-        ),
+                StudyQuestionOption(id = "a", text = "Alternativa A"),
+                StudyQuestionOption(id = "b", text = "Alternativa B"),
+            ),
         subject = "Direito",
         examName = "Prova objetiva",
         institution = "Banca",
@@ -162,15 +167,15 @@ private fun sampleQuestion() =
         reviewStatus = "approved",
         source =
             OfficialQuestionSource(
-            sourceUrl = "https://example.org/prova.pdf",
-            rightsHolder = "Instituição responsável",
-            licenseStatus = "authorized",
-            licenseProofUrl = null,
-            rightsBasis = null,
-            documentSha256 = null,
-            pageNumber = 2,
-            questionNumber = 4,
-            fingerprint = null,
-            originalPageImagePath = null,
-        ),
+                sourceUrl = "https://example.org/prova.pdf",
+                rightsHolder = "Instituição responsável",
+                licenseStatus = "authorized",
+                licenseProofUrl = null,
+                rightsBasis = null,
+                documentSha256 = null,
+                pageNumber = 2,
+                questionNumber = 4,
+                fingerprint = null,
+                originalPageImagePath = null,
+            ),
     )
