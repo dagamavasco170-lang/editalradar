@@ -30,11 +30,14 @@ function isPositiveSafeInteger(value) {
 }
 
 function isUuid(value) {
+  if (typeof value !== "string" || !/^[0-9a-f-]{36}$/i.test(value)) {
+    return false;
+  }
+  const segments = value.split("-");
   return (
-    typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
+    segments.map((segment) => segment.length).join("-") === "8-4-4-4-12" &&
+    /^[1-8]/i.test(segments[2]) &&
+    /^[89ab]/i.test(segments[3])
   );
 }
 
@@ -46,7 +49,10 @@ function sendResponse(windowObject, requestId, ok, data, error) {
     ...(ok
       ? { data }
       : {
-          error: String(error || "Operação de estudo indisponível.").slice(0, 240),
+          error: String(error || "Operação de estudo indisponível.").slice(
+            0,
+            240,
+          ),
         }),
   };
   const serialized = JSON.stringify(response);
