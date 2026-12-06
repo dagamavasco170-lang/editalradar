@@ -24,6 +24,7 @@ export function reconcileBookletEligibility(report, items, reason) {
     }
     if (item?.evidence) {
       item.evidence.autoPublishEligible = false;
+      item.evidence.bookletGatePassed = false;
       item.evidence.questionNumberSetComplete = false;
       item.evidence.manualReviewReasons = [
         ...new Set([...(item.evidence.manualReviewReasons || []), reason]),
