@@ -849,26 +849,35 @@ export default function StudyArea({
         return;
       }
       const progressId = "native-" + detail.attemptId;
-      updateQuestionProgress((current) => {
-        if (current.attempts.some((attempt) => attempt.id === progressId)) {
-          return current;
+      setQuestionProgressState((current) => {
+        const base =
+          current.userId === activeUserId
+            ? current.data
+            : loadQuestionProgress(activeUserId);
+        if (base.attempts.some((attempt) => attempt.id === progressId)) {
+          return current.userId === activeUserId
+            ? current
+            : { userId: activeUserId, data: base };
         }
         return {
-          ...current,
-          attempts: [
-            ...current.attempts,
-            {
-              id: progressId,
-              questionId: "licensed-" + detail.questionId,
-              answer: detail.selectedOptionId,
-              correct: detail.correct,
-              at: new Date().toISOString(),
-              source:
-                detail.origin === "exam_import" || detail.origin === "licensed"
-                  ? "prova-real"
-                  : "autoral-gerada",
-            },
-          ].slice(-500),
+          userId: activeUserId,
+          data: {
+            ...base,
+            attempts: [
+              ...base.attempts,
+              {
+                id: progressId,
+                questionId: "licensed-" + detail.questionId,
+                answer: detail.selectedOptionId,
+                correct: detail.correct,
+                at: new Date().toISOString(),
+                source:
+                  detail.origin === "exam_import" || detail.origin === "licensed"
+                    ? "prova-real"
+                    : "autoral-gerada",
+              },
+            ].slice(-500),
+          },
         };
       });
     };
