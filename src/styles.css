@@ -4825,13 +4825,12 @@ html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-col
 @media(max-width:600px){.radar-tutor-panel{padding:13px}.radar-tutor-panel .panel-head{align-items:flex-start;flex-direction:column}.radar-tutor-message.user{margin-left:3%}.radar-tutor-form-actions{align-items:stretch;flex-direction:column}.radar-tutor-form-actions button{width:100%}}
 
 
-/* Professor IA: contraste explícito nos cartões em ambos os temas. */
+/* Professor IA: contraste nos cartões em tema claro e escuro. */
 .radar-tutor-question,
 .radar-tutor-empty,
 .radar-tutor-notice,
 .radar-tutor-pending,
 .radar-tutor-message,
-.radar-tutor-message.user,
 .radar-tutor-evidence > div,
 .radar-tutor-evidence blockquote,
 .radar-tutor-takeaway,
@@ -4859,18 +4858,11 @@ html[data-theme="dark"] .catalog-pagination-button{background:#17283d;border-col
   color: #52677f;
 }
 
-html[data-theme="dark"] .radar-tutor-status {
-  color: #d5e2f2;
-  border-color: #405675;
-  background: #1a2b40;
-}
-
 html[data-theme="dark"] .radar-tutor-question,
 html[data-theme="dark"] .radar-tutor-empty,
 html[data-theme="dark"] .radar-tutor-notice,
 html[data-theme="dark"] .radar-tutor-pending,
 html[data-theme="dark"] .radar-tutor-message,
-html[data-theme="dark"] .radar-tutor-message.user,
 html[data-theme="dark"] .radar-tutor-evidence > div,
 html[data-theme="dark"] .radar-tutor-evidence blockquote,
 html[data-theme="dark"] .radar-tutor-takeaway,
@@ -4903,10 +4895,6 @@ html[data-theme="dark"] .radar-tutor-limitation {
 html[data-theme="dark"] .radar-tutor-evidence summary,
 html[data-theme="dark"] .radar-tutor-message > a {
   color: #a9c9ff !important;
-}
-
-html[data-theme="dark"] .radar-tutor-evidence blockquote {
-  border-left-color: #80aef5;
 }
 
 html[data-theme="dark"] .radar-tutor-form {
