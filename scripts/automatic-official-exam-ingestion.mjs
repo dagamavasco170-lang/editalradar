@@ -2277,8 +2277,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         reasons: uniqueManualReasons
       });
       if (!autoPublishEligible) {
-        recordQuestionDisposition(report, { autoPublishEligible, officialAnswer });
-        report.quarantineReasons.push({
+        recordQuestionDisposition(report, {
+          autoPublishEligible,
+          officialAnswer,
           booklet: examLink.url,
           question: question.source_question_number,
           reasons: uniqueManualReasons
@@ -2689,13 +2690,23 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
   return applied;
 }
 
-export function recordQuestionDisposition(report, { autoPublishEligible, officialAnswer }) {
-  if (autoPublishEligible) return;
-  if (!String(officialAnswer ?? "").trim() || String(officialAnswer).trim().toUpperCase() === "ANULADA") {
+export function recordQuestionDisposition(report, {
+  autoPublishEligible,
+  officialAnswer,
+  booklet = null,
+  question = null,
+  reasons = []
+}) {
+  if (autoPublishEligible) return "eligible";
+  const normalizedAnswer = String(officialAnswer ?? "").trim().toUpperCase();
+  if (!normalizedAnswer || normalizedAnswer === "ANULADA") {
     report.annulledOrMissing += 1;
-  } else {
-    report.quarantined += 1;
+    return "annulled_or_missing";
   }
+  report.quarantined += 1;
+  report.quarantineReasons ||= [];
+  report.quarantineReasons.push({ booklet, question, reasons });
+  return "quarantined";
 }
 
 function createReport(mode) {
