@@ -88,7 +88,7 @@ class NativeStudyQuestionRouteTest {
         composeRule.onNodeWithText("Gerar nova tentativa").performClick()
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
-        composeRule.onNodeWithText("A. Alternativa A").performTextClick()
+        composeRule.onNodeWithText("A. Alternativa A").performClick()
         composeRule.onNodeWithText("Responder").assertIsDisplayed()
     }
 
