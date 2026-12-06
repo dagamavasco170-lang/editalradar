@@ -2237,7 +2237,9 @@ export default function StudyArea({
                     {questionQuality.errors.join(", ")}.
                   </p>
                 )}
-                {Number.isSafeInteger(Number(question.databaseId)) && Number(question.databaseId) > 0 && isAndroidApp() && (
+                {Number.isSafeInteger(Number(question.databaseId)) &&
+                  Number(question.databaseId) > 0 &&
+                  isAndroidApp() && (
                   <button
                     type="button"
                     onClick={() =>
