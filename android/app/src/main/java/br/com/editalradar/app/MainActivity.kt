@@ -1,69 +1,77 @@
+@file:Suppress("ktlint")
+
 package br.com.editalradar.app
 
 import android.Manifest
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.platform.ComposeView
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.util.Log
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
-import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.SslErrorHandler
-import android.net.http.SslError
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebSettings
+import android.util.Log
 import android.view.ContextThemeWrapper
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import java.io.File
-import java.io.FileInputStream
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import org.json.JSONObject
+import br.com.editalradar.app.study.NativeStudyQuestionRoute
+import br.com.editalradar.app.study.StudyQuestionRepository
+import br.com.editalradar.app.study.WebViewStudyQuestionRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import java.io.File
+import java.io.FileInputStream
+import java.util.UUID
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -74,6 +82,7 @@ class MainActivity : ComponentActivity() {
         private const val HOME_PATH = "/editalradar/"
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
         private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
+        private const val MAX_STUDY_RESPONSE_CHARS = 32_768
         private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         private const val UPDATE_PREFERENCES = "editalradar_app_updates"
         private const val LAST_UPDATE_CHECK_KEY = "last_update_check"
@@ -84,6 +93,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var nativeStudyComposeView: ComposeView
+    private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
     private lateinit var webViewBackCallback: OnBackPressedCallback
     private lateinit var contentRoot: FrameLayout
@@ -103,6 +114,12 @@ class MainActivity : ComponentActivity() {
     private var fcmTokenRequestInFlight = false
     private var pendingFcmTokenDelivery = false
     private var isDarkThemeEnabled = false
+    private val studyBridgeHandler = Handler(Looper.getMainLooper())
+    private val pendingStudyBridgeCallbacks = mutableMapOf<String, (JSONObject) -> Unit>()
+    private val pendingStudyBridgeTimeouts = mutableMapOf<String, Runnable>()
+    internal val studyQuestionRepository: StudyQuestionRepository by lazy {
+        WebViewStudyQuestionRepository(::requestNativeStudyOperation)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,6 +180,25 @@ class MainActivity : ComponentActivity() {
         }
         contentRoot.addView(
             webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        nativeStudyComposeView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                nativeStudyQuestionId.value?.let { questionId ->
+                    NativeStudyQuestionRoute(
+                        questionId = questionId,
+                        repository = studyQuestionRepository,
+                        onBack = { closeNativeStudyQuestion() }
+                    )
+                }
+            }
+        }
+        contentRoot.addView(
+            nativeStudyComposeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -875,7 +911,14 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (view !== webView || !isMainFrame || !isTrustedNativeBridgeOrigin(sourceOrigin)) return
                         val payload = message.data ?: return
-                        if (payload.length > MAX_NATIVE_MESSAGE_CHARS) return
+                        if (payload.length > MAX_STUDY_RESPONSE_CHARS) return
+                        val action = runCatching { JSONObject(payload).optString("action") }.getOrNull() ?: return
+                        val maxChars = if (action == "study_response") {
+                            MAX_STUDY_RESPONSE_CHARS
+                        } else {
+                            MAX_NATIVE_MESSAGE_CHARS
+                        }
+                        if (payload.length > maxChars) return
                         handleNativeBridgeMessage(payload)
                     }
                 }
@@ -886,7 +929,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isTrustedNativeBridgeOrigin(uri: Uri): Boolean {
-        return isInternalAppUrl(uri)
+        if (uri.scheme?.lowercase() != "https" ||
+            (uri.port != -1 && uri.port != 443) ||
+            uri.encodedUserInfo != null
+        ) return false
+
+        val host = uri.host ?: return false
+        return host.equals(HOME_HOST, ignoreCase = true) ||
+            (webViewAssetLoader != null && host.equals(DEBUG_ASSET_HOST, ignoreCase = true))
     }
 
     private fun dispatchWebDiagnostic(level: String, event: String, message: String) {
@@ -925,7 +975,76 @@ class MainActivity : ComponentActivity() {
                 postNativeNotification(title, body, tag)
             }
             "request_fcm_token" -> requestFcmToken()
+            "open_native_study_question" -> {
+                val rawQuestionId = message.opt("questionId")
+                if (rawQuestionId is Number) {
+                    val questionId = rawQuestionId.toLong()
+                    if (questionId > 0L && rawQuestionId.toDouble() == questionId.toDouble()) {
+                        showNativeStudyQuestion(questionId)
+                    }
+                }
+            }
+            "study_response" -> handleStudyBridgeResponse(message)
         }
+    }
+
+    internal fun requestNativeStudyOperation(
+        action: String,
+        payload: JSONObject,
+        onResult: (JSONObject) -> Unit
+    ): () -> Unit {
+        val allowedActions = setOf("get_question", "begin_answer_attempts", "check_answer")
+        if (action !in allowedActions || !isTrustedWebPageReady()) {
+            onResult(JSONObject().put("ok", false).put("error", "Sessão de estudo indisponível."))
+            return {}
+        }
+
+        val requestId = UUID.randomUUID().toString()
+        val detail = JSONObject()
+            .put("requestId", requestId)
+            .put("action", action)
+            .put("payload", payload)
+        val timeout = Runnable {
+            pendingStudyBridgeCallbacks.remove(requestId)?.invoke(
+                JSONObject().put("ok", false).put("error", "Tempo limite da operação de estudo excedido.")
+            )
+            pendingStudyBridgeTimeouts.remove(requestId)
+        }
+        pendingStudyBridgeCallbacks[requestId] = onResult
+        pendingStudyBridgeTimeouts[requestId] = timeout
+        studyBridgeHandler.postDelayed(timeout, 15_000L)
+
+        val script = "window.dispatchEvent(new CustomEvent('editalradar:native-study-request'," +
+            "{detail:$detail}));"
+        postToTrustedWebPage(script)
+        return {
+            pendingStudyBridgeCallbacks.remove(requestId)
+            pendingStudyBridgeTimeouts.remove(requestId)?.let(studyBridgeHandler::removeCallbacks)
+        }
+    }
+
+    private fun handleStudyBridgeResponse(message: JSONObject) {
+        val requestId = message.optString("requestId")
+        if (requestId.isBlank() || requestId.length > 64) return
+        val callback = pendingStudyBridgeCallbacks.remove(requestId) ?: return
+        pendingStudyBridgeTimeouts.remove(requestId)?.let(studyBridgeHandler::removeCallbacks)
+        callback(message)
+    }
+
+    private fun showNativeStudyQuestion(questionId: Long) {
+        if (!isTrustedWebPageReady() || !::nativeStudyComposeView.isInitialized) return
+        nativeStudyQuestionId.value = questionId
+        webView.visibility = View.GONE
+        nativeStudyComposeView.visibility = View.VISIBLE
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun closeNativeStudyQuestion() {
+        if (!::nativeStudyComposeView.isInitialized) return
+        nativeStudyComposeView.visibility = View.GONE
+        nativeStudyQuestionId.value = null
+        if (::webView.isInitialized) webView.visibility = View.VISIBLE
+        updateWebViewBackNavigation(::webView.isInitialized && webView.canGoBack())
     }
 
     private fun applyNativeTheme(dark: Boolean) {
@@ -1402,6 +1521,7 @@ class MainActivity : ComponentActivity() {
 
     private fun retryCurrentPage() {
         if (!::webView.isInitialized) return
+        webView.settings.allowContentAccess = false
         webView.settings.cacheMode = if (isInternetAvailable()) {
             WebSettings.LOAD_DEFAULT
         } else {
@@ -1426,7 +1546,9 @@ class MainActivity : ComponentActivity() {
     private fun configureBackNavigation() {
         webViewBackCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (::webView.isInitialized && webView.canGoBack()) {
+                if (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE) {
+                    closeNativeStudyQuestion()
+                } else if (::webView.isInitialized && webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     // The callback is enabled only while WebView history exists.
@@ -1441,7 +1563,8 @@ class MainActivity : ComponentActivity() {
 
     private fun updateWebViewBackNavigation(canGoBack: Boolean) {
         if (::webViewBackCallback.isInitialized) {
-            webViewBackCallback.isEnabled = canGoBack
+            webViewBackCallback.isEnabled = canGoBack ||
+                (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE)
         }
     }
 
@@ -1450,6 +1573,12 @@ class MainActivity : ComponentActivity() {
         webPageReady = false
         pendingFcmTokenDelivery = false
         fcmTokenRequestInFlight = false
+        pendingStudyBridgeTimeouts.values.forEach(studyBridgeHandler::removeCallbacks)
+        pendingStudyBridgeTimeouts.clear()
+        pendingStudyBridgeCallbacks.values.forEach { callback ->
+            callback(JSONObject().put("ok", false).put("error", "Aplicativo encerrado."))
+        }
+        pendingStudyBridgeCallbacks.clear()
 
         if (::appUpdateManager.isInitialized) appUpdateManager.close()
         downloadDialog?.dismiss()
