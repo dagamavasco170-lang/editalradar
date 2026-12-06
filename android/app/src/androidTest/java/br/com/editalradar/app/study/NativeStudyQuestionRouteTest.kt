@@ -54,6 +54,11 @@ class NativeStudyQuestionRouteTest {
         }
         composeRule.onNodeWithText("Explicação do servidor.").assertIsDisplayed()
         assertEquals("a", repository.checkedOptionId)
+        assertEquals(42L, repository.recordedQuestionId)
+        assertEquals("a", repository.recordedOptionId)
+        assertEquals(true, repository.recordedCorrect)
+        assertEquals("exam_import", repository.recordedOrigin)
+        assertEquals("server-attempt", repository.recordedAttemptId)
     }
 
     @Test
@@ -244,6 +249,11 @@ class NativeStudyQuestionRouteTest {
         var checkedOptionId: String? = null
         var checkCalls = 0
         val checkedAttemptIds = mutableListOf<String>()
+        var recordedQuestionId: Long? = null
+        var recordedOptionId: String? = null
+        var recordedCorrect: Boolean? = null
+        var recordedOrigin: String? = null
+        var recordedAttemptId: String? = null
 
         override suspend fun getQuestion(questionId: Long): StudyQuestion? {
             questionCalls += 1
@@ -265,6 +275,20 @@ class NativeStudyQuestionRouteTest {
             checkCalls += 1
             return checkResult(checkCalls)
         }
+
+        override suspend fun recordAnswerProgress(
+            questionId: Long,
+            selectedOptionId: String,
+            correct: Boolean,
+            origin: String,
+            attemptId: String,
+        ) {
+            recordedQuestionId = questionId
+            recordedOptionId = selectedOptionId
+            recordedCorrect = correct
+            recordedOrigin = origin
+            recordedAttemptId = attemptId
+        }
     }
 }
 
@@ -281,7 +305,7 @@ private fun sampleQuestion() =
         examName = "Prova objetiva",
         institution = "Banca",
         year = 2026,
-        origin = "PDF oficial",
+        origin = "exam_import",
         reviewStatus = "approved",
         source =
             OfficialQuestionSource(
