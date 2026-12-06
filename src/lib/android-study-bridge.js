@@ -54,11 +54,13 @@ function sendResponse(windowObject, requestId, ok, data, error) {
   };
   const serialized = JSON.stringify(response);
   if (serialized.length > MAX_RESPONSE_CHARS) {
-    windowObject.EditalRadarNative.postMessage(JSON.stringify({
-      requestId,
-      ok: false,
-      error: "Resposta excede o limite permitido.",
-    }));
+    windowObject.EditalRadarNative.postMessage(
+      JSON.stringify({
+        requestId,
+        ok: false,
+        error: "Resposta excede o limite permitido.",
+      }),
+    );
     return;
   }
   windowObject.EditalRadarNative.postMessage(serialized);
@@ -140,7 +142,8 @@ async function checkAnswer(authClient, payload) {
   }
   return {
     correct: data.correct,
-    explanation: typeof data.explanation === "string" ? data.explanation : "",
+    explanation:
+      typeof data.explanation === "string" ? data.explanation : "",
     replayed: data.replayed === true,
   };
 }
@@ -149,7 +152,11 @@ export function installAndroidStudyBridge({
   authClient,
   windowObject = typeof window === "undefined" ? null : window,
 } = {}) {
-  if (!windowObject?.addEventListener || !authClient?.from || !authClient?.rpc) {
+  if (
+    !windowObject?.addEventListener ||
+    !authClient?.from ||
+    !authClient?.rpc
+  ) {
     return () => {};
   }
 
@@ -181,7 +188,13 @@ export function installAndroidStudyBridge({
       }
       sendResponse(windowObject, requestId, true, data);
     } catch (error) {
-      sendResponse(windowObject, requestId, false, null, error?.message || error);
+      sendResponse(
+        windowObject,
+        requestId,
+        false,
+        null,
+        error?.message || error,
+      );
     }
   };
 
