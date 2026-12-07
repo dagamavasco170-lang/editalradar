@@ -1,44 +1,68 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const json = (body: unknown, status = 200) =>
+const allowedOrigins = new Set([
+  "https://dagamavasco170-lang.github.io",
+  "http://localhost:5173",
+]);
+
+const responseHeaders = (origin: string | null) => {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "private, no-store",
+    "Vary": "Origin",
+  });
+  if (origin && allowedOrigins.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Headers", "authorization, x-client-info, apikey, content-type");
+    headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  }
+  return headers;
+};
+
+const json = (body: unknown, status = 200, origin: string | null = null) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store" },
+    headers: responseHeaders(origin),
   });
 
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const origin = req.headers.get("Origin");
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: responseHeaders(origin) });
+  }
+  if (origin && !allowedOrigins.has(origin)) return json({ error: "origin_not_allowed" }, 403, origin);
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
   const authorization = req.headers.get("Authorization") || "";
-  if (!authorization.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401);
+  if (!authorization.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401, origin);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const apiKey = Deno.env.get("YOUTUBE_DATA_API_KEY");
-  if (!supabaseUrl || !anonKey) return json({ error: "server_not_configured" }, 503);
-  if (!apiKey) return json({ error: "youtube_search_not_configured" }, 503);
+  if (!supabaseUrl || !anonKey) return json({ error: "server_not_configured" }, 503, origin);
+  if (!apiKey) return json({ error: "youtube_search_not_configured" }, 503, origin);
 
   const supabase = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authorization } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return json({ error: "unauthorized" }, 401);
+  if (authError || !user) return json({ error: "unauthorized" }, 401, origin);
 
   let body: { query?: unknown; subject?: unknown; board?: unknown };
-  try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400); }
+  try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400, origin); }
   const query = typeof body.query === "string" ? body.query.trim() : "";
   const subject = typeof body.subject === "string" ? body.subject.trim() : "";
   const board = typeof body.board === "string" ? body.board.trim() : "";
   if (query.length < 2 || query.length > 120 || subject.length > 100 || board.length > 100) {
-    return json({ error: "invalid_search_parameters" }, 400);
+    return json({ error: "invalid_search_parameters" }, 400, origin);
   }
 
   const { data: withinQuota, error: quotaError } = await supabase.rpc(
     "consume_video_lesson_search_quota",
   );
-  if (quotaError) return json({ error: "search_quota_unavailable" }, 503);
-  if (withinQuota !== true) return json({ error: "search_rate_limited" }, 429);
+  if (quotaError) return json({ error: "search_quota_unavailable" }, 503, origin);
+  if (withinQuota !== true) return json({ error: "search_rate_limited" }, 429, origin);
 
   const searchTerms = [query, subject, board, "concurso"].filter(Boolean).join(" ");
   const url = new URL("https://www.googleapis.com/youtube/v3/search");
@@ -59,10 +83,10 @@ Deno.serve(async (req: Request) => {
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   } catch {
-    return json({ error: "youtube_provider_unavailable" }, 502);
+    return json({ error: "youtube_provider_unavailable" }, 502, origin);
   }
   if (!response.ok) {
-    return json({ error: "youtube_provider_error", provider_status: response.status }, 502);
+    return json({ error: "youtube_provider_error", provider_status: response.status }, 502, origin);
   }
   const payload = await response.json();
   type YouTubeSearchItem = {
@@ -94,5 +118,5 @@ Deno.serve(async (req: Request) => {
       sourceUrl: "https://www.youtube.com/watch?v=" + videoId,
     }];
   });
-  return json({ videos });
+  return json({ videos }, 200, origin);
 });
