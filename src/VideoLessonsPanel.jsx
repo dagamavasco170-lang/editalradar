@@ -49,6 +49,9 @@ export default function VideoLessonsPanel({ userId }) {
           const byVideoId = new Map(
             availableLessons.map((lesson) => [lesson.videoId, lesson.id]),
           );
+          const remoteVideoIds = new Set(
+            remoteProgress.data.map((item) => item.videoId),
+          );
           const watched = remoteProgress.data
             .filter((item) => item.watched)
             .map(
@@ -61,7 +64,17 @@ export default function VideoLessonsPanel({ userId }) {
 
           setProgress((current) => ({
             ...current,
-            watched: [...new Set([...current.watched, ...watched])],
+            watched: [
+              ...new Set([
+                ...current.watched.filter((id) => {
+                  const lesson = availableLessons.find(
+                    (item) => item.id === id,
+                  );
+                  return !lesson || !remoteVideoIds.has(lesson.videoId);
+                }),
+                ...watched,
+              ]),
+            ],
             lastVideoId: lastOpened
               ? byVideoId.get(lastOpened.videoId) ||
                 "youtube-" + lastOpened.videoId
@@ -103,7 +116,9 @@ export default function VideoLessonsPanel({ userId }) {
     lessons.find((video) => video.id === activeVideoId) || null;
   const lastVideo =
     lessons.find((video) => video.id === progress.lastVideoId) || null;
-  const watchedCount = progress.watched.length;
+  const watchedCount = lessons.filter((lesson) =>
+    progress.watched.includes(lesson.id),
+  ).length;
 
   const selectVideo = (video) => {
     setActiveVideoId(video.id);
