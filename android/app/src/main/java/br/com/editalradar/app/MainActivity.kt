@@ -802,10 +802,10 @@ class MainActivity : ComponentActivity() {
         }
 
         val recreatedWebView = WebView(this)
-        recreatedWebView.settings.setAllowContentAccess(false)
         val replacement =
             try {
                 recreatedWebView.apply {
+                    // Security hardening: prevent content:// provider access from WebView.
                     settings.setAllowContentAccess(false)
                     contentDescription = "Conteúdo do EditalRadar"
                     setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
