@@ -38,7 +38,7 @@ select lives_ok(
     values (''Segurança'',''Prova oficial'',''Fácil'',''Fixture'',''ER official PDF fidelity policy'',
       2026,''Enunciado de prova oficial suficientemente longo para validar o fluxo.'',
       ''["A","B"]''::jsonb,''Gabarito na publicação oficial'',''https://example.com/official.pdf'',
-      ''Banca oficial'',''official_publication'',true,''exam_import'',''auto_approved'',
+      ''Banca oficial'',''official_publication'',true,''exam_import'',''admin_approved'',
       ''official_publication'',
       ''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'',
       1,1,
