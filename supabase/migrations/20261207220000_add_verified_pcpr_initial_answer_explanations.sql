@@ -181,6 +181,72 @@ with verified_explanations as (
                 || 'contrapositiva é “Se não Q, então não P”: se a operação'
                 || 'não foi adiada, Carlos estava de plantão e a viatura não'
                 || 'estava em manutenção.'
+            ),
+            (
+                31,
+                'A expansão da cafeicultura paulista e mineira encontrou no'
+                || 'Norte do Paraná terras férteis de terra roxa, enquanto'
+                || 'áreas antigas, como o Vale do Paraíba, já apresentavam'
+                || 'desgaste do solo. A busca por novas áreas adequadas ao'
+                || 'cultivo favoreceu a migração e a ocupação da região.'
+            ),
+            (
+                33,
+                'O Fandango Caiçara é uma manifestação cultural imaterial'
+                || 'que reúne música, dança e práticas comunitárias, inclusive'
+                || 'mutirões ligados à pesca e à agricultura. As outras'
+                || 'alternativas descrevem patrimônio material ou atribuem'
+                || 'origens e características inadequadas.'
+            ),
+            (
+                34,
+                'As três afirmativas estão corretas: o IDH pode ser'
+                || 'comparado com mortes violentas; a renda pode ser analisada'
+                || 'junto aos crimes contra o patrimônio; e indicadores de'
+                || 'violência de gênero podem ser cruzados com dados sociais.'
+                || 'Esses cruzamentos permitem estudar relações territoriais,'
+                || 'sem afirmar que segurança componha o cálculo do IDH.'
+            ),
+            (
+                35,
+                'A questão pede a exceção. Canaletas exclusivas, calçadão'
+                || 'da Rua XV, integração do transporte e equipamentos urbanos'
+                || 'são intervenções associadas às gestões de Jaime Lerner. A'
+                || 'separação rígida entre áreas de moradia, trabalho,'
+                || 'comércio e lazer não descreve esse modelo de planejamento.'
+            ),
+            (
+                37,
+                'O utilitário nativo do Windows para tentar recuperar dados'
+                || 'de um volume BitLocker danificado é o repair-bde.exe. Os'
+                || 'nomes apresentados nas demais alternativas não'
+                || 'correspondem ao comando de recuperação indicado pelo'
+                || 'sistema.'
+            ),
+            (
+                38,
+                'As afirmativas I e II descrevem, respectivamente, a'
+                || 'aceitação de uma apresentação biométrica falsificada e a'
+                || 'aceitação de uma tentativa feita por impostor. A taxa de'
+                || 'verdadeiros positivos mede a aceitação correta de amostras'
+                || 'legítimas, não a aceitação errônea descrita em III.'
+            ),
+            (
+                39,
+                'No Word para Microsoft 365, a proteção por senha para'
+                || 'impedir a abertura do arquivo fica em Arquivo >'
+                || 'Informações > Proteger Documento > Criptografar com Senha.'
+                || 'Depois de informar e confirmar a senha, é necessário'
+                || 'salvar o documento.'
+            ),
+            (
+                40,
+                'A afirmativa I está correta: cookies de sessão não'
+                || 'persistem após o encerramento da sessão do navegador. A II'
+                || 'é falsa porque cookies persistentes não têm validade'
+                || 'máxima universal de 365 dias; a III confunde o atributo de'
+                || 'segurança com um tipo de cookie e descreve incorretamente'
+                || 'sua validade.'
             )
     ) as explanation_values(question_number, explanation)
 )
