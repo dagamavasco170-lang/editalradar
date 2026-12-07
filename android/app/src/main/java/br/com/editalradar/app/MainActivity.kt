@@ -64,6 +64,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import br.com.editalradar.app.study.NativeStudyQuestionRoute
+import br.com.editalradar.app.study.NativeStudyVideoLessonsScreen
 import br.com.editalradar.app.study.StudyQuestionRepository
 import br.com.editalradar.app.study.WebViewStudyQuestionRepository
 import com.google.firebase.FirebaseApp
@@ -95,6 +96,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var nativeStudyComposeView: ComposeView
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
+    private val nativeStudyVideoLessonsVisible = mutableStateOf(false)
+    private val nativeStudyVideoLessonsUserId = mutableStateOf<String?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
     private lateinit var webViewBackCallback: OnBackPressedCallback
     private lateinit var contentRoot: FrameLayout
@@ -188,12 +191,20 @@ class MainActivity : ComponentActivity() {
         nativeStudyComposeView = ComposeView(this).apply {
             visibility = View.GONE
             setContent {
-                nativeStudyQuestionId.value?.let { questionId ->
-                    NativeStudyQuestionRoute(
-                        questionId = questionId,
-                        repository = studyQuestionRepository,
-                        onBack = { closeNativeStudyQuestion() }
-                    )
+                when {
+                    nativeStudyVideoLessonsVisible.value -> {
+                        NativeStudyVideoLessonsScreen(
+                            userId = nativeStudyVideoLessonsUserId.value,
+                            onBack = { closeNativeStudyQuestion() }
+                        )
+                    }
+                    nativeStudyQuestionId.value != null -> {
+                        NativeStudyQuestionRoute(
+                            questionId = nativeStudyQuestionId.value!!,
+                            repository = studyQuestionRepository,
+                            onBack = { closeNativeStudyQuestion() }
+                        )
+                    }
                 }
             }
         }
@@ -988,6 +999,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            "open_native_study_video_lessons" -> {
+                val userId = message.optString("userId").take(128).takeIf(String::isNotBlank)
+                showNativeStudyVideoLessons(userId)
+            }
             "study_response" -> handleStudyBridgeResponse(message)
         }
     }
@@ -1043,7 +1058,19 @@ class MainActivity : ComponentActivity() {
 
     private fun showNativeStudyQuestion(questionId: Long) {
         if (!isTrustedWebPageReady() || !::nativeStudyComposeView.isInitialized) return
+        nativeStudyVideoLessonsVisible.value = false
+        nativeStudyVideoLessonsUserId.value = null
         nativeStudyQuestionId.value = questionId
+        webView.visibility = View.GONE
+        nativeStudyComposeView.visibility = View.VISIBLE
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun showNativeStudyVideoLessons(userId: String?) {
+        if (!isTrustedWebPageReady() || !::nativeStudyComposeView.isInitialized) return
+        nativeStudyQuestionId.value = null
+        nativeStudyVideoLessonsUserId.value = userId
+        nativeStudyVideoLessonsVisible.value = true
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())
@@ -1053,6 +1080,8 @@ class MainActivity : ComponentActivity() {
         if (!::nativeStudyComposeView.isInitialized) return
         nativeStudyComposeView.visibility = View.GONE
         nativeStudyQuestionId.value = null
+        nativeStudyVideoLessonsVisible.value = false
+        nativeStudyVideoLessonsUserId.value = null
         if (::webView.isInitialized) webView.visibility = View.VISIBLE
         updateWebViewBackNavigation(::webView.isInitialized && webView.canGoBack())
     }
