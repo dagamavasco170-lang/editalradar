@@ -123,6 +123,9 @@ class MainActivity : ComponentActivity() {
     internal val studyQuestionRepository: StudyQuestionRepository by lazy {
         WebViewStudyQuestionRepository(::requestNativeStudyOperation)
     }
+    internal val studyVideoLessonsRepository: StudyVideoLessonsRepository by lazy {
+        WebViewStudyVideoLessonsRepository(::requestNativeStudyOperation)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -195,6 +198,7 @@ class MainActivity : ComponentActivity() {
                     nativeStudyVideoLessonsVisible.value -> {
                         NativeStudyVideoLessonsScreen(
                             userId = nativeStudyVideoLessonsUserId.value,
+                            repository = studyVideoLessonsRepository,
                             onBack = { closeNativeStudyQuestion() }
                         )
                     }
@@ -1021,6 +1025,10 @@ class MainActivity : ComponentActivity() {
                 "begin_answer_attempts",
                 "check_answer",
                 "record_answer_progress",
+                "get_video_lessons",
+                "load_video_lesson_progress",
+                "save_video_lesson_progress",
+                "search_video_lessons",
             )
         if (action !in allowedActions || !isTrustedWebPageReady()) {
             onResult(JSONObject().put("ok", false).put("error", "Sessão de estudo indisponível."))
