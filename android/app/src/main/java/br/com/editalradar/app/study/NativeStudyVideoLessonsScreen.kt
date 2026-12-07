@@ -466,16 +466,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         remember(lesson.videoId) {
             WebView(context).apply {
                 setBackgroundColor(AndroidColor.BLACK)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.javaScriptCanOpenWindowsAutomatically = false
-                settings.setSupportMultipleWindows(false)
-                CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                configureYouTubeWebViewSettings(this)
                 webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
@@ -604,4 +595,17 @@ private fun youtubeEmbedHtml(
         appendLine("  </body>")
         appendLine("</html>")
     }
+}
+
+internal fun configureYouTubeWebViewSettings(webView: WebView) {
+    webView.settings.javaScriptEnabled = true
+    webView.settings.domStorageEnabled = true
+    webView.settings.mediaPlaybackRequiresUserGesture = false
+    webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    webView.settings.allowFileAccess = false
+    webView.settings.allowContentAccess = false
+    webView.settings.javaScriptCanOpenWindowsAutomatically = false
+    webView.settings.setSupportMultipleWindows(false)
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 }
