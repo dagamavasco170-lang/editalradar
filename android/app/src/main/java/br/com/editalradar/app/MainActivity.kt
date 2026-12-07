@@ -1339,10 +1339,7 @@ class MainActivity : ComponentActivity() {
                 .build()
             webView.loadUrl(callbackUrl.toString())
         } else {
-            val errorMessage = uri.getQueryParameter("error_description")
-                ?: uri.getQueryParameter("error")
-                ?: "Não foi possível concluir o acesso com Google."
-            pendingOAuthError.enqueue(errorMessage.take(500))
+            pendingOAuthError.enqueue()
             if (isTrustedWebPageReady()) {
                 dispatchPendingOAuthErrorIfReady()
             } else {
@@ -1357,15 +1354,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun dispatchPendingOAuthErrorIfReady() {
-        val message = pendingOAuthError.peekIfReady(isTrustedWebPageReady()) ?: return
-        val safeMessage = org.json.JSONObject.quote(message)
+        if (!pendingOAuthError.isReady(isTrustedWebPageReady())) return
         val targetWebView = webView
         targetWebView.post {
             if (targetWebView !== webView || !isTrustedWebPageReady()) return@post
             targetWebView.evaluateJavascript(
-                "window.dispatchEvent(new CustomEvent('editalradar:oauth-error',{detail:{message:$safeMessage}}));"
+                "window.dispatchEvent(new Event('editalradar:oauth-error'));"
             ) {
-                pendingOAuthError.markDelivered(message)
+                pendingOAuthError.markDelivered()
             }
         }
     }
