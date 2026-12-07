@@ -76,7 +76,7 @@ class NativeStudyVideoLessonsScreenTest {
                     videoId: String,
                     watched: Boolean?,
                     opened: Boolean,
-                    lastPositionSeconds: Int,
+                    lastPositionSeconds: Int?,
                 ) = Unit
 
                 override suspend fun searchLessons(
