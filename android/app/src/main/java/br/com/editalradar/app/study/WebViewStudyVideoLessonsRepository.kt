@@ -20,7 +20,7 @@ data class NativeVideoLessonProgress(
     val videoId: String,
     val watched: Boolean,
     val lastOpenedAt: String? = null,
-    val lastPositionSeconds: Int = 0,
+    val lastPositionSeconds: Int? = null,
 )
 
 interface StudyVideoLessonsRepository {
@@ -70,12 +70,12 @@ class WebViewStudyVideoLessonsRepository(
         lastPositionSeconds: Int,
     ) {
         requireVideoId(videoId)
-        require(lastPositionSeconds in 0..86400)
+        require(lastPositionSeconds == null || lastPositionSeconds in 0..86400)
         val payload =
             JSONObject()
                 .put("videoId", videoId)
                 .put("opened", opened)
-                .put("lastPositionSeconds", lastPositionSeconds)
+        if (lastPositionSeconds != null) payload.put("lastPositionSeconds", lastPositionSeconds)
         if (watched != null) payload.put("watched", watched)
         val response = request("save_video_lesson_progress", payload)
         if (!response.optBoolean("saved", false)) {
