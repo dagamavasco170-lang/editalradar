@@ -35,6 +35,7 @@ test("aba de videoaulas abre a tela nativa Compose no Android", () => {
   assert.ok(mainActivity.includes('"open_native_study_video_lessons" ->'));
   assert.ok(mainActivity.includes("NativeStudyVideoLessonsScreen("));
   assert.ok(
-    nativeScreen.includes("YouTubeEmbedNavigationPolicy.allowsFrameNavigation"),
+    nativeScreen.includes("YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading") &&
+      nativeScreen.includes('"https://dagamavasco170-lang.github.io/editalradar/"'),
   );
 });
