@@ -4,8 +4,12 @@ import { readFile } from "node:fs/promises";
 
 const readProjectFile = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const nativeHeader = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/NativeHeader.kt");
-const youtubeEmbedPolicy = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/YouTubeEmbedNavigationPolicy.kt");
-const nativeVideoLessonsScreen = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt");
+const youtubeEmbedPolicy = await readProjectFile(
+  "../android/app/src/main/java/br/com/editalradar/app/YouTubeEmbedNavigationPolicy.kt",
+);
+const nativeVideoLessonsScreen = await readProjectFile(
+  "../android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt",
+);
 const studyArea = await readProjectFile("../src/StudyArea.jsx");
 const videoLessonCatalog = await readProjectFile("../src/lib/video-lessons.js");
 
@@ -170,7 +174,9 @@ test("WebView mantém navegação interna restrita à origem e ao caminho do app
   assert.match(android, /webViewAssetLoader != null && uri\.host\.equals\(DEBUG_ASSET_HOST/);
 });
 
-test("videoaulas Android usam tela Compose e player oficial incorporado", () => {
+test(
+  "videoaulas Android usam tela Compose e player oficial incorporado",
+  () => {
   assert.ok(android.includes('"open_native_study_video_lessons" ->'));
   assert.ok(android.includes("NativeStudyVideoLessonsScreen("));
   assert.ok(
@@ -197,8 +203,9 @@ test("videoaulas Android usam tela Compose e player oficial incorporado", () => 
   const nativeVideoIds = [
     ...nativeVideoLessonsScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g),
   ].map((match) => match[1]);
-  assert.deepEqual(nativeVideoIds, webVideoIds);
-});
+    assert.deepEqual(nativeVideoIds, webVideoIds);
+  },
+);
 
 test("WebView bloqueia frames externos, conteúdo misto e certificados inválidos", () => {
   assert.match(
