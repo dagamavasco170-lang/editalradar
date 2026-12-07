@@ -1331,11 +1331,11 @@ class MainActivity : ComponentActivity() {
     private fun handleAuthIntent(source: Intent?): Boolean {
         val uri = source?.data ?: return false
         if (
-            !uri.scheme.equals("editalradar", ignoreCase = true) ||
-            !uri.host.equals("auth-callback", ignoreCase = true) ||
+            uri.scheme?.equals("editalradar", ignoreCase = true) != true ||
+            uri.host?.equals("auth-callback", ignoreCase = true) != true ||
             uri.encodedUserInfo != null ||
             uri.port != -1 ||
-            (uri.path.isNotEmpty() && uri.path != "/")
+            (uri.path.orEmpty().isNotEmpty() && uri.path != "/")
         ) return false
 
         val code = uri.getQueryParameter("code")
