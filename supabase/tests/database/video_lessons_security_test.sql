@@ -9,7 +9,7 @@ select ok((select relrowsecurity from pg_class where oid = 'public.video_lesson_
 select ok(not has_table_privilege('anon', 'public.video_lesson_progress', 'select'), 'anonymous users cannot read progress');
 select ok(has_table_privilege('authenticated', 'public.video_lesson_progress', 'select'), 'authenticated role has scoped progress select grant');
 select is((select count(*)::integer from public.video_lessons where published), 6, 'six initial curated lessons are published');
-select ok((select count(*) = 6 from pg_policies where schemaname='public' and tablename='video_lesson_progress'), 'progress has four owner policies');
+select ok((select count(*) = 4 from pg_policies where schemaname='public' and tablename='video_lesson_progress'), 'progress has four owner policies');
 
 select * from finish();
 rollback;
