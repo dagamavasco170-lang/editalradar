@@ -210,6 +210,130 @@ async function checkAnswer(authClient, payload) {
   };
 }
 
+const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
+async function getAuthenticatedUser(authClient) {
+  if (typeof authClient.auth?.getUser !== "function") {
+    throw new Error("Sessão autenticada indisponível.");
+  }
+  const { data, error } = await authClient.auth.getUser();
+  if (error) throw error;
+  if (!data?.user?.id)
+    throw new Error("Entre na sua conta para sincronizar videoaulas.");
+  return data.user;
+}
+
+async function getVideoLessons(authClient) {
+  const { data, error } = await authClient
+    .from("video_lessons")
+    .select("id,title,subject,topic,channel,video_id,description")
+    .eq("published", true)
+    .order("subject", { ascending: true })
+    .order("topic", { ascending: true });
+  if (error) throw error;
+  return {
+    lessons: (data || [])
+      .filter((row) => VIDEO_ID_PATTERN.test(row?.video_id || ""))
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        subject: row.subject,
+        topic: row.topic,
+        channel: row.channel,
+        videoId: row.video_id,
+        description: row.description || "",
+      })),
+  };
+}
+
+async function loadVideoLessonProgress(authClient) {
+  const user = await getAuthenticatedUser(authClient);
+  const { data, error } = await authClient
+    .from("video_lesson_progress")
+    .select("video_id,completed_at,last_opened_at,last_position_seconds")
+    .eq("user_id", user.id)
+    .order("last_opened_at", { ascending: false, nullsFirst: false });
+  if (error) throw error;
+  return {
+    progress: (data || [])
+      .filter((row) => VIDEO_ID_PATTERN.test(row?.video_id || ""))
+      .map((row) => ({
+        videoId: row.video_id,
+        watched: Boolean(row.completed_at),
+        lastOpenedAt: row.last_opened_at,
+        lastPositionSeconds: row.last_position_seconds || 0,
+      })),
+  };
+}
+
+async function saveVideoLessonProgress(authClient, payload) {
+  const user = await getAuthenticatedUser(authClient);
+  const videoId = payload?.videoId;
+  const watched = payload?.watched;
+  const opened = payload?.opened === true;
+  const position = payload?.lastPositionSeconds;
+  if (!VIDEO_ID_PATTERN.test(videoId || "")) {
+    throw new Error("Identificador de vídeo inválido.");
+  }
+  if (watched !== undefined && typeof watched !== "boolean") {
+    throw new Error("Estado de conclusão inválido.");
+  }
+  if (
+    position !== undefined &&
+    (!Number.isSafeInteger(position) || position < 0 || position > 86400)
+  ) {
+    throw new Error("Posição da videoaula inválida.");
+  }
+  const now = new Date().toISOString();
+  const row = {
+    user_id: user.id,
+    video_id: videoId,
+    updated_at: now,
+  };
+  if (position !== undefined) row.last_position_seconds = position;
+  if (typeof watched === "boolean") row.completed_at = watched ? now : null;
+  if (opened) row.last_opened_at = now;
+  const { error } = await authClient
+    .from("video_lesson_progress")
+    .upsert(row, { onConflict: "user_id,video_id" });
+  if (error) throw error;
+  return { saved: true };
+}
+
+async function searchVideoLessons(authClient, payload) {
+  await getAuthenticatedUser(authClient);
+  const query = typeof payload?.query === "string" ? payload.query.trim() : "";
+  if (query.length < 2 || query.length > 120) {
+    throw new Error("Informe um assunto com 2 a 120 caracteres.");
+  }
+  const subject =
+    typeof payload?.subject === "string"
+      ? payload.subject.trim().slice(0, 80)
+      : "";
+  const board =
+    typeof payload?.board === "string" ? payload.board.trim().slice(0, 80) : "";
+  const { data, error } = await authClient.functions.invoke(
+    "search-video-lessons",
+    {
+      body: { query, subject, board },
+    },
+  );
+  if (error) throw error;
+  return {
+    videos: (Array.isArray(data?.videos) ? data.videos : [])
+      .filter((video) => VIDEO_ID_PATTERN.test(video?.videoId || ""))
+      .map((video) => ({
+        id: "youtube-" + video.videoId,
+        title: String(video.title || "").slice(0, 240),
+        subject: subject || "Resultados do YouTube",
+        topic: query,
+        channel: String(video.channel || "").slice(0, 160),
+        videoId: video.videoId,
+        description: String(video.description || "").slice(0, 1000),
+      })),
+  };
+}
+
 export function installAndroidStudyBridge({
   authClient,
   windowObject = typeof window === "undefined" ? null : window,
@@ -247,6 +371,14 @@ export function installAndroidStudyBridge({
         data = await checkAnswer(authClient, payload);
       } else if (action === "record_answer_progress") {
         data = recordAnswerProgress(payload, windowObject);
+      } else if (action === "get_video_lessons") {
+        data = await getVideoLessons(authClient);
+      } else if (action === "load_video_lesson_progress") {
+        data = await loadVideoLessonProgress(authClient);
+      } else if (action === "save_video_lesson_progress") {
+        data = await saveVideoLessonProgress(authClient, payload);
+      } else if (action === "search_video_lessons") {
+        data = await searchVideoLessons(authClient, payload);
       } else {
         throw new Error("Operação de estudo não permitida.");
       }

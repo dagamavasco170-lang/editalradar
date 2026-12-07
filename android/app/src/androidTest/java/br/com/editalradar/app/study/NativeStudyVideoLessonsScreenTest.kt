@@ -50,4 +50,56 @@ class NativeStudyVideoLessonsScreenTest {
             assertTrue(backPressed)
         }
     }
+
+    @Test
+    fun loadsLessonsFromAuthenticatedRepository() {
+        val repository =
+            object : StudyVideoLessonsRepository {
+                override suspend fun getLessons() =
+                    listOf(
+                        NativeVideoLesson(
+                            id = "remote-lesson",
+                            title = "Aula remota sincronizada",
+                            subject = "Direito Penal",
+                            topic = "Crimes contra a administração",
+                            channel = "Canal de concursos",
+                            videoId = "abcdefghijk",
+                        ),
+                    )
+
+                override suspend fun getProgress() =
+                    listOf(
+                        NativeVideoLessonProgress(videoId = "abcdefghijk", watched = true),
+                    )
+
+                override suspend fun saveProgress(
+                    videoId: String,
+                    watched: Boolean?,
+                    opened: Boolean,
+                    lastPositionSeconds: Int?,
+                ) = Unit
+
+                override suspend fun searchLessons(
+                    query: String,
+                    subject: String?,
+                    board: String?,
+                ) = emptyList<NativeVideoLesson>()
+            }
+
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = "remote-video-lessons-test",
+                repository = repository,
+                onBack = {},
+            )
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodesWithText("Aula remota sincronizada")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
+    }
 }
