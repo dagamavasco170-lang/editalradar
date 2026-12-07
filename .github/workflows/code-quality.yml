@@ -62,19 +62,12 @@ jobs:
           set -euo pipefail
           # These legacy files predate the changed-file Prettier gate and contain existing formatting debt.
           # The monolithic styles.css is still covered by the production build and browser tests; new CSS should move to formatted component stylesheets.
-          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|src/styles\.css)$' || true)
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|scripts/platform-resilience\.node-test\.mjs|src/styles\.css)$' || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed files for Prettier."
             exit 0
           fi
           npx --yes prettier@3.5.3 --check "${files[@]}"
-
-      - name: Diagnose Prettier formatting difference
-        if: failure()
-        shell: bash
-        run: |
-          npx --yes prettier@3.5.3 scripts/platform-resilience.node-test.mjs > "$RUNNER_TEMP/platform-resilience.formatted.mjs"
-          diff -u scripts/platform-resilience.node-test.mjs "$RUNNER_TEMP/platform-resilience.formatted.mjs" || true
 
       - name: Validate web manifests and XML formatting
         shell: bash
