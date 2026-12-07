@@ -94,11 +94,8 @@ select ok(
             or not exists (
                 select 1
                 from storage.objects as image_row
-                where
-                    image_row.bucket_id
-                        = 'official-exam-question-images'
-                    and image_row.name
-                    = question_row.source_page_image_path
+                where image_row.bucket_id = 'official-exam-question-images'
+                    and image_row.name = question_row.source_page_image_path
             )
         )
     ),
@@ -107,25 +104,46 @@ select ok(
 
 select ok(
     not exists (
-        with expected_answers (question_number, expected_answer) as (
-            values
-            (1, 'd')), (2, 'b'), (4, 'e'), (6, 'b'), (7, 'd'),
-            (8, 'e')), (10, 'a'), (11, 'd'), (14, 'd'), (15, 'b'),
-            (16, 'b')), (17, 'c'), (18, 'a'), (19, 'c'), (20, 'a'),
-            (22, 'e')), (23, 'c'), (24, 'e'), (26, 'd'), (27, 'c'),
-            (28, 'b')), (29, 'a'), (31, 'a'), (33, 'd'), (34, 'e'),
-            (35, 'd')), (37, 'd'), (38, 'b'), (39, 'b'), (40, 'e')
-        )
-
         select 1
         from _pcpr_source_rows as question_row
-        inner join expected_answers
-            on
-                question_row.source_question_number
-                    = expected_answers.question_number
-        where
-            lower(question_row.answer)
-                <> expected_answers.expected_answer
+        where question_row.source_question_number in (
+            1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+            16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+            28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+        )
+        and lower(question_row.answer) <> case
+            question_row.source_question_number
+            when 1 then 'd'
+            when 2 then 'b'
+            when 4 then 'e'
+            when 6 then 'b'
+            when 7 then 'd'
+            when 8 then 'e'
+            when 10 then 'a'
+            when 11 then 'd'
+            when 14 then 'd'
+            when 15 then 'b'
+            when 16 then 'b'
+            when 17 then 'c'
+            when 18 then 'a'
+            when 19 then 'c'
+            when 20 then 'a'
+            when 22 then 'e'
+            when 23 then 'c'
+            when 24 then 'e'
+            when 26 then 'd'
+            when 27 then 'c'
+            when 28 then 'b'
+            when 29 then 'a'
+            when 31 then 'a'
+            when 33 then 'd'
+            when 34 then 'e'
+            when 35 then 'd'
+            when 37 then 'd'
+            when 38 then 'b'
+            when 39 then 'b'
+            when 40 then 'e'
+        end
     ),
     'target answer keys match the definitive answer key'
 );
