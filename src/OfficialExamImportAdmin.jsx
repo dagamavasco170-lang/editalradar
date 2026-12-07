@@ -799,7 +799,7 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
           "]";
         const remediationReviewNotes =
           String(notes[questionId] || "").trim() +
-          "\\n" +
+          "\n" +
           answerKeyReviewMarker;
         const { data, error } = await authClient.rpc(
           "remediate_study_exam_question_import",
