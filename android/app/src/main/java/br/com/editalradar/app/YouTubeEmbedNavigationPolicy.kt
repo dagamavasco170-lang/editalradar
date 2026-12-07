@@ -9,12 +9,13 @@ internal object YouTubeEmbedNavigationPolicy {
     // These are the host families used by the YouTube player for player code,
     // thumbnails and media delivery. Match a DNS label boundary, never a
     // textual suffix such as youtube.com.attacker.example.
-    private val trustedSubframeHostSuffixes = setOf(
-        "youtube.com",
-        "youtube-nocookie.com",
-        "googlevideo.com",
-        "ytimg.com",
-    )
+    private val trustedSubframeHostSuffixes =
+        setOf(
+            "youtube.com",
+            "youtube-nocookie.com",
+            "googlevideo.com",
+            "ytimg.com",
+        )
 
     /**
      * The top-level frame must remain on the privacy-enhanced embed endpoint.
@@ -23,13 +24,12 @@ internal object YouTubeEmbedNavigationPolicy {
     fun shouldOverrideUrlLoading(
         isForMainFrame: Boolean,
         rawUrl: String,
-    ): Boolean {
-        return if (isForMainFrame) {
+    ): Boolean =
+        if (isForMainFrame) {
             !allowsFrameNavigation(rawUrl)
         } else {
             !allowsSubframeNavigation(rawUrl)
         }
-    }
 
     fun allowsFrameNavigation(rawUrl: String): Boolean {
         val uri = parseSecureHttpsUri(rawUrl) ?: return false
