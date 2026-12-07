@@ -25,11 +25,7 @@ const responseHeaders = (origin: string | null) => {
   return headers;
 };
 
-const json = (
-  body: unknown,
-  status = 200,
-  origin: string | null = null,
-) =>
+const json = (body: unknown, status = 200, origin: string | null = null) =>
   new Response(JSON.stringify(body), {
     status,
     headers: responseHeaders(origin),
