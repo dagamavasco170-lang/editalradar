@@ -38,11 +38,22 @@ describe("YouTube video lesson helpers", () => {
   });
 
   it("handles unavailable local storage without crashing", () => {
-    expect(loadVideoLessonProgress("user-1", null)).toEqual({
+    const blockedStorage = {
+      getItem: () => {
+        throw new Error("Storage unavailable");
+      },
+      setItem: () => {
+        throw new Error("Storage unavailable");
+      },
+    };
+
+    expect(loadVideoLessonProgress("user-1", blockedStorage)).toEqual({
       watched: [],
       lastVideoId: null,
     });
-    expect(saveVideoLessonProgress("user-1", { watched: [] }, null)).toBe(true);
+    expect(
+      saveVideoLessonProgress("user-1", { watched: [] }, blockedStorage),
+    ).toBe(false);
   });
 
   it("persists only known lesson IDs per account", () => {
