@@ -350,7 +350,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
             WebView(context).apply {
                 setBackgroundColor(AndroidColor.BLACK)
                 settings.javaScriptEnabled = true
-                settings.domStorageEnabled = false
+                settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.allowFileAccess = false
@@ -418,7 +418,7 @@ private fun youtubeEmbedHtml(videoId: String, title: String): String {
             <iframe
               src="https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&amp;rel=0"
               title="$safeTitle"
-              allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               referrerpolicy="strict-origin-when-cross-origin"
               allowfullscreen>
             </iframe>
