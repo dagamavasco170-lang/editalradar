@@ -144,6 +144,22 @@ export default function StudyArea({
       block: "start",
     });
   };
+  useEffect(() => {
+    const handleNativeVideoLessonsClosed = () => {
+      setActiveStudySection("visao-geral");
+    };
+    window.addEventListener(
+      "editalradar-native-video-lessons-closed",
+      handleNativeVideoLessonsClosed,
+    );
+    return () => {
+      window.removeEventListener(
+        "editalradar-native-video-lessons-closed",
+        handleNativeVideoLessonsClosed,
+      );
+    };
+  }, []);
+
   const handleStudyTabKeyDown = (event, index) => {
     let nextIndex = index;
     if (event.key === "ArrowRight")
