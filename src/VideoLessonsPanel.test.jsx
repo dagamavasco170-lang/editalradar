@@ -89,7 +89,9 @@ describe("VideoLessonsPanel", () => {
       screen.getByRole("button", { name: "Marcar como concluída" }),
     );
 
-    expect(screen.getByText(/1 de 6 aulas no catálogo concluídas/)).toBeTruthy();
+    expect(
+      screen.getByText(/1 de 6 aulas no catálogo concluídas/),
+    ).toBeTruthy();
     expect(
       window.localStorage.getItem("er-video-lessons:student-3:v1"),
     ).toContain("portugues-classes-palavras");
