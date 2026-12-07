@@ -3,14 +3,14 @@ create temporary table _pcpr_initial_question_snapshot as
 select
     id,
     to_jsonb(questions) as row_data
-from public.study_questions;
+from public.study_questions as questions;
 
 create temporary table _pcpr_initial_answer_snapshot as
 select
     id,
     question_id,
     to_jsonb(answers) as row_data
-from public.study_question_answers;
+from public.study_question_answers as answers;
 
 with verified_explanations as (
     select *
