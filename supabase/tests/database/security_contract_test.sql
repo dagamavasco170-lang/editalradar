@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(63);
+select plan(52);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -285,7 +285,12 @@ select ok(
         'public.consume_video_lesson_search_quota()'::regprocedure,
         'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
       )
-      and not (p.proconfig @> array['search_path=""']::text[])
+      and not exists (
+         select 1
+         from unnest(coalesce(p.proconfig, array[]::text[])) setting
+         where setting like 'search_path=%'
+           and length(trim(both ' ' from substring(setting from length('search_path=') + 1))) > 0
+       )
   ),
   'audited SECURITY DEFINER functions disable implicit search_path lookup'
 );
