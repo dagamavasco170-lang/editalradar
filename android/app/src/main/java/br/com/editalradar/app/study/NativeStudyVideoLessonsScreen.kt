@@ -166,7 +166,8 @@ fun NativeStudyVideoLessonsScreen(
             .onFailure { remoteError = it.message ?: "Não foi possível carregar o catálogo." }
         runCatching { repository.getProgress() }
             .onSuccess { progress ->
-                watchedIds = progress.filter { it.watched }.map { it.videoId }.toSet()
+                val watchedVideoIds = progress.filter { it.watched }.map { it.videoId }.toSet()
+                watchedIds = lessons.filter { it.videoId in watchedVideoIds }.map { it.id }.toSet()
             }
             .onFailure {
                 remoteError = it.message ?: "Não foi possível sincronizar o progresso."
