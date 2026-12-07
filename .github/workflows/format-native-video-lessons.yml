@@ -1,9 +1,13 @@
 name: Temporary format native video lesson bridge
 
 on:
-  push:
+  pull_request:
     branches:
-      - feat/native-video-lessons-sync
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 permissions:
   contents: write
