@@ -17,6 +17,7 @@ on:
       - ".github/workflows/android-release.yml"
       - "scripts/platform-resilience.node-test.mjs"
       - "scripts/android-release-automation.node-test.mjs"
+      - "scripts/android-emulator-smoke.sh"
   pull_request:
     branches: [main]
     paths:
