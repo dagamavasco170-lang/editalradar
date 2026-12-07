@@ -40,6 +40,9 @@ test("Vercel é validada automaticamente em cada push na main", () => {
     webWorkflow.includes("Verificar produção na Vercel automaticamente"),
   );
   assert.ok(webWorkflow.includes("github.event_name == 'push'"));
+  assert.ok(webWorkflow.includes("Detect web app changes"));
+  assert.ok(webWorkflow.includes("web_deploy_required"));
+  assert.ok(webWorkflow.includes("needs.build.outputs.web_deploy_required"));
   assert.ok(webWorkflow.includes("npx playwright test e2e/version.spec.js"));
   assert.ok(
     webWorkflow.includes("curl --fail --location --connect-timeout 10"),
