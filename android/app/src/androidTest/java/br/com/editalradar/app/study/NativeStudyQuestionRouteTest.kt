@@ -43,7 +43,7 @@ class NativeStudyQuestionRouteTest {
         }
 
         composeRule.onNodeWithText("Carregando questão oficial…").assertIsDisplayed()
-        composeRule.runOnIdle { gate.complete(sampleQuestion()) }
+        composeRule.runOnIdle { gate.complete(sampleQuestion(originalPageImageUrl = "https://example.org/signed-page.jpg")) }
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Página original da prova").assertExists()
@@ -334,7 +334,7 @@ class NativeStudyQuestionRouteTest {
     }
 }
 
-private fun sampleQuestion() =
+private fun sampleQuestion(originalPageImageUrl: String? = null) =
     StudyQuestion(
         id = 42L,
         statement = "Enunciado oficial  sem normalizar.",
@@ -361,6 +361,6 @@ private fun sampleQuestion() =
                 questionNumber = 4,
                 fingerprint = null,
                 originalPageImagePath = null,
-                originalPageImageUrl = "https://example.org/signed-page.jpg",
+                originalPageImageUrl = originalPageImageUrl,
             ),
     )
