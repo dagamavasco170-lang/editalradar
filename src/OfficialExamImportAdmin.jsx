@@ -783,6 +783,16 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
         const imagePaths = question.source_page_image_urls
           .map((image) => String(image.path || ""))
           .filter(Boolean);
+        const answerKeyReviewMarker =
+          "[GABARITO_FINAL_SHA256:" +
+          String(question.gabarito_document_sha256 || "").toLowerCase() +
+          "] [GABARITO_FINAL_ANSWER:" +
+          String(answer).toLowerCase() +
+          "]";
+        const remediationReviewNotes =
+          String(notes[questionId] || "").trim() +
+          "\\n" +
+          answerKeyReviewMarker;
         const { data, error } = await authClient.rpc(
           "remediate_study_exam_question_import",
           {
@@ -794,7 +804,7 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
             })),
             p_answer: String(answer).toLowerCase(),
             p_explanation: String(explanations[questionId] || "").trim(),
-            p_review_notes: String(notes[questionId] || "").trim(),
+            p_review_notes: remediationReviewNotes,
             p_source_page_image_paths: imagePaths,
             p_admin_confirmation: true,
           },
