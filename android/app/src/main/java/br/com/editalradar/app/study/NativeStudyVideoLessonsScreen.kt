@@ -48,8 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
-import android.graphics.Color as AndroidColor
 import kotlinx.coroutines.launch
+import android.graphics.Color as AndroidColor
 
 private data class NativeStudyVideoLesson(
     val id: String,
@@ -151,26 +151,25 @@ fun NativeStudyVideoLessonsScreen(
         runCatching { repository.getLessons() }
             .onSuccess { remoteLessons ->
                 if (remoteLessons.isNotEmpty()) {
-                    lessons = remoteLessons.map { lesson ->
-                        NativeStudyVideoLesson(
-                            id = lesson.id,
-                            title = lesson.title,
-                            subject = lesson.subject,
-                            topic = lesson.topic,
-                            channel = lesson.channel,
-                            videoId = lesson.videoId,
-                        )
-                    }
+                    lessons =
+                        remoteLessons.map { lesson ->
+                            NativeStudyVideoLesson(
+                                id = lesson.id,
+                                title = lesson.title,
+                                subject = lesson.subject,
+                                topic = lesson.topic,
+                                channel = lesson.channel,
+                                videoId = lesson.videoId,
+                            )
+                        }
                 }
-            }
-            .onFailure { remoteError = it.message ?: "Não foi possível carregar o catálogo." }
+            }.onFailure { remoteError = it.message ?: "Não foi possível carregar o catálogo." }
         runCatching { repository.getProgress() }
             .onSuccess { progress ->
                 val watchedVideoIds = progress.filter { it.watched }.map { it.videoId }.toSet()
                 watchedIds = lessons.filter { it.videoId in watchedVideoIds }.map { it.id }.toSet()
                 preferences.edit().putStringSet(progressKey, watchedIds.toMutableSet()).apply()
-            }
-            .onFailure {
+            }.onFailure {
                 remoteError = it.message ?: "Não foi possível sincronizar o progresso."
             }
         isLoadingCatalog = false
@@ -343,20 +342,20 @@ fun NativeStudyVideoLessonsScreen(
                                     isSearching = true
                                     runCatching { repository.searchLessons(searchQuery) }
                                         .onSuccess { results ->
-                                            val mapped = results.map { lesson ->
-                                                NativeStudyVideoLesson(
-                                                    id = lesson.id,
-                                                    title = lesson.title,
-                                                    subject = lesson.subject,
-                                                    topic = lesson.topic,
-                                                    channel = lesson.channel,
-                                                    videoId = lesson.videoId,
-                                                )
-                                            }
+                                            val mapped =
+                                                results.map { lesson ->
+                                                    NativeStudyVideoLesson(
+                                                        id = lesson.id,
+                                                        title = lesson.title,
+                                                        subject = lesson.subject,
+                                                        topic = lesson.topic,
+                                                        channel = lesson.channel,
+                                                        videoId = lesson.videoId,
+                                                    )
+                                                }
                                             lessons = (lessons + mapped).distinctBy { it.videoId }
                                             remoteError = null
-                                        }
-                                        .onFailure { remoteError = it.message ?: "Busca indisponível." }
+                                        }.onFailure { remoteError = it.message ?: "Busca indisponível." }
                                     isSearching = false
                                 }
                             },

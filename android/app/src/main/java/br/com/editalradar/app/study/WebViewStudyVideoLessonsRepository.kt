@@ -25,14 +25,21 @@ data class NativeVideoLessonProgress(
 
 interface StudyVideoLessonsRepository {
     suspend fun getLessons(): List<NativeVideoLesson>
+
     suspend fun getProgress(): List<NativeVideoLessonProgress>
+
     suspend fun saveProgress(
         videoId: String,
         watched: Boolean? = null,
         opened: Boolean = false,
         lastPositionSeconds: Int = 0,
     )
-    suspend fun searchLessons(query: String, subject: String? = null, board: String? = null): List<NativeVideoLesson>
+
+    suspend fun searchLessons(
+        query: String,
+        subject: String? = null,
+        board: String? = null,
+    ): List<NativeVideoLesson>
 }
 
 /**
@@ -64,10 +71,11 @@ class WebViewStudyVideoLessonsRepository(
     ) {
         requireVideoId(videoId)
         require(lastPositionSeconds in 0..86400)
-        val payload = JSONObject()
-            .put("videoId", videoId)
-            .put("opened", opened)
-            .put("lastPositionSeconds", lastPositionSeconds)
+        val payload =
+            JSONObject()
+                .put("videoId", videoId)
+                .put("opened", opened)
+                .put("lastPositionSeconds", lastPositionSeconds)
         if (watched != null) payload.put("watched", watched)
         val response = request("save_video_lesson_progress", payload)
         if (!response.optBoolean("saved", false)) {
@@ -90,23 +98,30 @@ class WebViewStudyVideoLessonsRepository(
             .toVideoLessons()
     }
 
-    private suspend fun request(action: String, payload: JSONObject): JSONObject =
+    private suspend fun request(
+        action: String,
+        payload: JSONObject,
+    ): JSONObject =
         suspendCancellableCoroutine { continuation ->
-            val cancel = requestBridge(action, payload) { envelope ->
-                if (!envelope.optBoolean("ok", false)) {
-                    continuation.resumeWithException(
-                        IllegalStateException(
-                            envelope.optString("error").ifBlank { "Operação de videoaulas indisponível." },
-                        ),
-                    )
-                } else {
-                    val value = envelope.opt("data")
-                    if (value is JSONObject) continuation.resume(value)
-                    else continuation.resumeWithException(
-                        IllegalStateException("Resposta inválida do catálogo de videoaulas."),
-                    )
+            val cancel =
+                requestBridge(action, payload) { envelope ->
+                    if (!envelope.optBoolean("ok", false)) {
+                        continuation.resumeWithException(
+                            IllegalStateException(
+                                envelope.optString("error").ifBlank { "Operação de videoaulas indisponível." },
+                            ),
+                        )
+                    } else {
+                        val value = envelope.opt("data")
+                        if (value is JSONObject) {
+                            continuation.resume(value)
+                        } else {
+                            continuation.resumeWithException(
+                                IllegalStateException("Resposta inválida do catálogo de videoaulas."),
+                            )
+                        }
+                    }
                 }
-            }
             continuation.invokeOnCancellation { cancel() }
         }
 
