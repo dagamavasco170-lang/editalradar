@@ -564,7 +564,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
 select throws_ok(
-  $select public.remediate_study_exam_question_import(
+  $$select public.remediate_study_exam_question_import(
     999999,
     'Prompt fixture com mais de vinte caracteres',
     '[{"id":"a","text":"Alternativa A"},{"id":"b","text":"Alternativa B"}]'::jsonb,
@@ -573,7 +573,7 @@ select throws_ok(
     'Conferência humana de teste com mais de oitenta caracteres para validar a proteção de autorização.',
     array['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/page-0001.jpg'],
     true
-  )$,
+  )$$,
   '42501',
   'Apenas administradores podem remediar questões em quarentena.',
   'authenticated non-admin cannot invoke official-question remediation'
