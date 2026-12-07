@@ -130,7 +130,7 @@ fun NativeStudyVideoLessonsScreen(
         }
     var watchedIds by remember(progressKey) {
         mutableStateOf(
-            preferences.getStringSet(progressKey, emptySet()).orEmpty().toSet(),
+            preferences.getStringSet(progressKey, mutableSetOf()).orEmpty().toSet(),
         )
     }
     var selectedSubject by remember { mutableStateOf("Todas") }
@@ -163,7 +163,7 @@ fun NativeStudyVideoLessonsScreen(
         val updated = watchedIds.toMutableSet()
         if (!updated.add(lessonId)) updated.remove(lessonId)
         watchedIds = updated
-        preferences.edit().putStringSet(progressKey, updated.toSet()).apply()
+        preferences.edit().putStringSet(progressKey, updated.toMutableSet()).apply()
     }
 
     Column(
