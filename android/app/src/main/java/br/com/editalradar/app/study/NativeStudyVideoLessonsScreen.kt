@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -42,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -457,19 +460,16 @@ fun NativeStudyVideoLessonsScreen(
 @Composable
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val webView =
         remember(lesson.videoId) {
             WebView(context).apply {
                 setBackgroundColor(AndroidColor.BLACK)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = true
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.allowFileAccess = false
+                configureYouTubeWebViewSettings(this)
+                // Keep the sensitive content-access restriction explicit at the WebView
+                // construction site so security analysis can verify this instance directly.
                 settings.allowContentAccess = false
-                settings.javaScriptCanOpenWindowsAutomatically = false
-                settings.setSupportMultipleWindows(false)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                 webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
@@ -483,6 +483,36 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                                 isForMainFrame = request.isForMainFrame,
                                 rawUrl = request.url.toString(),
                             )
+
+                        override fun onReceivedError(
+                            view: WebView,
+                            request: WebResourceRequest,
+                            error: WebResourceError,
+                        ) {
+                            super.onReceivedError(view, request, error)
+                            if (request.isForMainFrame) {
+                                playerError =
+                                    "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
+                            }
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView,
+                            request: WebResourceRequest,
+                            errorResponse: WebResourceResponse,
+                        ) {
+                            super.onReceivedHttpError(view, request, errorResponse)
+                            val host = request.url.host.orEmpty()
+                            if (
+                                request.isForMainFrame ||
+                                host.endsWith("youtube.com") ||
+                                host.endsWith("youtube-nocookie.com") ||
+                                host.endsWith("googlevideo.com")
+                            ) {
+                                playerError =
+                                    "O YouTube não conseguiu carregar esta videoaula neste dispositivo."
+                            }
+                        }
                     }
                 webChromeClient = WebChromeClient()
                 loadDataWithBaseURL(
@@ -503,14 +533,30 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         }
     }
 
-    AndroidView(
-        factory = { webView },
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 200.dp)
-                .aspectRatio(16f / 9f),
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AndroidView(
+            factory = { webView },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 200.dp)
+                    .aspectRatio(16f / 9f),
+        )
+        playerError?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(
+                onClick = {
+                    uriHandler.openUri("https://www.youtube.com/watch?v=" + lesson.videoId)
+                },
+            ) {
+                Text("Abrir esta aula no YouTube")
+            }
+        }
+    }
 }
 
 private fun youtubeEmbedHtml(
@@ -552,4 +598,17 @@ private fun youtubeEmbedHtml(
         appendLine("  </body>")
         appendLine("</html>")
     }
+}
+
+internal fun configureYouTubeWebViewSettings(webView: WebView) {
+    webView.settings.javaScriptEnabled = true
+    webView.settings.domStorageEnabled = true
+    webView.settings.mediaPlaybackRequiresUserGesture = false
+    webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    webView.settings.allowFileAccess = false
+    webView.settings.allowContentAccess = false
+    webView.settings.javaScriptCanOpenWindowsAutomatically = false
+    webView.settings.setSupportMultipleWindows(false)
+    CookieManager.getInstance().setAcceptCookie(true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 }

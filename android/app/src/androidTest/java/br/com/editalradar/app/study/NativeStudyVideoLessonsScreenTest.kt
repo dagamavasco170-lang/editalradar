@@ -1,5 +1,7 @@
 package br.com.editalradar.app.study
 
+import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -7,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -101,5 +105,29 @@ class NativeStudyVideoLessonsScreenTest {
                 .isNotEmpty()
         }
         composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
+    }
+
+    @Test
+    fun configuresWebViewForEmbeddedYouTubePlaybackWithoutEnablingFileAccess() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+
+        // Android WebView must be constructed, inspected, and destroyed on a thread
+        // with a prepared Looper. Instrumentation's main-thread dispatcher provides it.
+        instrumentation.runOnMainSync {
+            val webView = WebView(context)
+            try {
+                configureYouTubeWebViewSettings(webView)
+
+                assertTrue(webView.settings.javaScriptEnabled)
+                assertTrue(webView.settings.domStorageEnabled)
+                assertFalse(webView.settings.mediaPlaybackRequiresUserGesture)
+                assertFalse(webView.settings.allowFileAccess)
+                assertFalse(webView.settings.allowContentAccess)
+                assertTrue(CookieManager.getInstance().acceptThirdPartyCookies(webView))
+            } finally {
+                webView.destroy()
+            }
+        }
     }
 }
