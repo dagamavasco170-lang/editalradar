@@ -28,7 +28,9 @@ test("Android só publica uma release quando o aplicativo muda", () => {
     ),
   );
   assert.ok(
-    androidWorkflow.includes('git diff --name-only "$latest_tag" "$GITHUB_SHA"'),
+    androidWorkflow.includes(
+      'git diff --name-only "$latest_tag" "$GITHUB_SHA"',
+    ),
   );
   assert.ok(androidWorkflow.includes("release_required:"));
   assert.ok(androidWorkflow.includes("steps.changes.outputs.required"));
