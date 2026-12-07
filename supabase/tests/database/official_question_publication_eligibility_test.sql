@@ -251,6 +251,7 @@ create temporary table approved_attempt (
     question_id bigint,
     attempt_id uuid
 ) on commit drop;
+grant select, insert on approved_attempt to authenticated;
 
 insert into approved_attempt
 select
