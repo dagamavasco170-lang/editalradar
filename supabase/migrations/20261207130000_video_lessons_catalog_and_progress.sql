@@ -160,7 +160,7 @@ create or replace function public.consume_video_lesson_search_quota()
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
     current_user_id uuid := (select auth.uid());
@@ -177,13 +177,13 @@ begin
     set
         window_started_at = case
             when public.video_lesson_search_limits.window_started_at
-                < now() - interval '1 hour'
-            then now()
+                < pg_catalog.now() - interval '1 hour'
+            then pg_catalog.now()
             else public.video_lesson_search_limits.window_started_at
         end,
         request_count = case
             when public.video_lesson_search_limits.window_started_at
-                < now() - interval '1 hour'
+                < pg_catalog.now() - interval '1 hour'
             then 1
             else public.video_lesson_search_limits.request_count + 1
         end
