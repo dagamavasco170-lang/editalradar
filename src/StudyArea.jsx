@@ -38,6 +38,7 @@ import {
 import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
+import { getStudyAnswerCheckErrorMessage } from "./lib/study-answer-check-error.js";
 import { isAndroidApp, sendNativeMessage } from "./lib/android-bridge.js";
 import {
   formatStudyQuestionExplanation,
@@ -987,7 +988,7 @@ export default function StudyArea({
       setChecked(true);
     } catch (error) {
       setAnswerFeedback({
-        error: "Não foi possível corrigir esta questão. Tente novamente.",
+        error: getStudyAnswerCheckErrorMessage(error),
       });
     } finally {
       setChecking(false);
