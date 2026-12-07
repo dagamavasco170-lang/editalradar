@@ -182,8 +182,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
 
-        val initialWebView = WebView(this)
-        initialWebView.getSettings().setAllowContentAccess(false)
+        val initialWebView = createRestrictedWebView(this)
         initialWebView.contentDescription = "Conteúdo do EditalRadar"
         initialWebView.setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         webView = initialWebView
@@ -797,8 +796,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val replacement = runCatching {
-            val recreatedWebView = WebView(this)
-            recreatedWebView.getSettings().setAllowContentAccess(false)
+            val recreatedWebView = createRestrictedWebView(this)
             recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
             recreatedWebView.setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
             recreatedWebView
@@ -1661,3 +1659,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
+
+/** Creates every app-owned WebView with content-provider access disabled before use. */
+internal fun createRestrictedWebView(context: Context): WebView =
+    WebView(context).also { instance ->
+        instance.getSettings().setAllowContentAccess(false)
+    }
