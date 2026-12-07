@@ -50,9 +50,7 @@ describe("VideoLessonsPanel", () => {
       target: { value: "inexistente" },
     });
 
-    expect(
-      screen.getByText(/Nenhuma aula encontrada para esse filtro/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Nenhuma aula encontrada para esse filtro/)).toBeTruthy();
   });
 
   it("offers resume without loading the player until the student clicks", () => {
@@ -73,9 +71,7 @@ describe("VideoLessonsPanel", () => {
       }),
     );
     expect(
-      screen.getByTitle(
-        "Videoaula: Ortografia e acentuação para concursos",
-      ),
+      screen.getByTitle("Videoaula: Ortografia e acentuação para concursos"),
     ).toBeTruthy();
   });
 
