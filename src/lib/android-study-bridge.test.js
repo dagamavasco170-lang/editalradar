@@ -358,12 +358,10 @@ describe("ponte Android para operações de estudo", () => {
     const select = vi.fn(() => ({ eq }));
     const from = vi.fn(() => ({ select }));
     const auth = {
-      getUser: vi
-        .fn()
-        .mockResolvedValue({
-          data: { user: { id: "auth-user" } },
-          error: null,
-        }),
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: "auth-user" } },
+        error: null,
+      }),
     };
     const bridge = setup({ from, rpc: vi.fn(), auth });
     await bridge.dispatch({
@@ -384,12 +382,10 @@ describe("ponte Android para operações de estudo", () => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
     const from = vi.fn(() => ({ upsert }));
     const auth = {
-      getUser: vi
-        .fn()
-        .mockResolvedValue({
-          data: { user: { id: "auth-user" } },
-          error: null,
-        }),
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: "auth-user" } },
+        error: null,
+      }),
     };
     const bridge = setup({ from, rpc: vi.fn(), auth });
     await bridge.dispatch({
@@ -424,12 +420,10 @@ describe("ponte Android para operações de estudo", () => {
       error: null,
     });
     const auth = {
-      getUser: vi
-        .fn()
-        .mockResolvedValue({
-          data: { user: { id: "auth-user" } },
-          error: null,
-        }),
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: "auth-user" } },
+        error: null,
+      }),
     };
     const bridge = setup({
       from: vi.fn(),
