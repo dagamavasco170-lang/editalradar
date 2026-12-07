@@ -1,7 +1,6 @@
 package br.com.editalradar.app.study
 
 import android.content.Context
-import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
+import android.graphics.Color as AndroidColor
 
 private data class NativeStudyVideoLesson(
     val id: String,
@@ -155,8 +155,10 @@ fun NativeStudyVideoLessonsScreen(
                 listOf(lesson.title, lesson.subject, lesson.topic, lesson.channel)
                     .joinToString(" ")
             matchesSubject &&
-                (normalizedSearch.isBlank() ||
-                    searchable.contains(normalizedSearch, ignoreCase = true))
+                (
+                    normalizedSearch.isBlank() ||
+                        searchable.contains(normalizedSearch, ignoreCase = true)
+                    )
         }
 
     fun toggleWatched(lessonId: String) {
@@ -419,7 +421,10 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     )
 }
 
-private fun youtubeEmbedHtml(videoId: String, title: String): String {
+private fun youtubeEmbedHtml(
+    videoId: String,
+    title: String,
+): String {
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
     val safeTitle =
         title
@@ -447,5 +452,5 @@ private fun youtubeEmbedHtml(videoId: String, title: String): String {
             </iframe>
           </body>
         </html>
-    """.trimIndent()
+""".trimIndent()
 }
