@@ -271,23 +271,26 @@ async function saveVideoLessonProgress(authClient, payload) {
   const videoId = payload?.videoId;
   const watched = payload?.watched;
   const opened = payload?.opened === true;
-  const position = payload?.lastPositionSeconds ?? 0;
+  const position = payload?.lastPositionSeconds;
   if (!VIDEO_ID_PATTERN.test(videoId || "")) {
     throw new Error("Identificador de vídeo inválido.");
   }
   if (watched !== undefined && typeof watched !== "boolean") {
     throw new Error("Estado de conclusão inválido.");
   }
-  if (!Number.isSafeInteger(position) || position < 0 || position > 86400) {
+  if (
+    position !== undefined &&
+    (!Number.isSafeInteger(position) || position < 0 || position > 86400)
+  ) {
     throw new Error("Posição da videoaula inválida.");
   }
   const now = new Date().toISOString();
   const row = {
     user_id: user.id,
     video_id: videoId,
-    last_position_seconds: position,
     updated_at: now,
   };
+  if (position !== undefined) row.last_position_seconds = position;
   if (typeof watched === "boolean") row.completed_at = watched ? now : null;
   if (opened) row.last_opened_at = now;
   const { error } = await authClient
