@@ -80,8 +80,8 @@ if [[ "$RELEASE_READY" == "true" ]]; then
 
   RELEASES_FILE="$RUNNER_TEMP/android-releases.json"
   PREVIOUS_INFO_FILE="$RUNNER_TEMP/previous-release-info.txt"
-  printf '%s' "$RELEASES_JSON">"$RELEASES_FILE"
-  python3 - "$APP_VERSION" "$RELEASES_FILE">"$PREVIOUS_INFO_FILE" <<'PY'
+  printf '%s' "$RELEASES_JSON" > "$RELEASES_FILE"
+  python3 - "$APP_VERSION" "$RELEASES_FILE" > "$PREVIOUS_INFO_FILE" <<'PY'
 import json
 import re
 import sys
@@ -141,7 +141,7 @@ print(apk_url)
 print(checksums_url)
 PY
 
-  mapfile -t PREVIOUS_INFO<"$PREVIOUS_INFO_FILE"
+  mapfile -t PREVIOUS_INFO < "$PREVIOUS_INFO_FILE"
   if [[ "${#PREVIOUS_INFO[@]}" -ne 4 ]]; then
     echo "Não foi possível ler os metadados da versão anterior."
     exit 1
