@@ -247,10 +247,12 @@ capture_window_xml() {
   [[ -n "$WINDOW_XML" ]]
 }
 
-echo "Aguardando a interface nativa ficar disponível..."
+echo "Aguardando a interface nativa Compose ficar disponível..."
 NATIVE_UI_READY=false
 for attempt in $(seq 1 10); do
-  if capture_window_xml && printf '%s' "$WINDOW_XML" | grep -Fq "Atualizações"; then
+  if capture_window_xml \
+    && printf '%s' "$WINDOW_XML" | grep -Fq "androidx.compose.ui.platform.ComposeView" \
+    && printf '%s' "$WINDOW_XML" | grep -Fq "EditalRadar"; then
     NATIVE_UI_READY=true
     break
   fi
@@ -258,7 +260,7 @@ for attempt in $(seq 1 10); do
 done
 
 if [[ "$NATIVE_UI_READY" != "true" ]]; then
-  echo "A interface nativa não pôde ser confirmada pelo UIAutomator."
+  echo "A árvore nativa Compose não pôde ser confirmada pelo UIAutomator."
   printf '%s\n' "$WINDOW_XML"
   adb logcat -d -s EditalRadarWebView:W chromium:E WebViewFactory:E AndroidRuntime:E
   exit 1
