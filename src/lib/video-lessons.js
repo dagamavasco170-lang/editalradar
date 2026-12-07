@@ -1,0 +1,191 @@
+export const videoLessons = [
+  {
+    id: "portugues-classes-palavras",
+    title: "Classes de palavras para concursos",
+    subject: "Língua Portuguesa",
+    topic: "Classes de palavras",
+    channel: "Gran Cursos Online",
+    videoId: "jotiPMGFOqo",
+    description:
+      "Aula introdutória para reconhecer as classes gramaticais mais cobradas.",
+    sourceUrl: "https://www.youtube.com/watch?v=jotiPMGFOqo",
+  },
+  {
+    id: "portugues-ortografia",
+    title: "Ortografia e acentuação para concursos",
+    subject: "Língua Portuguesa",
+    topic: "Ortografia e acentuação",
+    channel: "Gran Cursos Online",
+    videoId: "gqWbTbLPAqA",
+    description: "Regras de grafia, acentuação e formação de palavras.",
+    sourceUrl: "https://www.youtube.com/watch?v=gqWbTbLPAqA",
+  },
+  {
+    id: "constitucional-controle",
+    title: "Controle de constitucionalidade",
+    subject: "Direito Constitucional",
+    topic: "Controle de constitucionalidade",
+    channel: "Gran Cursos Online",
+    videoId: "t543rgjcTKY",
+    description:
+      "Aula de Direito Constitucional voltada à preparação para concursos.",
+    sourceUrl: "https://www.youtube.com/watch?v=t543rgjcTKY",
+  },
+  {
+    id: "administrativo-principios",
+    title: "Introdução, fontes e princípios fundamentais",
+    subject: "Direito Administrativo",
+    topic: "Princípios da Administração Pública",
+    channel: "Gran Cursos Online",
+    videoId: "0zfRw4BUZ64",
+    description:
+      "Conceitos iniciais e princípios expressos no artigo 37 da Constituição.",
+    sourceUrl: "https://www.youtube.com/watch?v=0zfRw4BUZ64",
+  },
+  {
+    id: "raciocinio-proposicoes",
+    title: "Raciocinando com lógica: proposições simples",
+    subject: "Raciocínio lógico",
+    topic: "Proposições lógicas",
+    channel: "Gran Cursos Online",
+    videoId: "I9wxbS6cf4U",
+    description:
+      "Introdução às proposições e ao raciocínio lógico para concursos.",
+    sourceUrl: "https://www.youtube.com/watch?v=I9wxbS6cf4U",
+  },
+  {
+    id: "informatica-cargos-fiscais",
+    title: "Informática para concursos: quiz de revisão",
+    subject: "Informática",
+    topic: "Sistemas, Office, internet e segurança",
+    channel: "Gran Cursos Online",
+    videoId: "9JWecADMoe0",
+    description: "Quiz sobre informática cobrada em concursos.",
+    sourceUrl: "https://www.youtube.com/watch?v=9JWecADMoe0",
+  },
+];
+
+const VIDEO_PROGRESS_VERSION = "v1";
+
+export function getYouTubeVideoId(input) {
+  if (typeof input !== "string" || !input.trim()) return null;
+
+  try {
+    const url = new URL(input.trim());
+    const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+
+    if (host === "youtu.be") {
+      const id = url.pathname.split("/").filter(Boolean)[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id || "") ? id : null;
+    }
+
+    if (
+      !["youtube.com", "m.youtube.com", "youtube-nocookie.com"].includes(host)
+    ) {
+      return null;
+    }
+
+    const parts = url.pathname.split("/").filter(Boolean);
+    const id =
+      parts[0] === "watch"
+        ? url.searchParams.get("v")
+        : ["embed", "shorts", "live"].includes(parts[0])
+          ? parts[1]
+          : null;
+
+    return /^[a-zA-Z0-9_-]{11}$/.test(id || "") ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildYouTubeEmbedUrl(
+  videoId,
+  origin = "https://editalradar.app",
+) {
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(String(videoId || ""))) return null;
+
+  const safeOrigin = (() => {
+    try {
+      const parsed = new URL(origin);
+      return parsed.protocol === "https:" || parsed.hostname === "localhost"
+        ? parsed.origin
+        : "https://editalradar.app";
+    } catch {
+      return "https://editalradar.app";
+    }
+  })();
+
+  const params = new URLSearchParams({
+    enablejsapi: "1",
+    origin: safeOrigin,
+    playsinline: "1",
+    rel: "0",
+  });
+
+  return (
+    "https://www.youtube-nocookie.com/embed/" +
+    videoId +
+    "?" +
+    params.toString()
+  );
+}
+
+export function videoProgressStorageKey(userId) {
+  return (
+    "er-video-lessons:" + (userId || "visitor") + ":" + VIDEO_PROGRESS_VERSION
+  );
+}
+
+export function loadVideoLessonProgress(
+  userId,
+  storage = globalThis.localStorage,
+) {
+  try {
+    const value = JSON.parse(
+      storage?.getItem(videoProgressStorageKey(userId)) || "{}",
+    );
+
+    return {
+      watched: Array.isArray(value.watched)
+        ? value.watched.filter((id) =>
+            videoLessons.some((video) => video.id === id),
+          )
+        : [],
+      lastVideoId: videoLessons.some((video) => video.id === value.lastVideoId)
+        ? value.lastVideoId
+        : null,
+    };
+  } catch {
+    return { watched: [], lastVideoId: null };
+  }
+}
+
+export function saveVideoLessonProgress(
+  userId,
+  progress,
+  storage = globalThis.localStorage,
+) {
+  try {
+    storage?.setItem(
+      videoProgressStorageKey(userId),
+      JSON.stringify({
+        watched: [
+          ...new Set(
+            (progress?.watched || []).filter((id) =>
+              videoLessons.some((video) => video.id === id),
+            ),
+          ),
+        ],
+        lastVideoId: videoLessons.some(
+          (video) => video.id === progress?.lastVideoId,
+        )
+          ? progress.lastVideoId
+          : null,
+      }),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
