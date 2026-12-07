@@ -34,10 +34,22 @@ test("aba de videoaulas abre a tela nativa Compose no Android", () => {
   );
   assert.ok(mainActivity.includes('"open_native_study_video_lessons" ->'));
   assert.ok(mainActivity.includes("NativeStudyVideoLessonsScreen("));
-  if (!nativeScreen.includes("YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading")) {
-    throw new Error("Android video player must apply the main-frame navigation policy.");
+  if (
+    !nativeScreen.includes(
+      "YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading",
+    )
+  ) {
+    throw new Error(
+      "Android video player must apply the main-frame navigation policy.",
+    );
   }
-  if (!nativeScreen.includes("https://dagamavasco170-lang.github.io/editalradar/")) {
-    throw new Error("Android video player must use the EditalRadar HTTPS origin.");
+  if (
+    !nativeScreen.includes(
+      "https://dagamavasco170-lang.github.io/editalradar/",
+    )
+  ) {
+    throw new Error(
+      "Android video player must use the EditalRadar HTTPS origin.",
+    );
   }
 });
