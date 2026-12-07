@@ -45,10 +45,6 @@ jobs:
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           fi
           npm ci --no-audit --no-fund
-      - name: Formatar temporariamente os arquivos novos para inspeção
-        run: |
-          npx --yes prettier@3.5.3 --write scripts/platform-resilience.node-test.mjs src/VideoLessonsPanel.test.jsx
-          git diff -- scripts/platform-resilience.node-test.mjs src/VideoLessonsPanel.test.jsx
       - name: Executar testes
         run: npm test
       - name: Testar monitoramento de fontes
