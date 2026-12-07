@@ -4,21 +4,20 @@ set -euo pipefail
 : "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE não está definido pelo GitHub Actions}"
 : "${RUNNER_TEMP:?RUNNER_TEMP não está definido pelo GitHub Actions}"
 
-
 # Em caso de falha, preserve evidências para diagnóstico sem depender de reproduzir
 # o problema localmente. O artifact é coletado pelo workflow mesmo após erro.
 collect_failure_diagnostics() {
   local exit_code=$?
-  if (( exit_code == 0 )); then return; fi
+  if ((exit_code == 0)); then return; fi
   local diagnostics_dir="$GITHUB_WORKSPACE/android-smoke-diagnostics"
   mkdir -p "$diagnostics_dir" || return
   echo "Smoke Android falhou (exit $exit_code); coletando diagnósticos..."
-  adb logcat -d -v time > "$diagnostics_dir/logcat.txt" 2>&1 || true
-  adb shell dumpsys activity activities > "$diagnostics_dir/activities.txt" 2>&1 || true
-  adb shell dumpsys window windows > "$diagnostics_dir/windows.txt" 2>&1 || true
-  adb shell screencap -p /sdcard/editalradar-failure.png >/dev/null 2>&1 && \
+  adb logcat -d -v time >"$diagnostics_dir/logcat.txt" 2>&1 || true
+  adb shell dumpsys activity activities >"$diagnostics_dir/activities.txt" 2>&1 || true
+  adb shell dumpsys window windows >"$diagnostics_dir/windows.txt" 2>&1 || true
+  adb shell screencap -p /sdcard/editalradar-failure.png >/dev/null 2>&1 &&
     adb pull /sdcard/editalradar-failure.png "$diagnostics_dir/screenshot.png" >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/editalradar-failure.xml >/dev/null 2>&1 && \
+  adb shell uiautomator dump /sdcard/editalradar-failure.xml >/dev/null 2>&1 &&
     adb pull /sdcard/editalradar-failure.xml "$diagnostics_dir/window.xml" >/dev/null 2>&1 || true
   echo "Diagnósticos guardados em $diagnostics_dir"
 }
@@ -43,7 +42,7 @@ ensure_adb_ready() {
       return 0
     fi
 
-    if (( attempt == 2 || attempt == 4 )); then
+    if ((attempt == 2 || attempt == 4)); then
       echo "ADB ainda indisponível; reiniciando daemon..."
       timeout 15 adb kill-server >/dev/null 2>&1 || true
       sleep 2
@@ -81,8 +80,8 @@ if [[ "$RELEASE_READY" == "true" ]]; then
 
   RELEASES_FILE="$RUNNER_TEMP/android-releases.json"
   PREVIOUS_INFO_FILE="$RUNNER_TEMP/previous-release-info.txt"
-  printf '%s' "$RELEASES_JSON" > "$RELEASES_FILE"
-  python3 - "$APP_VERSION" "$RELEASES_FILE" > "$PREVIOUS_INFO_FILE" <<'PY'
+  printf '%s' "$RELEASES_JSON">"$RELEASES_FILE"
+  python3 - "$APP_VERSION" "$RELEASES_FILE">"$PREVIOUS_INFO_FILE" <<'PY'
 import json
 import re
 import sys
@@ -142,7 +141,7 @@ print(apk_url)
 print(checksums_url)
 PY
 
-  mapfile -t PREVIOUS_INFO < "$PREVIOUS_INFO_FILE"
+  mapfile -t PREVIOUS_INFO<"$PREVIOUS_INFO_FILE"
   if [[ "${#PREVIOUS_INFO[@]}" -ne 4 ]]; then
     echo "Não foi possível ler os metadados da versão anterior."
     exit 1
@@ -250,9 +249,9 @@ capture_window_xml() {
 echo "Aguardando a interface nativa Compose ficar disponível..."
 NATIVE_UI_READY=false
 for attempt in $(seq 1 10); do
-  if capture_window_xml \
-    && printf '%s' "$WINDOW_XML" | grep -Fq "androidx.compose.ui.platform.ComposeView" \
-    && printf '%s' "$WINDOW_XML" | grep -Fq "EditalRadar"; then
+  if capture_window_xml &&
+    printf '%s' "$WINDOW_XML" | grep -Fq "androidx.compose.ui.platform.ComposeView" &&
+    printf '%s' "$WINDOW_XML" | grep -Fq "EditalRadar"; then
     NATIVE_UI_READY=true
     break
   fi
