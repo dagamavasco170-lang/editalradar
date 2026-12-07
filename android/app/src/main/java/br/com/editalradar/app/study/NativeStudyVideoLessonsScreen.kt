@@ -464,13 +464,12 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val webView =
         remember(lesson.videoId) {
-            WebView(context).apply {
-                // Set the sensitive restriction directly on this instance before other setup.
-                getSettings().setAllowContentAccess(false)
-                setBackgroundColor(AndroidColor.BLACK)
-                configureYouTubeWebViewSettings(this)
-                getSettings().setAllowContentAccess(false)
-                webViewClient =
+            val player = WebView(context)
+            player.getSettings().setAllowContentAccess(false)
+            player.setBackgroundColor(AndroidColor.BLACK)
+            configureYouTubeWebViewSettings(player)
+            player.getSettings().setAllowContentAccess(false)
+            player.webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
                         // frames must be allowed to reach the provider's playback hosts.
@@ -514,15 +513,15 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                             }
                         }
                     }
-                webChromeClient = WebChromeClient()
-                loadDataWithBaseURL(
+            player.webChromeClient = WebChromeClient()
+            player.loadDataWithBaseURL(
                     "https://dagamavasco170-lang.github.io/editalradar/",
                     youtubeEmbedHtml(lesson.videoId, lesson.title),
                     "text/html",
                     "UTF-8",
                     null,
                 )
-            }
+            player
         }
 
     DisposableEffect(webView) {
