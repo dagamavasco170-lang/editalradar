@@ -281,7 +281,8 @@ select ok(
         'public.ack_push_delivery_retry(bigint)'::regprocedure,
         'public.reschedule_push_delivery_retry(bigint,jsonb,integer)'::regprocedure,
         'public.fail_push_delivery_retry(bigint,text,text,integer)'::regprocedure,
-        'public.verify_push_queue_worker_token(text)'::regprocedure
+        'public.verify_push_queue_worker_token(text)'::regprocedure,
+        'public.consume_video_lesson_search_quota()'::regprocedure
       )
       and not (p.proconfig @> array['search_path=""']::text[])
   ),
@@ -317,7 +318,8 @@ select ok(
       and p.oid not in (
         'public.begin_study_question_answer_attempts(bigint[])'::regprocedure,
         'public.check_study_question_answer(bigint,text,uuid)'::regprocedure,
-        'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure
+        'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure,
+        'public.consume_video_lesson_search_quota()'::regprocedure
       )
   ),
   'authenticated cannot execute unexpected public SECURITY DEFINER functions'
