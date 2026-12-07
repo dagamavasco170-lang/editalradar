@@ -801,14 +801,19 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        val replacement = runCatching {
-            val recreatedWebView = WebView(this)
+        val recreatedWebView = try {
+            WebView(this)
+        } catch (error: Throwable) {
+            Log.e("EditalRadarWebView", "Unable to recreate WebView", error)
+            null
+        }
+        if (recreatedWebView != null) {
             recreatedWebView.getSettings().setAllowContentAccess(false)
-            recreatedWebView.apply {
-                contentDescription = "Conteúdo do EditalRadar"
-                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-            }
-        }.getOrNull()
+        }
+        val replacement = recreatedWebView?.apply {
+            contentDescription = "Conteúdo do EditalRadar"
+            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+        }
 
         if (replacement == null) {
             nativeHeaderState.pageLoadProgress = 100
