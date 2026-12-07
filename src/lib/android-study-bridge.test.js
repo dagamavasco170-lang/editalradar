@@ -269,9 +269,7 @@ describe("ponte Android para operações de estudo", () => {
 
     expect(storageFrom).toHaveBeenCalledWith("official-exam-question-images");
     expect(createSignedUrl).toHaveBeenCalledWith(imagePath, 300);
-    expect(
-      JSON.parse(bridge.postMessage.mock.calls[0][0]).data,
-    ).toMatchObject({
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data).toMatchObject({
       source_page_image_url: "https://storage.example/signed-page.jpg",
     });
     bridge.cleanup();
