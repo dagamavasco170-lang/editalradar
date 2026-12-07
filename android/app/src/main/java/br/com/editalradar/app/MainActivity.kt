@@ -1342,7 +1342,7 @@ class MainActivity : ComponentActivity() {
             val errorMessage = uri.getQueryParameter("error_description")
                 ?: uri.getQueryParameter("error")
                 ?: "Não foi possível concluir o acesso com Google."
-            pendingOAuthError.enqueue(errorMessage)
+            pendingOAuthError.enqueue(errorMessage.take(500))
             if (isTrustedWebPageReady()) {
                 dispatchPendingOAuthErrorIfReady()
             } else {
