@@ -34,6 +34,12 @@ Deno.serve(async (req: Request) => {
     return json({ error: "invalid_search_parameters" }, 400);
   }
 
+  const { data: withinQuota, error: quotaError } = await supabase.rpc(
+    "consume_video_lesson_search_quota",
+  );
+  if (quotaError) return json({ error: "search_quota_unavailable" }, 503);
+  if (withinQuota !== true) return json({ error: "search_rate_limited" }, 429);
+
   const searchTerms = [query, subject, board, "concurso"].filter(Boolean).join(" ");
   const url = new URL("https://www.googleapis.com/youtube/v3/search");
   url.search = new URLSearchParams({
@@ -54,12 +60,25 @@ Deno.serve(async (req: Request) => {
     return json({ error: "youtube_provider_error", provider_status: response.status }, 502);
   }
   const payload = await response.json();
-  const items = Array.isArray(payload.items) ? payload.items : [];
-  const videos = items.flatMap((item: any) => {
+  type YouTubeSearchItem = {
+    id?: { videoId?: unknown };
+    snippet?: {
+      title?: unknown;
+      channelTitle?: unknown;
+      description?: unknown;
+      publishedAt?: unknown;
+    };
+  };
+  const items: YouTubeSearchItem[] = Array.isArray(payload.items) ? payload.items : [];
+  const videos = items.flatMap((item) => {
     const videoId = item?.id?.videoId;
     const snippet = item?.snippet;
     if (typeof videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return [];
-    if (!snippet || typeof snippet.title !== "string" || typeof snippet.channelTitle !== "string") return [];
+    if (
+      !snippet ||
+      typeof snippet.title !== "string" ||
+      typeof snippet.channelTitle !== "string"
+    ) return [];
     return [{
       videoId,
       title: snippet.title.slice(0, 180),
