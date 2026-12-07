@@ -24,7 +24,8 @@ class YouTubeEmbedNavigationPolicyTest {
 
     @Test
     fun allowsKnownYouTubePlayerAndMediaSubframeHosts() {
-        val allowedUrls = listOf(
+        val allowedUrls =
+            listOf(
             "https://www.youtube.com/s/player/example/base.js",
             "https://www.youtube-nocookie.com/embed/jotiPMGFOqo",
             "https://rr.googlevideo.com/videoplayback",
@@ -47,7 +48,8 @@ class YouTubeEmbedNavigationPolicyTest {
 
     @Test
     fun blocksUntrustedSubframeHostsAndLookalikeDomains() {
-        val blockedUrls = listOf(
+        val blockedUrls =
+            listOf(
             "https://example.com/player.html",
             "https://youtube.com.evil.example/player.js",
             "https://notyoutube.com/player.js",
@@ -96,7 +98,8 @@ class YouTubeEmbedNavigationPolicyTest {
 
     @Test
     fun rejectsUnsafeMainFrameEmbedUrlShapes() {
-        val blockedUrls = listOf(
+        val blockedUrls =
+            listOf(
             "http://www.youtube-nocookie.com/embed/jotiPMGFOqo",
             "https://youtube-nocookie.com/embed/jotiPMGFOqo",
             "https://www.youtube.com/embed/jotiPMGFOqo",
