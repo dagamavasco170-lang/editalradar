@@ -299,10 +299,10 @@ with verified_explanations as (
 update public.study_question_answers as answers
 set explanation = verified_explanations.explanation
 from public.study_questions as questions
-    inner join verified_explanations
-        on
-            questions.source_question_number
-            = verified_explanations.question_number
+inner join verified_explanations
+    on
+        questions.source_question_number
+        = verified_explanations.question_number
 where
     answers.question_id = questions.id
     and lower(answers.answer) = verified_explanations.expected_answer
@@ -316,7 +316,7 @@ where
     and questions.published = false
     and questions.review_status = 'manual_review'
     and answers.explanation ilike
-        'Gabarito definitivo publicado pela banca organizadora.%';
+    'Gabarito definitivo publicado pela banca organizadora.%';
 
 
 -- Publish only the reviewed subset whose PDF, answer key, image,
@@ -327,7 +327,7 @@ set
     published = true,
     reviewed_at = now()
 where
-    questions.source_question_number = any (
+    questions.source_question_number = any(
         array[
             1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
             16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
@@ -350,55 +350,55 @@ where
         select 1
         from storage.objects as images
         where
-        images.bucket_id = 'official-exam-question-images'
-        and images.name = questions.source_page_image_path
+            images.bucket_id = 'official-exam-question-images'
+            and images.name = questions.source_page_image_path
     )
     and exists (
         select 1
         from public.study_question_answers as answers
         where
-        answers.question_id = questions.id
-        and lower(answers.answer) = case questions.source_question_number
-            when 1 then 'd'
-            when 2 then 'b'
-            when 4 then 'e'
-            when 6 then 'b'
-            when 7 then 'd'
-            when 8 then 'e'
-            when 10 then 'a'
-            when 11 then 'd'
-            when 14 then 'd'
-            when 15 then 'b'
-            when 16 then 'b'
-            when 17 then 'c'
-            when 18 then 'a'
-            when 19 then 'c'
-            when 20 then 'a'
-            when 22 then 'e'
-            when 23 then 'c'
-            when 24 then 'e'
-            when 26 then 'd'
-            when 27 then 'c'
-            when 28 then 'b'
-            when 29 then 'a'
-            when 31 then 'a'
-            when 33 then 'd'
-            when 34 then 'e'
-            when 35 then 'd'
-            when 37 then 'd'
-            when 38 then 'b'
-            when 39 then 'b'
-            when 40 then 'e'
-        end
-        and answers.explanation not ilike
-            'Gabarito definitivo publicado pela banca organizadora.%'
+            answers.question_id = questions.id
+            and lower(answers.answer) = case questions.source_question_number
+                when 1 then 'd'
+                when 2 then 'b'
+                when 4 then 'e'
+                when 6 then 'b'
+                when 7 then 'd'
+                when 8 then 'e'
+                when 10 then 'a'
+                when 11 then 'd'
+                when 14 then 'd'
+                when 15 then 'b'
+                when 16 then 'b'
+                when 17 then 'c'
+                when 18 then 'a'
+                when 19 then 'c'
+                when 20 then 'a'
+                when 22 then 'e'
+                when 23 then 'c'
+                when 24 then 'e'
+                when 26 then 'd'
+                when 27 then 'c'
+                when 28 then 'b'
+                when 29 then 'a'
+                when 31 then 'a'
+                when 33 then 'd'
+                when 34 then 'e'
+                when 35 then 'd'
+                when 37 then 'd'
+                when 38 then 'b'
+                when 39 then 'b'
+                when 40 then 'e'
+            end
+            and answers.explanation not ilike
+                'Gabarito definitivo publicado pela banca organizadora.%'
     )
     and not exists (
         select 1
         from public.study_questions as duplicate
         where
-        duplicate.source_fingerprint = questions.source_fingerprint
-        and duplicate.id <> questions.id
+            duplicate.source_fingerprint = questions.source_fingerprint
+            and duplicate.id <> questions.id
     );
 
 
