@@ -15,6 +15,8 @@ on:
       - "android/gradlew"
       - "android/gradlew.bat"
       - ".github/workflows/android-release.yml"
+      - "scripts/platform-resilience.node-test.mjs"
+      - "scripts/android-release-automation.node-test.mjs"
   pull_request:
     branches: [main]
     paths:
@@ -27,6 +29,8 @@ on:
       - "android/gradlew"
       - "android/gradlew.bat"
       - ".github/workflows/android-release.yml"
+      - "scripts/platform-resilience.node-test.mjs"
+      - "scripts/android-release-automation.node-test.mjs"
   workflow_dispatch:
     inputs:
       publish_release:
