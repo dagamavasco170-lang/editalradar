@@ -458,17 +458,21 @@ fun NativeStudyVideoLessonsScreen(
 
 @Suppress("ktlint:standard:function-naming")
 @Composable
+private class YouTubeWebViewHolder {
+    var webView: WebView? = null
+}
+
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
-    val webViewState = remember(lesson.videoId) { mutableStateOf<WebView?>(null) }
-    if (webViewState.value == null) {
+    val webViewHolder = remember(lesson.videoId) { YouTubeWebViewHolder() }
+    if (webViewHolder.webView == null) {
         val createdWebView = WebView(context)
         createdWebView.getSettings().setAllowContentAccess(false)
-        webViewState.value = createdWebView
+        webViewHolder.webView = createdWebView
     }
-    val webView = requireNotNull(webViewState.value)
+    val webView = requireNotNull(webViewHolder.webView)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
