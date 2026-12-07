@@ -3,7 +3,7 @@
 -- when the source PDF is present, assert the exact post-migration scope.
 begin;
 
-select plan(7);
+select plan(8);
 
 select ok(
     not exists (
@@ -73,11 +73,10 @@ select ok(
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
             )
-            and questions.published = true
             and answers.explanation ilike
                 'Gabarito definitivo publicado pela banca organizadora.%'
     ),
-    'published batch has no generic answer-key placeholder explanations'
+    'the selected batch has no generic answer-key placeholder explanations'
 );
 
 select ok(
@@ -94,7 +93,6 @@ select ok(
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
             )
-            and questions.published = true
             and (
                 questions.source_fingerprint is null
                 or questions.source_page is null
@@ -109,7 +107,7 @@ select ok(
                 )
             )
     ),
-    'every published question retains its source page and image evidence'
+    'every selected question retains its source page and image evidence'
 );
 
 select ok(
@@ -128,7 +126,6 @@ select ok(
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
             )
-            and questions.published = true
             and lower(answers.answer) <> case
                 questions.source_question_number
                 when 1 then 'd'
@@ -163,7 +160,7 @@ select ok(
                 when 40 then 'e'
             end
     ),
-    'published answers match the definitive key used by the migration'
+    'selected answer keys match the definitive key used by the migration'
 );
 
 
@@ -207,5 +204,26 @@ select ok(
     ),
     'all 100 PCPR Tipo 1 rows remain unpublished and in manual review pending human approval'
 );
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions as questions
+        inner join public.study_question_answers as answers
+            on answers.question_id = questions.id
+        where questions.source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and questions.source_document_sha256 =
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and questions.source_question_number = 1
+            and (
+                answers.explanation not like '%funciona e apresenta sinais%'
+                or answers.explanation not like '%Em seguida, a lista de dicas%'
+            )
+    ),
+    'rendered explanation fragments preserve word boundaries and spaces'
+);
+
 select finish();
 rollback;
