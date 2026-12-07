@@ -7,7 +7,6 @@ from public.study_questions;
 
 create temporary table _pcpr_initial_answer_snapshot as
 select
-    id,
     question_id,
     to_jsonb(study_question_answers) as row_data
 from public.study_question_answers;
@@ -382,8 +381,8 @@ begin
         select 1
         from _pcpr_initial_answer_snapshot as prior_snapshot
         left join public.study_question_answers as current_row
-          on current_row.id = prior_snapshot.id
-        where current_row.id is null
+          on current_row.question_id = prior_snapshot.question_id
+        where current_row.question_id is null
            or (prior_snapshot.row_data - 'explanation')
               is distinct from (to_jsonb(current_row) - 'explanation')
     ) then
@@ -397,7 +396,7 @@ begin
         inner join public.study_questions as questions
           on questions.id = (prior_snapshot.row_data ->> 'question_id')::bigint
         inner join public.study_question_answers as current_row
-          on current_row.id = prior_snapshot.id
+          on current_row.question_id = prior_snapshot.question_id
         where not (
             questions.source_url =
                 'https://conhecimento.fgv.br/sites/default/files/concursos/'
@@ -423,7 +422,7 @@ begin
     inner join public.study_questions as questions
       on questions.id = (prior_snapshot.row_data ->> 'question_id')::bigint
     inner join public.study_question_answers as current_row
-      on current_row.id = prior_snapshot.id
+      on current_row.question_id = prior_snapshot.question_id
     where questions.source_url =
         'https://conhecimento.fgv.br/sites/default/files/concursos/'
         || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
