@@ -93,7 +93,8 @@ select throws_ok(
         where exam_name = 'ER AI fidelity policy generated'
     $sql$,
     '23514',
-    'new row for relation "study_questions" violates check constraint "study_questions_ai_generated_unpublished_check"',
+    'new row for relation "study_questions" violates check constraint '
+    '"study_questions_ai_generated_unpublished_check"',
     'unpublished AI candidates cannot be promoted directly'
 );
 
