@@ -47,20 +47,24 @@ create index if not exists video_lesson_progress_user_recent_idx
 on public.video_lesson_progress (user_id, last_opened_at desc nulls last);
 
 alter table public.video_lesson_progress enable row level security;
-drop policy if exists video_lesson_progress_select_own on public.video_lesson_progress;
+drop policy if exists video_lesson_progress_select_own
+on public.video_lesson_progress;
 create policy video_lesson_progress_select_own
 on public.video_lesson_progress for select to authenticated
 using ((select auth.uid()) = user_id);
-drop policy if exists video_lesson_progress_insert_own on public.video_lesson_progress;
+drop policy if exists video_lesson_progress_insert_own
+on public.video_lesson_progress;
 create policy video_lesson_progress_insert_own
 on public.video_lesson_progress for insert to authenticated
 with check ((select auth.uid()) = user_id);
-drop policy if exists video_lesson_progress_update_own on public.video_lesson_progress;
+drop policy if exists video_lesson_progress_update_own
+on public.video_lesson_progress;
 create policy video_lesson_progress_update_own
 on public.video_lesson_progress for update to authenticated
 using ((select auth.uid()) = user_id)
 with check ((select auth.uid()) = user_id);
-drop policy if exists video_lesson_progress_delete_own on public.video_lesson_progress;
+drop policy if exists video_lesson_progress_delete_own
+on public.video_lesson_progress;
 create policy video_lesson_progress_delete_own
 on public.video_lesson_progress for delete to authenticated
 using ((select auth.uid()) = user_id);
