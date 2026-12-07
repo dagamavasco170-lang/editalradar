@@ -400,7 +400,11 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
 
 private fun youtubeEmbedHtml(videoId: String, title: String): String {
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
-    val safeTitle = title.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
+    val safeTitle =
+        title
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
     return """
         <!doctype html>
         <html>
