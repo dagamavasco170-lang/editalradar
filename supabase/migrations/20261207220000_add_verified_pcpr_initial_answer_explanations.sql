@@ -123,6 +123,64 @@ with verified_explanations as (
                 || 'vitórias” dirige uma orientação diretamente ao leitor,'
                 || 'enquanto a apresentação visual organiza e destaca os'
                 || 'apelos da mensagem.'
+            ),
+            (
+                22,
+                'A personagem é construída por referências reconhecíveis a'
+                || 'outros textos: o Espírito Santo, associado à ideia de tudo'
+                || 'ver e saber, e o Lobo Mau, retomado pela descrição dos'
+                || 'olhos, ouvidos e boca grandes. O diálogo com essas figuras'
+                || 'de outras narrativas caracteriza a intertextualidade.'
+            ),
+            (
+                23,
+                'O texto apresenta a escassez de órgãos e mostra que a'
+                || 'distribuição não pode depender livremente do mecanismo de'
+                || 'preços, pois há limites éticos e legais. A pergunta final'
+                || 'formula justamente o problema de alocar um recurso escasso'
+                || 'buscando eficiência sem ignorar esses limites.'
+            ),
+            (
+                24,
+                'A personificação do tédio como “velho amigo” e a medida'
+                || 'inusitada em “banhos” transformam a espera da viagem em'
+                || 'lembrança afetiva e bem-humorada. A cena é narrada a'
+                || 'partir da experiência das crianças, para quem a resposta'
+                || 'do pai torna o tempo mais concreto e divertido.'
+            ),
+            (
+                26,
+                'Se seis equipamentos concluem o lote em oito horas, o'
+                || 'trabalho total equivale a 48 equipamento-horas. Nas duas'
+                || 'primeiras horas, os seis realizam 12 equipamento-horas;'
+                || 'restam 36. Com quatro equipamentos, são necessárias mais'
+                || 'nove horas. Somando as duas horas iniciais, o total é 11'
+                || 'horas.'
+            ),
+            (
+                27,
+                'Sem restrição, as cinco pessoas podem formar 5! = 120'
+                || 'filas. Quando Ana e Bruno ficam juntos, eles formam um'
+                || 'bloco: há 4! maneiras de ordenar o bloco e os outros três'
+                || 'candidatos, e duas ordens internas para o par, totalizando'
+                || '48. Logo, sem ficarem consecutivos, há 120 − 48 = 72'
+                || 'filas.'
+            ),
+            (
+                28,
+                'As condições admitem três ordens: A-B-C-D-E, A-D-B-C-E e'
+                || 'A-D-E-B-C. Em todas, A aparece antes de B e E, C vem'
+                || 'imediatamente após B, D não ocupa uma extremidade e E'
+                || 'aparece depois de D. Portanto, são três possibilidades.'
+            ),
+            (
+                29,
+                'A proposição tem a forma “Se P, então Q”, em que P é'
+                || '“Carlos não estava de plantão ou a viatura estava em'
+                || 'manutenção” e Q é “a operação foi adiada”. A'
+                || 'contrapositiva é “Se não Q, então não P”: se a operação'
+                || 'não foi adiada, Carlos estava de plantão e a viatura não'
+                || 'estava em manutenção.'
             )
     ) as explanation_values(question_number, explanation)
 )
