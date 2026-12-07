@@ -300,16 +300,17 @@ update public.study_question_answers as answers
 set explanation = verified_explanations.explanation
 from public.study_questions as questions
     inner join verified_explanations
-        on questions.source_question_number
+        on
+            questions.source_question_number
             = verified_explanations.question_number
 where
     answers.question_id = questions.id
     and lower(answers.answer) = verified_explanations.expected_answer
     and questions.source_url
-        = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
-        || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+    = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
+    || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
     and questions.source_document_sha256
-        = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+    = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
     and questions.origin = 'exam_import'
     and questions.license_status = 'official_publication'
     and questions.published = false
