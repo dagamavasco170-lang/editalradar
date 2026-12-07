@@ -34,9 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
 import android.graphics.Color as AndroidColor
+import kotlinx.coroutines.launch
 
 private data class NativeStudyVideoLesson(
     val id: String,
@@ -113,6 +116,7 @@ private val nativeStudyVideoLessons =
 @Composable
 fun NativeStudyVideoLessonsScreen(
     userId: String?,
+    repository: StudyVideoLessonsRepository? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -133,8 +137,42 @@ fun NativeStudyVideoLessonsScreen(
             preferences.getStringSet(progressKey, mutableSetOf()).orEmpty().toSet(),
         )
     }
+    var lessons by remember { mutableStateOf(nativeStudyVideoLessons) }
     var selectedSubject by remember { mutableStateOf("Todas") }
     var searchQuery by remember { mutableStateOf("") }
+    var isLoadingCatalog by remember { mutableStateOf(repository != null) }
+    var isSearching by remember { mutableStateOf(false) }
+    var remoteError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(repository, userId) {
+        if (repository == null) return@LaunchedEffect
+        isLoadingCatalog = true
+        runCatching { repository.getLessons() }
+            .onSuccess { remoteLessons ->
+                if (remoteLessons.isNotEmpty()) {
+                    lessons = remoteLessons.map { lesson ->
+                        NativeStudyVideoLesson(
+                            id = lesson.id,
+                            title = lesson.title,
+                            subject = lesson.subject,
+                            topic = lesson.topic,
+                            channel = lesson.channel,
+                            videoId = lesson.videoId,
+                        )
+                    }
+                }
+            }
+            .onFailure { remoteError = it.message ?: "Não foi possível carregar o catálogo." }
+        runCatching { repository.getProgress() }
+            .onSuccess { progress ->
+                watchedIds = progress.filter { it.watched }.map { it.videoId }.toSet()
+            }
+            .onFailure {
+                remoteError = it.message ?: "Não foi possível sincronizar o progresso."
+            }
+        isLoadingCatalog = false
+    }
     val lastLessonKey = "last:$progressKey"
     var lastLessonId by remember(progressKey) {
         mutableStateOf(preferences.getString(lastLessonKey, null))
@@ -142,13 +180,13 @@ fun NativeStudyVideoLessonsScreen(
     var selectedLessonId by remember(progressKey) { mutableStateOf<String?>(null) }
 
     val subjects =
-        listOf("Todas") + nativeStudyVideoLessons.map { it.subject }.distinct()
+        listOf("Todas") + lessons.map { it.subject }.distinct()
     val selectedLesson =
-        nativeStudyVideoLessons.firstOrNull { it.id == selectedLessonId }
-    val lastLesson = nativeStudyVideoLessons.firstOrNull { it.id == lastLessonId }
+        lessons.firstOrNull { it.id == selectedLessonId }
+    val lastLesson = lessons.firstOrNull { it.id == lastLessonId }
     val normalizedSearch = searchQuery.trim()
     val filteredLessons =
-        nativeStudyVideoLessons.filter { lesson ->
+        lessons.filter { lesson ->
             val matchesSubject =
                 selectedSubject == "Todas" || lesson.subject == selectedSubject
             val searchable =
@@ -166,6 +204,13 @@ fun NativeStudyVideoLessonsScreen(
         if (!updated.add(lessonId)) updated.remove(lessonId)
         watchedIds = updated
         preferences.edit().putStringSet(progressKey, updated.toMutableSet()).apply()
+        coroutineScope.launch {
+            val videoId = lessons.firstOrNull { it.id == lessonId }?.videoId
+            if (videoId != null) {
+                runCatching { repository?.saveProgress(videoId, watched = lessonId in updated) }
+                    .onFailure { remoteError = it.message ?: "O progresso será mantido neste dispositivo." }
+            }
+        }
     }
 
     Column(
@@ -199,7 +244,7 @@ fun NativeStudyVideoLessonsScreen(
         }
 
         Text(
-            text = "${watchedIds.size} de ${nativeStudyVideoLessons.size} aulas concluídas",
+            text = "${watchedIds.size} de ${lessons.size} aulas concluídas",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -289,6 +334,44 @@ fun NativeStudyVideoLessonsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
+                    if (repository != null) {
+                        Button(
+                            onClick = {
+                                coroutineScope.launch {
+                                    isSearching = true
+                                    runCatching { repository.searchLessons(searchQuery) }
+                                        .onSuccess { results ->
+                                            val mapped = results.map { lesson ->
+                                                NativeStudyVideoLesson(
+                                                    id = lesson.id,
+                                                    title = lesson.title,
+                                                    subject = lesson.subject,
+                                                    topic = lesson.topic,
+                                                    channel = lesson.channel,
+                                                    videoId = lesson.videoId,
+                                                )
+                                            }
+                                            lessons = (lessons + mapped).distinctBy { it.videoId }
+                                            remoteError = null
+                                        }
+                                        .onFailure { remoteError = it.message ?: "Busca indisponível." }
+                                    isSearching = false
+                                }
+                            },
+                            enabled = !isSearching && searchQuery.trim().length >= 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (isSearching) "Buscando..." else "Buscar mais aulas")
+                        }
+                    }
+                    if (isLoadingCatalog) Text("Carregando catálogo...")
+                    remoteError?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -312,6 +395,10 @@ fun NativeStudyVideoLessonsScreen(
                                 selectedLessonId = lesson.id
                                 lastLessonId = lesson.id
                                 preferences.edit().putString(lastLessonKey, lesson.id).apply()
+                                coroutineScope.launch {
+                                    runCatching { repository?.saveProgress(lesson.videoId, opened = true) }
+                                        .onFailure { remoteError = it.message ?: "A abertura não foi sincronizada." }
+                                }
                             },
                     colors =
                         CardDefaults.cardColors(
