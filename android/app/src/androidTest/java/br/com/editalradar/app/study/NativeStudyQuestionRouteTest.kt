@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +46,7 @@ class NativeStudyQuestionRouteTest {
         composeRule.runOnIdle { gate.complete(sampleQuestion()) }
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Página original da prova").assertExists()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("a. Alternativa A"))
         composeRule.onNodeWithText("a. Alternativa A").performClick()
         composeRule.onNodeWithText("Responder").performClick()
@@ -359,5 +361,6 @@ private fun sampleQuestion() =
                 questionNumber = 4,
                 fingerprint = null,
                 originalPageImagePath = null,
+                originalPageImageUrl = "https://example.org/signed-page.jpg",
             ),
     )
