@@ -45,10 +45,6 @@ jobs:
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           fi
           npm ci --no-audit --no-fund
-      - name: Inspecionar formatação do teste de videoaulas
-        run: |
-          npx --yes prettier@3.5.3 --write scripts/video-lessons.node-test.mjs
-          git diff -- scripts/video-lessons.node-test.mjs
       - name: Executar testes
         run: npm test
       - name: Testar monitoramento de fontes
