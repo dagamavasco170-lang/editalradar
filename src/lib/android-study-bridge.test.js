@@ -309,4 +309,101 @@ describe("ponte Android para operações de estudo", () => {
     expect(responseData).not.toHaveProperty("source_page_image_url");
     bridge.cleanup();
   });
+
+  it("carrega somente aulas publicadas do catálogo persistente", async () => {
+    const rows = [{
+      id: "lesson-1",
+      title: "Direito Constitucional",
+      subject: "Constitucional",
+      topic: "Controle",
+      channel: "Canal oficial",
+      video_id: "abcdefghijk",
+      description: "Aula",
+    }];
+    const order = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const orderSubject = vi.fn(() => ({ order }));
+    const eq = vi.fn(() => ({ order: orderSubject }));
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    const bridge = setup({ from, rpc: vi.fn() });
+
+    await bridge.dispatch({
+      requestId: "video-catalog",
+      action: "get_video_lessons",
+      payload: {},
+    });
+
+    expect(from).toHaveBeenCalledWith("video_lessons");
+    expect(eq).toHaveBeenCalledWith("published", true);
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data.lessons).toMatchObject([
+      { id: "lesson-1", videoId: "abcdefghijk" },
+    ]);
+    bridge.cleanup();
+  });
+
+  it("carrega progresso somente para o usuário autenticado", async () => {
+    const order = vi.fn().mockResolvedValue({
+      data: [{ video_id: "abcdefghijk", completed_at: "2026-12-07T00:00:00Z", last_position_seconds: 25 }],
+      error: null,
+    });
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    const auth = { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "auth-user" } }, error: null }) };
+    const bridge = setup({ from, rpc: vi.fn(), auth });
+    await bridge.dispatch({
+      requestId: "video-progress",
+      action: "load_video_lesson_progress",
+      payload: {},
+    });
+    expect(eq).toHaveBeenCalledWith("user_id", "auth-user");
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data.progress).toMatchObject([
+      { videoId: "abcdefghijk", watched: true, lastPositionSeconds: 25 },
+    ]);
+    bridge.cleanup();
+  });
+
+  it("salva progresso com user_id derivado da sessão e valida o ID do vídeo", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ upsert }));
+    const auth = { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "auth-user" } }, error: null }) };
+    const bridge = setup({ from, rpc: vi.fn(), auth });
+    await bridge.dispatch({
+      requestId: "video-save",
+      action: "save_video_lesson_progress",
+      payload: { videoId: "abcdefghijk", watched: true, opened: true, lastPositionSeconds: 42 },
+    });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: "auth-user",
+        video_id: "abcdefghijk",
+        last_position_seconds: 42,
+      }),
+      { onConflict: "user_id,video_id" },
+    );
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data).toEqual({ saved: true });
+    bridge.cleanup();
+  });
+
+  it("encaminha busca dinâmica pela Edge Function autenticada", async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      data: { videos: [{ videoId: "abcdefghijk", title: "Aula", channel: "Canal" }] },
+      error: null,
+    });
+    const auth = { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "auth-user" } }, error: null }) };
+    const bridge = setup({ from: vi.fn(), rpc: vi.fn(), auth, functions: { invoke } });
+    await bridge.dispatch({
+      requestId: "video-search",
+      action: "search_video_lessons",
+      payload: { query: "controle de constitucionalidade" },
+    });
+    expect(invoke).toHaveBeenCalledWith("search-video-lessons", {
+      body: { query: "controle de constitucionalidade", subject: "", board: "" },
+    });
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data.videos).toMatchObject([
+      { videoId: "abcdefghijk", title: "Aula" },
+    ]);
+    bridge.cleanup();
+  });
+
 });
