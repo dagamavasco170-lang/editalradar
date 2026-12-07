@@ -797,6 +797,8 @@ class MainActivity : ComponentActivity() {
 
         val replacement = runCatching {
             WebView(this).apply {
+                // Fail closed at the creation site; renderer recovery creates a fresh WebView.
+                settings.setAllowContentAccess(false)
                 contentDescription = "Conteúdo do EditalRadar"
                 setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
             }
