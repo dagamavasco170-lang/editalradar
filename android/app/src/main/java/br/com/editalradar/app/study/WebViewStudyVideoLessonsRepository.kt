@@ -20,7 +20,7 @@ data class NativeVideoLessonProgress(
     val videoId: String,
     val watched: Boolean,
     val lastOpenedAt: String? = null,
-    val lastPositionSeconds: Int? = null,
+    val lastPositionSeconds: Int = 0,
 )
 
 interface StudyVideoLessonsRepository {
@@ -32,7 +32,7 @@ interface StudyVideoLessonsRepository {
         videoId: String,
         watched: Boolean? = null,
         opened: Boolean = false,
-        lastPositionSeconds: Int = 0,
+        lastPositionSeconds: Int? = null,
     )
 
     suspend fun searchLessons(
