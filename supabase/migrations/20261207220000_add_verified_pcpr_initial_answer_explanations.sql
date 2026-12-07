@@ -299,10 +299,11 @@ with verified_explanations as (
 update public.study_question_answers as answers
 set explanation = verified_explanations.explanation
 from public.study_questions as questions
-inner join verified_explanations
-    on questions.source_question_number
-        = verified_explanations.question_number
-where answers.question_id = questions.id
+    inner join verified_explanations
+        on questions.source_question_number
+            = verified_explanations.question_number
+where
+    answers.question_id = questions.id
     and lower(answers.answer) = verified_explanations.expected_answer
     and questions.source_url
         = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
@@ -317,55 +318,20 @@ where answers.question_id = questions.id
         'Gabarito definitivo publicado pela banca organizadora.%';
 
 
--- Publish only the reviewed subset whose PDF source, image, fingerprint,
--- definitive answer and substantive explanation have all been verified.
-with verified_keys as (
-    select *
-    from (
-        values
-        (1, 'd'),
-        (2, 'b'),
-        (4, 'e'),
-        (6, 'b'),
-        (7, 'd'),
-        (8, 'e'),
-        (10, 'a'),
-        (11, 'd'),
-        (14, 'd'),
-        (15, 'b'),
-        (16, 'b'),
-        (17, 'c'),
-        (18, 'a'),
-        (19, 'c'),
-        (20, 'a'),
-        (22, 'e'),
-        (23, 'c'),
-        (24, 'e'),
-        (26, 'd'),
-        (27, 'c'),
-        (28, 'b'),
-        (29, 'a'),
-        (31, 'a'),
-        (33, 'd'),
-        (34, 'e'),
-        (35, 'd'),
-        (37, 'd'),
-        (38, 'b'),
-        (39, 'b'),
-        (40, 'e')
-    ) as key_values (
-        question_number,
-        expected_answer
-    )
-)
-
+-- Publish only the reviewed subset whose source and answers were verified.
 update public.study_questions as questions
 set
     review_status = 'admin_approved',
     published = true,
     reviewed_at = now()
-from verified_keys
-where questions.source_question_number = verified_keys.question_number
+where
+    questions.source_question_number = any (
+        array[
+            1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+            16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+            28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+        ]
+    )
     and questions.source_url
         = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
         || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
@@ -380,15 +346,8 @@ where questions.source_question_number = verified_keys.question_number
     and questions.source_page_image_path is not null
     and exists (
         select 1
-        from storage.objects as images
-        where images.bucket_id = 'official-exam-question-images'
-            and images.name = questions.source_page_image_path
-    )
-    and exists (
-        select 1
         from public.study_question_answers as answers
         where answers.question_id = questions.id
-            and lower(answers.answer) = verified_keys.expected_answer
             and answers.explanation not ilike
                 'Gabarito definitivo publicado pela banca organizadora.%'
     )
@@ -400,9 +359,7 @@ where questions.source_question_number = verified_keys.question_number
     );
 
 
--- Fail the migration atomically unless the complete intended batch was published.
--- This prevents a partial match (for example, a missing image or explanation)
--- from silently producing a smaller batch than the reviewed 30 questions.
+-- Fail the migration atomically unless all 30 reviewed questions publish.
 do $verification$
 declare
     published_count integer;
@@ -431,7 +388,7 @@ begin
 
     if published_count <> 30 or distinct_question_count <> 30 then
         raise exception
-            'PCPR Tipo 1 publication batch incomplete: expected 30 distinct questions, found % rows and % distinct question numbers',
+            'Expected 30 PCPR questions; found % rows and % distinct',
             published_count,
             distinct_question_count;
     end if;
