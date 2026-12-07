@@ -26,6 +26,7 @@ function setup(authClient) {
     postMessage,
     dispatch: async (detail) =>
       listeners.get("editalradar:native-study-request")?.({ detail }),
+    addListener: (name, callback) => listeners.set(name, callback),
     dispatchEvent,
   };
 }
@@ -123,8 +124,11 @@ describe("ponte Android para operações de estudo", () => {
     bridge.cleanup();
   });
 
-  it("encaminha a resposta corrigida ao histórico da área de estudos sem acessar o gabarito", async () => {
+  it("encaminha a resposta corrigida e exige confirmação da área de estudos", async () => {
     const bridge = setup({ from: vi.fn(), rpc: vi.fn() });
+    bridge.addListener("editalradar:native-study-progress", (event) => {
+      event.detail.acknowledged = true;
+    });
     await bridge.dispatch({
       requestId: "request-progress",
       action: "record_answer_progress",
@@ -139,19 +143,41 @@ describe("ponte Android para operações de estudo", () => {
     expect(bridge.dispatchEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "editalradar:native-study-progress",
-        detail: {
+        detail: expect.objectContaining({
           questionId: 42,
           selectedOptionId: "b",
           correct: true,
           attemptId,
           origin: "exam_import",
-        },
+          acknowledged: true,
+        }),
       }),
     );
     expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
       requestId: "request-progress",
       ok: true,
-      data: { accepted: true },
+      data: { accepted: true, persistence: "local_state" },
+    });
+    bridge.cleanup();
+  });
+
+  it("não confirma o histórico quando nenhum listener da área de estudos o recebe", async () => {
+    const bridge = setup({ from: vi.fn(), rpc: vi.fn() });
+    await bridge.dispatch({
+      requestId: "request-progress-unhandled",
+      action: "record_answer_progress",
+      payload: {
+        questionId: 42,
+        selectedOptionId: "b",
+        correct: true,
+        attemptId,
+        origin: "exam_import",
+      },
+    });
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
+      requestId: "request-progress-unhandled",
+      ok: false,
+      error: "A área de estudos não confirmou o registro do histórico.",
     });
     bridge.cleanup();
   });

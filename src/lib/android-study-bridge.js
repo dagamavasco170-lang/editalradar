@@ -169,12 +169,25 @@ function recordAnswerProgress(payload, windowObject) {
   if (!["exam_import", "ai_generated", "licensed"].includes(origin)) {
     throw new Error("Origem da questão inválida.");
   }
+  const progressDetail = {
+    questionId,
+    selectedOptionId,
+    correct,
+    attemptId,
+    origin,
+    acknowledged: false,
+  };
   windowObject.dispatchEvent(
     new windowObject.CustomEvent("editalradar:native-study-progress", {
-      detail: { questionId, selectedOptionId, correct, attemptId, origin },
+      detail: progressDetail,
     }),
   );
-  return { accepted: true };
+  if (progressDetail.acknowledged !== true) {
+    throw new Error("A área de estudos não confirmou o registro do histórico.");
+  }
+  // This acknowledges acceptance by the WebView-owned local progress state.
+  // Cloud synchronization is asynchronous and has its own visible status.
+  return { accepted: true, persistence: "local_state" };
 }
 
 async function checkAnswer(authClient, payload) {

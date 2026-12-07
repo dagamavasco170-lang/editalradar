@@ -907,6 +907,9 @@ export default function StudyArea({
           },
         };
       });
+      // The native caller may acknowledge only after this listener accepts the
+      // validated event. This is not a claim that the cloud sync has completed.
+      detail.acknowledged = true;
     };
     window.addEventListener(
       "editalradar:native-study-progress",

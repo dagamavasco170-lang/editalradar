@@ -27,7 +27,10 @@ interface StudyQuestionRepository {
         attemptId: String,
     ): StudyAnswerCheckResult
 
-    /** Sends a successful native answer to the existing WebView-owned progress store. */
+    /**
+     * Registers a successful native answer in the WebView-owned local progress state.
+     * The acknowledgement does not mean the asynchronous Supabase sync has completed.
+     */
     suspend fun recordAnswerProgress(
         questionId: Long,
         selectedOptionId: String,
