@@ -12,20 +12,18 @@ export default function VideoLessonsPanel({ userId }) {
   const [progress, setProgress] = useState(() =>
     loadVideoLessonProgress(userId),
   );
-  const [activeVideoId, setActiveVideoId] = useState(
-    () => loadVideoLessonProgress(userId).lastVideoId,
-  );
+  const [activeVideoId, setActiveVideoId] = useState(null);
 
   useEffect(() => {
     const next = loadVideoLessonProgress(userId);
     setProgress(next);
-    setActiveVideoId(next.lastVideoId);
+    setActiveVideoId(null);
   }, [userId]);
 
   useEffect(() => {
     saveVideoLessonProgress(userId, {
       ...progress,
-      lastVideoId: activeVideoId,
+      lastVideoId: activeVideoId || progress.lastVideoId,
     });
   }, [userId, progress.watched, activeVideoId]);
 
@@ -45,6 +43,8 @@ export default function VideoLessonsPanel({ userId }) {
   }, [subject, search]);
   const activeVideo =
     videoLessons.find((video) => video.id === activeVideoId) || null;
+  const lastVideo =
+    videoLessons.find((video) => video.id === progress.lastVideoId) || null;
   const watchedCount = progress.watched.length;
 
   const markWatched = (videoId) => {
@@ -124,6 +124,15 @@ export default function VideoLessonsPanel({ userId }) {
         <div className="video-lessons-empty">
           <strong>Escolha uma aula para começar</strong>
           <span>O vídeo será carregado aqui dentro da área de estudos.</span>
+          {lastVideo && (
+            <button
+              type="button"
+              className="video-lesson-select"
+              onClick={() => setActiveVideoId(lastVideo.id)}
+            >
+              Continuar última aula: {lastVideo.title}
+            </button>
+          )}
         </div>
       )}
 
