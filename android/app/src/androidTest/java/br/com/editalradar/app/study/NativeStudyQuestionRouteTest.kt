@@ -62,6 +62,42 @@ class NativeStudyQuestionRouteTest {
     }
 
     @Test
+    fun failedProgressWriteCanRetryWithoutCheckingAnswerAgain() {
+        val repository =
+            FakeStudyQuestionRepository(
+                progressResult = { calls ->
+                    if (calls == 1) {
+                        throw IllegalStateException("Falha temporária ao salvar histórico.")
+                    }
+                },
+            )
+
+        composeRule.setContent {
+            NativeStudyQuestionRoute(
+                questionId = 42L,
+                repository = repository,
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
+        composeRule.onNodeWithText("a. Alternativa A").performClick()
+        composeRule.onNodeWithText("Responder").performClick()
+        composeRule.onNodeWithText("Resposta correta").assertIsDisplayed()
+        composeRule.onNodeWithText("Falha temporária ao salvar histórico.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Tentar salvar no histórico").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Tentar salvar no histórico").fetchSemanticsNodes().isEmpty()
+        }
+
+        assertEquals(1, repository.checkCalls)
+        assertEquals(2, repository.progressCalls)
+        assertEquals(listOf("server-attempt"), repository.checkedAttemptIds)
+        assertEquals("server-attempt", repository.recordedAttemptId)
+    }
+
+    @Test
     fun expiredSessionCanRecoverAndAnswerAfterRetry() {
         var loadAttempts = 0
         val repository =
@@ -243,6 +279,7 @@ class NativeStudyQuestionRouteTest {
                 replayed = false,
             )
         },
+        private val progressResult: (Int) -> Unit = {},
     ) : StudyQuestionRepository {
         var questionCalls = 0
         private var attemptCalls = 0
@@ -254,6 +291,7 @@ class NativeStudyQuestionRouteTest {
         var recordedCorrect: Boolean? = null
         var recordedOrigin: String? = null
         var recordedAttemptId: String? = null
+        var progressCalls = 0
 
         override suspend fun getQuestion(questionId: Long): StudyQuestion? {
             questionCalls += 1
@@ -283,6 +321,8 @@ class NativeStudyQuestionRouteTest {
             origin: String,
             attemptId: String,
         ) {
+            progressCalls += 1
+            progressResult(progressCalls)
             recordedQuestionId = questionId
             recordedOptionId = selectedOptionId
             recordedCorrect = correct
