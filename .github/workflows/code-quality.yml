@@ -69,6 +69,13 @@ jobs:
           fi
           npx --yes prettier@3.5.3 --check "${files[@]}"
 
+      - name: Diagnose release test formatting
+        if: failure()
+        shell: bash
+        run: |
+          npx --yes prettier@3.5.3 scripts/android-release-automation.node-test.mjs > "$RUNNER_TEMP/android-release.formatted.mjs"
+          diff -u scripts/android-release-automation.node-test.mjs "$RUNNER_TEMP/android-release.formatted.mjs" || true
+
       - name: Validate web manifests and XML formatting
         shell: bash
         run: |
