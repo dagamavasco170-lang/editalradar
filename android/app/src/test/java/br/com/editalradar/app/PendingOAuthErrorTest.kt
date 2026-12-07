@@ -1,37 +1,37 @@
 package br.com.editalradar.app
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingOAuthErrorTest {
     @Test
     fun keepsColdStartErrorPendingUntilTrustedAppIsReady() {
         val pending = PendingOAuthError()
-        pending.enqueue("Falha no login")
+        pending.enqueue()
 
-        assertNull(pending.peekIfReady(isAppReady = false))
-        assertEquals("Falha no login", pending.peekIfReady(isAppReady = true))
+        assertFalse(pending.isReady(isAppReady = false))
+        assertTrue(pending.isReady(isAppReady = true))
     }
 
     @Test
-    fun clearsOnlyTheMessageWhoseDeliveryWasConfirmed() {
+    fun clearsErrorOnlyAfterDeliveryIsConfirmed() {
         val pending = PendingOAuthError()
-        pending.enqueue("Primeiro erro")
-        pending.markDelivered("mensagem diferente")
+        pending.enqueue()
 
-        assertEquals("Primeiro erro", pending.peekIfReady(isAppReady = true))
-
-        pending.markDelivered("Primeiro erro")
-        assertNull(pending.peekIfReady(isAppReady = true))
+        assertTrue(pending.isReady(isAppReady = true))
+        pending.markDelivered()
+        assertFalse(pending.isReady(isAppReady = true))
     }
 
     @Test
-    fun keepsTheNewestCallbackError() {
+    fun repeatedCallbackErrorsRemainPendingUntilDelivered() {
         val pending = PendingOAuthError()
-        pending.enqueue("Erro anterior")
-        pending.enqueue("Erro mais recente")
+        pending.enqueue()
+        pending.enqueue()
 
-        assertEquals("Erro mais recente", pending.peekIfReady(isAppReady = true))
+        assertTrue(pending.isReady(isAppReady = true))
+        pending.markDelivered()
+        assertFalse(pending.isReady(isAppReady = true))
     }
 }
