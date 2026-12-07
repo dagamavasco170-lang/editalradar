@@ -232,4 +232,68 @@ describe("ponte Android para operações de estudo", () => {
     expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).ok).toBe(false);
     bridge.cleanup();
   });
+
+  it("emite URL assinada curta apenas para imagem oficial aprovada", async () => {
+    const hash = "a".repeat(64);
+    const imagePath = `${hash}/page-0007.jpg`;
+    const row = {
+      id: 42, prompt: "Enunciado literal", options: [{ id: "a", text: "A" }],
+      origin: "exam_import", review_status: "admin_approved",
+      source_document_sha256: hash, source_page: 7,
+      source_page_image_path: imagePath,
+    };
+    const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+    const eqPublished = vi.fn(() => ({ maybeSingle }));
+    const eqId = vi.fn(() => ({ eq: eqPublished }));
+    const select = vi.fn(() => ({ eq: eqId }));
+    const createSignedUrl = vi.fn().mockResolvedValue({
+      data: { signedUrl: "https://storage.example/signed-page.jpg" }, error: null,
+    });
+    const storageFrom = vi.fn(() => ({ createSignedUrl }));
+    const bridge = setup({
+      from: vi.fn(() => ({ select })), rpc: vi.fn(),
+      storage: { from: storageFrom },
+    });
+
+    await bridge.dispatch({
+      requestId: "request-image-approved", action: "get_question",
+      payload: { questionId: 42 },
+    });
+
+    expect(storageFrom).toHaveBeenCalledWith("official-exam-question-images");
+    expect(createSignedUrl).toHaveBeenCalledWith(imagePath, 300);
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data).toMatchObject({
+      source_page_image_url: "https://storage.example/signed-page.jpg",
+    });
+    bridge.cleanup();
+  });
+
+  it("não assina imagens pendentes nem caminhos que não correspondem ao PDF", async () => {
+    const row = {
+      id: 42, prompt: "Enunciado literal", options: [{ id: "a", text: "A" }],
+      origin: "exam_import", review_status: "manual_review",
+      source_document_sha256: "a".repeat(64), source_page: 7,
+      source_page_image_path: `${"b".repeat(64)}/page-0007.jpg`,
+    };
+    const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+    const eqPublished = vi.fn(() => ({ maybeSingle }));
+    const eqId = vi.fn(() => ({ eq: eqPublished }));
+    const select = vi.fn(() => ({ eq: eqId }));
+    const storageFrom = vi.fn();
+    const bridge = setup({
+      from: vi.fn(() => ({ select })), rpc: vi.fn(),
+      storage: { from: storageFrom },
+    });
+
+    await bridge.dispatch({
+      requestId: "request-image-pending", action: "get_question",
+      payload: { questionId: 42 },
+    });
+
+    expect(storageFrom).not.toHaveBeenCalled();
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data)
+      .not.toHaveProperty("source_page_image_url");
+    bridge.cleanup();
+  });
+
 });
