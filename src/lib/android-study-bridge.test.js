@@ -412,6 +412,29 @@ describe("ponte Android para operações de estudo", () => {
     bridge.cleanup();
   });
 
+
+  it("preserva a posição existente ao registrar apenas abertura ou conclusão", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ upsert }));
+    const auth = {
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: "auth-user" } },
+        error: null,
+      }),
+    };
+    const bridge = setup({ from, rpc: vi.fn(), auth });
+    await bridge.dispatch({
+      requestId: "video-open",
+      action: "save_video_lesson_progress",
+      payload: { videoId: "abcdefghijk", opened: true },
+    });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.not.objectContaining({ last_position_seconds: expect.anything() }),
+      { onConflict: "user_id,video_id" },
+    );
+    bridge.cleanup();
+  });
+
   it("encaminha busca dinâmica pela Edge Function autenticada", async () => {
     const invoke = vi.fn().mockResolvedValue({
       data: {
