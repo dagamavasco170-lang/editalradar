@@ -224,6 +224,11 @@ fun NativeStudyVideoLessonsScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Text(
+                            text = "A reprodução depende das permissões de incorporação do canal.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Button(
                             onClick = { toggleWatched(selectedLesson.id) },
                             modifier = Modifier.fillMaxWidth(),
