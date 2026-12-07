@@ -154,8 +154,7 @@ export default function VideoLessonsPanel({ userId }) {
       setLessons((current) => [
         ...current,
         ...result.data.filter(
-          (item) =>
-            !current.some((lesson) => lesson.videoId === item.videoId),
+          (item) => !current.some((lesson) => lesson.videoId === item.videoId),
         ),
       ]);
     } catch {

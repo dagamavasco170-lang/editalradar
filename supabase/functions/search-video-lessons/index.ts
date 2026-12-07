@@ -150,10 +150,7 @@ Deno.serve(async (req: Request) => {
   const videos = items.flatMap((item) => {
     const videoId = item?.id?.videoId;
     const snippet = item?.snippet;
-    if (
-      typeof videoId !== "string" ||
-      !/^[A-Za-z0-9_-]{11}$/.test(videoId)
-    ) {
+    if (typeof videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       return [];
     }
     if (
@@ -174,11 +171,8 @@ Deno.serve(async (req: Request) => {
             ? snippet.description.slice(0, 500)
             : "",
         publishedAt:
-          typeof snippet.publishedAt === "string"
-            ? snippet.publishedAt
-            : null,
-        thumbnailUrl:
-          "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
+          typeof snippet.publishedAt === "string" ? snippet.publishedAt : null,
+        thumbnailUrl: "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
         sourceUrl: "https://www.youtube.com/watch?v=" + videoId,
       },
     ];
