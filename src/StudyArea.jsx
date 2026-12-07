@@ -131,7 +131,9 @@ export default function StudyArea({
   const openStudySection = (section) => {
     setActiveStudySection(section);
     if (section === "videoaulas" && isAndroidApp()) {
-      sendNativeMessage("open_native_study_video_lessons", { userId: activeUserId });
+      sendNativeMessage("open_native_study_video_lessons", {
+        userId: activeUserId,
+      });
     }
     if (section === "simulados") setSimulatorVisited(true);
     if (section === "provas") setOfficialExamsVisited(true);
