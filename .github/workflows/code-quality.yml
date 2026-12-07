@@ -69,6 +69,18 @@ jobs:
           fi
           npx --yes prettier@3.5.3 --check "${files[@]}"
 
+      - name: Prepare formatted App JSX diagnostic
+        if: always()
+        run: npx --yes prettier@3.5.3 src/App.jsx > "$RUNNER_TEMP/App.jsx.formatted"
+
+      - name: Upload formatted App JSX diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oauth-app-jsx-prettier
+          path: ${{ runner.temp }}/App.jsx.formatted
+          if-no-files-found: error
+
       - name: Validate web manifests and XML formatting
         shell: bash
         run: |
