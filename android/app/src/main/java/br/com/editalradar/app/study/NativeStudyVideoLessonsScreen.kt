@@ -462,10 +462,13 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
-    val webView = remember(lesson.videoId) { WebView(context) }
-
-    // Restrict content access before configuring the player or loading its HTML.
-    webView.getSettings().setAllowContentAccess(false)
+    val webViewState = remember(lesson.videoId) { mutableStateOf<WebView?>(null) }
+    if (webViewState.value == null) {
+        val createdWebView = WebView(context)
+        createdWebView.getSettings().setAllowContentAccess(false)
+        webViewState.value = createdWebView
+    }
+    val webView = requireNotNull(webViewState.value)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
