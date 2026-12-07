@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(51);
+select plan(52);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -409,6 +409,25 @@ select ok(
       )
   ),
   'push worker and diagnostics tables grant no direct access to client roles'
+);
+
+select ok(
+  position('[GABARITO_FINAL_SHA256:' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('[GABARITO_FINAL_ANSWER:' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('suggested_answer' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) = 0
+  and position('source_document_sha256' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('proofquestionpageimagepaths' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0,
+  'remediation binds the manually confirmed answer to the official answer-key hash, validates source-PDF image paths, and preserves every page image'
 );
 
 -- Behavioral RLS/RPC checks with transaction-local fixtures. All rows roll back below.
