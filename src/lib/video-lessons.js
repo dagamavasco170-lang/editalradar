@@ -72,7 +72,7 @@ export function getYouTubeVideoId(input) {
 
   try {
     const url = new URL(input.trim());
-    const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
 
     if (host === "youtu.be") {
       const id = url.pathname.split("/").filter(Boolean)[0];
