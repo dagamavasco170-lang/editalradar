@@ -1,4 +1,4 @@
--- Replace generic key-reference placeholders with original EditalRadar explanations.
+-- Replace generic key-reference placeholders with original explanations.
 -- Scope: the exact official PCPR Tipo 1 PDF and unpublished review rows.
 with verified_explanations(question_number, explanation) as (
     values
