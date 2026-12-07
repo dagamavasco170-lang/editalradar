@@ -5,7 +5,7 @@ update public.study_exam_question_imports as imports
 set
   status = 'quarantined',
   review_notes = concat_ws(
-    E'\\n',
+    ' | ',
     nullif(imports.review_notes, ''),
     'Automatic approval revoked: official question requires source-fidelity review and explicit admin approval.'
   ),
