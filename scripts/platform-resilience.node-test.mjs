@@ -203,7 +203,7 @@ test(
     const nativeVideoIds = [
       ...nativeVideoLessonsScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g),
     ].map((match) => match[1]);
-      assert.deepEqual(nativeVideoIds, webVideoIds);
+    assert.deepEqual(nativeVideoIds, webVideoIds);
   },
 );
 
