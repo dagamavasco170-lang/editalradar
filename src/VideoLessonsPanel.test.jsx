@@ -69,9 +69,7 @@ describe("VideoLessonsPanel", () => {
 
     expect(screen.getByText("1 de 6 concluídas")).toBeTruthy();
     expect(
-      window.localStorage.getItem(
-        "er-video-lessons:student-3:v1",
-      ),
+      window.localStorage.getItem("er-video-lessons:student-3:v1"),
     ).toContain("portugues-classes-palavras");
   });
 });
