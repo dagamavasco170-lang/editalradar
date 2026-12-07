@@ -391,7 +391,7 @@ where
                 when 40 then 'e'
             end
             and answers.explanation not ilike
-                'Gabarito definitivo publicado pela banca organizadora.%'
+            'Gabarito definitivo publicado pela banca organizadora.%'
     )
     and not exists (
         select 1
