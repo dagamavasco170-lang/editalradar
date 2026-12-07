@@ -114,66 +114,85 @@ test("resumo de diagnósticos identifica chave anon sem abrir permissões públi
   assert.match(clientDiagnosticsSummary, /não libere acesso público à tabela de diagnósticos/);
 });
 
-test("Android calcula versão patch e versionCode monotônicos automaticamente", () => {
-  assert.ok(androidWorkflow.includes("Calculate Android release version automatically"));
-  assert.ok(androidWorkflow.includes("git fetch --tags --force"));
-  assert.ok(androidWorkflow.includes('"android-v*"'));
-  assert.ok(androidWorkflow.includes("version <= latest"));
-  assert.ok(androidWorkflow.includes("latest[2] + 1"));
-  assert.ok(
-    androidWorkflow.includes(
-      "version[0] * 1_000_000 + version[1] * 1_000 + version[2]"
-    )
-  );
-  assert.ok(androidWorkflow.includes("versionCode"));
-  assert.ok(androidWorkflow.includes("release_required"));
-  assert.ok(
-    androidWorkflow.includes("outputs.release_required == 'true'")
-  );
-  const releasePathFilters = [
-    ...androidWorkflow.matchAll(/^ {4}paths:\s*\n((?:^ {6}- .*\n)+)/gm)
-  ]
-    .map(match => match[1])
-    .join("\n");
-  assert.match(releasePathFilters, /android\/app\/src/);
-  assert.match(releasePathFilters, /android\/app\/build\.gradle/);
-  assert.match(releasePathFilters, /android\/gradle\.properties/);
-  assert.doesNotMatch(
-    releasePathFilters,
-    /platform-resilience|android-emulator-smoke|android\/README/
-  );
-});
+test(
+  "Android calcula versão patch e versionCode monotônicos automaticamente",
+  () => {
+    assert.ok(androidWorkflow.includes("Calculate Android release version automatically"));
+    assert.ok(androidWorkflow.includes("git fetch --tags --force"));
+    assert.ok(androidWorkflow.includes('"android-v*"'));
+    assert.ok(androidWorkflow.includes("version <= latest"));
+    assert.ok(androidWorkflow.includes("latest[2] + 1"));
+    assert.ok(
+      androidWorkflow.includes(
+        "version[0] * 1_000_000 + version[1] * 1_000 + version[2]"
+      )
+    );
+    assert.ok(androidWorkflow.includes("versionCode"));
+    assert.ok(androidWorkflow.includes("release_required"));
+    assert.ok(
+      androidWorkflow.includes("outputs.release_required == 'true'")
+    );
+    const releasePathFilters = [
+      ...androidWorkflow.matchAll(
+        /^ {4}paths:\s*\n((?:^ {6}- .*\n)+)/gm
+      ),
+    ]
+      .map(match => match[1])
+      .join("\n");
+    assert.match(releasePathFilters, /android\/app\/src/);
+    assert.match(releasePathFilters, /android\/app\/build\.gradle/);
+    assert.match(releasePathFilters, /android\/gradle\.properties/);
+    assert.doesNotMatch(
+      releasePathFilters,
+      /platform-resilience|android-emulator-smoke|android\/README/
+    );
+  }
+);
 
-test("mudanças compartilhadas do site e testes web não disparam publicação Android assinada", () => {
-  const releasePathFilters = [...androidWorkflow.matchAll(/^ {4}paths:\s*\n((?:^ {6}- .*\n)+)/gm)]
-    .map(match => match[1]).join("\n");
-  assert.doesNotMatch(releasePathFilters, /^\s+- "src\/\*\*"/m);
-  assert.doesNotMatch(
-    releasePathFilters,
-    /scripts\/platform-resilience\.node-test\.mjs/
-  );
-  assert.match(androidSmokeWorkflow, /src\/\*\*/);
-});
+test(
+  "mudanças compartilhadas do site e testes web não disparam publicação Android assinada",
+  () => {
+    const releasePathFilters = [
+      ...androidWorkflow.matchAll(
+        /^ {4}paths:\s*\n((?:^ {6}- .*\n)+)/gm
+      ),
+    ]
+      .map(match => match[1])
+      .join("\n");
+    assert.doesNotMatch(releasePathFilters, /^\s+- "src\/\*\*"/m);
+    assert.doesNotMatch(
+      releasePathFilters,
+      /scripts\/platform-resilience\.node-test\.mjs/
+    );
+    assert.match(androidSmokeWorkflow, /src\/\*\*/);
+  }
+);
 
-test("workflow Android calcula a versão no CI e docs apontam para versão estável", () => {
-  assert.match(androidWorkflow, /versionName\\s\+/);
-  assert.match(androidWorkflow, /versionCode\\s\+/);
-  assert.match(
-    androidWorkflow,
-    /code = version\[0\] \* 1_000_000/
-  );
-  assert.doesNotMatch(androidWorkflow, /Validate Android version against latest published release/);
-  const versionName = androidGradle.match(/versionName ['"]([^'"]+)['"]/);
-  const versionCode = androidGradle.match(/versionCode (\d+)/);
-  assert.ok(versionName && versionCode);
-  const versionDescription = versionName[1] + " (versionCode " + versionCode[1] + ")";
-  assert.ok(
-    androidReadme.includes("Versão estável publicada: " + versionDescription) ||
-    androidReadme.includes("Versão estável: " + versionDescription) ||
-    androidReadme.includes("Versão em validação: " + versionDescription)
-  );
-  assert.ok(androidReadme.includes("android-v" + versionName[1]));
-});
+test(
+  "workflow Android calcula a versão no CI e docs apontam para versão estável",
+  () => {
+    assert.match(androidWorkflow, /versionName\\s\+/);
+    assert.match(androidWorkflow, /versionCode\\s\+/);
+    assert.match(
+      androidWorkflow,
+      /code = version\[0\] \* 1_000_000/
+    );
+    assert.doesNotMatch(
+      androidWorkflow,
+      /Validate Android version against latest published release/
+    );
+    const versionName = androidGradle.match(/versionName ['"]([^'"]+)['"]/);
+    const versionCode = androidGradle.match(/versionCode (\d+)/);
+    assert.ok(versionName && versionCode);
+    const versionDescription = versionName[1] + " (versionCode " + versionCode[1] + ")";
+    assert.ok(
+      androidReadme.includes("Versão estável publicada: " + versionDescription) ||
+      androidReadme.includes("Versão estável: " + versionDescription) ||
+      androidReadme.includes("Versão em validação: " + versionDescription)
+    );
+    assert.ok(androidReadme.includes("android-v" + versionName[1]));
+  }
+);
 
 test("WebView mantém navegação interna restrita à origem e ao caminho do app", () => {
   assert.match(android, /private fun isInternalAppUrl\(uri: Uri\)/);
