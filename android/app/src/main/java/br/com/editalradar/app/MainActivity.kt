@@ -657,12 +657,15 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
 
-                // A ponte JavaScript nativa nunca fica disponível dentro de frames externos.
-                // Permite apenas o player incorporado oficial do YouTube além de frames internos.
-                if (!request.isForMainFrame) {
-                    return !isInternalAppUrl(uri) &&
-                        !YouTubeEmbedNavigationPolicy.allowsFrameNavigation(uri.toString())
+                // A única exceção para frames externos é a URL estrita do player oficial.
+                if (
+                    !request.isForMainFrame &&
+                    YouTubeEmbedNavigationPolicy.allowsFrameNavigation(uri.toString())
+                ) {
+                    return false
                 }
+                // A ponte JavaScript nativa nunca fica disponível dentro de frames externos.
+                if (!request.isForMainFrame) return !isInternalAppUrl(uri)
 
                 if (isInternalAppUrl(uri)) return false
 
