@@ -456,12 +456,12 @@ fun NativeStudyVideoLessonsScreen(
     }
 }
 
-@Suppress("ktlint:standard:function-naming")
-@Composable
 private class YouTubeWebViewHolder {
     var webView: WebView? = null
 }
 
+@Suppress("ktlint:standard:function-naming")
+@Composable
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
