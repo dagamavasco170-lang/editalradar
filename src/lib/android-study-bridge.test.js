@@ -412,7 +412,6 @@ describe("ponte Android para operações de estudo", () => {
     bridge.cleanup();
   });
 
-
   it("preserva a posição existente ao registrar apenas abertura ou conclusão", async () => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
     const from = vi.fn(() => ({ upsert }));
