@@ -416,7 +416,7 @@ values
   ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST reviewed AI',2026,'Prompt for security fixture reviewed AI question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','EditalRadar','original_content',null,false,'ai_generated','auto_approved',null),
   ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST unreviewed AI',2026,'Prompt for security fixture unreviewed AI question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','EditalRadar','original_content',null,false,'ai_generated','pending',null),
   ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST draft',2026,'Prompt for security fixture draft question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','Fixture','public_domain',null,false,'manual','not_required',null),
-  ('Segurança','Fixture RLS','Fácil','FGV','ER SECURITY TEST official exam',2026,'Prompt for official exam fixture question','["A","B","C","D"]'::jsonb,'Official answer fixture','https://conhecimento.fgv.br/concursos/teste','FGV','official_publication',null,true,'exam_import','auto_approved','official_publication');
+  ('Segurança','Fixture RLS','Fácil','FGV','ER SECURITY TEST official exam',2026,'Prompt for official exam fixture question','["A","B","C","D"]'::jsonb,'Official answer fixture','https://conhecimento.fgv.br/concursos/teste','FGV','official_publication',null,true,'exam_import','admin_approved','official_publication');
 
 insert into public.study_question_answers (question_id,answer,explanation)
 select id,'A','Fixture answer explanation'
