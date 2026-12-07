@@ -19,7 +19,8 @@ left join public.study_question_answers as answer_row
     on question_row.id = answer_row.question_id
 left join public.study_exam_question_imports as import_row
     on question_row.id = import_row.published_question_id
-where question_row.source_url
+where
+    question_row.source_url
     = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
     || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
     and question_row.source_document_sha256
@@ -43,7 +44,7 @@ select ok(
         and published = false
         and review_status = 'manual_review'
         and explanation not ilike
-            'Gabarito definitivo publicado pela banca organizadora.%'
+        'Gabarito definitivo publicado pela banca organizadora.%'
     ),
     'backfills exactly 30 explanations without publishing unreviewed items'
 );
@@ -72,7 +73,7 @@ select ok(
             28, 29, 31, 33, 34, 35, 37, 38, 39, 40
         )
         and explanation ilike
-            'Gabarito definitivo publicado pela banca organizadora.%'
+        'Gabarito definitivo publicado pela banca organizadora.%'
     ),
     'target explanations no longer use generic answer-key placeholders'
 );
@@ -93,8 +94,9 @@ select ok(
             or not exists (
                 select 1
                 from storage.objects as image_row
-                where image_row.bucket_id
-                    = 'official-exam-question-images'
+                where
+                    image_row.bucket_id
+                        = 'official-exam-question-images'
                     and image_row.name
                     = question_row.source_page_image_path
             )
@@ -105,22 +107,25 @@ select ok(
 
 select ok(
     not exists (
-        with expected_answers(question_number, expected_answer) as (
+        with expected_answers (question_number, expected_answer) as (
             values
-                (1, 'd'), (2, 'b'), (4, 'e'), (6, 'b'), (7, 'd'),
-                (8, 'e'), (10, 'a'), (11, 'd'), (14, 'd'), (15, 'b'),
-                (16, 'b'), (17, 'c'), (18, 'a'), (19, 'c'), (20, 'a'),
-                (22, 'e'), (23, 'c'), (24, 'e'), (26, 'd'), (27, 'c'),
-                (28, 'b'), (29, 'a'), (31, 'a'), (33, 'd'), (34, 'e'),
-                (35, 'd'), (37, 'd'), (38, 'b'), (39, 'b'), (40, 'e')
+            (1, 'd')), (2, 'b'), (4, 'e'), (6, 'b'), (7, 'd'),
+            (8, 'e')), (10, 'a'), (11, 'd'), (14, 'd'), (15, 'b'),
+            (16, 'b')), (17, 'c'), (18, 'a'), (19, 'c'), (20, 'a'),
+            (22, 'e')), (23, 'c'), (24, 'e'), (26, 'd'), (27, 'c'),
+            (28, 'b')), (29, 'a'), (31, 'a'), (33, 'd'), (34, 'e'),
+            (35, 'd')), (37, 'd'), (38, 'b'), (39, 'b'), (40, 'e')
         )
+
         select 1
         from _pcpr_source_rows as question_row
         inner join expected_answers
-            on question_row.source_question_number
-                = expected_answers.question_number
-        where lower(question_row.answer)
-            <> expected_answers.expected_answer
+            on
+                question_row.source_question_number
+                    = expected_answers.question_number
+        where
+            lower(question_row.answer)
+                <> expected_answers.expected_answer
     ),
     'target answer keys match the definitive answer key'
 );
@@ -152,8 +157,9 @@ select ok(
     or (
         select count(*) = 100
         from _pcpr_source_rows
-        where published = false
-        and review_status = 'manual_review'
+        where
+            published = false
+            and review_status = 'manual_review'
     ),
     'all 100 PCPR Tipo 1 questions remain in manual review'
 );
@@ -162,8 +168,9 @@ select ok(
     not exists (
         select 1
         from _pcpr_source_rows
-        where source_question_number = 1
-        and (
+        where
+            source_question_number = 1
+            and (
             explanation not like '%funciona e apresenta sinais%'
             or explanation not like '%Em seguida, a lista de dicas%'
         )
