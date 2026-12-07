@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         private const val DEBUG_ASSET_HOST = "appassets.androidplatform.net"
         private const val DEBUG_ASSET_HOME_URL = "https://appassets.androidplatform.net/"
         private const val HOME_PATH = "/editalradar/"
+        private const val MAX_OAUTH_CODE_CHARS = 4096
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
         private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
         private const val MAX_STUDY_RESPONSE_CHARS = 32_768
@@ -1329,9 +1330,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAuthIntent(source: Intent?): Boolean {
         val uri = source?.data ?: return false
-        if (uri.scheme != "editalradar" || uri.host != "auth-callback") return false
+        if (
+            !uri.scheme.equals("editalradar", ignoreCase = true) ||
+            !uri.host.equals("auth-callback", ignoreCase = true) ||
+            uri.encodedUserInfo != null ||
+            uri.port != -1 ||
+            (uri.path.isNotEmpty() && uri.path != "/")
+        ) return false
 
         val code = uri.getQueryParameter("code")
+            ?.takeIf { it.isNotBlank() && it.length <= MAX_OAUTH_CODE_CHARS }
         if (!code.isNullOrBlank()) {
             val callbackUrl = Uri.parse(appHomeUrl())
                 .buildUpon()
