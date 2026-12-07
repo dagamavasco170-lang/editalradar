@@ -11,8 +11,7 @@ internal class PendingOAuthError {
         pendingMessage = message
     }
 
-    fun peekIfReady(isAppReady: Boolean): String? =
-        if (isAppReady) pendingMessage else null
+    fun peekIfReady(isAppReady: Boolean): String? = if (isAppReady) pendingMessage else null
 
     fun markDelivered(message: String) {
         if (pendingMessage == message) pendingMessage = null
