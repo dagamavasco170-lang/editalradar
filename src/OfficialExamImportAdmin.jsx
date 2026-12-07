@@ -780,9 +780,17 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
       setBusyId(String(question.id));
       setMessage("");
       try {
-        const imagePaths = question.source_page_image_urls
-          .map((image) => String(image.path || ""))
-          .filter(Boolean);
+        const primaryImagePath =
+          String(question.source_document_sha256 || "").toLowerCase() +
+          "/page-" +
+          String(question.source_page).padStart(4, "0") +
+          ".jpg";
+        const imagePaths = [
+          primaryImagePath,
+          ...question.source_page_image_urls
+            .map((image) => String(image.path || ""))
+            .filter((path) => path && path !== primaryImagePath),
+        ];
         const answerKeyReviewMarker =
           "[GABARITO_FINAL_SHA256:" +
           String(question.gabarito_document_sha256 || "").toLowerCase() +
