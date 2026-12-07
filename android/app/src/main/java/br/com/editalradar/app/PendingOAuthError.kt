@@ -1,19 +1,19 @@
 package br.com.editalradar.app
 
 /**
- * Holds OAuth callback errors until the trusted React app shell is mounted.
- * The message is cleared only after evaluateJavascript confirms delivery.
+ * Holds a generic OAuth callback error until the trusted React app shell is mounted.
+ * No callback-provided text is forwarded into JavaScript.
  */
 internal class PendingOAuthError {
-    private var pendingMessage: String? = null
+    private var pending = false
 
-    fun enqueue(message: String) {
-        pendingMessage = message
+    fun enqueue() {
+        pending = true
     }
 
-    fun peekIfReady(isAppReady: Boolean): String? = if (isAppReady) pendingMessage else null
+    fun isReady(isAppReady: Boolean): Boolean = isAppReady && pending
 
-    fun markDelivered(message: String) {
-        if (pendingMessage == message) pendingMessage = null
+    fun markDelivered() {
+        pending = false
     }
 }
