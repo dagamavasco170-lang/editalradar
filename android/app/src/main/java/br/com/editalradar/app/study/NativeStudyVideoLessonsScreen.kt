@@ -2,12 +2,12 @@ package br.com.editalradar.app.study
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
-import android.view.ViewGroup
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,11 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
 
 private data class NativeStudyVideoLesson(
