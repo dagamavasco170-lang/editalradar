@@ -474,10 +474,8 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 settings.allowContentAccess = false
                 settings.javaScriptCanOpenWindowsAutomatically = false
                 settings.setSupportMultipleWindows(false)
-                CookieManager.getInstance().apply {
-                    setAcceptCookie(true)
-                    setAcceptThirdPartyCookies(this@apply, true)
-                }
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
@@ -499,7 +497,8 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                         ) {
                             super.onReceivedError(view, request, error)
                             if (request.isForMainFrame) {
-                                playerError = "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
+                                playerError =
+                                    "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
                             }
                         }
 
@@ -509,8 +508,15 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                             errorResponse: WebResourceResponse,
                         ) {
                             super.onReceivedHttpError(view, request, errorResponse)
-                            if (request.isForMainFrame || request.url.host?.endsWith("youtube.com") == true) {
-                                playerError = "O YouTube não conseguiu carregar esta videoaula neste dispositivo."
+                            val host = request.url.host.orEmpty()
+                            if (
+                                request.isForMainFrame ||
+                                host.endsWith("youtube.com") ||
+                                host.endsWith("youtube-nocookie.com") ||
+                                host.endsWith("googlevideo.com")
+                            ) {
+                                playerError =
+                                    "O YouTube não conseguiu carregar esta videoaula neste dispositivo."
                             }
                         }
                     }
