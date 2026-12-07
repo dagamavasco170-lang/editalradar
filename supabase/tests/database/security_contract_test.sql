@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(51);
+select plan(52);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -406,6 +406,127 @@ select ok(
       )
   ),
   'push worker and diagnostics tables grant no direct access to client roles'
+);
+
+select ok(
+  position('[GABARITO_FINAL_SHA256:' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('[GABARITO_FINAL_ANSWER:' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('lower(coalesce(v_import.suggested_answer' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) = 0
+  and position('[.]jpg
+insert into public.study_questions
+  (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,published,origin,review_status,rights_basis)
+values
+  ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST licensed',2026,'Prompt for security fixture licensed question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','Fixture', 'public_domain',null,true,'manual','not_required',null),
+  ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST reviewed AI',2026,'Prompt for security fixture reviewed AI question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','EditalRadar','original_content',null,false,'ai_generated','auto_approved',null),
+  ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST unreviewed AI',2026,'Prompt for security fixture unreviewed AI question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','EditalRadar','original_content',null,false,'ai_generated','pending',null),
+  ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST draft',2026,'Prompt for security fixture draft question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','Fixture','public_domain',null,false,'manual','not_required',null),
+  ('Segurança','Fixture RLS','Fácil','FGV','ER SECURITY TEST official exam',2026,'Prompt for official exam fixture question','["A","B","C","D"]'::jsonb,'Official answer fixture','https://conhecimento.fgv.br/concursos/teste','FGV','official_publication',null,true,'exam_import','auto_approved','official_publication');
+
+insert into public.study_question_answers (question_id,answer,explanation)
+select id,'A','Fixture answer explanation'
+from public.study_questions
+where exam_name like 'ER SECURITY TEST%';
+
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'anon sees only published licensed manual or official-PDF fixtures, never AI-generated fixtures'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'authenticated non-admin sees only published licensed manual or official-PDF fixtures, never AI-generated fixtures'
+);
+select is(
+  (select count(*) from public.study_question_answers),
+  0::bigint,
+  'authenticated non-admin cannot read answer rows'
+);
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST licensed''), ''A'')',
+  '55000',
+  'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
+  'legacy RPC cannot reveal an eligible answer without a server-issued attempt'
+);
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST licensed''), ''B'')',
+  '55000',
+  'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
+  'legacy RPC cannot probe an incorrect alternative either'
+);
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST draft''), ''A'')',
+  '22023',
+  'Questão não elegível para correção.',
+  'legacy RPC rejects an unpublished draft'
+);
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST unreviewed AI''), ''A'')',
+  '22023',
+  'Questão não elegível para correção.',
+  'legacy RPC rejects unreviewed AI content'
+);
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST reviewed AI''), ''A'')',
+  '22023',
+  'Questão não elegível para correção.',
+  'legacy RPC rejects unpublished reviewed AI content'
+);
+select throws_ok(
+  'select public.check_study_question_answer((select id from public.study_questions where exam_name=''ER SECURITY TEST official exam''), ''a'')',
+  '55000',
+  'A correção exige uma tentativa emitida pelo servidor. Atualize o aplicativo.',
+  'legacy RPC cannot reveal official exam answers without a server-issued attempt'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated","app_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  5::bigint,
+  'admin sees all fixtures including unpublished and unreviewed'
+);
+select is(
+  (select count(*) from public.study_question_answers),
+  5::bigint,
+  'admin can read fixture answers'
+);
+reset role;
+
+select * from finish();
+rollback;
+ in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('lpad(v_import.source_page::text' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('answer_key_document_sha256' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('proofquestionpageimagepaths' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('published = false' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('published = true' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) = 0,
+  'remediation binds the manually confirmed answer to the official answer-key hash, validates source-PDF image paths, and preserves every page image'
 );
 
 -- Behavioral RLS/RPC checks with transaction-local fixtures. All rows roll back below.
