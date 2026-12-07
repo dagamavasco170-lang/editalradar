@@ -269,7 +269,8 @@ describe("ponte Android para operações de estudo", () => {
 
     expect(storageFrom).toHaveBeenCalledWith("official-exam-question-images");
     expect(createSignedUrl).toHaveBeenCalledWith(imagePath, 300);
-    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).data).toMatchObject({
+    const responseData = JSON.parse(bridge.postMessage.mock.calls[0][0]).data;
+    expect(responseData).toMatchObject({
       source_page_image_url: "https://storage.example/signed-page.jpg",
     });
     bridge.cleanup();
@@ -304,9 +305,8 @@ describe("ponte Android para operações de estudo", () => {
     });
 
     expect(storageFrom).not.toHaveBeenCalled();
-    expect(
-      JSON.parse(bridge.postMessage.mock.calls[0][0]).data,
-    ).not.toHaveProperty("source_page_image_url");
+    const responseData = JSON.parse(bridge.postMessage.mock.calls[0][0]).data;
+    expect(responseData).not.toHaveProperty("source_page_image_url");
     bridge.cleanup();
   });
 });
