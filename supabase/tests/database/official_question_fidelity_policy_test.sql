@@ -41,7 +41,8 @@ select throws_ok(
         )
     $sql$,
     '23514',
-    'new row for relation "study_questions" violates check constraint "study_questions_ai_generated_unpublished_check"',
+    'new row for relation "study_questions" violates check constraint '
+    '"study_questions_ai_generated_unpublished_check"',
     'generic AI-generated questions cannot be inserted as published'
 );
 
@@ -93,7 +94,7 @@ select throws_ok(
     $sql$,
     '23514',
     'new row for relation "study_questions" violates check constraint "study_questions_ai_generated_unpublished_check"',
-    'an unpublished AI-generated candidate cannot later be promoted directly to published'
+    'unpublished AI candidates cannot be promoted directly'
 );
 
 select lives_ok(
