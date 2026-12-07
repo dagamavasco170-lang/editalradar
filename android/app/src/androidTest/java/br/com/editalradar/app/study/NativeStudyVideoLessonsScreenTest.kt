@@ -108,6 +108,21 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
+    fun createsAppWebViewWithContentProviderAccessDisabled() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+
+        instrumentation.runOnMainSync {
+            val webView = createRestrictedWebView(context)
+            try {
+                assertFalse(webView.settings.allowContentAccess)
+            } finally {
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
     fun configuresWebViewForEmbeddedYouTubePlaybackWithoutEnablingFileAccess() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
