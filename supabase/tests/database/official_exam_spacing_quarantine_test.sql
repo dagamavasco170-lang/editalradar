@@ -25,7 +25,7 @@ insert into public.study_questions (
   'https://conhecimento.fgv.br/fixture', 'FGV', 'official_publication',
   'official_publication', 'FGV — fixture de teste', 'official_publication',
   repeat('a', 64), 2, 11, repeat('b', 64),
-  'exam_import', 'auto_approved', now(), true, null
+  'exam_import', 'admin_approved', now(), true, null
 );
 
 insert into public.study_question_answers (question_id, answer, explanation)
