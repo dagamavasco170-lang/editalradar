@@ -109,19 +109,25 @@ class NativeStudyVideoLessonsScreenTest {
 
     @Test
     fun configuresWebViewForEmbeddedYouTubePlaybackWithoutEnablingFileAccess() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val webView = WebView(context)
-        try {
-            configureYouTubeWebViewSettings(webView)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
 
-            assertTrue(webView.settings.javaScriptEnabled)
-            assertTrue(webView.settings.domStorageEnabled)
-            assertFalse(webView.settings.mediaPlaybackRequiresUserGesture)
-            assertFalse(webView.settings.allowFileAccess)
-            assertFalse(webView.settings.allowContentAccess)
-            assertTrue(CookieManager.getInstance().acceptThirdPartyCookies(webView))
-        } finally {
-            webView.destroy()
+        // Android WebView must be constructed, inspected, and destroyed on a thread
+        // with a prepared Looper. Instrumentation's main-thread dispatcher provides it.
+        instrumentation.runOnMainSync {
+            val webView = WebView(context)
+            try {
+                configureYouTubeWebViewSettings(webView)
+
+                assertTrue(webView.settings.javaScriptEnabled)
+                assertTrue(webView.settings.domStorageEnabled)
+                assertFalse(webView.settings.mediaPlaybackRequiresUserGesture)
+                assertFalse(webView.settings.allowFileAccess)
+                assertFalse(webView.settings.allowContentAccess)
+                assertTrue(CookieManager.getInstance().acceptThirdPartyCookies(webView))
+            } finally {
+                webView.destroy()
+            }
         }
     }
 }
