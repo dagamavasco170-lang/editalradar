@@ -318,7 +318,8 @@ where
         'Gabarito definitivo publicado pela banca organizadora.%';
 
 
--- Publish only the reviewed subset whose source and answers were verified.
+-- Publish only the reviewed subset whose PDF, answer key, image,
+-- fingerprint, rights and substantive explanations have been verified.
 update public.study_questions as questions
 set
     review_status = 'admin_approved',
@@ -333,10 +334,10 @@ where
         ]
     )
     and questions.source_url
-        = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
-        || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+    = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
+    || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
     and questions.source_document_sha256
-        = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+    = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
     and questions.origin = 'exam_import'
     and questions.license_status = 'official_publication'
     and questions.rights_basis = 'official_publication'
@@ -346,16 +347,57 @@ where
     and questions.source_page_image_path is not null
     and exists (
         select 1
+        from storage.objects as images
+        where
+        images.bucket_id = 'official-exam-question-images'
+        and images.name = questions.source_page_image_path
+    )
+    and exists (
+        select 1
         from public.study_question_answers as answers
-        where answers.question_id = questions.id
-            and answers.explanation not ilike
-                'Gabarito definitivo publicado pela banca organizadora.%'
+        where
+        answers.question_id = questions.id
+        and lower(answers.answer) = case questions.source_question_number
+            when 1 then 'd'
+            when 2 then 'b'
+            when 4 then 'e'
+            when 6 then 'b'
+            when 7 then 'd'
+            when 8 then 'e'
+            when 10 then 'a'
+            when 11 then 'd'
+            when 14 then 'd'
+            when 15 then 'b'
+            when 16 then 'b'
+            when 17 then 'c'
+            when 18 then 'a'
+            when 19 then 'c'
+            when 20 then 'a'
+            when 22 then 'e'
+            when 23 then 'c'
+            when 24 then 'e'
+            when 26 then 'd'
+            when 27 then 'c'
+            when 28 then 'b'
+            when 29 then 'a'
+            when 31 then 'a'
+            when 33 then 'd'
+            when 34 then 'e'
+            when 35 then 'd'
+            when 37 then 'd'
+            when 38 then 'b'
+            when 39 then 'b'
+            when 40 then 'e'
+        end
+        and answers.explanation not ilike
+            'Gabarito definitivo publicado pela banca organizadora.%'
     )
     and not exists (
         select 1
         from public.study_questions as duplicate
-        where duplicate.source_fingerprint = questions.source_fingerprint
-            and duplicate.id <> questions.id
+        where
+        duplicate.source_fingerprint = questions.source_fingerprint
+        and duplicate.id <> questions.id
     );
 
 
