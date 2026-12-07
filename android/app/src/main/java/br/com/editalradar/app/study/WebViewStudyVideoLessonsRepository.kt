@@ -67,7 +67,7 @@ class WebViewStudyVideoLessonsRepository(
         videoId: String,
         watched: Boolean?,
         opened: Boolean,
-        lastPositionSeconds: Int,
+        lastPositionSeconds: Int?,
     ) {
         requireVideoId(videoId)
         require(lastPositionSeconds == null || lastPositionSeconds in 0..86400)
