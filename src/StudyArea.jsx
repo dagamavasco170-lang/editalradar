@@ -48,6 +48,7 @@ import {
 const SimulatorPanel = React.lazy(() => import("./SimulatorPanel.jsx"));
 const ExamSourcesPanel = React.lazy(() => import("./ExamSourcesPanel.jsx"));
 const TutorPanel = React.lazy(() => import("./TutorPanel.jsx"));
+const VideoLessonsPanel = React.lazy(() => import("./VideoLessonsPanel.jsx"));
 
 const subjects = [
   "Língua Portuguesa",
@@ -64,6 +65,7 @@ const studySections = [
   { id: "professor", label: "Professor IA" },
   { id: "simulados", label: "Simulados" },
   { id: "provas", label: "Provas oficiais" },
+  { id: "videoaulas", label: "Videoaulas" },
   { id: "desempenho", label: "Desempenho" },
   { id: "foco", label: "Foco" },
 ];
@@ -128,6 +130,11 @@ export default function StudyArea({
   const [officialExamsVisited, setOfficialExamsVisited] = useState(false);
   const openStudySection = (section) => {
     setActiveStudySection(section);
+    if (section === "videoaulas" && isAndroidApp()) {
+      sendNativeMessage("open_native_study_video_lessons", {
+        userId: activeUserId,
+      });
+    }
     if (section === "simulados") setSimulatorVisited(true);
     if (section === "provas") setOfficialExamsVisited(true);
     studyPageRef.current?.scrollIntoView?.({
@@ -137,6 +144,22 @@ export default function StudyArea({
       block: "start",
     });
   };
+  useEffect(() => {
+    const handleNativeVideoLessonsClosed = () => {
+      setActiveStudySection("visao-geral");
+    };
+    window.addEventListener(
+      "editalradar-native-video-lessons-closed",
+      handleNativeVideoLessonsClosed,
+    );
+    return () => {
+      window.removeEventListener(
+        "editalradar-native-video-lessons-closed",
+        handleNativeVideoLessonsClosed,
+      );
+    };
+  }, []);
+
   const handleStudyTabKeyDown = (event, index) => {
     let nextIndex = index;
     if (event.key === "ArrowRight")
@@ -1162,6 +1185,23 @@ export default function StudyArea({
         aria-labelledby={"study-tab-" + activeStudySection}
         tabIndex={-1}
       >
+        {activeStudySection === "videoaulas" &&
+          (isAndroidApp() ? (
+            <section className="panel">
+              <p>As videoaulas estão sendo abertas na tela nativa…</p>
+            </section>
+          ) : (
+            <React.Suspense
+              fallback={
+                <section className="panel">
+                  <p>Carregando videoaulas…</p>
+                </section>
+              }
+            >
+              <VideoLessonsPanel userId={activeUserId} />
+            </React.Suspense>
+          ))}
+
         {activeStudySection === "foco" && (
           <section
             className="panel focus-timer-panel"
@@ -2982,6 +3022,20 @@ export default function StudyArea({
                 <span>
                   <strong>Provas oficiais</strong>
                   <small>Localize provas e gabaritos das bancas.</small>
+                </span>
+                <b>→</b>
+              </button>
+              <button
+                type="button"
+                className="study-overview-card"
+                onClick={() => openStudySection("videoaulas")}
+              >
+                <span className="study-overview-icon">▶</span>
+                <span>
+                  <strong>Videoaulas</strong>
+                  <small>
+                    Assista a aulas do YouTube dentro do EditalRadar.
+                  </small>
                 </span>
                 <b>→</b>
               </button>

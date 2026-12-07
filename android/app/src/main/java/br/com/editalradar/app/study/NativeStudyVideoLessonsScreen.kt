@@ -1,0 +1,463 @@
+package br.com.editalradar.app.study
+
+import android.content.Context
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
+import android.graphics.Color as AndroidColor
+
+private data class NativeStudyVideoLesson(
+    val id: String,
+    val title: String,
+    val subject: String,
+    val topic: String,
+    val channel: String,
+    val videoId: String,
+)
+
+private val nativeStudyVideoLessons =
+    listOf(
+        NativeStudyVideoLesson(
+            id = "portugues-classes-palavras",
+            title = "Classes de palavras para concursos",
+            subject = "Língua Portuguesa",
+            topic = "Classes de palavras",
+            channel = "Gran Cursos Online",
+            videoId = "jotiPMGFOqo",
+        ),
+        NativeStudyVideoLesson(
+            id = "portugues-ortografia",
+            title = "Ortografia e acentuação para concursos",
+            subject = "Língua Portuguesa",
+            topic = "Ortografia e acentuação",
+            channel = "Gran Cursos Online",
+            videoId = "gqWbTbLPAqA",
+        ),
+        NativeStudyVideoLesson(
+            id = "constitucional-controle",
+            title = "Controle de constitucionalidade",
+            subject = "Direito Constitucional",
+            topic = "Controle de constitucionalidade",
+            channel = "Gran Cursos Online",
+            videoId = "t543rgjcTKY",
+        ),
+        NativeStudyVideoLesson(
+            id = "administrativo-principios",
+            title = "Introdução, fontes e princípios fundamentais",
+            subject = "Direito Administrativo",
+            topic = "Princípios da Administração Pública",
+            channel = "Gran Cursos Online",
+            videoId = "0zfRw4BUZ64",
+        ),
+        NativeStudyVideoLesson(
+            id = "raciocinio-proposicoes",
+            title = "Raciocinando com lógica: proposições simples",
+            subject = "Raciocínio lógico",
+            topic = "Proposições lógicas",
+            channel = "Gran Cursos Online",
+            videoId = "I9wxbS6cf4U",
+        ),
+        NativeStudyVideoLesson(
+            id = "informatica-cargos-fiscais",
+            title = "Informática para concursos: quiz de revisão",
+            subject = "Informática",
+            topic = "Sistemas, Office, internet e segurança",
+            channel = "Gran Cursos Online",
+            videoId = "9JWecADMoe0",
+        ),
+    )
+
+@Suppress("ktlint:standard:function-naming")
+@Composable
+fun NativeStudyVideoLessonsScreen(
+    userId: String?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val preferences =
+        remember(context) {
+            context.getSharedPreferences(
+                "editalradar_video_lessons",
+                Context.MODE_PRIVATE,
+            )
+        }
+    val progressKey =
+        remember(userId) {
+            "watched:" + (userId?.take(128)?.takeIf(String::isNotBlank) ?: "visitor")
+        }
+    var watchedIds by remember(progressKey) {
+        mutableStateOf(
+            preferences.getStringSet(progressKey, mutableSetOf()).orEmpty().toSet(),
+        )
+    }
+    var selectedSubject by remember { mutableStateOf("Todas") }
+    var searchQuery by remember { mutableStateOf("") }
+    val lastLessonKey = "last:$progressKey"
+    var lastLessonId by remember(progressKey) {
+        mutableStateOf(preferences.getString(lastLessonKey, null))
+    }
+    var selectedLessonId by remember(progressKey) { mutableStateOf<String?>(null) }
+
+    val subjects =
+        listOf("Todas") + nativeStudyVideoLessons.map { it.subject }.distinct()
+    val selectedLesson =
+        nativeStudyVideoLessons.firstOrNull { it.id == selectedLessonId }
+    val lastLesson = nativeStudyVideoLessons.firstOrNull { it.id == lastLessonId }
+    val normalizedSearch = searchQuery.trim()
+    val filteredLessons =
+        nativeStudyVideoLessons.filter { lesson ->
+            val matchesSubject =
+                selectedSubject == "Todas" || lesson.subject == selectedSubject
+            val searchable =
+                listOf(lesson.title, lesson.subject, lesson.topic, lesson.channel)
+                    .joinToString(" ")
+            matchesSubject &&
+                (
+                    normalizedSearch.isBlank() ||
+                        searchable.contains(normalizedSearch, ignoreCase = true)
+                )
+        }
+
+    fun toggleWatched(lessonId: String) {
+        val updated = watchedIds.toMutableSet()
+        if (!updated.add(lessonId)) updated.remove(lessonId)
+        watchedIds = updated
+        preferences.edit().putStringSet(progressKey, updated.toMutableSet()).apply()
+    }
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Videoaulas",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "Assista sem sair do EditalRadar",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onBack) {
+                Text("Voltar")
+            }
+        }
+
+        Text(
+            text = "${watchedIds.size} de ${nativeStudyVideoLessons.size} aulas concluídas",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (selectedLesson != null) {
+                item(key = "selected-video") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NativeYouTubePlayer(lesson = selectedLesson)
+                        Text(
+                            text = selectedLesson.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "${selectedLesson.subject} • ${selectedLesson.topic}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Canal: ${selectedLesson.channel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "A reprodução depende das permissões de incorporação do canal.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = { toggleWatched(selectedLesson.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (selectedLesson.id in watchedIds) {
+                                    "Desmarcar aula concluída"
+                                } else {
+                                    "Marcar aula como concluída"
+                                },
+                            )
+                        }
+                    }
+                }
+            } else {
+                item(key = "video-empty-state") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "Escolha uma aula para começar",
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "O player será exibido nesta tela.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (lastLesson != null) {
+                                Button(
+                                    onClick = { selectedLessonId = lastLesson.id },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Continuar última aula: ${lastLesson.title}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "video-filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Buscar assunto ou aula") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(subjects, key = { it }) { subject ->
+                            FilterChip(
+                                selected = selectedSubject == subject,
+                                onClick = { selectedSubject = subject },
+                                label = { Text(subject) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(filteredLessons, key = { it.id }) { lesson ->
+                Card(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedLessonId = lesson.id
+                                lastLessonId = lesson.id
+                                preferences.edit().putString(lastLessonKey, lesson.id).apply()
+                            },
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "${lesson.subject} • ${lesson.topic}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = lesson.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = lesson.channel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = if (lesson.id in watchedIds) "Concluída" else "Assistir",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            if (filteredLessons.isEmpty()) {
+                item(key = "video-no-results") {
+                    Text(
+                        text = "Nenhuma aula encontrada para esse filtro.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Suppress("ktlint:standard:function-naming")
+@Composable
+private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
+    val context = LocalContext.current
+    val webView =
+        remember(lesson.videoId) {
+            WebView(context).apply {
+                setBackgroundColor(AndroidColor.BLACK)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.javaScriptCanOpenWindowsAutomatically = false
+                settings.setSupportMultipleWindows(false)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                webViewClient =
+                    object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView,
+                            request: WebResourceRequest,
+                        ): Boolean =
+                            !YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
+                                request.url.toString(),
+                            )
+                    }
+                webChromeClient = WebChromeClient()
+                loadDataWithBaseURL(
+                    "https://www.youtube-nocookie.com/",
+                    youtubeEmbedHtml(lesson.videoId, lesson.title),
+                    "text/html",
+                    "UTF-8",
+                    null,
+                )
+            }
+        }
+
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+        }
+    }
+
+    AndroidView(
+        factory = { webView },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 200.dp)
+                .aspectRatio(16f / 9f),
+    )
+}
+
+private fun youtubeEmbedHtml(
+    videoId: String,
+    title: String,
+): String {
+    if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
+    val safeTitle =
+        title
+            .replace("&", "&amp;")
+            .replace("\"", "&quot;")
+            .replace("<", "&lt;")
+    return buildString {
+        appendLine("<!doctype html>")
+        appendLine("<html>")
+        appendLine("  <head>")
+        appendLine(
+            """    <meta name="viewport" content="width=device-width, initial-scale=1.0">""",
+        )
+        appendLine("    <style>")
+        appendLine(
+            "      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }",
+        )
+        appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
+        appendLine("    </style>")
+        appendLine("  </head>")
+        appendLine("  <body>")
+        appendLine("    <iframe")
+        appendLine(
+            """      src="https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&amp;rel=0"""",
+        )
+        appendLine("""      title="$safeTitle"""")
+        appendLine(
+            """      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"""",
+        )
+        appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
+        appendLine("      allowfullscreen>")
+        appendLine("    </iframe>")
+        appendLine("  </body>")
+        appendLine("</html>")
+    }
+}

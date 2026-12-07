@@ -1,0 +1,226 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  buildYouTubeEmbedUrl,
+  loadVideoLessonProgress,
+  saveVideoLessonProgress,
+  videoLessons,
+} from "./lib/video-lessons.js";
+
+export default function VideoLessonsPanel({ userId }) {
+  const [subject, setSubject] = useState("Todas");
+  const [search, setSearch] = useState("");
+  const [progress, setProgress] = useState(() =>
+    loadVideoLessonProgress(userId),
+  );
+  const [activeVideoId, setActiveVideoId] = useState(null);
+
+  useEffect(() => {
+    const next = loadVideoLessonProgress(userId);
+    setProgress(next);
+    setActiveVideoId(null);
+  }, [userId]);
+
+  useEffect(() => {
+    saveVideoLessonProgress(userId, {
+      ...progress,
+      lastVideoId: activeVideoId || progress.lastVideoId,
+    });
+  }, [userId, progress.watched, activeVideoId]);
+
+  const subjects = useMemo(
+    () => ["Todas", ...new Set(videoLessons.map((video) => video.subject))],
+    [],
+  );
+  const filteredVideos = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    return videoLessons.filter((video) => {
+      const matchesSubject = subject === "Todas" || video.subject === subject;
+      const haystack = [video.title, video.topic, video.subject, video.channel]
+        .join(" ")
+        .toLocaleLowerCase("pt-BR");
+      return matchesSubject && (!term || haystack.includes(term));
+    });
+  }, [subject, search]);
+  const activeVideo =
+    videoLessons.find((video) => video.id === activeVideoId) || null;
+  const lastVideo =
+    videoLessons.find((video) => video.id === progress.lastVideoId) || null;
+  const watchedCount = progress.watched.length;
+
+  const markWatched = (videoId) => {
+    setProgress((current) => ({
+      ...current,
+      watched: current.watched.includes(videoId)
+        ? current.watched.filter((id) => id !== videoId)
+        : [...current.watched, videoId],
+    }));
+  };
+
+  return (
+    <section
+      className="panel video-lessons-panel"
+      aria-label="Videoaulas por assunto"
+    >
+      <div className="video-lessons-heading">
+        <div>
+          <div className="eyebrow">APRENDA SEM SAIR DO EDITALRADAR</div>
+          <h2>Videoaulas para o seu concurso</h2>
+          <p>
+            Escolha a disciplina, assista pelo player incorporado e volte direto
+            para as questões do assunto.
+          </p>
+        </div>
+        <span className="soft-pill">
+          {watchedCount} de {videoLessons.length} concluídas
+        </span>
+      </div>
+
+      {activeVideo ? (
+        <div className="video-lesson-player-card">
+          <div className="video-lesson-player">
+            <iframe
+              key={activeVideo.videoId}
+              src={buildYouTubeEmbedUrl(
+                activeVideo.videoId,
+                typeof window !== "undefined"
+                  ? window.location.origin
+                  : undefined,
+              )}
+              title={"Videoaula: " + activeVideo.title}
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+            />
+          </div>
+          <div className="video-lesson-player-meta">
+            <div>
+              <span className="video-lesson-subject">
+                {activeVideo.subject} · {activeVideo.topic}
+              </span>
+              <h3>{activeVideo.title}</h3>
+              <p>
+                Canal: {activeVideo.channel}. O vídeo é reproduzido pelo player
+                oficial do YouTube, sem abrir outro aplicativo.
+              </p>
+            </div>
+            <div className="video-lesson-player-actions">
+              <button
+                type="button"
+                className="detail-btn"
+                onClick={() => markWatched(activeVideo.id)}
+              >
+                {progress.watched.includes(activeVideo.id)
+                  ? "Desmarcar conclusão"
+                  : "Marcar como concluída"}
+              </button>
+              <a href={activeVideo.sourceUrl} target="_blank" rel="noreferrer">
+                Abrir no YouTube se a incorporação estiver bloqueada
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="video-lessons-empty">
+          <strong>Escolha uma aula para começar</strong>
+          <span>O vídeo será carregado aqui dentro da área de estudos.</span>
+          {lastVideo && (
+            <button
+              type="button"
+              className="video-lesson-select"
+              onClick={() => setActiveVideoId(lastVideo.id)}
+            >
+              Continuar última aula: {lastVideo.title}
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="video-lessons-filters">
+        <label>
+          <span>Disciplina</span>
+          <select
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+          >
+            {subjects.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="video-lessons-search">
+          <span>Buscar assunto ou aula</span>
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Ex.: crase, proposições, princípios..."
+          />
+        </label>
+      </div>
+
+      <div className="video-lessons-grid">
+        {filteredVideos.map((video) => {
+          const watched = progress.watched.includes(video.id);
+          const active = activeVideoId === video.id;
+
+          return (
+            <article
+              className={"video-lesson-card" + (active ? " active" : "")}
+              key={video.id}
+            >
+              <button
+                type="button"
+                className="video-lesson-thumbnail"
+                onClick={() => setActiveVideoId(video.id)}
+                aria-label={"Assistir " + video.title}
+              >
+                <img
+                  src={
+                    "https://i.ytimg.com/vi/" + video.videoId + "/hqdefault.jpg"
+                  }
+                  alt=""
+                  loading="lazy"
+                />
+                <span className="video-lesson-play" aria-hidden="true">
+                  ▶
+                </span>
+                {watched && (
+                  <span className="video-lesson-watched">Concluída</span>
+                )}
+              </button>
+              <div className="video-lesson-card-copy">
+                <span>
+                  {video.subject} · {video.topic}
+                </span>
+                <h3>{video.title}</h3>
+                <small>{video.channel}</small>
+                <button
+                  type="button"
+                  className="video-lesson-select"
+                  onClick={() => setActiveVideoId(video.id)}
+                >
+                  {active
+                    ? "Aula selecionada"
+                    : "Assistir dentro do EditalRadar"}
+                </button>
+              </div>
+            </article>
+          );
+        })}
+        {!filteredVideos.length && (
+          <p className="video-lessons-no-results">
+            Nenhuma aula encontrada para esse filtro. Experimente outra
+            disciplina ou termo.
+          </p>
+        )}
+      </div>
+      <p className="video-lessons-note">
+        As aulas são conteúdos públicos de seus respectivos canais. Alguns
+        criadores podem desativar a incorporação; nesses casos, o próprio
+        YouTube pode impedir a reprodução dentro do EditalRadar.
+      </p>
+    </section>
+  );
+}
