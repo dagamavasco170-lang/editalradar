@@ -15,9 +15,11 @@ where imports.published_question_id = questions.id
   and imports.status = 'published'
   and questions.origin = 'exam_import'
   and questions.license_status = 'official_publication'
-  and questions.rights_basis = 'official_publication'
   and questions.published = true
-  and questions.review_status = 'auto_approved';
+  and (
+    questions.review_status is distinct from 'admin_approved'
+    or questions.rights_basis is distinct from 'official_publication'
+  );
 
 update public.study_questions
 set
@@ -26,9 +28,11 @@ set
   updated_at = now()
 where origin = 'exam_import'
   and license_status = 'official_publication'
-  and rights_basis = 'official_publication'
   and published = true
-  and review_status = 'auto_approved';
+  and (
+    review_status is distinct from 'admin_approved'
+    or rights_basis is distinct from 'official_publication'
+  );
 
 alter table public.study_questions
   drop constraint if exists study_questions_official_approval_check;
@@ -38,9 +42,11 @@ alter table public.study_questions
   check (
     origin <> 'exam_import'
     or license_status <> 'official_publication'
-    or rights_basis <> 'official_publication'
     or published = false
-    or review_status = 'admin_approved'
+    or (
+      coalesce(review_status, '') = 'admin_approved'
+      and coalesce(rights_basis, '') = 'official_publication'
+    )
   );
 
 -- Add approved official PDFs without changing licensed-content/admin access.
