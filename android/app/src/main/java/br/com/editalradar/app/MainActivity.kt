@@ -182,12 +182,11 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
 
-        webView = WebView(this).apply {
-            // Disable content-provider access on the original WebView at creation.
-            getSettings().setAllowContentAccess(false)
-            contentDescription = "Conteúdo do EditalRadar"
-            setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-        }
+        val initialWebView = WebView(this)
+        initialWebView.getSettings().setAllowContentAccess(false)
+        initialWebView.contentDescription = "Conteúdo do EditalRadar"
+        initialWebView.setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+        webView = initialWebView
         contentRoot.addView(
             webView,
             FrameLayout.LayoutParams(
@@ -798,12 +797,11 @@ class MainActivity : ComponentActivity() {
         }
 
         val replacement = runCatching {
-            WebView(this).apply {
-                // Fail closed at the creation site; renderer recovery creates a fresh WebView.
-                getSettings().setAllowContentAccess(false)
-                contentDescription = "Conteúdo do EditalRadar"
-                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-            }
+            val recreatedWebView = WebView(this)
+            recreatedWebView.getSettings().setAllowContentAccess(false)
+            recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
+            recreatedWebView.setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+            recreatedWebView
         }.getOrNull()
 
         if (replacement == null) {
