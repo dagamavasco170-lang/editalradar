@@ -33,12 +33,12 @@ class YouTubeEmbedNavigationPolicyTest {
                 "https://i.ytimg.com/vi/jotiPMGFOqo/hqdefault.jpg",
                 "https://s.ytimg.com/yts/jsbin/player.js",
             )
-    
-            allowedUrls.forEach { url ->
-                assertTrue(
-                    "Should allow trusted player resource $url",
-                    YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
-                )
+
+        allowedUrls.forEach { url ->
+            assertTrue(
+                "Should allow trusted player resource $url",
+                YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
+            )
             assertFalse(
                 "Should not override trusted player resource $url",
                 YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
@@ -61,12 +61,12 @@ class YouTubeEmbedNavigationPolicyTest {
                 "javascript:alert(1)",
                 "data:text/html,hello",
             )
-    
-            blockedUrls.forEach { url ->
-                assertFalse(
-                    "Should reject subframe URL $url",
-                    YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
-                )
+
+        blockedUrls.forEach { url ->
+            assertFalse(
+                "Should reject subframe URL $url",
+                YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
+            )
             assertTrue(
                 "Should override untrusted subframe URL $url",
                 YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
@@ -100,16 +100,16 @@ class YouTubeEmbedNavigationPolicyTest {
     fun rejectsUnsafeMainFrameEmbedUrlShapes() {
         val blockedUrls =
             listOf(
-            "http://www.youtube-nocookie.com/embed/jotiPMGFOqo",
-            "https://youtube-nocookie.com/embed/jotiPMGFOqo",
-            "https://www.youtube.com/embed/jotiPMGFOqo",
-            "https://www.youtube-nocookie.com.evil.test/embed/jotiPMGFOqo",
-            "https://user@www.youtube-nocookie.com/embed/jotiPMGFOqo",
-            "https://www.youtube-nocookie.com:444/embed/jotiPMGFOqo",
-            "https://www.youtube-nocookie.com/watch?v=jotiPMGFOqo",
-            "https://www.youtube-nocookie.com/embed/not-an-id",
-            "javascript:alert(1)",
-        )
+                "http://www.youtube-nocookie.com/embed/jotiPMGFOqo",
+                "https://youtube-nocookie.com/embed/jotiPMGFOqo",
+                "https://www.youtube.com/embed/jotiPMGFOqo",
+                "https://www.youtube-nocookie.com.evil.test/embed/jotiPMGFOqo",
+                "https://user@www.youtube-nocookie.com/embed/jotiPMGFOqo",
+                "https://www.youtube-nocookie.com:444/embed/jotiPMGFOqo",
+                "https://www.youtube-nocookie.com/watch?v=jotiPMGFOqo",
+                "https://www.youtube-nocookie.com/embed/not-an-id",
+                "javascript:alert(1)",
+            )
 
         blockedUrls.forEach { url ->
             assertFalse(
