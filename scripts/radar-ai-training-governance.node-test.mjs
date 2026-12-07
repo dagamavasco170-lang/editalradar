@@ -19,10 +19,7 @@ test(
     );
     assert.ok(route, "bulk curation route must remain explicit");
     assert.match(route[1], /return json\\([\\s\\S]*?},\\s*409\\)/);
-    assert.match(
-      route[1],
-      /curadoria em lote do corpus oficial está suspensa/i
-    );
+    assert.match(route[1], /curadoria em lote do corpus oficial está suspensa/i);
     assert.doesNotMatch(route[1], /curateOfficialCorpus\\s*\\(/);
   }
 );
@@ -42,10 +39,7 @@ test(
       implementation,
       /autorização específica para treinamento e seu escopo/i
     );
-    assert.match(
-      implementation,
-      /rights_review_status !== "accepted"/
-    );
+    assert.match(implementation, /rights_review_status !== "accepted"/);
   }
 );
 
