@@ -15,7 +15,9 @@ export function getStudyAnswerCheckErrorMessage(error) {
       break;
   }
 
-  if (/sessão autenticada obrigatória|jwt expired|refresh token/i.test(message)) {
+  if (
+    /sessão autenticada obrigatória|jwt expired|refresh token/i.test(message)
+  ) {
     return "Sua sessão não está mais válida para corrigir esta questão. Entre novamente e tente.";
   }
 
