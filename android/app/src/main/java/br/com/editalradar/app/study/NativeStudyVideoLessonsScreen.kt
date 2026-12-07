@@ -469,7 +469,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val webViewHolder = remember(lesson.videoId) { YouTubeWebViewHolder() }
     if (webViewHolder.webView == null) {
         val createdWebView = WebView(context)
-        createdWebView.settings.setAllowContentAccess(false)
+        createdWebView.getSettings().setAllowContentAccess(false)
         webViewHolder.webView = createdWebView
     }
     val webView = requireNotNull(webViewHolder.webView)
@@ -477,7 +477,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
         configureYouTubeWebViewSettings(webView)
-        webView.settings.setAllowContentAccess(false)
+        webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
             object : WebViewClient() {
                 // The allowlist remains strict for the main frame; nested YouTube player
@@ -611,7 +611,7 @@ internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.mediaPlaybackRequiresUserGesture = false
     webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     webView.settings.allowFileAccess = false
-    webView.settings.setAllowContentAccess(false)
+    webView.getSettings().setAllowContentAccess(false)
     webView.settings.javaScriptCanOpenWindowsAutomatically = false
     webView.settings.setSupportMultipleWindows(false)
     CookieManager.getInstance().setAcceptCookie(true)
