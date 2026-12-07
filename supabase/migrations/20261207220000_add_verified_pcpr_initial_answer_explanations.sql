@@ -1,10 +1,15 @@
 -- Replace generic key-reference placeholders with original explanations.
 create temporary table _pcpr_initial_question_snapshot as
-select id, to_jsonb(questions) as row_data
+select
+    id,
+    to_jsonb(questions) as row_data
 from public.study_questions;
 
 create temporary table _pcpr_initial_answer_snapshot as
-select id, question_id, to_jsonb(answers) as row_data
+select
+    id,
+    question_id,
+    to_jsonb(answers) as row_data
 from public.study_question_answers;
 
 with verified_explanations as (
@@ -325,7 +330,6 @@ where
     and answers.explanation ilike
     'Gabarito definitivo publicado pela banca organizadora.%';
 
- 
 do $verification$
 declare
     source_row_count integer;
