@@ -1,0 +1,170 @@
+-- Regression guard for the first verified PCPR Tipo 1 publication batch.
+-- The CI migration replay database may not contain production question rows;
+-- when the source PDF is present, assert the exact post-migration scope.
+begin;
+
+select plan(5);
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions
+        where source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and source_document_sha256 =
+            'bfaac1a1dd1bb300d9c2efde0518919c'
+            || '3db64b3e61d9e7d90de4c3c6f8fa0041'
+    )
+    or (
+        select count(*) = 30
+        from public.study_questions
+        where source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and source_document_sha256 =
+            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and origin = 'exam_import'
+            and license_status = 'official_publication'
+            and rights_basis = 'official_publication'
+            and review_status = 'admin_approved'
+            and published = true
+            and source_question_number in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            )
+    ),
+    'publishes exactly the 30 explicitly reviewed PCPR Tipo 1 questions'
+);
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions
+        where source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and source_document_sha256 =
+            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and source_question_number not in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            )
+            and published = true
+    ),
+    'does not publish questions outside the approved batch'
+);
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions as questions
+        inner join public.study_question_answers as answers
+            on answers.question_id = questions.id
+        where questions.source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and questions.source_document_sha256 =
+            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and questions.source_question_number in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            )
+            and questions.published = true
+            and answers.explanation ilike
+                'Gabarito definitivo publicado pela banca organizadora.%'
+    ),
+    'published batch has no generic answer-key placeholder explanations'
+);
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions as questions
+        where questions.source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and questions.source_document_sha256 =
+            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and questions.source_question_number in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            )
+            and questions.published = true
+            and (
+                questions.source_fingerprint is null
+                or questions.source_page is null
+                or questions.source_page_image_path is null
+                or not exists (
+                    select 1
+                    from storage.objects as images
+                    where images.bucket_id =
+                        'official-exam-question-images'
+                        and images.name =
+                            questions.source_page_image_path
+                )
+            )
+    ),
+    'every published question retains its source page and image evidence'
+);
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions as questions
+        inner join public.study_question_answers as answers
+            on answers.question_id = questions.id
+        where questions.source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and questions.source_document_sha256 =
+            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and questions.source_question_number in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            )
+            and questions.published = true
+            and lower(answers.answer) <> case
+                questions.source_question_number
+                when 1 then 'd'
+                when 2 then 'b'
+                when 4 then 'e'
+                when 6 then 'b'
+                when 7 then 'd'
+                when 8 then 'e'
+                when 10 then 'a'
+                when 11 then 'd'
+                when 14 then 'd'
+                when 15 then 'b'
+                when 16 then 'b'
+                when 17 then 'c'
+                when 18 then 'a'
+                when 19 then 'c'
+                when 20 then 'a'
+                when 22 then 'e'
+                when 23 then 'c'
+                when 24 then 'e'
+                when 26 then 'd'
+                when 27 then 'c'
+                when 28 then 'b'
+                when 29 then 'a'
+                when 31 then 'a'
+                when 33 then 'd'
+                when 34 then 'e'
+                when 35 then 'd'
+                when 37 then 'd'
+                when 38 then 'b'
+                when 39 then 'b'
+                when 40 then 'e'
+            end
+    ),
+    'published answers match the definitive key used by the migration'
+);
+
+select finish();
+rollback;
