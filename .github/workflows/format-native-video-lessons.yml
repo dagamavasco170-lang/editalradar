@@ -1,0 +1,38 @@
+name: Temporary format native video lesson sources
+
+on:
+  push:
+    branches:
+      - feat/native-video-lessons-sync
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: feat/native-video-lessons-sync
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Format JavaScript
+        run: npx --yes prettier@3.5.3 --write src/lib/android-study-bridge.js src/lib/android-study-bridge.test.js
+      - name: Format Kotlin
+        run: |
+          curl --fail --silent --show-error --location https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint --output "$RUNNER_TEMP/ktlint"
+          chmod +x "$RUNNER_TEMP/ktlint"
+          "$RUNNER_TEMP/ktlint" --format android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreenTest.kt android/app/src/main/java/br/com/editalradar/app/MainActivity.kt android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt android/app/src/main/java/br/com/editalradar/app/study/WebViewStudyVideoLessonsRepository.kt
+      - name: Commit formatting when needed
+        run: |
+          if git diff --quiet; then
+            echo "Files are already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/android-study-bridge.js src/lib/android-study-bridge.test.js android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreenTest.kt android/app/src/main/java/br/com/editalradar/app/MainActivity.kt android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt android/app/src/main/java/br/com/editalradar/app/study/WebViewStudyVideoLessonsRepository.kt
+          git commit -m "style: format native video lesson integration"
+          git push origin HEAD:feat/native-video-lessons-sync
