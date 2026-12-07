@@ -464,9 +464,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val webView =
         remember(lesson.videoId) {
-            val playerWebView = WebView(context)
-            playerWebView.getSettings().setAllowContentAccess(false)
-            playerWebView.apply {
+            WebView(context).apply {
                 setBackgroundColor(AndroidColor.BLACK)
                 configureYouTubeWebViewSettings(this)
                 webViewClient =
@@ -523,6 +521,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 )
             }
         }
+    webView.getSettings().setAllowContentAccess(false)
 
     DisposableEffect(webView) {
         onDispose {
