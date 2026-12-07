@@ -77,6 +77,7 @@ declare
   v_now timestamptz := now();
   v_audit_id bigint;
   v_image_count integer;
+  v_expected_image_paths text[];
 begin
   if auth.uid() is null
      or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin' then
@@ -179,6 +180,36 @@ begin
         or char_length(btrim(coalesce(option_row.value ->> 'text', ''))) < 2
   ) then
     raise exception 'Todas as alternativas precisam ter identificador e texto.'
+      using errcode = '22023';
+  end if;
+
+  if jsonb_typeof(v_import.auto_validation_evidence -> 'proofQuestionPageImagePaths') = 'array' then
+    select array_agg(distinct image_path order by image_path)
+      into v_expected_image_paths
+      from jsonb_array_elements_text(
+        v_import.auto_validation_evidence -> 'proofQuestionPageImagePaths'
+      ) as stored(image_path)
+     where image_path is not null;
+  else
+    v_expected_image_paths := array_remove(
+      array[v_import.source_page_image_path], null
+    );
+  end if;
+
+  if coalesce(cardinality(v_expected_image_paths), 0) < 1
+     or coalesce(cardinality(v_expected_image_paths), 0)
+        <> coalesce(cardinality(p_source_page_image_paths), 0)
+     or exists (
+       select 1
+         from unnest(v_expected_image_paths) as stored(path)
+        where not (stored.path = any(p_source_page_image_paths))
+     )
+     or exists (
+       select 1
+         from unnest(p_source_page_image_paths) as requested(path)
+        where not (requested.path = any(v_expected_image_paths))
+     ) then
+    raise exception 'O conjunto de imagens deve corresponder exatamente às páginas arquivadas na importação original.'
       using errcode = '22023';
   end if;
 
