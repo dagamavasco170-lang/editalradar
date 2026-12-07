@@ -20,8 +20,8 @@ create index if not exists video_lessons_published_subject_topic_idx
   where published = true;
 
 alter table public.video_lessons enable row level security;
-drop policy if exists "Anyone can read published video lessons" on public.video_lessons;
-create policy "Anyone can read published video lessons"
+drop policy if exists video_lessons_select_published on public.video_lessons;
+create policy video_lessons_select_published
   on public.video_lessons for select to anon, authenticated
   using (published = true);
 
@@ -43,21 +43,21 @@ create index if not exists video_lesson_progress_user_recent_idx
   on public.video_lesson_progress(user_id, last_opened_at desc nulls last);
 
 alter table public.video_lesson_progress enable row level security;
-drop policy if exists "Users can read their own video lesson progress" on public.video_lesson_progress;
-create policy "Users can read their own video lesson progress"
+drop policy if exists video_lesson_progress_select_own on public.video_lesson_progress;
+create policy video_lesson_progress_select_own
   on public.video_lesson_progress for select to authenticated
   using ((select auth.uid()) = user_id);
-drop policy if exists "Users can insert their own video lesson progress" on public.video_lesson_progress;
-create policy "Users can insert their own video lesson progress"
+drop policy if exists video_lesson_progress_insert_own on public.video_lesson_progress;
+create policy video_lesson_progress_insert_own
   on public.video_lesson_progress for insert to authenticated
   with check ((select auth.uid()) = user_id);
-drop policy if exists "Users can update their own video lesson progress" on public.video_lesson_progress;
-create policy "Users can update their own video lesson progress"
+drop policy if exists video_lesson_progress_update_own on public.video_lesson_progress;
+create policy video_lesson_progress_update_own
   on public.video_lesson_progress for update to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
-drop policy if exists "Users can delete their own video lesson progress" on public.video_lesson_progress;
-create policy "Users can delete their own video lesson progress"
+drop policy if exists video_lesson_progress_delete_own on public.video_lesson_progress;
+create policy video_lesson_progress_delete_own
   on public.video_lesson_progress for delete to authenticated
   using ((select auth.uid()) = user_id);
 
