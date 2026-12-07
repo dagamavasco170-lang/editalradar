@@ -324,7 +324,9 @@ test("download de atualização ignora callback tardio após Activity ser encerr
 
 test("WebView só fica pronta após a interface React montar", () => {
   assert.ok(android.includes("private fun verifyAppMounted(targetView: WebView, attempt: Int = 0)"));
-  assert.ok(android.includes("Boolean(document.querySelector('.app-shell'))"));
+  assert.ok(android.includes("Boolean(document.querySelector('.app-shell') && window.__EDITALRADAR_APP_READY__ === true)"));
+  assert.ok(app.includes("window.__EDITALRADAR_APP_READY__ = true;"));
+  assert.ok(app.includes("window.__EDITALRADAR_APP_READY__ = false;"));
   assert.ok(android.includes('if (result == "true")'));
   assert.ok(android.includes("React app shell was not mounted after 10 checks"));
   assert.ok(android.includes("O aplicativo não conseguiu iniciar. Toque aqui para tentar novamente."));
