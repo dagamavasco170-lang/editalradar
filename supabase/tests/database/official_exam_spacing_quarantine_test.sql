@@ -100,7 +100,8 @@ values (
     (
         select id
         from public.study_questions
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
@@ -167,7 +168,8 @@ values (
     (
         select id
         from public.study_questions
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
@@ -177,7 +179,11 @@ values (
 );
 
 set local role service_role;
-set local request.jwt.claims = '{"role":"service_role"}';
+select set_config(
+    'request.jwt.claims',
+    '{"role":"service_role"}',
+    true
+) as jwt_claims;
 
 select is(
     public.quarantine_study_exam_question_import_automated(
@@ -190,7 +196,8 @@ select is(
     (
         select id
         from public.study_questions
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
@@ -201,7 +208,8 @@ select is(
     (
         select published
         from public.study_questions
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
@@ -213,7 +221,8 @@ select is(
     (
         select review_status
         from public.study_questions
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
@@ -225,7 +234,8 @@ select is(
     (
         select status
         from public.study_exam_question_imports
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
@@ -237,14 +247,16 @@ select is(
     (
         select published_question_id
         from public.study_exam_question_imports
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
     (
         select id
         from public.study_questions
-        where source_document_sha256 = repeat('a', 64)
+        where
+            source_document_sha256 = repeat('a', 64)
             and source_page = 2
             and source_question_number = 11
     ),
