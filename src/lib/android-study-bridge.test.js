@@ -6,10 +6,19 @@ const attemptId = "123e4567-e89b-42d3-a456-426614174000";
 function setup(authClient) {
   const listeners = new Map();
   const postMessage = vi.fn();
+  const dispatchEvent = vi.fn((event) => listeners.get(event.type)?.(event));
+  class CustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init.detail;
+    }
+  }
   const windowObject = {
     EditalRadarNative: { postMessage },
     addEventListener: vi.fn((name, callback) => listeners.set(name, callback)),
     removeEventListener: vi.fn((name) => listeners.delete(name)),
+    dispatchEvent,
+    CustomEvent,
   };
   const cleanup = installAndroidStudyBridge({ authClient, windowObject });
   return {
@@ -17,6 +26,7 @@ function setup(authClient) {
     postMessage,
     dispatch: async (detail) =>
       listeners.get("editalradar:native-study-request")?.({ detail }),
+    dispatchEvent,
   };
 }
 
@@ -110,6 +120,57 @@ describe("ponte Android para operações de estudo", () => {
       explanation: "Explicação oficial.",
       replayed: false,
     });
+    bridge.cleanup();
+  });
+
+  it("encaminha a resposta corrigida ao histórico da área de estudos sem acessar o gabarito", async () => {
+    const bridge = setup({ from: vi.fn(), rpc: vi.fn() });
+    await bridge.dispatch({
+      requestId: "request-progress",
+      action: "record_answer_progress",
+      payload: {
+        questionId: 42,
+        selectedOptionId: "b",
+        correct: true,
+        attemptId,
+        origin: "exam_import",
+      },
+    });
+    expect(bridge.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "editalradar:native-study-progress",
+        detail: {
+          questionId: 42,
+          selectedOptionId: "b",
+          correct: true,
+          attemptId,
+          origin: "exam_import",
+        },
+      }),
+    );
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0])).toMatchObject({
+      requestId: "request-progress",
+      ok: true,
+      data: { accepted: true },
+    });
+    bridge.cleanup();
+  });
+
+  it("rejeita dados inválidos ao registrar o histórico nativo", async () => {
+    const bridge = setup({ from: vi.fn(), rpc: vi.fn() });
+    await bridge.dispatch({
+      requestId: "request-invalid-progress",
+      action: "record_answer_progress",
+      payload: {
+        questionId: 42,
+        selectedOptionId: "b",
+        correct: true,
+        attemptId: "invented",
+        origin: "exam_import",
+      },
+    });
+    expect(bridge.dispatchEvent).not.toHaveBeenCalled();
+    expect(JSON.parse(bridge.postMessage.mock.calls[0][0]).ok).toBe(false);
     bridge.cleanup();
   });
 

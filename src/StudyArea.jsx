@@ -832,6 +832,70 @@ export default function StudyArea({
       return { userId: activeUserId, data: next };
     });
   };
+  useEffect(() => {
+    const recordNativeStudyProgress = (event) => {
+      const detail = event?.detail;
+      if (
+        !activeUserId ||
+        !Number.isSafeInteger(detail?.questionId) ||
+        detail.questionId <= 0 ||
+        typeof detail.selectedOptionId !== "string" ||
+        !detail.selectedOptionId.trim() ||
+        detail.selectedOptionId.length > 64 ||
+        typeof detail.correct !== "boolean" ||
+        typeof detail.attemptId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          detail.attemptId,
+        ) ||
+        !["exam_import", "ai_generated", "licensed"].includes(detail.origin)
+      ) {
+        return;
+      }
+      const progressId = "native-" + detail.attemptId;
+      setQuestionProgressState((current) => {
+        const base =
+          current.userId === activeUserId
+            ? current.data
+            : loadQuestionProgress(activeUserId);
+        if (base.attempts.some((attempt) => attempt.id === progressId)) {
+          return current.userId === activeUserId
+            ? current
+            : { userId: activeUserId, data: base };
+        }
+        return {
+          userId: activeUserId,
+          data: {
+            ...base,
+            attempts: [
+              ...base.attempts,
+              {
+                id: progressId,
+                questionId: "licensed-" + detail.questionId,
+                answer: detail.selectedOptionId,
+                correct: detail.correct,
+                at: new Date().toISOString(),
+                source:
+                  detail.origin === "exam_import" ||
+                  detail.origin === "licensed"
+                    ? "prova-real"
+                    : "autoral-gerada",
+              },
+            ].slice(-500),
+          },
+        };
+      });
+    };
+    window.addEventListener(
+      "editalradar:native-study-progress",
+      recordNativeStudyProgress,
+    );
+    return () =>
+      window.removeEventListener(
+        "editalradar:native-study-progress",
+        recordNativeStudyProgress,
+      );
+  }, [activeUserId]);
+
   const completeSimulation = (summary) => {
     const reviewByQuestion = new Map(
       (summary.review || []).map((item) => [String(item.questionId), item]),

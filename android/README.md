@@ -8,6 +8,7 @@ Aplicativo Android com interface do EditalRadar e recursos nativos em Kotlin.
 - A hierarquia da tela é hospedada por Jetpack Compose; a WebView permanece temporariamente como conteúdo de compatibilidade, sem remover fluxos legados durante a migração gradual.
 - Progresso do atualizador limitado a mudanças reais de percentual, deixando downloads grandes mais suaves e evitando sobrecarregar a fila da interface.
 - Interface do produto existente, com favoritos, conta, histórico e catálogo sincronizado pelo Supabase.
+- Respostas corrigidas na tela nativa de questões Compose são registradas no mesmo histórico e progresso da Área de Estudos, sem duplicar tentativas em reenvios.
 - Modo claro/escuro com alternância na barra superior; a escolha é salva no navegador e no armazenamento nativo, aplica as cores às barras do sistema e mantém diálogos Android coerentes com o tema.
 - Cache do app configurado antes da primeira navegação, para favorecer a abertura com conteúdo já carregado mesmo quando o Android reinicia o processo sem conexão.
 - Alterações em favoritos, alertas e tarefas são mantidas em uma fila local separada por conta quando a sincronização falha; ao voltar à rede, o Android avisa o React e os campos pendentes são reenviados ao Supabase sem misturar contas.
@@ -55,7 +56,7 @@ Os avisos locais existentes continuam funcionando quando o aplicativo está aber
 
 ## Pacotes publicados
 
-- **Versão estável publicada: 1.3.16 (versionCode 29). Versão em validação: 1.3.17 (versionCode 30), com release prevista `android-v1.3.17`.** O shell Compose ainda hospeda a tela legada em WebView; a substituição das telas por UI nativa será gradual e não deve ser anunciada como concluída até haver paridade funcional.
+- **Versão estável publicada: 1.3.17 (versionCode 30). Versão em validação: 1.3.18 (versionCode 31), com release prevista `android-v1.3.18`.** O shell Compose ainda hospeda a tela legada em WebView; a substituição das telas por UI nativa será gradual e não deve ser anunciada como concluída até haver paridade funcional.
 - O APK é o pacote para instalação direta. O AAB fica disponível para uma eventual distribuição pela Play Store; a publicação na loja não é automática.
 - Builds debug são usados somente para verificação de CI quando a assinatura de produção não está disponível e não substituem a versão estável.
 

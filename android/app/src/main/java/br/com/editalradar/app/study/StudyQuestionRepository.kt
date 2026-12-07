@@ -26,6 +26,15 @@ interface StudyQuestionRepository {
         selectedOptionId: String,
         attemptId: String,
     ): StudyAnswerCheckResult
+
+    /** Sends a successful native answer to the existing WebView-owned progress store. */
+    suspend fun recordAnswerProgress(
+        questionId: Long,
+        selectedOptionId: String,
+        correct: Boolean,
+        origin: String,
+        attemptId: String,
+    )
 }
 
 /**

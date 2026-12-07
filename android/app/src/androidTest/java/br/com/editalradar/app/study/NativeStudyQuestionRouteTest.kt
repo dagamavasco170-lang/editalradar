@@ -54,6 +54,47 @@ class NativeStudyQuestionRouteTest {
         }
         composeRule.onNodeWithText("Explicação do servidor.").assertIsDisplayed()
         assertEquals("a", repository.checkedOptionId)
+        assertEquals(42L, repository.recordedQuestionId)
+        assertEquals("a", repository.recordedOptionId)
+        assertEquals(true, repository.recordedCorrect)
+        assertEquals("exam_import", repository.recordedOrigin)
+        assertEquals("server-attempt", repository.recordedAttemptId)
+    }
+
+    @Test
+    fun failedProgressWriteCanRetryWithoutCheckingAnswerAgain() {
+        val repository =
+            FakeStudyQuestionRepository(
+                progressResult = { calls ->
+                    if (calls == 1) {
+                        throw IllegalStateException("Falha temporária ao salvar histórico.")
+                    }
+                },
+            )
+
+        composeRule.setContent {
+            NativeStudyQuestionRoute(
+                questionId = 42L,
+                repository = repository,
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
+        composeRule.onNodeWithText("a. Alternativa A").performClick()
+        composeRule.onNodeWithText("Responder").performClick()
+        composeRule.onNodeWithText("Resposta correta").assertIsDisplayed()
+        composeRule.onNodeWithText("Falha temporária ao salvar histórico.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Tentar salvar no histórico").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Tentar salvar no histórico").fetchSemanticsNodes().isEmpty()
+        }
+
+        assertEquals(1, repository.checkCalls)
+        assertEquals(2, repository.progressCalls)
+        assertEquals(listOf("server-attempt"), repository.checkedAttemptIds)
+        assertEquals("server-attempt", repository.recordedAttemptId)
     }
 
     @Test
@@ -238,12 +279,19 @@ class NativeStudyQuestionRouteTest {
                 replayed = false,
             )
         },
+        private val progressResult: (Int) -> Unit = {},
     ) : StudyQuestionRepository {
         var questionCalls = 0
         private var attemptCalls = 0
         var checkedOptionId: String? = null
         var checkCalls = 0
         val checkedAttemptIds = mutableListOf<String>()
+        var recordedQuestionId: Long? = null
+        var recordedOptionId: String? = null
+        var recordedCorrect: Boolean? = null
+        var recordedOrigin: String? = null
+        var recordedAttemptId: String? = null
+        var progressCalls = 0
 
         override suspend fun getQuestion(questionId: Long): StudyQuestion? {
             questionCalls += 1
@@ -265,6 +313,22 @@ class NativeStudyQuestionRouteTest {
             checkCalls += 1
             return checkResult(checkCalls)
         }
+
+        override suspend fun recordAnswerProgress(
+            questionId: Long,
+            selectedOptionId: String,
+            correct: Boolean,
+            origin: String,
+            attemptId: String,
+        ) {
+            progressCalls += 1
+            progressResult(progressCalls)
+            recordedQuestionId = questionId
+            recordedOptionId = selectedOptionId
+            recordedCorrect = correct
+            recordedOrigin = origin
+            recordedAttemptId = attemptId
+        }
     }
 }
 
@@ -281,7 +345,7 @@ private fun sampleQuestion() =
         examName = "Prova objetiva",
         institution = "Banca",
         year = 2026,
-        origin = "PDF oficial",
+        origin = "exam_import",
         reviewStatus = "approved",
         source =
             OfficialQuestionSource(

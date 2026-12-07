@@ -115,6 +115,36 @@ async function beginAnswerAttempts(authClient, payload) {
   };
 }
 
+function recordAnswerProgress(payload, windowObject) {
+  const questionId = payload?.questionId;
+  const selectedOptionId = payload?.selectedOptionId;
+  const correct = payload?.correct;
+  const attemptId = payload?.attemptId;
+  const origin = payload?.origin;
+  if (!isPositiveSafeInteger(questionId)) {
+    throw new Error("Identificador de questão inválido.");
+  }
+  if (
+    typeof selectedOptionId !== "string" ||
+    !selectedOptionId.trim() ||
+    selectedOptionId.length > 64
+  ) {
+    throw new Error("Alternativa selecionada inválida.");
+  }
+  if (typeof correct !== "boolean" || !isUuid(attemptId)) {
+    throw new Error("Resultado de tentativa inválido.");
+  }
+  if (!["exam_import", "ai_generated", "licensed"].includes(origin)) {
+    throw new Error("Origem da questão inválida.");
+  }
+  windowObject.dispatchEvent(
+    new windowObject.CustomEvent("editalradar:native-study-progress", {
+      detail: { questionId, selectedOptionId, correct, attemptId, origin },
+    }),
+  );
+  return { accepted: true };
+}
+
 async function checkAnswer(authClient, payload) {
   const questionId = payload?.questionId;
   const selectedAnswer = payload?.selectedOptionId;
@@ -183,6 +213,8 @@ export function installAndroidStudyBridge({
         data = await beginAnswerAttempts(authClient, payload);
       } else if (action === "check_answer") {
         data = await checkAnswer(authClient, payload);
+      } else if (action === "record_answer_progress") {
+        data = recordAnswerProgress(payload, windowObject);
       } else {
         throw new Error("Operação de estudo não permitida.");
       }

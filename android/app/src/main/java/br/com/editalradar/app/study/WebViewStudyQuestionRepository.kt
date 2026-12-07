@@ -79,6 +79,38 @@ class WebViewStudyQuestionRepository(
         )
     }
 
+    override suspend fun recordAnswerProgress(
+        questionId: Long,
+        selectedOptionId: String,
+        correct: Boolean,
+        origin: String,
+        attemptId: String,
+    ) {
+        require(questionId > 0) { "Identificador de questão inválido." }
+        require(selectedOptionId.isNotBlank() && selectedOptionId.length <= 64) {
+            "Alternativa selecionada inválida."
+        }
+        require(attemptId.isNotBlank() && attemptId.length <= 64) {
+            "Tentativa emitida pelo servidor inválida."
+        }
+        require(origin in setOf("exam_import", "ai_generated", "licensed")) {
+            "Origem da questão inválida."
+        }
+        val response =
+            request(
+                "record_answer_progress",
+                JSONObject()
+                    .put("questionId", questionId)
+                    .put("selectedOptionId", selectedOptionId)
+                    .put("correct", correct)
+                    .put("origin", origin)
+                    .put("attemptId", attemptId),
+            ) ?: throw IllegalStateException("O histórico não confirmou o registro.")
+        if (!response.optBoolean("accepted", false)) {
+            throw IllegalStateException("O histórico não confirmou o registro.")
+        }
+    }
+
     private suspend fun request(
         action: String,
         payload: JSONObject,

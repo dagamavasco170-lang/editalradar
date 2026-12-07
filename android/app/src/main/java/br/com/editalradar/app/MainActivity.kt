@@ -993,7 +993,13 @@ class MainActivity : ComponentActivity() {
         payload: JSONObject,
         onResult: (JSONObject) -> Unit
     ): () -> Unit {
-        val allowedActions = setOf("get_question", "begin_answer_attempts", "check_answer")
+        val allowedActions =
+            setOf(
+                "get_question",
+                "begin_answer_attempts",
+                "check_answer",
+                "record_answer_progress",
+            )
         if (action !in allowedActions || !isTrustedWebPageReady()) {
             onResult(JSONObject().put("ok", false).put("error", "Sessão de estudo indisponível."))
             return {}
