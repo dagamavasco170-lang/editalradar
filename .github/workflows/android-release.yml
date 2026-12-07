@@ -79,7 +79,7 @@ jobs:
               required=true
             else
               changed_files="$(git diff --name-only "$before" "$GITHUB_SHA")"
-              if printf '%s\\n' "$changed_files" | grep -Eq '^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|android/gradle/|android/gradlew(\\.bat)?$)'; then
+              if printf '%s\n' "$changed_files" | grep -Eq '^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|android/gradle/|android/gradlew(\.bat)?$)'; then
                 required=true
               fi
             fi
