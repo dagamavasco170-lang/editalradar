@@ -167,6 +167,15 @@ select ok(
 select ok(
     not exists (
         select 1
+        from public.study_questions
+        where source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and source_document_sha256 =
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+    )
+    or (
+        select count(*) = 30
         from public.study_questions as questions
         inner join public.study_exam_question_imports as imports
             on imports.published_question_id = questions.id
@@ -180,12 +189,10 @@ select ok(
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
             )
-            and (
-                imports.status <> 'quarantined'
-                or imports.reviewed_by is not null
-            )
+            and imports.status = 'quarantined'
+            and imports.reviewed_by is null
     ),
-    'linked import records stay quarantined until an actual admin reviewer is recorded'
+    'all 30 linked import records remain quarantined without a fabricated human reviewer'
 );
 
 select ok(
