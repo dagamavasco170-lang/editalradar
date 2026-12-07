@@ -469,7 +469,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val webViewHolder = remember(lesson.videoId) { YouTubeWebViewHolder() }
     if (webViewHolder.webView == null) {
         val createdWebView = WebView(context)
-        createdWebView.getSettings().setAllowContentAccess(false)
+        createdWebView.settings.allowContentAccess = false
         webViewHolder.webView = createdWebView
     }
     val webView = requireNotNull(webViewHolder.webView)
@@ -477,6 +477,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
         configureYouTubeWebViewSettings(webView)
+        webView.settings.allowContentAccess = false
         webView.webViewClient =
             object : WebViewClient() {
                 // The allowlist remains strict for the main frame; nested YouTube player
