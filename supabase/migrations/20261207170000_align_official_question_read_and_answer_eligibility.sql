@@ -1,4 +1,19 @@
 -- Official exam questions require explicit admin approval before publication.
+-- The quarantine workflow uses this state for imports removed from public access.
+alter table public.study_exam_question_imports
+drop constraint if exists study_exam_question_imports_status_check;
+
+alter table public.study_exam_question_imports
+add constraint study_exam_question_imports_status_check
+check (
+    status in (
+        'pending',
+        'published',
+        'rejected',
+        'duplicate',
+        'quarantined'
+    )
+);
 -- Quarantine legacy automatic approvals; they remain available for review.
 -- Keep the import queue consistent with the question rows being quarantined.
 update public.study_exam_question_imports as imports
