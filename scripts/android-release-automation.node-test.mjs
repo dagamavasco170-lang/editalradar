@@ -19,6 +19,8 @@ test("Android calcula automaticamente a próxima versão patch", () => {
   assert.ok(androidWorkflow.includes("latest[2] + 1"));
   assert.ok(androidWorkflow.includes("version[0] * 1_000_000"));
   assert.ok(androidWorkflow.includes("code > 2_100_000_000"));
+  assert.ok(androidWorkflow.includes("cancel-in-progress:"));
+  assert.ok(androidWorkflow.includes("github.event_name == "));
 });
 
 test("Android só publica uma release quando o aplicativo muda", () => {
