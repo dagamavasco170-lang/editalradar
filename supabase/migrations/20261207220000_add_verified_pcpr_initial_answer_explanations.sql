@@ -345,6 +345,7 @@ where
     and questions.review_status = 'manual_review'
     and questions.published = false
     and questions.source_fingerprint is not null
+    and questions.source_page is not null
     and questions.source_page_image_path is not null
     and exists (
         select 1
