@@ -106,6 +106,7 @@ class NativeStudyVideoLessonsScreenTest {
         }
         composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
     }
+
     @Test
     fun configuresWebViewForEmbeddedYouTubePlaybackWithoutEnablingFileAccess() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -123,5 +124,4 @@ class NativeStudyVideoLessonsScreenTest {
             webView.destroy()
         }
     }
-
 }
