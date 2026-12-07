@@ -1078,11 +1078,20 @@ class MainActivity : ComponentActivity() {
 
     private fun closeNativeStudyQuestion() {
         if (!::nativeStudyComposeView.isInitialized) return
+        val closingVideoLessons = nativeStudyVideoLessonsVisible.value
         nativeStudyComposeView.visibility = View.GONE
         nativeStudyQuestionId.value = null
         nativeStudyVideoLessonsVisible.value = false
         nativeStudyVideoLessonsUserId.value = null
-        if (::webView.isInitialized) webView.visibility = View.VISIBLE
+        if (::webView.isInitialized) {
+            webView.visibility = View.VISIBLE
+            if (closingVideoLessons) {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('editalradar-native-video-lessons-closed'))",
+                    null
+                )
+            }
+        }
         updateWebViewBackNavigation(::webView.isInitialized && webView.canGoBack())
     }
 
