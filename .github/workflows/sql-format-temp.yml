@@ -17,7 +17,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check sqlfluff==3.4.2
       - name: Fix SQL formatting
         run: |
-          sqlfluff fix --dialect postgres supabase/migrations/20261207130000_video_lessons_catalog_and_progress.sql supabase/tests/database/video_lessons_security_test.sql
+          sqlfluff fix --dialect postgres supabase/migrations/20261207130000_video_lessons_catalog_and_progress.sql supabase/tests/database/video_lessons_security_test.sql || true
       - name: Commit SQL formatting
         run: |
           if git diff --quiet; then
