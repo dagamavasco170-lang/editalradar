@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(52);
+select plan(54);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -283,7 +283,6 @@ select ok(
         'public.fail_push_delivery_retry(bigint,text,text,integer)'::regprocedure,
         'public.verify_push_queue_worker_token(text)'::regprocedure,
         'public.consume_video_lesson_search_quota()'::regprocedure,
-        'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure,
         'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
       )
       and not exists (
@@ -450,6 +449,25 @@ select ok(
   'remediation binds the manually confirmed answer to the official answer-key hash, validates source-PDF image paths, preserves every page image, and never publishes'
 );
 
+select ok(
+  not has_function_privilege(
+    'anon',
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure,
+    'EXECUTE'
+  )
+  and not has_table_privilege(
+    'anon',
+    'public.study_exam_question_import_remediation_audit',
+    'SELECT'
+  )
+  and has_table_privilege(
+    'authenticated',
+    'public.study_exam_question_import_remediation_audit',
+    'SELECT'
+  ),
+  'remediation endpoint is unavailable to anon and audit snapshots are admin-filtered by RLS'
+);
+
 -- Behavioral RLS/RPC checks with transaction-local fixtures. All rows roll back below.
 insert into public.study_questions
   (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,published,origin,review_status,rights_basis)
@@ -535,6 +553,25 @@ select is(
   (select count(*) from public.study_question_answers),
   5::bigint,
   'admin can read fixture answers'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+select throws_ok(
+  $select public.remediate_study_exam_question_import(
+    999999,
+    'Prompt fixture com mais de vinte caracteres',
+    '[{"id":"a","text":"Alternativa A"},{"id":"b","text":"Alternativa B"}]'::jsonb,
+    'a',
+    'Explicação de teste',
+    'Conferência humana de teste com mais de oitenta caracteres para validar a proteção de autorização.',
+    array['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/page-0001.jpg'],
+    true
+  )$,
+  '42501',
+  'Apenas administradores podem remediar questões em quarentena.',
+  'authenticated non-admin cannot invoke official-question remediation'
 );
 reset role;
 
