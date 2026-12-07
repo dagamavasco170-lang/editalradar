@@ -7,7 +7,7 @@ set
   review_notes = concat_ws(
     ' | ',
     nullif(imports.review_notes, ''),
-    'Automatic approval revoked: official question requires source-fidelity review and explicit admin approval.'
+    'Automatic approval revoked; source fidelity and admin review required.'
   ),
   updated_at = now()
 from public.study_questions as questions
