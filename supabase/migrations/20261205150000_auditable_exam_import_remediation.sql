@@ -155,13 +155,20 @@ begin
   end if;
 
   if v_answer = ''
-     or lower(coalesce(v_import.suggested_answer, '')) <> v_answer
+     or position(
+       '[GABARITO_FINAL_SHA256:' || v_import.gabarito_document_sha256 || ']'
+       in p_review_notes
+     ) = 0
+     or position(
+       '[GABARITO_FINAL_ANSWER:' || v_answer || ']'
+       in p_review_notes
+     ) = 0
      or not exists (
        select 1
          from jsonb_array_elements(p_options) option_row(value)
         where lower(coalesce(option_row.value ->> 'id', '')) = v_answer
      ) then
-    raise exception 'A resposta conferida precisa coincidir com o gabarito oficial e uma alternativa.'
+    raise exception 'A resposta precisa estar vinculada à conferência humana do gabarito definitivo e a uma alternativa.'
       using errcode = '22023';
   end if;
 
@@ -176,8 +183,150 @@ begin
   end if;
 
   if p_source_page_image_paths is null
-     or coalesce(array_length(p_source_page_image_paths, 1), 0) < 1 then
-    raise exception 'A imagem original da página precisa estar arquivada para remediação.'
+     or coalesce(array_length(p_source_page_image_paths, 1), 0) < 1
+     or p_source_page_image_paths[1] is distinct from (
+       v_import.source_document_sha256 || '/page-' ||
+       lpad(v_import.source_page::text, 4, '0') || '.jpg'
+     )
+     or cardinality(p_source_page_image_paths) <>
+        (select count(distinct requested.path)
+           from unnest(p_source_page_image_paths) as requested(path))
+     or exists (
+       select 1
+         from unnest(p_source_page_image_paths) as requested(path)
+        where requested.path is null
+           or requested.path !~ (
+             '^' || v_import.source_document_sha256 || '/page-[0-9]{4}\\.jpg
+
+  v_normalized := btrim(regexp_replace(
+    regexp_replace(
+      lower(normalize(normalize(
+        p_prompt || ' ' ||
+        (select string_agg(
+          (option_row.value ->> 'id') || ' ' || (option_row.value ->> 'text'),
+          ' ' order by option_row.ordinality
+        )
+        from jsonb_array_elements(p_options) with ordinality option_row(value, ordinality)),
+        NFKC), NFD)),
+      U&'[\\0300-\\036F]', '', 'g'),
+    '[^[:alnum:]]+', ' ', 'g'
+  ));
+  v_fingerprint := encode(digest(convert_to(v_normalized, 'UTF8'), 'sha256'), 'hex');
+
+  if exists (
+    select 1
+      from public.study_exam_question_imports other
+     where other.id <> v_import.id
+       and other.fingerprint = v_fingerprint
+       and other.status in ('pending', 'published')
+  ) or exists (
+    select 1
+      from public.study_questions other
+     where other.id <> v_question.id
+       and other.origin = 'exam_import'
+       and other.source_fingerprint = v_fingerprint
+  ) then
+    raise exception 'A fingerprint corrigida já pertence a outra questão; reconcilie a duplicidade.'
+      using errcode = '23505';
+  end if;
+
+  v_snapshot := jsonb_build_object(
+    'import', to_jsonb(v_import),
+    'question', to_jsonb(v_question),
+    'answer', (select to_jsonb(answer_row)
+                 from public.study_question_answers answer_row
+                where answer_row.question_id = v_question.id)
+  );
+  v_payload := jsonb_build_object(
+    'prompt', p_prompt,
+    'options', p_options,
+    'answer', v_answer,
+    'answer_key_source_url', v_import.gabarito_source_url,
+    'answer_key_document_sha256', v_import.gabarito_document_sha256,
+    'answer_key_reviewed_answer', v_answer,
+    'fingerprint', v_fingerprint,
+    'source_page_image_paths', to_jsonb(p_source_page_image_paths),
+    'primary_source_page', v_import.source_page
+  );
+
+  insert into public.study_exam_question_import_remediation_audit (
+    import_id, question_id, actor_id, snapshot, snapshot_sha256,
+    repaired_payload, review_notes
+  ) values (
+    v_import.id, v_question.id, auth.uid(), v_snapshot,
+    encode(digest(convert_to(v_snapshot::text, 'UTF8'), 'sha256'), 'hex'),
+    v_payload, btrim(p_review_notes)
+  )
+  returning id into v_audit_id;
+
+  update public.study_exam_question_imports
+     set prompt = p_prompt,
+         options = p_options,
+         fingerprint = v_fingerprint,
+         suggested_answer = v_answer,
+         source_page_image_path = p_source_page_image_paths[1],
+         auto_validation_evidence = jsonb_set(
+           coalesce(auto_validation_evidence, '{}'::jsonb),
+           '{proofQuestionPageImagePaths}',
+           to_jsonb(p_source_page_image_paths),
+           true
+         ),
+         status = 'pending',
+         rights_review_status = 'not_reviewed',
+         reviewed_by = null,
+         reviewed_at = null,
+         review_notes = left(
+           concat_ws(E'\\n',
+             nullif(review_notes, ''),
+             'REMEDIAÇÃO AUDITÁVEL #' || v_audit_id::text ||
+             ' · snapshot SHA-256 ' ||
+             (select snapshot_sha256
+                from public.study_exam_question_import_remediation_audit
+               where id = v_audit_id),
+             'Revisão humana registrada; publicação ainda pendente de aprovação administrativa.'
+           ), 4000),
+         updated_at = v_now
+   where id = v_import.id;
+
+  update public.study_questions
+     set prompt = p_prompt,
+         options = p_options,
+         source_fingerprint = v_fingerprint,
+         source_page_image_path = p_source_page_image_paths[1],
+         published = false,
+         review_status = 'manual_review',
+         reviewed_at = null,
+         updated_at = v_now
+   where id = v_question.id;
+
+  update public.study_question_answers
+     set answer = v_answer,
+         explanation = coalesce(nullif(btrim(p_explanation), ''), explanation),
+         updated_at = v_now
+   where question_id = v_question.id;
+
+  if not found then
+    insert into public.study_question_answers (question_id, answer, explanation)
+    values (v_question.id, v_answer, coalesce(nullif(btrim(p_explanation), ''), 'Gabarito conferido no documento definitivo da banca.'));
+  end if;
+
+  return v_question.id;
+end;
+$function$;
+
+revoke all on function public.remediate_study_exam_question_import(
+    bigint, text, jsonb, text, text, text, text [], boolean
+) from public, anon;
+grant execute on function public.remediate_study_exam_question_import(
+    bigint, text, jsonb, text, text, text, text [], boolean
+) to authenticated;
+
+comment on table public.study_exam_question_import_remediation_audit is
+'Immutable pre-remediation snapshots for official exam imports.';
+
+           )
+     ) then
+    raise exception 'As imagens devem pertencer ao PDF de origem; a primeira deve ser a página principal da questão e todas as páginas devem ser distintas.'
       using errcode = '22023';
   end if;
 
@@ -186,12 +335,10 @@ begin
     from unnest(p_source_page_image_paths) as requested(path)
     join storage.objects object_row
       on object_row.bucket_id = 'official-exam-question-images'
-     and object_row.name = requested.path
-   where requested.path is not null
-     and requested.path <> '';
+     and object_row.name = requested.path;
 
   if v_image_count <> cardinality(p_source_page_image_paths) then
-    raise exception 'Uma ou mais imagens originais informadas não existem no bucket oficial privado.'
+    raise exception 'Uma ou mais imagens do PDF de origem não existem no bucket oficial privado.'
       using errcode = '22023';
   end if;
 
