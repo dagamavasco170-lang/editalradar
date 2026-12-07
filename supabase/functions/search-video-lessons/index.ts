@@ -77,6 +77,9 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: "invalid_json" }, 400, origin);
   }
+  if (!body || typeof body !== "object") {
+    return json({ error: "invalid_search_parameters" }, 400, origin);
+  }
 
   const query = typeof body.query === "string" ? body.query.trim() : "";
   const subject = typeof body.subject === "string" ? body.subject.trim() : "";
