@@ -283,6 +283,7 @@ select ok(
         'public.fail_push_delivery_retry(bigint,text,text,integer)'::regprocedure,
         'public.verify_push_queue_worker_token(text)'::regprocedure,
         'public.consume_video_lesson_search_quota()'::regprocedure,
+        'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure,
         'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
       )
       and not exists (
