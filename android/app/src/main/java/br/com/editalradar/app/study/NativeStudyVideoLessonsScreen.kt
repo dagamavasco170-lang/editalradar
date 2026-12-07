@@ -136,14 +136,16 @@ fun NativeStudyVideoLessonsScreen(
     var selectedSubject by remember { mutableStateOf("Todas") }
     var searchQuery by remember { mutableStateOf("") }
     val lastLessonKey = "last:$progressKey"
-    var selectedLessonId by remember(progressKey) {
+    var lastLessonId by remember(progressKey) {
         mutableStateOf(preferences.getString(lastLessonKey, null))
     }
+    var selectedLessonId by remember(progressKey) { mutableStateOf<String?>(null) }
 
     val subjects =
         listOf("Todas") + nativeStudyVideoLessons.map { it.subject }.distinct()
     val selectedLesson =
         nativeStudyVideoLessons.firstOrNull { it.id == selectedLessonId }
+    val lastLesson = nativeStudyVideoLessons.firstOrNull { it.id == lastLessonId }
     val normalizedSearch = searchQuery.trim()
     val filteredLessons =
         nativeStudyVideoLessons.filter { lesson ->
@@ -263,6 +265,14 @@ fun NativeStudyVideoLessonsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (lastLesson != null) {
+                                Button(
+                                    onClick = { selectedLessonId = lastLesson.id },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Continuar última aula: ${lastLesson.title}")
+                                }
+                            }
                         }
                     }
                 }
@@ -298,6 +308,7 @@ fun NativeStudyVideoLessonsScreen(
                             .fillMaxWidth()
                             .clickable {
                                 selectedLessonId = lesson.id
+                                lastLessonId = lesson.id
                                 preferences.edit().putString(lastLessonKey, lesson.id).apply()
                             },
                     colors =
