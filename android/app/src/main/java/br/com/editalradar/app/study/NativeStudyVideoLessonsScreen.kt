@@ -168,6 +168,7 @@ fun NativeStudyVideoLessonsScreen(
             .onSuccess { progress ->
                 val watchedVideoIds = progress.filter { it.watched }.map { it.videoId }.toSet()
                 watchedIds = lessons.filter { it.videoId in watchedVideoIds }.map { it.id }.toSet()
+                preferences.edit().putStringSet(progressKey, watchedIds.toMutableSet()).apply()
             }
             .onFailure {
                 remoteError = it.message ?: "Não foi possível sincronizar o progresso."
