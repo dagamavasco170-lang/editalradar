@@ -1,5 +1,5 @@
 -- Official exam questions require explicit admin approval before publication.
--- The quarantine workflow uses this state for imports removed from public access.
+-- Quarantine status must be accepted by the import queue constraint.
 alter table public.study_exam_question_imports
 drop constraint if exists study_exam_question_imports_status_check;
 
