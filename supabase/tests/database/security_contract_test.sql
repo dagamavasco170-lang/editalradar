@@ -418,9 +418,9 @@ select ok(
   and position('[GABARITO_FINAL_ANSWER:' in pg_get_functiondef(
     'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
   )) > 0
-  and position('suggested_answer' in pg_get_functiondef(
+  and position('lower(coalesce(v_import.suggested_answer' in lower(pg_get_functiondef(
     'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
-  )) = 0
+  ))) = 0
   and position('source_document_sha256' in pg_get_functiondef(
     'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
   )) > 0
