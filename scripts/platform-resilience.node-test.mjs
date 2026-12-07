@@ -146,10 +146,9 @@ test(
     assert.match(releasePathFilters, /android\/app\/src/);
     assert.match(releasePathFilters, /android\/app\/build\.gradle/);
     assert.match(releasePathFilters, /android\/gradle\.properties/);
-    assert.doesNotMatch(
-      releasePathFilters,
-      /platform-resilience|android-emulator-smoke|android\/README/,
-    );
+    assert.match(releasePathFilters, /scripts\/platform-resilience\.node-test\.mjs/);
+    assert.match(releasePathFilters, /scripts\/android-release-automation\.node-test\.mjs/);
+    assert.doesNotMatch(releasePathFilters, /android-emulator-smoke|android\/README/);
   },
 );
 
@@ -164,10 +163,6 @@ test(
       .map(match => match[1])
       .join("\n");
     assert.doesNotMatch(releasePathFilters, /^\s+- "src\/\*\*"/m);
-    assert.doesNotMatch(
-      releasePathFilters,
-      /scripts\/platform-resilience\.node-test\.mjs/,
-    );
     assert.match(androidSmokeWorkflow, /src\/\*\*/);
   },
 );
