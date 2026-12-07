@@ -177,7 +177,9 @@ test("WebView bloqueia frames externos, conteúdo misto e certificados inválido
       'uri.host.equals("www.youtube-nocookie.com", ignoreCase = true)',
     ),
   );
-  assert.ok(youtubeEmbedPolicy.includes('embedPath.matches(uri.rawPath ?: "")'));
+  assert.ok(
+    youtubeEmbedPolicy.includes('embedPath.matches(uri.rawPath ?: "")'),
+  );
   assert.match(android, /WebSettings\.MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(android, /WebViewFeature\.WEB_MESSAGE_LISTENER/);
   assert.match(android, /WebViewCompat\.addWebMessageListener/);
