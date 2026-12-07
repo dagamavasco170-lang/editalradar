@@ -137,13 +137,11 @@ export function videoProgressStorageKey(userId) {
   );
 }
 
-export function loadVideoLessonProgress(
-  userId,
-  storage = globalThis.localStorage,
-) {
+export function loadVideoLessonProgress(userId, storage) {
   try {
+    const localStorage = storage ?? globalThis.localStorage;
     const value = JSON.parse(
-      storage?.getItem(videoProgressStorageKey(userId)) || "{}",
+      localStorage?.getItem(videoProgressStorageKey(userId)) || "{}",
     );
 
     return {
@@ -161,13 +159,10 @@ export function loadVideoLessonProgress(
   }
 }
 
-export function saveVideoLessonProgress(
-  userId,
-  progress,
-  storage = globalThis.localStorage,
-) {
+export function saveVideoLessonProgress(userId, progress, storage) {
   try {
-    storage?.setItem(
+    const localStorage = storage ?? globalThis.localStorage;
+    localStorage?.setItem(
       videoProgressStorageKey(userId),
       JSON.stringify({
         watched: [
