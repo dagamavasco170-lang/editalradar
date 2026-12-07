@@ -114,14 +114,16 @@ test("resumo de diagnósticos identifica chave anon sem abrir permissões públi
   assert.match(clientDiagnosticsSummary, /não libere acesso público à tabela de diagnósticos/);
 });
 
-test("Android bloqueia regressões e divergências entre versionName, versionCode e release", () => {
-  assert.ok(androidWorkflow.includes("Validate Android version against latest published release"));
+test("Android calcula versão patch e versionCode monotônicos automaticamente", () => {
+  assert.ok(androidWorkflow.includes("Calculate Android release version automatically"));
   assert.ok(androidWorkflow.includes("git fetch --tags --force"));
-  assert.ok(androidWorkflow.includes('tag != "android-v" + previous_name'));
-  assert.ok(androidWorkflow.includes("current_code < previous_code"));
-  assert.ok(androidWorkflow.includes("current_code <= previous_code"));
-  assert.ok(androidWorkflow.includes("versionCode changed without a versionName change"));
-  assert.ok(androidWorkflow.includes("New versionName must also increase versionCode."));
+  assert.ok(androidWorkflow.includes('"android-v*"'));
+  assert.ok(androidWorkflow.includes("version <= latest"));
+  assert.ok(androidWorkflow.includes("latest[2] + 1"));
+  assert.ok(androidWorkflow.includes("version[0] * 1_000_000 + version[1] * 1_000 + version[2]"));
+  assert.ok(androidWorkflow.includes("versionCode"));
+  assert.ok(androidWorkflow.includes("release_required"));
+  assert.ok(androidWorkflow.includes("outputs.release_required == 'true'"));
   const releasePathFilters = [...androidWorkflow.matchAll(/^ {4}paths:\s*\n((?:^ {6}- .*\n)+)/gm)]
     .map(match => match[1]).join("\n");
   assert.match(releasePathFilters, /android\/app\/src/);
@@ -138,11 +140,11 @@ test("mudanças compartilhadas do site e testes web não disparam publicação A
   assert.match(androidSmokeWorkflow, /src\/\*\*/);
 });
 
-test("workflow Android extrai versão do Gradle de forma consistente e docs apontam para versão estável", () => {
-  assert.match(androidWorkflow, /lines = Path\("android\/app\/build\.gradle"\)\.read_text\(\)\.splitlines\(\)/);
-  assert.match(androidWorkflow, /name_line = next\(\(line\.strip\(\) for line in lines/);
-  assert.match(androidWorkflow, /code_line = next\(\(line\.strip\(\) for line in lines/);
-  assert.doesNotMatch(androidWorkflow, /line = Path\("android\/app\/build\.gradle"\)/);
+test("workflow Android calcula a versão no CI e docs apontam para versão estável", () => {
+  assert.match(androidWorkflow, /versionName\\s\+/);
+  assert.match(androidWorkflow, /versionCode\\s\+/);
+  assert.match(androidWorkflow, /code = version\[0\] \* 1_000_000/);
+  assert.doesNotMatch(androidWorkflow, /Validate Android version against latest published release/);
   const versionName = androidGradle.match(/versionName ['"]([^'"]+)['"]/);
   const versionCode = androidGradle.match(/versionCode (\d+)/);
   assert.ok(versionName && versionCode);
