@@ -267,9 +267,10 @@ select is(
     (
         select count(*)
         from public.study_question_answers as answers
-        join public.study_questions as questions
-            on questions.id = answers.question_id
-        where questions.source_document_sha256 = repeat('a', 64)
+        inner join public.study_questions as questions
+            on answers.question_id = questions.id
+        where
+            questions.source_document_sha256 = repeat('a', 64)
             and questions.source_page = 2
             and questions.source_question_number = 11
     ),
