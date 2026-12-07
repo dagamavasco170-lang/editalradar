@@ -196,7 +196,24 @@ begin
          from unnest(p_source_page_image_paths) as requested(path)
         where requested.path is null
            or requested.path !~ (
-             '^' || v_import.source_document_sha256 || '/page-[0-9]{4}\\.jpg
+             '^' || v_import.source_document_sha256 || '/page-[0-9]{4}[.]jpg$'
+           )
+     ) then
+    raise exception 'As imagens devem pertencer ao PDF de origem; a primeira deve ser a página principal da questão e todas as páginas devem ser distintas.'
+      using errcode = '22023';
+  end if;
+
+  select count(*)
+    into v_image_count
+    from unnest(p_source_page_image_paths) as requested(path)
+    join storage.objects object_row
+      on object_row.bucket_id = 'official-exam-question-images'
+     and object_row.name = requested.path;
+
+  if v_image_count <> cardinality(p_source_page_image_paths) then
+    raise exception 'Uma ou mais imagens do PDF de origem não existem no bucket oficial privado.'
+      using errcode = '22023';
+  end if;
 
   v_normalized := btrim(regexp_replace(
     regexp_replace(
