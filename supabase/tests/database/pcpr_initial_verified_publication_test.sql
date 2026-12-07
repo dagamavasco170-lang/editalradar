@@ -1,4 +1,4 @@
--- Regression guard for the first verified PCPR Tipo 1 publication batch.
+-- Regression guard for the first verified PCPR Tipo 1 explanation backfill.
 -- The CI migration replay database may not contain production question rows;
 -- when the source PDF is present, assert the exact post-migration scope.
 begin;
@@ -54,7 +54,7 @@ select ok(
             )
             and published = true
     ),
-    'does not publish questions outside the approved batch'
+    'does not publish questions outside the target batch'
 );
 
 select ok(
