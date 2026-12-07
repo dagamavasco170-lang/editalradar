@@ -40,6 +40,7 @@ data class OfficialQuestionSource(
     val questionNumber: Int?,
     val fingerprint: String?,
     val originalPageImagePath: String?,
+    val originalPageImageUrl: String?,
 )
 
 /** Server-issued, user-bound, expiring token returned by begin_study_question_answer_attempts. */
