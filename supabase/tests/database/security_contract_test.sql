@@ -519,7 +519,13 @@ rollback;
   ))) > 0
   and position('proofquestionpageimagepaths' in lower(pg_get_functiondef(
     'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
-  ))) > 0,
+  ))) > 0
+  and position('published = false' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('published = true' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) = 0,
   'remediation binds the manually confirmed answer to the official answer-key hash, validates source-PDF image paths, and preserves every page image'
 );
 
