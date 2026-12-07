@@ -1,5 +1,15 @@
 -- Replace generic key-reference placeholders with original explanations.
 -- Scope: the exact official PCPR Tipo 1 PDF and unpublished review rows.
+-- Snapshot every question and answer before the explanation-only backfill.
+-- The migration asserts below that no question field or answer-key field changes.
+create temporary table _pcpr_initial_question_snapshot on commit drop as
+select id, to_jsonb(questions) as row_data
+from public.study_questions;
+
+create temporary table _pcpr_initial_answer_snapshot on commit drop as
+select id, question_id, to_jsonb(answers) as row_data
+from public.study_question_answers;
+
 with verified_explanations as (
     select *
     from (
@@ -318,137 +328,128 @@ where
     and answers.explanation ilike
     'Gabarito definitivo publicado pela banca organizadora.%';
 
-
--- Publish only the reviewed subset whose PDF, answer key, image,
--- fingerprint, rights and substantive explanations have been verified.
-update public.study_questions as questions
-set
-    review_status = 'admin_approved',
-    published = true,
-    reviewed_at = now()
-where
-    questions.source_question_number = any(
-        array[
-            1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
-            16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
-            28, 29, 31, 33, 34, 35, 37, 38, 39, 40
-        ]
-    )
-    and questions.source_url
-    = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
-    || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
-    and questions.source_document_sha256
-    = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
-    and questions.origin = 'exam_import'
-    and questions.license_status = 'official_publication'
-    and questions.rights_basis = 'official_publication'
-    and questions.review_status = 'manual_review'
-    and questions.published = false
-    and questions.source_fingerprint is not null
-    and questions.source_page is not null
-    and questions.source_page_image_path is not null
-    and exists (
-        select 1
-        from storage.objects as images
-        where
-            images.bucket_id = 'official-exam-question-images'
-            and images.name = questions.source_page_image_path
-    )
-    and exists (
-        select 1
-        from public.study_question_answers as answers
-        where
-            answers.question_id = questions.id
-            and lower(answers.answer) = case questions.source_question_number
-                when 1 then 'd'
-                when 2 then 'b'
-                when 4 then 'e'
-                when 6 then 'b'
-                when 7 then 'd'
-                when 8 then 'e'
-                when 10 then 'a'
-                when 11 then 'd'
-                when 14 then 'd'
-                when 15 then 'b'
-                when 16 then 'b'
-                when 17 then 'c'
-                when 18 then 'a'
-                when 19 then 'c'
-                when 20 then 'a'
-                when 22 then 'e'
-                when 23 then 'c'
-                when 24 then 'e'
-                when 26 then 'd'
-                when 27 then 'c'
-                when 28 then 'b'
-                when 29 then 'a'
-                when 31 then 'a'
-                when 33 then 'd'
-                when 34 then 'e'
-                when 35 then 'd'
-                when 37 then 'd'
-                when 38 then 'b'
-                when 39 then 'b'
-                when 40 then 'e'
-            end
-            and answers.explanation not ilike
-            'Gabarito definitivo publicado pela banca organizadora.%'
-    )
-    and not exists (
-        select 1
-        from public.study_questions as duplicate
-        where
-            duplicate.source_fingerprint = questions.source_fingerprint
-            and duplicate.id <> questions.id
-    );
-
-
--- Verify the batch when the source dataset is present.
+ 
+-- Do not promote quarantined imports or invent an admin reviewer.
+-- The linked imports currently have reviewed_by IS NULL (machine review only).
+-- The explanation backfill is safe to merge, but publication remains blocked
+-- until a real administrator completes the PDF/image/answer-key review in the
+-- admin workflow and records reviewed_by + reviewed_at.
 do $verification$
 declare
     source_row_count integer;
-    published_count integer;
-    distinct_question_count integer;
+    target_question_count integer;
+    changed_explanation_count integer;
 begin
     select count(*)
     into source_row_count
     from public.study_questions
-    where source_url
-            = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
-            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
-        and source_document_sha256
-            = 'bfaac1a1dd1bb300d9c2efde0518919c'
-            || '3db64b3e61d9e7d90de4c3c6f8fa0041';
+    where source_url =
+        'https://conhecimento.fgv.br/sites/default/files/concursos/'
+        || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+      and source_document_sha256 =
+        'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041';
 
-    if source_row_count > 0 then
-        select
-            count(*),
-            count(distinct source_question_number)
-        into published_count, distinct_question_count
-        from public.study_questions
-        where source_url
-                = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
+    if source_row_count = 0 then
+        return;
+    end if;
+
+    select count(*)
+    into target_question_count
+    from public.study_questions
+    where source_url =
+        'https://conhecimento.fgv.br/sites/default/files/concursos/'
+        || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+      and source_document_sha256 =
+        'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+      and source_question_number in (
+        1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+        16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+        28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+      );
+
+    if target_question_count <> 30 then
+        raise exception
+            'PCPR explanation backfill expected 30 target questions; found %',
+            target_question_count;
+    end if;
+
+    if exists (
+        select 1
+        from _pcpr_initial_question_snapshot as before
+        left join public.study_questions as after
+          on after.id = before.id
+        where after.id is null
+           or before.row_data is distinct from to_jsonb(after)
+    ) then
+        raise exception
+            'PCPR explanation backfill unexpectedly changed question fields or rows';
+    end if;
+
+    if exists (
+        select 1
+        from _pcpr_initial_answer_snapshot as before
+        left join public.study_question_answers as after
+          on after.id = before.id
+        where after.id is null
+           or (before.row_data - 'explanation')
+              is distinct from (to_jsonb(after) - 'explanation')
+    ) then
+        raise exception
+            'PCPR explanation backfill unexpectedly changed answer keys or answer metadata';
+    end if;
+
+    if exists (
+        select 1
+        from _pcpr_initial_answer_snapshot as before
+        inner join public.study_questions as questions
+          on questions.id = (before.row_data ->> 'question_id')::bigint
+        inner join public.study_question_answers as after
+          on after.id = before.id
+        where not (
+            questions.source_url =
+                'https://conhecimento.fgv.br/sites/default/files/concursos/'
                 || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
-            and source_document_sha256
-                = 'bfaac1a1dd1bb300d9c2efde0518919c'
-                || '3db64b3e61d9e7d90de4c3c6f8fa0041'
-            and origin = 'exam_import'
-            and license_status = 'official_publication'
-            and rights_basis = 'official_publication'
-            and review_status = 'admin_approved'
-            and published = true
-            and source_question_number in (
+            and questions.source_document_sha256 =
+                'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and questions.source_question_number in (
                 1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
-            );
+            )
+        )
+        and before.row_data ->> 'explanation'
+            is distinct from after.explanation
+    ) then
+        raise exception
+            'PCPR explanation backfill changed a non-target explanation';
+    end if;
 
-        if published_count <> 30 or distinct_question_count <> 30 then
-            raise exception
-                'PCPR batch expected 30; found % rows and % distinct',
-                published_count,
-                distinct_question_count;
-        end if;
+    select count(*)
+    into changed_explanation_count
+    from _pcpr_initial_answer_snapshot as before
+    inner join public.study_questions as questions
+      on questions.id = (before.row_data ->> 'question_id')::bigint
+    inner join public.study_question_answers as after
+      on after.id = before.id
+    where questions.source_url =
+        'https://conhecimento.fgv.br/sites/default/files/concursos/'
+        || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+      and questions.source_document_sha256 =
+        'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+      and questions.source_question_number in (
+        1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+        16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+        28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+      )
+      and before.row_data ->> 'explanation'
+          is distinct from after.explanation
+      and after.explanation not ilike
+          'Gabarito definitivo publicado pela banca organizadora.%';
+
+    if changed_explanation_count <> 30 then
+        raise exception
+            'PCPR explanation backfill expected 30 changed explanations; found %',
+            changed_explanation_count;
     end if;
 end;
 $verification$;
