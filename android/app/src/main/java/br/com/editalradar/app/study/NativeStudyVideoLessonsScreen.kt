@@ -464,12 +464,11 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val webView =
         remember(lesson.videoId) {
-            WebView(context).apply {
+            val playerWebView = WebView(context)
+            playerWebView.getSettings().setAllowContentAccess(false)
+            playerWebView.apply {
                 setBackgroundColor(AndroidColor.BLACK)
                 configureYouTubeWebViewSettings(this)
-                // Keep the sensitive content-access restriction explicit at the WebView
-                // construction site so security analysis can verify this instance directly.
-                settings.allowContentAccess = false
                 webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
