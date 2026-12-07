@@ -418,7 +418,8 @@ private fun youtubeEmbedHtml(videoId: String, title: String): String {
             <iframe
               src="https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&amp;rel=0"
               title="$safeTitle"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media;
+                gyroscope; picture-in-picture; web-share"
               referrerpolicy="strict-origin-when-cross-origin"
               allowfullscreen>
             </iframe>
