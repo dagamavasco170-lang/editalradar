@@ -618,7 +618,7 @@ class MainActivity : ComponentActivity() {
             if (targetView !== webView || isFinishing || isDestroyed) return
 
             targetView.evaluateJavascript(
-                "Boolean(document.querySelector('.app-shell'))"
+                "Boolean(document.querySelector('.app-shell') && window.__EDITALRADAR_APP_READY__ === true)"
             ) { result ->
                 if (targetView !== webView || isFinishing || isDestroyed) return@evaluateJavascript
 
