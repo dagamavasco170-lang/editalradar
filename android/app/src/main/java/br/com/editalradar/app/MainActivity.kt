@@ -66,7 +66,9 @@ import androidx.webkit.WebViewFeature
 import br.com.editalradar.app.study.NativeStudyQuestionRoute
 import br.com.editalradar.app.study.NativeStudyVideoLessonsScreen
 import br.com.editalradar.app.study.StudyQuestionRepository
+import br.com.editalradar.app.study.StudyVideoLessonsRepository
 import br.com.editalradar.app.study.WebViewStudyQuestionRepository
+import br.com.editalradar.app.study.WebViewStudyVideoLessonsRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
