@@ -46,6 +46,7 @@ fun NativeStudyQuestionRoute(
     var selectedOptionId by remember(questionId) { mutableStateOf<String?>(null) }
     var attemptId by remember(questionId) { mutableStateOf<String?>(null) }
     var result by remember(questionId) { mutableStateOf<StudyAnswerCheckResult?>(null) }
+    var progressSaved by remember(questionId) { mutableStateOf(false) }
     var error by remember(questionId) { mutableStateOf<String?>(null) }
     var loading by remember(questionId) { mutableStateOf(true) }
     var submitting by remember(questionId) { mutableStateOf(false) }
@@ -57,6 +58,7 @@ fun NativeStudyQuestionRoute(
         attemptId = null
         selectedOptionId = null
         result = null
+        progressSaved = false
         try {
             question = repository.getQuestion(questionId)
             if (question == null) {
@@ -176,6 +178,41 @@ fun NativeStudyQuestionRoute(
                         }
                     }
 
+                    if (result != null && !progressSaved) {
+                        OutlinedButton(
+                            onClick = {
+                                val checked = result ?: return@OutlinedButton
+                                val selected = selectedOptionId ?: return@OutlinedButton
+                                val attempt = attemptId ?: return@OutlinedButton
+                                submitting = true
+                                error = null
+                                scope.launch {
+                                    try {
+                                        repository.recordAnswerProgress(
+                                            questionId = questionId,
+                                            selectedOptionId = selected,
+                                            correct = checked.correct,
+                                            origin = question?.origin ?: "licensed",
+                                            attemptId = attempt,
+                                        )
+                                        progressSaved = true
+                                    } catch (exception: CancellationException) {
+                                        throw exception
+                                    } catch (exception: Exception) {
+                                        error = exception.message?.take(240)
+                                            ?: "Não foi possível salvar o histórico."
+                                    } finally {
+                                        submitting = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            enabled = !submitting,
+                        ) {
+                            Text(if (submitting) "Salvando histórico…" else "Tentar salvar no histórico")
+                        }
+                    }
+
                     Button(
                         onClick = {
                             val selected = selectedOptionId ?: return@Button
@@ -184,7 +221,6 @@ fun NativeStudyQuestionRoute(
                             error = null
                             scope.launch {
                                 try {
-                                    val attempt = attemptId ?: return@launch
                                     val checked = repository.checkAnswer(questionId, selected, attempt)
                                     result = checked
                                     repository.recordAnswerProgress(
@@ -194,6 +230,7 @@ fun NativeStudyQuestionRoute(
                                         origin = question?.origin ?: "licensed",
                                         attemptId = attempt,
                                     )
+                                    progressSaved = true
                                 } catch (exception: CancellationException) {
                                     throw exception
                                 } catch (exception: Exception) {
