@@ -1000,7 +1000,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             "open_native_study_video_lessons" -> {
-                val userId = message.optString("userId").take(128).takeIf(String::isNotBlank)
+                val userId = (message.opt("userId") as? String)?.take(128)?.takeIf { it.isNotBlank() }
                 showNativeStudyVideoLessons(userId)
             }
             "study_response" -> handleStudyBridgeResponse(message)
