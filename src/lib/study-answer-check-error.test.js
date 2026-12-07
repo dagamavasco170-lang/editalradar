@@ -9,9 +9,21 @@ describe("getStudyAnswerCheckErrorMessage", () => {
   });
 
   it("asks the user to authenticate again when the session is invalid", () => {
-    expect(getStudyAnswerCheckErrorMessage({ code: "42501" })).toMatch(
-      /Entre novamente/,
-    );
+    expect(
+      getStudyAnswerCheckErrorMessage({
+        code: "42501",
+        message: "Sessão autenticada obrigatória.",
+      }),
+    ).toMatch(/Entre novamente/);
+  });
+
+  it("does not mislabel an invalid attempt as an expired session", () => {
+    expect(
+      getStudyAnswerCheckErrorMessage({
+        code: "42501",
+        message: "Tentativa inexistente ou vinculada a outra questão/conta.",
+      }),
+    ).toMatch(/tentativa de correção não é mais válida/i);
   });
 
   it("explains expired attempts", () => {
