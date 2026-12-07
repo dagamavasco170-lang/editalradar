@@ -149,7 +149,7 @@ describe("ponte Android para operações de estudo", () => {
           correct: true,
           attemptId,
           origin: "exam_import",
-          acknowledged: false,
+          acknowledged: true,
         }),
       }),
     );
