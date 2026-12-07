@@ -476,13 +476,14 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                             view: WebView,
                             request: WebResourceRequest,
                         ): Boolean =
-                            !YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
-                                request.url.toString(),
+                            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                                isForMainFrame = request.isForMainFrame,
+                                rawUrl = request.url.toString(),
                             )
                     }
                 webChromeClient = WebChromeClient()
                 loadDataWithBaseURL(
-                    "https://www.youtube-nocookie.com/",
+                    "https://dagamavasco170-lang.github.io/editalradar/",
                     youtubeEmbedHtml(lesson.videoId, lesson.title),
                     "text/html",
                     "UTF-8",
@@ -536,7 +537,7 @@ private fun youtubeEmbedHtml(
         appendLine("  <body>")
         appendLine("    <iframe")
         appendLine(
-            """      src="https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&amp;rel=0"""",
+            """      src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"""",
         )
         appendLine("""      title="$safeTitle"""")
         appendLine(
