@@ -33,6 +33,34 @@ with verified_explanations(question_number, explanation) as (
         (
             11,
             'A primeira pessoa do plural aproxima o enunciador dos grupos envolvidos e constrói uma perspectiva coletiva sobre os problemas e as ações de segurança pública. O texto apresenta o enfrentamento da criminalidade como responsabilidade compartilhada, não restrita aos autores do Plano.'
+        ),
+        (
+            14,
+            'Ao tratar a sorte como habilidade, o texto sugere que a pessoa poderia aperfeiçoá-la pela prática. Essa crença alimenta a expectativa de que apostar repetidamente aumentará as chances de sucesso, favorecendo a transformação do jogo em hábito e, potencialmente, em vício.'
+        ),
+        (
+            15,
+            'O título usa “amplia” no presente do indicativo e resume a descoberta de forma afirmativa. Já “poderiam se estender” expressa possibilidade e cautela, mostrando que o resultado é uma estimativa científica, não uma afirmação de certeza absoluta.'
+        ),
+        (
+            16,
+            'O segundo parágrafo apresenta a amostra, explica como os períodos de sono foram comparados e descreve os instrumentos e as variáveis acompanhadas. Assim, detalha os procedimentos metodológicos que fundamentam os resultados resumidos anteriormente.'
+        ),
+        (
+            17,
+            'As expressões gramaticais são usadas poeticamente, não como definições técnicas. “Objeto sujeito” e a passagem do presente ao pretérito perfeito funcionam como imagens da criação do verso e da transformação da experiência presente em lembrança.'
+        ),
+        (
+            18,
+            'O texto é formado predominantemente por frases curtas, períodos simples e fragmentos (“Ao vivo ou por telefone”, “E a gente ia lá comprar”). Essa construção produz ritmo coloquial e fragmentado, em vez de períodos longos com subordinação.'
+        ),
+        (
+            19,
+            'A notícia retoma a exposição e Dalton Trevisan por expressões relacionadas e equivalentes, como “mostra”, “ações”, “autor” e “maior contista brasileiro”. Essa retomada lexical recupera referentes já apresentados e mantém a continuidade temática.'
+        ),
+        (
+            20,
+            'A função conativa busca influenciar o destinatário. No horóscopo, o imperativo “Celebre as suas pequenas vitórias” dirige uma orientação diretamente ao leitor, enquanto a apresentação visual organiza e destaca os apelos da mensagem.'
         )
 )
 update public.study_question_answers as answers
