@@ -1,7 +1,4 @@
 -- Replace generic key-reference placeholders with original explanations.
--- Scope: the exact official PCPR Tipo 1 PDF and unpublished review rows.
--- Snapshot every question and answer before the explanation-only backfill.
--- The migration asserts below that no question field or answer-key field changes.
 create temporary table _pcpr_initial_question_snapshot as
 select id, to_jsonb(questions) as row_data
 from public.study_questions;
@@ -329,11 +326,6 @@ where
     'Gabarito definitivo publicado pela banca organizadora.%';
 
  
--- Do not promote quarantined imports or invent an admin reviewer.
--- The linked imports currently have reviewed_by IS NULL (machine review only).
--- The explanation backfill is safe to merge, but publication remains blocked
--- until a real administrator completes the PDF/image/answer-key review in the
--- admin workflow and records reviewed_by + reviewed_at.
 do $verification$
 declare
     source_row_count integer;
