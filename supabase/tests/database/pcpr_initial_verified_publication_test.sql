@@ -94,8 +94,10 @@ select ok(
             or not exists (
                 select 1
                 from storage.objects as image_row
-                where image_row.bucket_id = 'official-exam-question-images'
-                    and image_row.name = question_row.source_page_image_path
+                where image_row.bucket_id
+                    = 'official-exam-question-images'
+                    and image_row.name
+                    = question_row.source_page_image_path
             )
         )
     ),
@@ -112,37 +114,37 @@ select ok(
             28, 29, 31, 33, 34, 35, 37, 38, 39, 40
         )
         and lower(question_row.answer) <> case
-            question_row.source_question_number
-            when 1 then 'd'
-            when 2 then 'b'
-            when 4 then 'e'
-            when 6 then 'b'
-            when 7 then 'd'
-            when 8 then 'e'
-            when 10 then 'a'
-            when 11 then 'd'
-            when 14 then 'd'
-            when 15 then 'b'
-            when 16 then 'b'
-            when 17 then 'c'
-            when 18 then 'a'
-            when 19 then 'c'
-            when 20 then 'a'
-            when 22 then 'e'
-            when 23 then 'c'
-            when 24 then 'e'
-            when 26 then 'd'
-            when 27 then 'c'
-            when 28 then 'b'
-            when 29 then 'a'
-            when 31 then 'a'
-            when 33 then 'd'
-            when 34 then 'e'
-            when 35 then 'd'
-            when 37 then 'd'
-            when 38 then 'b'
-            when 39 then 'b'
-            when 40 then 'e'
+        question_row.source_question_number
+        when 1 then 'd'
+        when 2 then 'b'
+        when 4 then 'e'
+        when 6 then 'b'
+        when 7 then 'd'
+        when 8 then 'e'
+        when 10 then 'a'
+        when 11 then 'd'
+        when 14 then 'd'
+        when 15 then 'b'
+        when 16 then 'b'
+        when 17 then 'c'
+        when 18 then 'a'
+        when 19 then 'c'
+        when 20 then 'a'
+        when 22 then 'e'
+        when 23 then 'c'
+        when 24 then 'e'
+        when 26 then 'd'
+        when 27 then 'c'
+        when 28 then 'b'
+        when 29 then 'a'
+        when 31 then 'a'
+        when 33 then 'd'
+        when 34 then 'e'
+        when 35 then 'd'
+        when 37 then 'd'
+        when 38 then 'b'
+        when 39 then 'b'
+        when 40 then 'e'
         end
     ),
     'target answer keys match the definitive answer key'
@@ -189,9 +191,9 @@ select ok(
         where
             source_question_number = 1
             and (
-            explanation not like '%funciona e apresenta sinais%'
-            or explanation not like '%Em seguida, a lista de dicas%'
-        )
+                explanation not like '%funciona e apresenta sinais%'
+                or explanation not like '%Em seguida, a lista de dicas%'
+            )
     ),
     'rendered explanation fragments preserve word boundaries and spaces'
 );
