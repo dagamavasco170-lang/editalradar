@@ -1,4 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "./lib/supabaseClient.js";
+import {
+  loadPublishedVideoLessons,
+  loadRemoteVideoLessonProgress,
+  saveRemoteVideoLessonProgress,
+  searchYouTubeVideoLessons,
+} from "./lib/video-lessons-remote.js";
 import {
   buildYouTubeEmbedUrl,
   loadVideoLessonProgress,
@@ -13,11 +20,42 @@ export default function VideoLessonsPanel({ userId }) {
     loadVideoLessonProgress(userId),
   );
   const [activeVideoId, setActiveVideoId] = useState(null);
+  const [lessons, setLessons] = useState(videoLessons);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
 
   useEffect(() => {
     const next = loadVideoLessonProgress(userId);
     setProgress(next);
     setActiveVideoId(null);
+    setLessons(videoLessons);
+    if (!supabase || !userId) return undefined;
+    let cancelled = false;
+    Promise.all([
+      loadPublishedVideoLessons(supabase),
+      loadRemoteVideoLessonProgress(supabase, userId),
+    ]).then(([catalog, remoteProgress]) => {
+      if (cancelled) return;
+      const availableLessons = catalog.data?.length ? catalog.data : videoLessons;
+      setLessons(availableLessons);
+      if (remoteProgress.data) {
+        const byVideoId = new Map(availableLessons.map((lesson) => [lesson.videoId, lesson.id]));
+        const watched = remoteProgress.data
+          .filter((item) => item.watched)
+          .map((item) => byVideoId.get(item.videoId) || "youtube-" + item.videoId);
+        const lastOpened = remoteProgress.data.find((item) => item.lastOpenedAt);
+        setProgress((current) => ({
+          ...current,
+          watched: [...new Set([...current.watched, ...watched])],
+          lastVideoId: lastOpened
+            ? byVideoId.get(lastOpened.videoId) || "youtube-" + lastOpened.videoId
+            : current.lastVideoId,
+        }));
+      }
+    }).catch(() => {
+      // The local catalog and progress remain available when the network is offline.
+    });
+    return () => { cancelled = true; };
   }, [userId]);
 
   useEffect(() => {
@@ -28,32 +66,65 @@ export default function VideoLessonsPanel({ userId }) {
   }, [userId, progress.watched, activeVideoId]);
 
   const subjects = useMemo(
-    () => ["Todas", ...new Set(videoLessons.map((video) => video.subject))],
+    () => ["Todas", ...new Set(lessons.map((video) => video.subject))],
     [],
   );
   const filteredVideos = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
-    return videoLessons.filter((video) => {
+    return lessons.filter((video) => {
       const matchesSubject = subject === "Todas" || video.subject === subject;
       const haystack = [video.title, video.topic, video.subject, video.channel]
         .join(" ")
         .toLocaleLowerCase("pt-BR");
       return matchesSubject && (!term || haystack.includes(term));
     });
-  }, [subject, search]);
+  }, [lessons, subject, search]);
   const activeVideo =
-    videoLessons.find((video) => video.id === activeVideoId) || null;
+    lessons.find((video) => video.id === activeVideoId) || null;
   const lastVideo =
-    videoLessons.find((video) => video.id === progress.lastVideoId) || null;
+    lessons.find((video) => video.id === progress.lastVideoId) || null;
   const watchedCount = progress.watched.length;
 
+  const selectVideo = (video) => {
+    setActiveVideoId(video.id);
+    if (supabase && userId) {
+      saveRemoteVideoLessonProgress(supabase, userId, video.videoId, { opened: true })
+        .catch(() => {});
+    }
+  };
+
+  const searchYouTube = async () => {
+    if (!supabase || !userId || search.trim().length < 2) {
+      setSearchError("Entre na sua conta e informe ao menos dois caracteres para pesquisar no YouTube.");
+      return;
+    }
+    setSearching(true);
+    setSearchError("");
+    const result = await searchYouTubeVideoLessons(supabase, { query: search.trim(), subject: subject === "Todas" ? "" : subject });
+    setSearching(false);
+    if (result.error) {
+      setSearchError("Não foi possível pesquisar agora. Verifique a configuração da pesquisa no servidor e tente novamente.");
+      return;
+    }
+    setLessons((current) => [
+      ...videoLessons,
+      ...result.data.filter((item) => !current.some((lesson) => lesson.videoId === item.videoId)),
+    ]);
+  };
+
   const markWatched = (videoId) => {
+    const lesson = lessons.find((item) => item.id === videoId);
+    const watched = !progress.watched.includes(videoId);
     setProgress((current) => ({
       ...current,
-      watched: current.watched.includes(videoId)
-        ? current.watched.filter((id) => id !== videoId)
-        : [...current.watched, videoId],
+      watched: watched
+        ? [...current.watched, videoId]
+        : current.watched.filter((id) => id !== videoId),
     }));
+    if (lesson && supabase && userId) {
+      saveRemoteVideoLessonProgress(supabase, userId, lesson.videoId, { watched })
+        .catch(() => {});
+    }
   };
 
   return (
@@ -71,7 +142,7 @@ export default function VideoLessonsPanel({ userId }) {
           </p>
         </div>
         <span className="soft-pill">
-          {watchedCount} de {videoLessons.length} concluídas
+          {watchedCount} de {lessons.length} aulas no catálogo concluídas
         </span>
       </div>
 
@@ -128,7 +199,7 @@ export default function VideoLessonsPanel({ userId }) {
             <button
               type="button"
               className="video-lesson-select"
-              onClick={() => setActiveVideoId(lastVideo.id)}
+              onClick={() => selectVideo(lastVideo)}
             >
               Continuar última aula: {lastVideo.title}
             </button>
@@ -157,6 +228,10 @@ export default function VideoLessonsPanel({ userId }) {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Ex.: crase, proposições, princípios..."
           />
+          <button type="button" className="detail-btn" onClick={searchYouTube} disabled={searching || search.trim().length < 2}>
+            {searching ? "Pesquisando..." : "Buscar novas aulas no YouTube"}
+          </button>
+          {searchError && <small role="status">{searchError}</small>}
         </label>
       </div>
 
@@ -173,7 +248,7 @@ export default function VideoLessonsPanel({ userId }) {
               <button
                 type="button"
                 className="video-lesson-thumbnail"
-                onClick={() => setActiveVideoId(video.id)}
+                onClick={() => selectVideo(video)}
                 aria-label={"Assistir " + video.title}
               >
                 <img
