@@ -1661,7 +1661,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Creates every app-owned WebView with content-provider access disabled before use. */
-internal fun createRestrictedWebView(context: Context): WebView =
-    WebView(context).also { instance ->
-        instance.getSettings().setAllowContentAccess(false)
-    }
+internal fun createRestrictedWebView(context: Context): WebView {
+    val instance = WebView(context)
+    instance.getSettings().setAllowContentAccess(false)
+    return instance
+}
