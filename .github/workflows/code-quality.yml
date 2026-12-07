@@ -60,9 +60,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Legacy monoliths and scripts predate the changed-file Prettier gate; keep them excluded until refactored.
+          # These legacy files predate the changed-file Prettier gate and contain existing formatting debt.
           # The monolithic styles.css is still covered by the production build and browser tests; new CSS should move to formatted component stylesheets.
-          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|scripts/platform-resilience\.node-test\.mjs|scripts/radar-ai-training-governance\.node-test\.mjs|src/App\.jsx|src/styles\.css)$' || true)
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|scripts/platform-resilience\.node-test\.mjs|scripts/radar-ai-training-governance\.node-test\.mjs|src/styles\.css)$' || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed files for Prettier."
             exit 0
