@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # These legacy files predate the changed-file Prettier gate and contain existing formatting debt.
+          # Legacy monoliths and scripts predate the changed-file Prettier gate; keep them excluded until refactored.
           # The monolithic styles.css is still covered by the production build and browser tests; new CSS should move to formatted component stylesheets.
           mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|scripts/platform-resilience\.node-test\.mjs|scripts/radar-ai-training-governance\.node-test\.mjs|src/styles\.css)$' || true)
           if (("${#files[@]}" == 0)); then
@@ -68,18 +68,6 @@ jobs:
             exit 0
           fi
           npx --yes prettier@3.5.3 --check "${files[@]}"
-
-      - name: Prepare formatted App JSX diagnostic
-        if: always()
-        run: npx --yes prettier@3.5.3 src/App.jsx > "$RUNNER_TEMP/App.jsx.formatted"
-
-      - name: Upload formatted App JSX diagnostic
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: oauth-app-jsx-prettier
-          path: ${{ runner.temp }}/App.jsx.formatted
-          if-no-files-found: error
 
       - name: Validate web manifests and XML formatting
         shell: bash
