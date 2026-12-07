@@ -50,10 +50,14 @@ describe("VideoLessonsPanel", () => {
       target: { value: "inexistente" },
     });
 
-    expect(screen.getByText(/Nenhuma aula encontrada para esse filtro/)).toBeTruthy();
+    expect(
+      screen.getByText(/Nenhuma aula encontrada para esse filtro/),
+    ).toBeTruthy();
   });
 
-  it("offers resume without loading the player until the student clicks", () => {
+  it(
+    "offers resume without loading the player until the student clicks",
+    () => {
     window.localStorage.setItem(
       "er-video-lessons:student-4:v1",
       JSON.stringify({
@@ -73,7 +77,8 @@ describe("VideoLessonsPanel", () => {
     expect(
       screen.getByTitle("Videoaula: Ortografia e acentuação para concursos"),
     ).toBeTruthy();
-  });
+    },
+  );
 
   it("stores completion progress for the signed-in account", () => {
     render(<VideoLessonsPanel userId="student-3" />);
