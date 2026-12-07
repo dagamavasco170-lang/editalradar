@@ -428,6 +428,12 @@ select ok(
   and position('proofquestionpageimagepaths' in lower(pg_get_functiondef(
     'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
   ))) > 0
+  and position('v_expected_image_paths' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('array_agg(distinct image_path' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
   and position('published = false' in lower(pg_get_functiondef(
     'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
   ))) > 0
