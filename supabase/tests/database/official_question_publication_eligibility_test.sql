@@ -15,7 +15,8 @@ insert into auth.users (
     created_at,
     updated_at
 )
-values (
+values
+(
     '55555555-5555-4555-8555-555555555555',
     'authenticated',
     'authenticated',
@@ -52,54 +53,54 @@ insert into public.study_questions (
     source_fingerprint
 )
 values
-    (
-      'Direito',
-      'Publicação oficial',
-      'Fácil',
-      'Fixture',
-      'ER OFFICIAL ACCESS approved',
-      2026,
-      'Enunciado literal da questão oficial aprovada.',
-      '[{"id":"a","text":"Alternativa A"},'
-      '{"id":"b","text":"Alternativa B"}]'::jsonb,
-      'Explicação conferida.',
-      'https://example.com/official.pdf',
-      'Banca oficial',
-      'official_publication',
-      null,
-      true,
-      'exam_import',
-      'admin_approved',
-      'official_publication',
-      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      1,
-      1,
-      'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'
-    ),
-    (
-      'Direito',
-      'Publicação oficial',
-      'Fácil',
-      'Fixture',
-      'ER OFFICIAL ACCESS auto',
-      2026,
-      'Enunciado literal ainda sem aprovação humana.',
-      '[{"id":"a","text":"Alternativa A"},'
-      '{"id":"b","text":"Alternativa B"}]'::jsonb,
-      'Explicação pendente.',
-      'https://example.com/official.pdf',
-      'Banca oficial',
-      'official_publication',
-      null,
-      false,
-      'exam_import',
-      'manual_review',
-      'official_publication',
-      '1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      1,
-      2,
-      'bbcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'
-    );
+(
+    'Direito',
+    'Publicação oficial',
+    'Fácil',
+    'Fixture',
+    'ER OFFICIAL ACCESS approved',
+    2026,
+    'Enunciado literal da questão oficial aprovada.',
+    '[{"id":"a","text":"Alternativa A"},'
+    '{"id":"b","text":"Alternativa B"}]'::jsonb,
+    'Explicação conferida.',
+    'https://example.com/official.pdf',
+    'Banca oficial',
+    'official_publication',
+    null,
+    true,
+    'exam_import',
+    'admin_approved',
+    'official_publication',
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    1,
+    1,
+    'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'
+),
+(
+    'Direito',
+    'Publicação oficial',
+    'Fácil',
+    'Fixture',
+    'ER OFFICIAL ACCESS auto',
+    2026,
+    'Enunciado literal ainda sem aprovação humana.',
+    '[{"id":"a","text":"Alternativa A"},'
+    '{"id":"b","text":"Alternativa B"}]'::jsonb,
+    'Explicação pendente.',
+    'https://example.com/official.pdf',
+    'Banca oficial',
+    'official_publication',
+    null,
+    false,
+    'exam_import',
+    'manual_review',
+    'official_publication',
+    '1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    1,
+    2,
+    'bbcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'
+);
 
 insert into public.study_question_answers (
     question_id,
@@ -145,18 +146,18 @@ grant select on official_access_fixture to authenticated;
 set local role anon;
 select is(
     (
-      select count(*)
-      from public.study_questions
-      where exam_name = 'ER OFFICIAL ACCESS approved'
+        select count(*)
+        from public.study_questions
+        where exam_name = 'ER OFFICIAL ACCESS approved'
     ),
     1::bigint,
     'anon can read an admin-approved official question'
 );
 select is(
     (
-      select count(*)
-      from public.study_questions
-      where exam_name = 'ER OFFICIAL ACCESS auto'
+        select count(*)
+        from public.study_questions
+        where exam_name = 'ER OFFICIAL ACCESS auto'
     ),
     0::bigint,
     'anon cannot read an unapproved official question'
@@ -167,9 +168,9 @@ set local role authenticated;
 select set_config(
     'request.jwt.claims',
     json_build_object(
-      'sub', '55555555-5555-4555-8555-555555555555',
-      'role', 'authenticated',
-      'app_metadata', json_build_object()
+        'sub', '55555555-5555-4555-8555-555555555555',
+        'role', 'authenticated',
+        'app_metadata', json_build_object()
     )::text,
     true
 ) as jwt_claims;
@@ -177,22 +178,22 @@ select set_config(
     'request.jwt.claim.sub',
     '55555555-5555-4555-8555-555555555555',
     true
-);
+) as jwt_subject;
 
 select is(
     (
-      select count(*)
-      from public.study_questions
-      where exam_name = 'ER OFFICIAL ACCESS approved'
+        select count(*)
+        from public.study_questions
+        where exam_name = 'ER OFFICIAL ACCESS approved'
     ),
     1::bigint,
     'authenticated students can read an admin-approved official question'
 );
 select is(
     (
-      select count(*)
-      from public.study_questions
-      where exam_name = 'ER OFFICIAL ACCESS auto'
+        select count(*)
+        from public.study_questions
+        where exam_name = 'ER OFFICIAL ACCESS auto'
     ),
     0::bigint,
     'authenticated students cannot read an unapproved official question'
@@ -201,12 +202,12 @@ reset role;
 
 select throws_ok(
     format(
-      'update public.study_questions set published = true where id = %s',
-      (
-        select question_id
-        from official_access_fixture
-        where fixture_name = 'ER OFFICIAL ACCESS auto'
-      )
+        'update public.study_questions set published = true where id = %s',
+        (
+            select question_id
+            from official_access_fixture
+            where fixture_name = 'ER OFFICIAL ACCESS auto'
+        )
     ),
     '23514',
     'new row for relation "study_questions" violates check constraint '
@@ -218,9 +219,9 @@ set local role authenticated;
 select set_config(
     'request.jwt.claims',
     json_build_object(
-      'sub', '55555555-5555-4555-8555-555555555555',
-      'role', 'authenticated',
-      'app_metadata', json_build_object()
+        'sub', '55555555-5555-4555-8555-555555555555',
+        'role', 'authenticated',
+        'app_metadata', json_build_object()
     )::text,
     true
 ) as jwt_claims;
@@ -228,16 +229,16 @@ select set_config(
     'request.jwt.claim.sub',
     '55555555-5555-4555-8555-555555555555',
     true
-);
+) as jwt_subject;
 
 select throws_ok(
     format(
-      'select public.begin_study_question_answer_attempts(array[%s]::bigint[])',
-      (
-        select question_id
-        from official_access_fixture
-        where fixture_name = 'ER OFFICIAL ACCESS auto'
-      )
+        'select public.begin_study_question_answer_attempts(array[%s]::bigint[])',
+        (
+            select question_id
+            from official_access_fixture
+            where fixture_name = 'ER OFFICIAL ACCESS auto'
+        )
     ),
     '22023',
     'Uma ou mais questões não estão publicadas, licenciadas '
@@ -245,19 +246,24 @@ select throws_ok(
     'answer-attempt RPC rejects an unapproved official question'
 );
 
-create temporary table approved_attempt as
+create temporary table approved_attempt (
+    question_id bigint,
+    attempt_id uuid
+) on commit drop;
+
+insert into approved_attempt
 select
-    (item ->> 'question_id')::bigint as question_id,
-    (item ->> 'attempt_id')::uuid as attempt_id
+    (item ->> 'question_id')::bigint,
+    (item ->> 'attempt_id')::uuid
 from pg_catalog.jsonb_array_elements(
     public.begin_study_question_answer_attempts(
-      array[
-        (
-          select question_id
-          from official_access_fixture
-          where fixture_name = 'ER OFFICIAL ACCESS approved'
-        )
-      ]
+        array[
+            (
+                select question_id
+                from official_access_fixture
+                where fixture_name = 'ER OFFICIAL ACCESS approved'
+            )
+        ]
     ) -> 'attempts'
 ) as item;
 
@@ -269,14 +275,14 @@ select is(
 
 select is(
     public.check_study_question_answer(
-      (select question_id from approved_attempt),
-      'a',
-      (select attempt_id from approved_attempt)
+        (select question_id from approved_attempt),
+        'a',
+        (select attempt_id from approved_attempt)
     ) ->> 'correct',
     'true',
     'RPC corrects an admin-approved official question'
 );
 
 reset role;
-select * from finish();
+select finish();
 rollback;
