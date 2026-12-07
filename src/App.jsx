@@ -755,7 +755,9 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
         });
       }
     };
-    const handleNativeOAuthError = (event) => {
+    const handleNativeOAuthError = () => {
+      setAuthMode("login");
+      setShowAuth(true);
       setAuthMessage("Não foi possível concluir seu acesso com Google.");
       setAuthMessageType("error");
       setAuthBusy(false);
