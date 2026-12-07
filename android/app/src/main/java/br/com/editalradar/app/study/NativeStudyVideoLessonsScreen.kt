@@ -467,6 +467,9 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
             WebView(context).apply {
                 setBackgroundColor(AndroidColor.BLACK)
                 configureYouTubeWebViewSettings(this)
+                // Keep the sensitive content-access restriction explicit at the WebView
+                // construction site so security analysis can verify this instance directly.
+                settings.allowContentAccess = false
                 webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
