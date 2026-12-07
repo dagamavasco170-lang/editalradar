@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const readProjectFile = path =>
+  readFile(new URL(path, import.meta.url), "utf8");
+
+const [androidWorkflow, webWorkflow] = await Promise.all([
+  readProjectFile("../.github/workflows/android-release.yml"),
+  readProjectFile("../.github/workflows/build.yml")
+]);
+
+test("Android calcula automaticamente a próxima versão patch", () => {
+  assert.ok(androidWorkflow.includes("Calculate Android release version automatically"));
+  assert.ok(androidWorkflow.includes('["git", "tag", "--list", "android-v*"'));
+  assert.ok(androidWorkflow.includes("version <= latest"));
+  assert.ok(androidWorkflow.includes("latest[2] + 1"));
+  assert.ok(androidWorkflow.includes("version[0] * 1_000_000"));
+  assert.ok(androidWorkflow.includes("code > 2_100_000_000"));
+});
+
+test("Android só publica uma release quando o aplicativo muda", () => {
+  assert.ok(androidWorkflow.includes("Detect whether this push changes the Android app"));
+  assert.ok(androidWorkflow.includes('git diff --name-only "$before" "$GITHUB_SHA"'));
+  assert.ok(androidWorkflow.includes("release_required: ${{ steps.changes.outputs.required }}"));
+  assert.ok(androidWorkflow.includes("outputs.release_required == 'true'"));
+});
+
+test("Vercel é validada automaticamente em cada push na main", () => {
+  assert.ok(webWorkflow.includes("Verificar produção na Vercel automaticamente"));
+  assert.ok(webWorkflow.includes("github.event_name == 'push'"));
+  assert.ok(webWorkflow.includes("npx playwright test e2e/version.spec.js"));
+  assert.ok(webWorkflow.includes("curl --fail --location --connect-timeout 10"));
+  assert.ok(!webWorkflow.includes("Verificar produção na Vercel (opcional)"));
+});
