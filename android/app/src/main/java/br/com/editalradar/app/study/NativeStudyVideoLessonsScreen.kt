@@ -135,7 +135,10 @@ fun NativeStudyVideoLessonsScreen(
     }
     var selectedSubject by remember { mutableStateOf("Todas") }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedLessonId by remember { mutableStateOf<String?>(null) }
+    val lastLessonKey = "last:$progressKey"
+    var selectedLessonId by remember(progressKey) {
+        mutableStateOf(preferences.getString(lastLessonKey, null))
+    }
 
     val subjects =
         listOf("Todas") + nativeStudyVideoLessons.map { it.subject }.distinct()
@@ -288,7 +291,10 @@ fun NativeStudyVideoLessonsScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clickable { selectedLessonId = lesson.id },
+                            .clickable {
+                                selectedLessonId = lesson.id
+                                preferences.edit().putString(lastLessonKey, lesson.id).apply()
+                            },
                     colors =
                         CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface,
