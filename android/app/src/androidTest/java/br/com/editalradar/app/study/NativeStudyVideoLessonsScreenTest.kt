@@ -1,13 +1,13 @@
 package br.com.editalradar.app.study
 
+import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import android.webkit.CookieManager
-import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertFalse
@@ -106,4 +106,22 @@ class NativeStudyVideoLessonsScreenTest {
         }
         composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
     }
+    @Test
+    fun configuresWebViewForEmbeddedYouTubePlaybackWithoutEnablingFileAccess() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val webView = WebView(context)
+        try {
+            configureYouTubeWebViewSettings(webView)
+
+            assertTrue(webView.settings.javaScriptEnabled)
+            assertTrue(webView.settings.domStorageEnabled)
+            assertFalse(webView.settings.mediaPlaybackRequiresUserGesture)
+            assertFalse(webView.settings.allowFileAccess)
+            assertFalse(webView.settings.allowContentAccess)
+            assertTrue(CookieManager.getInstance().acceptThirdPartyCookies(webView))
+        } finally {
+            webView.destroy()
+        }
+    }
+
 }
