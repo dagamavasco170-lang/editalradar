@@ -173,7 +173,9 @@ test("WebView mantém navegação interna restrita à origem e ao caminho do app
 test("videoaulas Android usam tela Compose e player oficial incorporado", () => {
   assert.ok(android.includes('"open_native_study_video_lessons" ->'));
   assert.ok(android.includes("NativeStudyVideoLessonsScreen("));
-  assert.ok(studyArea.includes('sendNativeMessage("open_native_study_video_lessons"'));
+  assert.ok(
+    studyArea.includes('sendNativeMessage("open_native_study_video_lessons"'),
+  );
   assert.ok(
     nativeVideoLessonsScreen.includes(
       "https://www.youtube-nocookie.com/embed/$videoId",
@@ -185,14 +187,16 @@ test("videoaulas Android usam tela Compose e player oficial incorporado", () => 
     ),
   );
   assert.ok(
-    nativeVideoLessonsScreen.includes("mediaPlaybackRequiresUserGesture = true"),
+    nativeVideoLessonsScreen.includes(
+      "mediaPlaybackRequiresUserGesture = true",
+    ),
   );
-  const webVideoIds = [...videoLessonCatalog.matchAll(/videoId: "([A-Za-z0-9_-]{11})"/g)].map(
-    (match) => match[1],
-  );
-  const nativeVideoIds = [...nativeVideoLessonsScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g)].map(
-    (match) => match[1],
-  );
+  const webVideoIds = [
+    ...videoLessonCatalog.matchAll(/videoId: "([A-Za-z0-9_-]{11})"/g),
+  ].map((match) => match[1]);
+  const nativeVideoIds = [
+    ...nativeVideoLessonsScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g),
+  ].map((match) => match[1]);
   assert.deepEqual(nativeVideoIds, webVideoIds);
 });
 
