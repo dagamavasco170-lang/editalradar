@@ -43,7 +43,9 @@ class NativeStudyQuestionRouteTest {
         }
 
         composeRule.onNodeWithText("Carregando questão oficial…").assertIsDisplayed()
-        composeRule.runOnIdle { gate.complete(sampleQuestion(originalPageImageUrl = "https://example.org/signed-page.jpg")) }
+        composeRule.runOnIdle {
+            gate.complete(sampleQuestion(originalPageImageUrl = "https://example.org/signed-page.jpg"))
+        }
 
         composeRule.onNodeWithText("Enunciado oficial  sem normalizar.").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Página original da prova").assertExists()
