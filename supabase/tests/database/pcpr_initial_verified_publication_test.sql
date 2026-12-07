@@ -23,7 +23,7 @@ select ok(
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
             and source_document_sha256 =
-            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
             and origin = 'exam_import'
             and license_status = 'official_publication'
             and rights_basis = 'official_publication'
@@ -46,7 +46,7 @@ select ok(
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
             and source_document_sha256 =
-            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
             and source_question_number not in (
                 1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
@@ -67,7 +67,7 @@ select ok(
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
             and questions.source_document_sha256 =
-            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
             and questions.source_question_number in (
                 1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
@@ -88,7 +88,7 @@ select ok(
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
             and questions.source_document_sha256 =
-            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
             and questions.source_question_number in (
                 1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
@@ -122,7 +122,7 @@ select ok(
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
             and questions.source_document_sha256 =
-            'bfaac1a1dd1bb300d9c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
             and questions.source_question_number in (
                 1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
