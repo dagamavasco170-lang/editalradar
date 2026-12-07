@@ -806,6 +806,7 @@ class MainActivity : ComponentActivity() {
         val replacement =
             try {
                 recreatedWebView.apply {
+                    settings.allowContentAccess = false
                     contentDescription = "Conteúdo do EditalRadar"
                     setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
                 }
