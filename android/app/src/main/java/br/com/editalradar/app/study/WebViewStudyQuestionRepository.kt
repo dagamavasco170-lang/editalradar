@@ -186,6 +186,7 @@ class WebViewStudyQuestionRepository(
                     questionNumber = nullableInt("source_question_number"),
                     fingerprint = nullableString("source_fingerprint"),
                     originalPageImagePath = nullableString("source_page_image_path"),
+                    originalPageImageUrl = nullableString("source_page_image_url"),
                 ),
         )
     }

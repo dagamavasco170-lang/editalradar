@@ -33,6 +33,7 @@ class StudyQuestionStateReducerTest {
                     questionNumber = 4,
                     fingerprint = null,
                     originalPageImagePath = null,
+                    originalPageImageUrl = null,
                 ),
         )
 

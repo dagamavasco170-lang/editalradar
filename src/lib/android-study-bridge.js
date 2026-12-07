@@ -82,7 +82,39 @@ async function getQuestion(authClient, payload) {
     .eq("published", true)
     .maybeSingle();
   if (error) throw error;
-  return data || null;
+  if (!data) return null;
+
+  // Students receive a short-lived URL only for an approved official page.
+  // Storage RLS remains authoritative; pending/auto-approved items stay private.
+  const imagePath = data.source_page_image_path;
+  const documentHash = data.source_document_sha256;
+  const pageNumber = data.source_page;
+  const expectedImagePath =
+    typeof documentHash === "string" &&
+    /^[a-f0-9]{64}$/.test(documentHash) &&
+    Number.isSafeInteger(pageNumber) &&
+    pageNumber > 0
+      ? `${documentHash}/page-${String(pageNumber).padStart(4, "0")}.jpg`
+      : null;
+  if (
+    data.origin === "exam_import" &&
+    data.review_status === "admin_approved" &&
+    typeof imagePath === "string" &&
+    imagePath === expectedImagePath &&
+    typeof authClient.storage?.from === "function"
+  ) {
+    try {
+      const { data: signedImage, error: imageError } = await authClient.storage
+        .from("official-exam-question-images")
+        .createSignedUrl(imagePath, 300);
+      if (!imageError && typeof signedImage?.signedUrl === "string") {
+        data.source_page_image_url = signedImage.signedUrl;
+      }
+    } catch {
+      // An unavailable image must not make the text question unavailable.
+    }
+  }
+  return data;
 }
 
 async function beginAnswerAttempts(authClient, payload) {
