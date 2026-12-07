@@ -67,7 +67,7 @@ export default function VideoLessonsPanel({ userId }) {
 
   const subjects = useMemo(
     () => ["Todas", ...new Set(lessons.map((video) => video.subject))],
-    [],
+    [lessons],
   );
   const filteredVideos = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
@@ -100,16 +100,24 @@ export default function VideoLessonsPanel({ userId }) {
     }
     setSearching(true);
     setSearchError("");
-    const result = await searchYouTubeVideoLessons(supabase, { query: search.trim(), subject: subject === "Todas" ? "" : subject });
-    setSearching(false);
-    if (result.error) {
-      setSearchError("Não foi possível pesquisar agora. Verifique a configuração da pesquisa no servidor e tente novamente.");
-      return;
+    try {
+      const result = await searchYouTubeVideoLessons(supabase, {
+        query: search.trim(),
+        subject: subject === "Todas" ? "" : subject,
+      });
+      if (result.error) {
+        setSearchError("Não foi possível pesquisar agora. Verifique a configuração da pesquisa no servidor e tente novamente.");
+        return;
+      }
+      setLessons((current) => [
+        ...current,
+        ...result.data.filter((item) => !current.some((lesson) => lesson.videoId === item.videoId)),
+      ]);
+    } catch {
+      setSearchError("A pesquisa está temporariamente indisponível. Tente novamente mais tarde.");
+    } finally {
+      setSearching(false);
     }
-    setLessons((current) => [
-      ...videoLessons,
-      ...result.data.filter((item) => !current.some((lesson) => lesson.videoId === item.videoId)),
-    ]);
   };
 
   const markWatched = (videoId) => {
@@ -228,11 +236,18 @@ export default function VideoLessonsPanel({ userId }) {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Ex.: crase, proposições, princípios..."
           />
-          <button type="button" className="detail-btn" onClick={searchYouTube} disabled={searching || search.trim().length < 2}>
+        </label>
+        <div className="video-lessons-search-actions">
+          <button
+            type="button"
+            className="detail-btn"
+            onClick={searchYouTube}
+            disabled={searching || search.trim().length < 2}
+          >
             {searching ? "Pesquisando..." : "Buscar novas aulas no YouTube"}
           </button>
           {searchError && <small role="status">{searchError}</small>}
-        </label>
+        </div>
       </div>
 
       <div className="video-lessons-grid">
@@ -274,7 +289,7 @@ export default function VideoLessonsPanel({ userId }) {
                 <button
                   type="button"
                   className="video-lesson-select"
-                  onClick={() => setActiveVideoId(video.id)}
+                  onClick={() => selectVideo(video)}
                 >
                   {active
                     ? "Aula selecionada"
