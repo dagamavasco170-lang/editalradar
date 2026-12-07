@@ -130,6 +130,9 @@ export default function StudyArea({
   const [officialExamsVisited, setOfficialExamsVisited] = useState(false);
   const openStudySection = (section) => {
     setActiveStudySection(section);
+    if (section === "videoaulas" && isAndroidApp()) {
+      sendNativeMessage("open_native_study_video_lessons", { userId: activeUserId });
+    }
     if (section === "simulados") setSimulatorVisited(true);
     if (section === "provas") setOfficialExamsVisited(true);
     studyPageRef.current?.scrollIntoView?.({
