@@ -428,7 +428,10 @@ describe("ponte Android para operações de estudo", () => {
       payload: { videoId: "abcdefghijk", opened: true },
     });
     expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ user_id: "auth-user", video_id: "abcdefghijk" }),
+      expect.objectContaining({
+        user_id: "auth-user",
+        video_id: "abcdefghijk",
+      }),
       { onConflict: "user_id,video_id" },
     );
     expect(upsert.mock.calls[0][0]).not.toHaveProperty("last_position_seconds");
