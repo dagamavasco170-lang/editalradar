@@ -13,14 +13,14 @@ set
 from public.study_questions as questions
 where
     imports.published_question_id = questions.id
-        and imports.status = 'published'
-        and questions.origin = 'exam_import'
-        and questions.license_status = 'official_publication'
-        and questions.published = true
-        and (
-            questions.review_status is distinct from 'admin_approved'
-            or questions.rights_basis is distinct from 'official_publication'
-        );
+    and imports.status = 'published'
+    and questions.origin = 'exam_import'
+    and questions.license_status = 'official_publication'
+    and questions.published = true
+    and (
+        questions.review_status is distinct from 'admin_approved'
+        or questions.rights_basis is distinct from 'official_publication'
+    );
 
 update public.study_questions
 set
@@ -29,12 +29,12 @@ set
     updated_at = now()
 where
     origin = 'exam_import'
-        and license_status = 'official_publication'
-        and published = true
-        and (
-            review_status is distinct from 'admin_approved'
-            or rights_basis is distinct from 'official_publication'
-        );
+    and license_status = 'official_publication'
+    and published = true
+    and (
+        review_status is distinct from 'admin_approved'
+        or rights_basis is distinct from 'official_publication'
+    );
 
 alter table public.study_questions
 drop constraint if exists study_questions_official_approval_check;
