@@ -3,7 +3,7 @@
 -- when the source PDF is present, assert the exact post-migration scope.
 begin;
 
-select plan(5);
+select plan(7);
 
 select ok(
     not exists (
@@ -13,29 +13,29 @@ select ok(
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
             and source_document_sha256 =
-            'bfaac1a1dd1bb300d9c2efde0518919c'
-            || '3db64b3e61d9e7d90de4c3c6f8fa0041'
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
     )
     or (
         select count(*) = 30
-        from public.study_questions
-        where source_url =
+        from public.study_questions as questions
+        inner join public.study_question_answers as answers
+            on answers.question_id = questions.id
+        where questions.source_url =
             'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
-            and source_document_sha256 =
+            and questions.source_document_sha256 =
             'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
-            and origin = 'exam_import'
-            and license_status = 'official_publication'
-            and rights_basis = 'official_publication'
-            and review_status = 'admin_approved'
-            and published = true
-            and source_question_number in (
+            and questions.source_question_number in (
                 1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
                 16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
             )
+            and questions.published = false
+            and questions.review_status = 'manual_review'
+            and answers.explanation not ilike
+                'Gabarito definitivo publicado pela banca organizadora.%'
     ),
-    'publishes exactly the 30 explicitly reviewed PCPR Tipo 1 questions'
+    'backfills exactly the 30 intended explanations without publishing unreviewed questions'
 );
 
 select ok(
@@ -166,5 +166,46 @@ select ok(
     'published answers match the definitive key used by the migration'
 );
 
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions as questions
+        inner join public.study_exam_question_imports as imports
+            on imports.published_question_id = questions.id
+        where questions.source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and questions.source_document_sha256 =
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and questions.source_question_number in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            )
+            and (
+                imports.status <> 'quarantined'
+                or imports.reviewed_by is not null
+            )
+    ),
+    'linked import records stay quarantined until an actual admin reviewer is recorded'
+);
+
+select ok(
+    not exists (
+        select 1
+        from public.study_questions
+        where source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and source_document_sha256 =
+            'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and (
+                published = true
+                or review_status <> 'manual_review'
+            )
+    ),
+    'all 100 PCPR Tipo 1 rows remain unpublished and in manual review pending human approval'
+);
 select finish();
 rollback;
