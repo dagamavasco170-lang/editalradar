@@ -1185,17 +1185,22 @@ export default function StudyArea({
         aria-labelledby={"study-tab-" + activeStudySection}
         tabIndex={-1}
       >
-        {activeStudySection === "videoaulas" && (
-          <React.Suspense
-            fallback={
-              <section className="panel">
-                <p>Carregando videoaulas…</p>
-              </section>
-            }
-          >
-            <VideoLessonsPanel userId={activeUserId} />
-          </React.Suspense>
-        )}
+        {activeStudySection === "videoaulas" &&
+          (isAndroidApp() ? (
+            <section className="panel">
+              <p>As videoaulas estão sendo abertas na tela nativa…</p>
+            </section>
+          ) : (
+            <React.Suspense
+              fallback={
+                <section className="panel">
+                  <p>Carregando videoaulas…</p>
+                </section>
+              }
+            >
+              <VideoLessonsPanel userId={activeUserId} />
+            </React.Suspense>
+          ))}
 
         {activeStudySection === "foco" && (
           <section
