@@ -315,3 +315,86 @@ where answers.question_id = questions.id
     and questions.review_status = 'manual_review'
     and answers.explanation ilike
         'Gabarito definitivo publicado pela banca organizadora.%';
+
+
+-- Publish only the reviewed subset whose PDF source, image, fingerprint,
+-- definitive answer and substantive explanation have all been verified.
+with verified_keys as (
+    select *
+    from (
+        values
+        (1, 'd'),
+        (2, 'b'),
+        (4, 'e'),
+        (6, 'b'),
+        (7, 'd'),
+        (8, 'e'),
+        (10, 'a'),
+        (11, 'd'),
+        (14, 'd'),
+        (15, 'b'),
+        (16, 'b'),
+        (17, 'c'),
+        (18, 'a'),
+        (19, 'c'),
+        (20, 'a'),
+        (22, 'e'),
+        (23, 'c'),
+        (24, 'e'),
+        (26, 'd'),
+        (27, 'c'),
+        (28, 'b'),
+        (29, 'a'),
+        (31, 'a'),
+        (33, 'd'),
+        (34, 'e'),
+        (35, 'd'),
+        (37, 'd'),
+        (38, 'b'),
+        (39, 'b'),
+        (40, 'e')
+    ) as key_values (
+        question_number,
+        expected_answer
+    )
+)
+
+update public.study_questions as questions
+set
+    review_status = 'admin_approved',
+    published = true,
+    reviewed_at = now()
+from verified_keys
+where questions.source_question_number = verified_keys.question_number
+    and questions.source_url
+        = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
+        || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+    and questions.source_document_sha256
+        = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+    and questions.origin = 'exam_import'
+    and questions.license_status = 'official_publication'
+    and questions.rights_basis = 'official_publication'
+    and questions.review_status = 'manual_review'
+    and questions.published = false
+    and questions.source_fingerprint is not null
+    and questions.source_page_image_path is not null
+    and exists (
+        select 1
+        from storage.objects as images
+        where images.bucket_id = 'official-exam-question-images'
+            and images.name = questions.source_page_image_path
+    )
+    and exists (
+        select 1
+        from public.study_question_answers as answers
+        where answers.question_id = questions.id
+            and lower(answers.answer) = verified_keys.expected_answer
+            and answers.explanation not ilike
+                'Gabarito definitivo publicado pela banca organizadora.%'
+    )
+    and not exists (
+        select 1
+        from public.study_questions as duplicate
+        where duplicate.source_fingerprint = questions.source_fingerprint
+            and duplicate.id <> questions.id
+    );
