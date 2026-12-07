@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(54);
+select plan(55);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -494,6 +494,11 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+select is(
+  (select count(*) from public.study_exam_question_import_remediation_audit),
+  0::bigint,
+  'authenticated non-admin cannot read remediation snapshots'
+);
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
   2::bigint,
