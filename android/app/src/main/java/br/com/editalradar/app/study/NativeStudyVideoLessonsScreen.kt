@@ -466,10 +466,10 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         remember(lesson.videoId) {
             WebView(context).apply {
                 // Set the sensitive restriction directly on this instance before other setup.
-                settings.setAllowContentAccess(false)
+                getSettings().setAllowContentAccess(false)
                 setBackgroundColor(AndroidColor.BLACK)
                 configureYouTubeWebViewSettings(this)
-                settings.setAllowContentAccess(false)
+                getSettings().setAllowContentAccess(false)
                 webViewClient =
                     object : WebViewClient() {
                         // The allowlist remains strict for the main frame; nested YouTube player
@@ -606,7 +606,7 @@ internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.mediaPlaybackRequiresUserGesture = false
     webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     webView.settings.allowFileAccess = false
-    webView.settings.allowContentAccess = false
+    webView.getSettings().setAllowContentAccess(false)
     webView.settings.javaScriptCanOpenWindowsAutomatically = false
     webView.settings.setSupportMultipleWindows(false)
     CookieManager.getInstance().setAcceptCookie(true)
