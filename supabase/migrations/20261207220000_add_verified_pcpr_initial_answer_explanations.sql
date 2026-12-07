@@ -376,7 +376,7 @@ begin
         left join public.study_questions as current_row
           on current_row.id = prior_snapshot.id
         where current_row.id is null
-           or prior_snapshot.row_data is distinct from to_jsonb(after)
+           or prior_snapshot.row_data is distinct from to_jsonb(current_row)
     ) then
         raise exception
             'PCPR explanation backfill unexpectedly changed question fields or rows';
@@ -389,7 +389,7 @@ begin
           on current_row.id = prior_snapshot.id
         where current_row.id is null
            or (prior_snapshot.row_data - 'explanation')
-              is distinct from (to_jsonb(after) - 'explanation')
+              is distinct from (to_jsonb(current_row) - 'explanation')
     ) then
         raise exception
             'PCPR explanation backfill unexpectedly changed answer keys or answer metadata';
