@@ -58,25 +58,25 @@ describe("VideoLessonsPanel", () => {
   it(
     "offers resume without loading the player until the student clicks",
     () => {
-    window.localStorage.setItem(
-      "er-video-lessons:student-4:v1",
-      JSON.stringify({
-        watched: [],
-        lastVideoId: "portugues-ortografia",
-      }),
-    );
+      window.localStorage.setItem(
+        "er-video-lessons:student-4:v1",
+        JSON.stringify({
+          watched: [],
+          lastVideoId: "portugues-ortografia",
+        }),
+      );
 
-    const { container } = render(<VideoLessonsPanel userId="student-4" />);
+      const { container } = render(<VideoLessonsPanel userId="student-4" />);
 
-    expect(container.querySelector("iframe")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Continuar última aula: Ortografia e acentuação para concursos/,
-      }),
-    );
-    expect(
-      screen.getByTitle("Videoaula: Ortografia e acentuação para concursos"),
-    ).toBeTruthy();
+      expect(container.querySelector("iframe")).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Continuar última aula: Ortografia e acentuação para concursos/,
+        }),
+      );
+      expect(
+        screen.getByTitle("Videoaula: Ortografia e acentuação para concursos"),
+      ).toBeTruthy();
     },
   );
 
