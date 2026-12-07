@@ -175,6 +175,13 @@ fun NativeStudyQuestionRoute(
                             if (checked.explanation.isNotEmpty()) {
                                 Text(checked.explanation, style = MaterialTheme.typography.bodyMedium)
                             }
+                            if (progressSaved) {
+                                Text(
+                                    "Resposta registrada na área de estudos.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
 
