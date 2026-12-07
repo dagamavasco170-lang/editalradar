@@ -7,6 +7,7 @@ const nativeHeader = await readProjectFile("../android/app/src/main/java/br/com/
 const youtubeEmbedPolicy = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/YouTubeEmbedNavigationPolicy.kt");
 const nativeVideoLessonsScreen = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt");
 const studyArea = await readProjectFile("../src/StudyArea.jsx");
+const videoLessonCatalog = await readProjectFile("../src/lib/video-lessons.js");
 
 const [android, serviceWorker, styles, androidGradle, androidWorkflow, appUpdate, updateReceiver, androidManifest, nativeBridge, app] = await Promise.all([
   readProjectFile("../android/app/src/main/java/br/com/editalradar/app/MainActivity.kt"),
@@ -186,6 +187,13 @@ test("videoaulas Android usam tela Compose e player oficial incorporado", () => 
   assert.ok(
     nativeVideoLessonsScreen.includes("mediaPlaybackRequiresUserGesture = true"),
   );
+  const webVideoIds = [...videoLessonCatalog.matchAll(/videoId: "([A-Za-z0-9_-]{11})"/g)].map(
+    (match) => match[1],
+  );
+  const nativeVideoIds = [...nativeVideoLessonsScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(nativeVideoIds, webVideoIds);
 });
 
 test("WebView bloqueia frames externos, conteúdo misto e certificados inválidos", () => {
