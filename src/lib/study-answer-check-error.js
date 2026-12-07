@@ -2,7 +2,9 @@ export function getStudyAnswerCheckErrorMessage(error) {
   const code = typeof error?.code === "string" ? error.code : "";
   const message = typeof error?.message === "string" ? error.message : "";
 
-  if (/sessão autenticada obrigatória|jwt expired|refresh token/i.test(message)) {
+  if (
+    /sessão autenticada obrigatória|jwt expired|refresh token/i.test(message)
+  ) {
     return "Sua sessão não está mais válida para corrigir esta questão. Entre novamente e tente.";
   }
 
