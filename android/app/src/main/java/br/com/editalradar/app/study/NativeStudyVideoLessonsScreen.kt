@@ -472,17 +472,21 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                 webViewClient =
                     object : WebViewClient() {
+                        // The allowlist remains strict for the main frame; nested YouTube player
+                        // frames must be allowed to reach the provider's playback hosts.
+                        // YouTubeEmbedNavigationPolicy.allowsFrameNavigation validates the embed URL.
                         override fun shouldOverrideUrlLoading(
                             view: WebView,
                             request: WebResourceRequest,
                         ): Boolean =
-                            !YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
-                                request.url.toString(),
+                            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                                isForMainFrame = request.isForMainFrame,
+                                rawUrl = request.url.toString(),
                             )
                     }
                 webChromeClient = WebChromeClient()
                 loadDataWithBaseURL(
-                    "https://www.youtube-nocookie.com/",
+                    "https://dagamavasco170-lang.github.io/editalradar/",
                     youtubeEmbedHtml(lesson.videoId, lesson.title),
                     "text/html",
                     "UTF-8",
@@ -536,7 +540,7 @@ private fun youtubeEmbedHtml(
         appendLine("  <body>")
         appendLine("    <iframe")
         appendLine(
-            """      src="https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&amp;rel=0"""",
+            """      src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"""",
         )
         appendLine("""      title="$safeTitle"""")
         appendLine(

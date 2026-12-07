@@ -228,7 +228,7 @@ jobs:
           go_bin="$(go env GOPATH)/bin"
           export PATH="$go_bin:$PATH"
           shellcheck "${files[@]}"
-          shfmt -d "${files[@]}"
+          shfmt -d -i 2 "${files[@]}"
 
       - name: Validate every GitHub Actions workflow
         shell: bash

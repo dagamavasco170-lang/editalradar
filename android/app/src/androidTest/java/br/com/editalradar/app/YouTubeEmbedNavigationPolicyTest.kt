@@ -23,6 +23,40 @@ class YouTubeEmbedNavigationPolicyTest {
     }
 
     @Test
+    fun allowsNestedYouTubePlaybackNavigationButBlocksTopLevelEscapes() {
+        assertFalse(
+            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                isForMainFrame = false,
+                rawUrl = "https://www.youtube.com/s/player/example/base.js",
+            ),
+        )
+        assertFalse(
+            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                isForMainFrame = false,
+                rawUrl = "https://rr.googlevideo.com/videoplayback",
+            ),
+        )
+        assertFalse(
+            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                isForMainFrame = true,
+                rawUrl = "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1",
+            ),
+        )
+        assertTrue(
+            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                isForMainFrame = true,
+                rawUrl = "https://www.youtube.com/watch?v=jotiPMGFOqo",
+            ),
+        )
+        assertTrue(
+            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                isForMainFrame = true,
+                rawUrl = "https://example.com/",
+            ),
+        )
+    }
+
+    @Test
     fun rejectsOtherOriginsAndUnsafeUrlShapes() {
         val blockedUrls =
             listOf(
