@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const readProjectFile = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const nativeHeader = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/NativeHeader.kt");
+const youtubeEmbedPolicy = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/YouTubeEmbedNavigationPolicy.kt");
 
 const [android, serviceWorker, styles, androidGradle, androidWorkflow, appUpdate, updateReceiver, androidManifest, nativeBridge, app] = await Promise.all([
   readProjectFile("../android/app/src/main/java/br/com/editalradar/app/MainActivity.kt"),
@@ -167,7 +168,16 @@ test("WebView mantém navegação interna restrita à origem e ao caminho do app
 });
 
 test("WebView bloqueia frames externos, conteúdo misto e certificados inválidos", () => {
-  assert.match(android, /if \(!request\.isForMainFrame\) return !isInternalAppUrl\(uri\)/);
+  assert.match(
+    android,
+    /if \(!request\.isForMainFrame\) \{\s*return !isInternalAppUrl\(uri\) &&\s*!YouTubeEmbedNavigationPolicy\.allowsFrameNavigation\(uri\.toString\(\)\)\s*\}/,
+  );
+  assert.ok(
+    youtubeEmbedPolicy.includes(
+      'uri.host.equals("www.youtube-nocookie.com", ignoreCase = true)',
+    ),
+  );
+  assert.ok(youtubeEmbedPolicy.includes('embedPath.matches(uri.rawPath ?: "")'));
   assert.match(android, /WebSettings\.MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(android, /WebViewFeature\.WEB_MESSAGE_LISTENER/);
   assert.match(android, /WebViewCompat\.addWebMessageListener/);
