@@ -208,7 +208,9 @@ test("WebView mantém navegação interna restrita à origem e ao caminho do app
 });
 
 test("WebView bloqueia frames externos, conteúdo misto e certificados inválidos", () => {
-  assert.match(android, /if \(!request\.isForMainFrame\) return !isInternalAppUrl\(uri\)/);
+  assert.match(android, /if \(!request\.isForMainFrame\) \{/);
+  assert.ok(android.includes("if (isInternalAppUrl(uri)) return false"));
+  assert.ok(android.includes("return YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading("));
   assert.match(android, /WebSettings\.MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(android, /WebViewFeature\.WEB_MESSAGE_LISTENER/);
   assert.match(android, /WebViewCompat\.addWebMessageListener/);
