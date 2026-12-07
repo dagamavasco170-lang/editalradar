@@ -10,7 +10,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import br.com.editalradar.app.createRestrictedWebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
+import br.com.editalradar.app.createRestrictedWebView
 import kotlinx.coroutines.launch
 import android.graphics.Color as AndroidColor
 
