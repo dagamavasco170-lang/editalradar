@@ -15,12 +15,12 @@ test(
   "direct bulk curation requests fail closed while official rights scope is unverified",
   () => {
     const route = edgeFunction.match(
-      /case "curate_official_corpus":\\s*\\{([\\s\\S]*?)\\n\\s{6}\\}/
+      /case "curate_official_corpus":\s*\{([\s\S]*?)\n\s{6}\}/
     );
     assert.ok(route, "bulk curation route must remain explicit");
-    assert.match(route[1], /return json\\([\\s\\S]*?},\\s*409\\)/);
+    assert.match(route[1], /return json\([\s\S]*?},\s*409\)/);
     assert.match(route[1], /curadoria em lote do corpus oficial está suspensa/i);
-    assert.doesNotMatch(route[1], /curateOfficialCorpus\\s*\\(/);
+    assert.doesNotMatch(route[1], /curateOfficialCorpus\s*\(/);
   }
 );
 
@@ -34,7 +34,7 @@ test(
       "curateQuestion function must exist"
     );
     const implementation = edgeFunction.slice(start, end);
-    assert.match(implementation, /rightsNote\\.length < 20/);
+    assert.match(implementation, /rightsNote\.length < 20/);
     assert.match(
       implementation,
       /autorização específica para treinamento e seu escopo/i
@@ -46,14 +46,14 @@ test(
 test(
   "main deployment publishes the training Edge Function after migrations and before Pages",
   () => {
-    const start = buildWorkflow.indexOf("\\n  supabase-functions:");
-    const end = buildWorkflow.indexOf("\\n  deploy:", start);
+    const start = buildWorkflow.indexOf("\n  supabase-functions:");
+    const end = buildWorkflow.indexOf("\n  deploy:", start);
     assert.ok(
       start >= 0 && end > start,
       "Supabase function deployment job must exist"
     );
     const job = buildWorkflow.slice(start, end);
-    assert.match(job, /needs:\\s*\\[build,\\s*supabase-migrations\\]/);
+    assert.match(job, /needs:\s*\[build,\s*supabase-migrations\]/);
     assert.match(
       job,
       /supabase functions deploy radar-ai-training --use-api --yes/
