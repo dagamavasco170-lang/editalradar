@@ -55,7 +55,12 @@ Deno.serve(async (req: Request) => {
     regionCode: "BR",
   }).toString();
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  } catch {
+    return json({ error: "youtube_provider_unavailable" }, 502);
+  }
   if (!response.ok) {
     return json({ error: "youtube_provider_error", provider_status: response.status }, 502);
   }
