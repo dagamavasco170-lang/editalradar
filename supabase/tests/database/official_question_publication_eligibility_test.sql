@@ -166,9 +166,13 @@ reset role;
 set local role authenticated;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"55555555-5555-4555-8555-555555555555","role":"authenticated","app_metadata":{}}',
+  json_build_object(
+    'sub', '55555555-5555-4555-8555-555555555555',
+    'role', 'authenticated',
+    'app_metadata', json_build_object()
+  )::text,
   true
-);
+) as jwt_claims;
 select set_config(
   'request.jwt.claim.sub',
   '55555555-5555-4555-8555-555555555555',
@@ -213,9 +217,13 @@ select throws_ok(
 set local role authenticated;
 select set_config(
   'request.jwt.claims',
-  '{"sub":"55555555-5555-4555-8555-555555555555","role":"authenticated","app_metadata":{}}',
+  json_build_object(
+    'sub', '55555555-5555-4555-8555-555555555555',
+    'role', 'authenticated',
+    'app_metadata', json_build_object()
+  )::text,
   true
-);
+) as jwt_claims;
 select set_config(
   'request.jwt.claim.sub',
   '55555555-5555-4555-8555-555555555555',
@@ -232,7 +240,8 @@ select throws_ok(
     )
   ),
   '22023',
-  'Uma ou mais questões não estão publicadas, licenciadas ou possuem gabarito indisponível.',
+  'Uma ou mais questões não estão publicadas, licenciadas '
+  'ou possuem gabarito indisponível.',
   'answer-attempt RPC rejects an unapproved official question'
 );
 
