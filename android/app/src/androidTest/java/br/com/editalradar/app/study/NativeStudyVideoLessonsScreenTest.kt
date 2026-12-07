@@ -1,9 +1,9 @@
 package br.com.editalradar.app.study
 
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
@@ -29,7 +29,7 @@ class NativeStudyVideoLessonsScreenTest {
         composeRule.onNodeWithText("Classes de palavras para concursos").assertIsDisplayed()
         composeRule.onNodeWithText("Direito Constitucional").performClick()
 
-        composeRule.onNodeWithText("Classes de palavras para concursos").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Classes de palavras para concursos").assertCountEquals(0)
         composeRule.onNodeWithText("Controle de constitucionalidade").assertIsDisplayed()
     }
 
