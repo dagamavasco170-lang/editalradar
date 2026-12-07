@@ -398,3 +398,42 @@ where questions.source_question_number = verified_keys.question_number
         where duplicate.source_fingerprint = questions.source_fingerprint
             and duplicate.id <> questions.id
     );
+
+
+-- Fail the migration atomically unless the complete intended batch was published.
+-- This prevents a partial match (for example, a missing image or explanation)
+-- from silently producing a smaller batch than the reviewed 30 questions.
+do $verification$
+declare
+    published_count integer;
+    distinct_question_count integer;
+begin
+    select
+        count(*),
+        count(distinct source_question_number)
+    into published_count, distinct_question_count
+    from public.study_questions
+    where source_url
+            = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
+            || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+        and source_document_sha256
+            = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
+        and origin = 'exam_import'
+        and license_status = 'official_publication'
+        and rights_basis = 'official_publication'
+        and review_status = 'admin_approved'
+        and published = true
+        and source_question_number in (
+            1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+            16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+            28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+        );
+
+    if published_count <> 30 or distinct_question_count <> 30 then
+        raise exception
+            'PCPR Tipo 1 publication batch incomplete: expected 30 distinct questions, found % rows and % distinct question numbers',
+            published_count,
+            distinct_question_count;
+    end if;
+end;
+$verification$;
