@@ -37,6 +37,14 @@ describe("YouTube video lesson helpers", () => {
     expect(buildYouTubeEmbedUrl("not-valid")).toBeNull();
   });
 
+  it("handles unavailable local storage without crashing", () => {
+    expect(loadVideoLessonProgress("user-1", null)).toEqual({
+      watched: [],
+      lastVideoId: null,
+    });
+    expect(saveVideoLessonProgress("user-1", { watched: [] }, null)).toBe(true);
+  });
+
   it("persists only known lesson IDs per account", () => {
     const values = new Map();
     const storage = {
