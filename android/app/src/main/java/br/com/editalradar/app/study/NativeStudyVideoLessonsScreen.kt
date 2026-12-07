@@ -10,6 +10,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import br.com.editalradar.app.createRestrictedWebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -464,11 +465,9 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val webView =
         remember(lesson.videoId) {
-            val player = WebView(context)
-            player.getSettings().setAllowContentAccess(false)
+            val player = createRestrictedWebView(context)
             player.setBackgroundColor(AndroidColor.BLACK)
             configureYouTubeWebViewSettings(player)
-            player.getSettings().setAllowContentAccess(false)
             player.webViewClient =
                 object : WebViewClient() {
                     // The allowlist remains strict for the main frame; nested YouTube player
