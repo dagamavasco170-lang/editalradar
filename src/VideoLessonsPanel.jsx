@@ -29,33 +29,53 @@ export default function VideoLessonsPanel({ userId }) {
     setProgress(next);
     setActiveVideoId(null);
     setLessons(videoLessons);
+
     if (!supabase || !userId) return undefined;
+
     let cancelled = false;
     Promise.all([
       loadPublishedVideoLessons(supabase),
       loadRemoteVideoLessonProgress(supabase, userId),
-    ]).then(([catalog, remoteProgress]) => {
-      if (cancelled) return;
-      const availableLessons = catalog.data?.length ? catalog.data : videoLessons;
-      setLessons(availableLessons);
-      if (remoteProgress.data) {
-        const byVideoId = new Map(availableLessons.map((lesson) => [lesson.videoId, lesson.id]));
-        const watched = remoteProgress.data
-          .filter((item) => item.watched)
-          .map((item) => byVideoId.get(item.videoId) || "youtube-" + item.videoId);
-        const lastOpened = remoteProgress.data.find((item) => item.lastOpenedAt);
-        setProgress((current) => ({
-          ...current,
-          watched: [...new Set([...current.watched, ...watched])],
-          lastVideoId: lastOpened
-            ? byVideoId.get(lastOpened.videoId) || "youtube-" + lastOpened.videoId
-            : current.lastVideoId,
-        }));
-      }
-    }).catch(() => {
-      // The local catalog and progress remain available when the network is offline.
-    });
-    return () => { cancelled = true; };
+    ])
+      .then(([catalog, remoteProgress]) => {
+        if (cancelled) return;
+
+        const availableLessons = catalog.data?.length
+          ? catalog.data
+          : videoLessons;
+        setLessons(availableLessons);
+
+        if (remoteProgress.data) {
+          const byVideoId = new Map(
+            availableLessons.map((lesson) => [lesson.videoId, lesson.id]),
+          );
+          const watched = remoteProgress.data
+            .filter((item) => item.watched)
+            .map(
+              (item) =>
+                byVideoId.get(item.videoId) || "youtube-" + item.videoId,
+            );
+          const lastOpened = remoteProgress.data.find(
+            (item) => item.lastOpenedAt,
+          );
+
+          setProgress((current) => ({
+            ...current,
+            watched: [...new Set([...current.watched, ...watched])],
+            lastVideoId: lastOpened
+              ? byVideoId.get(lastOpened.videoId) ||
+                "youtube-" + lastOpened.videoId
+              : current.lastVideoId,
+          }));
+        }
+      })
+      .catch(() => {
+        // The local catalog and progress remain available when the network is offline.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [userId]);
 
   useEffect(() => {
@@ -88,16 +108,20 @@ export default function VideoLessonsPanel({ userId }) {
   const selectVideo = (video) => {
     setActiveVideoId(video.id);
     if (supabase && userId) {
-      saveRemoteVideoLessonProgress(supabase, userId, video.videoId, { opened: true })
-        .catch(() => {});
+      saveRemoteVideoLessonProgress(supabase, userId, video.videoId, {
+        opened: true,
+      }).catch(() => {});
     }
   };
 
   const searchYouTube = async () => {
     if (!supabase || !userId || search.trim().length < 2) {
-      setSearchError("Entre na sua conta e informe ao menos dois caracteres para pesquisar no YouTube.");
+      setSearchError(
+        "Entre na sua conta e informe ao menos dois caracteres para pesquisar no YouTube.",
+      );
       return;
     }
+
     setSearching(true);
     setSearchError("");
     try {
@@ -106,15 +130,23 @@ export default function VideoLessonsPanel({ userId }) {
         subject: subject === "Todas" ? "" : subject,
       });
       if (result.error) {
-        setSearchError("Não foi possível pesquisar agora. Verifique a configuração da pesquisa no servidor e tente novamente.");
+        setSearchError(
+          "Não foi possível pesquisar agora. Verifique a configuração da pesquisa no servidor e tente novamente.",
+        );
         return;
       }
+
       setLessons((current) => [
         ...current,
-        ...result.data.filter((item) => !current.some((lesson) => lesson.videoId === item.videoId)),
+        ...result.data.filter(
+          (item) =>
+            !current.some((lesson) => lesson.videoId === item.videoId),
+        ),
       ]);
     } catch {
-      setSearchError("A pesquisa está temporariamente indisponível. Tente novamente mais tarde.");
+      setSearchError(
+        "A pesquisa está temporariamente indisponível. Tente novamente mais tarde.",
+      );
     } finally {
       setSearching(false);
     }
@@ -129,9 +161,11 @@ export default function VideoLessonsPanel({ userId }) {
         ? [...current.watched, videoId]
         : current.watched.filter((id) => id !== videoId),
     }));
+
     if (lesson && supabase && userId) {
-      saveRemoteVideoLessonProgress(supabase, userId, lesson.videoId, { watched })
-        .catch(() => {});
+      saveRemoteVideoLessonProgress(supabase, userId, lesson.videoId, {
+        watched,
+      }).catch(() => {});
     }
   };
 
@@ -268,6 +302,7 @@ export default function VideoLessonsPanel({ userId }) {
               >
                 <img
                   src={
+                    video.thumbnailUrl ||
                     "https://i.ytimg.com/vi/" + video.videoId + "/hqdefault.jpg"
                   }
                   alt=""
