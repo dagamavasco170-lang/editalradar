@@ -536,7 +536,7 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = false
-            allowContentAccess = false
+            setAllowContentAccess(false)
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -802,11 +802,11 @@ class MainActivity : ComponentActivity() {
         }
 
         val recreatedWebView = WebView(this)
-        recreatedWebView.settings.allowContentAccess = false
+        recreatedWebView.settings.setAllowContentAccess(false)
         val replacement =
             try {
                 recreatedWebView.apply {
-                    settings.allowContentAccess = false
+                    settings.setAllowContentAccess(false)
                     contentDescription = "Conteúdo do EditalRadar"
                     setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
                 }
@@ -1617,7 +1617,7 @@ class MainActivity : ComponentActivity() {
 
     private fun retryCurrentPage() {
         if (!::webView.isInitialized) return
-        webView.settings.allowContentAccess = false
+        webView.settings.setAllowContentAccess(false)
         webView.settings.cacheMode = if (isInternetAvailable()) {
             WebSettings.LOAD_DEFAULT
         } else {
