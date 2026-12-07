@@ -4,14 +4,6 @@ import { readFile } from "node:fs/promises";
 
 const readProjectFile = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const nativeHeader = await readProjectFile("../android/app/src/main/java/br/com/editalradar/app/NativeHeader.kt");
-const youtubeEmbedPolicy = await readProjectFile(
-  "../android/app/src/main/java/br/com/editalradar/app/YouTubeEmbedNavigationPolicy.kt",
-);
-const nativeVideoLessonsScreen = await readProjectFile(
-  "../android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt",
-);
-const studyArea = await readProjectFile("../src/StudyArea.jsx");
-const videoLessonCatalog = await readProjectFile("../src/lib/video-lessons.js");
 
 const [android, serviceWorker, styles, androidGradle, androidWorkflow, appUpdate, updateReceiver, androidManifest, nativeBridge, app] = await Promise.all([
   readProjectFile("../android/app/src/main/java/br/com/editalradar/app/MainActivity.kt"),
@@ -174,52 +166,8 @@ test("WebView mantém navegação interna restrita à origem e ao caminho do app
   assert.match(android, /webViewAssetLoader != null && uri\.host\.equals\(DEBUG_ASSET_HOST/);
 });
 
-test(
-  "videoaulas Android usam tela Compose e player oficial incorporado",
-  () => {
-    assert.ok(android.includes('"open_native_study_video_lessons" ->'));
-    assert.ok(android.includes("NativeStudyVideoLessonsScreen("));
-    assert.ok(
-      studyArea.includes('sendNativeMessage("open_native_study_video_lessons"'),
-    );
-    assert.ok(
-      nativeVideoLessonsScreen.includes(
-        "https://www.youtube-nocookie.com/embed/$videoId",
-      ),
-    );
-    assert.ok(
-      nativeVideoLessonsScreen.includes(
-        "YouTubeEmbedNavigationPolicy.allowsFrameNavigation",
-      ),
-    );
-    assert.ok(
-      nativeVideoLessonsScreen.includes(
-        "mediaPlaybackRequiresUserGesture = true",
-      ),
-    );
-    const webVideoIds = [
-      ...videoLessonCatalog.matchAll(/videoId: "([A-Za-z0-9_-]{11})"/g),
-    ].map((match) => match[1]);
-    const nativeVideoIds = [
-      ...nativeVideoLessonsScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g),
-    ].map((match) => match[1]);
-    assert.deepEqual(nativeVideoIds, webVideoIds);
-  },
-);
-
 test("WebView bloqueia frames externos, conteúdo misto e certificados inválidos", () => {
-  assert.match(
-    android,
-    /if \(!request\.isForMainFrame\) \{\s*return !isInternalAppUrl\(uri\) &&\s*!YouTubeEmbedNavigationPolicy\.allowsFrameNavigation\(uri\.toString\(\)\)\s*\}/,
-  );
-  assert.ok(
-    youtubeEmbedPolicy.includes(
-      'uri.host.equals("www.youtube-nocookie.com", ignoreCase = true)',
-    ),
-  );
-  assert.ok(
-    youtubeEmbedPolicy.includes('embedPath.matches(uri.rawPath ?: "")'),
-  );
+  assert.match(android, /if \(!request\.isForMainFrame\) return !isInternalAppUrl\(uri\)/);
   assert.match(android, /WebSettings\.MIXED_CONTENT_NEVER_ALLOW/);
   assert.match(android, /WebViewFeature\.WEB_MESSAGE_LISTENER/);
   assert.match(android, /WebViewCompat\.addWebMessageListener/);
