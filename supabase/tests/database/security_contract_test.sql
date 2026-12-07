@@ -282,7 +282,8 @@ select ok(
         'public.reschedule_push_delivery_retry(bigint,jsonb,integer)'::regprocedure,
         'public.fail_push_delivery_retry(bigint,text,text,integer)'::regprocedure,
         'public.verify_push_queue_worker_token(text)'::regprocedure,
-        'public.consume_video_lesson_search_quota()'::regprocedure
+        'public.consume_video_lesson_search_quota()'::regprocedure,
+        'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
       )
       and not (p.proconfig @> array['search_path=""']::text[])
   ),
@@ -301,7 +302,7 @@ select ok(
 
 
 -- Exposed SECURITY DEFINER inventory: only server-attempt creation,
--- attempt-bound answer checking and admin-guarded claim review are client-callable.
+-- attempt-bound answer checking, admin-guarded claim review and admin-only exam remediation are client-callable.
 select ok(
   not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
