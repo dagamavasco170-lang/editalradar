@@ -53,6 +53,8 @@ jobs:
   build:
     name: Compilar aplicação
     needs: [test, code-quality]
+    outputs:
+      web_deploy_required: ${{ steps.web_changes.outputs.required }}
     permissions:
       contents: read
       pages: write
@@ -62,6 +64,27 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Detect web app changes
+        id: web_changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=false
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            required=true
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            before="${{ github.event.before }}"
+            if [ -z "$before" ] || [[ "$before" =~ ^0+$ ]]; then
+              required=true
+            else
+              changed_files="$(git diff --name-only "$before" "$GITHUB_SHA")"
+              if printf '%s\n' "$changed_files" | grep -Eq '^(src/|public/|index\.html$|package\.json$|package-lock\.json$|vite\.config\.[^/]+$|postcss\.config\.[^/]+$|tailwind\.config\.[^/]+$)'; then
+                required=true
+              fi
+            fi
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "Web deployment required: $required"
       - name: Configurar Node.js
         uses: actions/setup-node@v7
         with:
@@ -328,9 +351,9 @@ jobs:
     name: Verificar produção na Vercel automaticamente
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' ||
+      ((github.event_name == 'push' && needs.build.outputs.web_deploy_required == 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.release_production))
-    needs: deploy
+    needs: [deploy, build]
     permissions:
       contents: read
     runs-on: ubuntu-latest
