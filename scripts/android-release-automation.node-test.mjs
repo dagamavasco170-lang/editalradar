@@ -32,7 +32,9 @@ test("Android só publica uma release quando o aplicativo muda", () => {
   );
   assert.ok(androidWorkflow.includes("release_required:"));
   assert.ok(androidWorkflow.includes("steps.changes.outputs.required"));
-  assert.ok(androidWorkflow.includes("outputs.release_required == 'true'"));
+  assert.ok(
+    androidWorkflow.includes("outputs.release_required == 'true'"),
+  );
 });
 
 test("Vercel é validada automaticamente em cada push na main", () => {
@@ -44,5 +46,7 @@ test("Vercel é validada automaticamente em cada push na main", () => {
   assert.ok(
     webWorkflow.includes("curl --fail --location --connect-timeout 10"),
   );
-  assert.ok(!webWorkflow.includes("Verificar produção na Vercel (opcional)"));
+  assert.ok(
+    !webWorkflow.includes("Verificar produção na Vercel (opcional)"),
+  );
 });
