@@ -185,6 +185,9 @@ class MainActivity : ComponentActivity() {
         }
 
         webView = WebView(this).apply {
+            // Apply the content-access restriction on the same instance and method
+            // that constructs the WebView so static security analysis can verify it.
+            settings.allowContentAccess = false
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
@@ -801,6 +804,9 @@ class MainActivity : ComponentActivity() {
 
         val replacement = runCatching {
             WebView(this).apply {
+                // Renderer recovery creates a new WebView; reapply the restriction
+                // before attaching it or loading the trusted application URL.
+                settings.allowContentAccess = false
                 contentDescription = "Conteúdo do EditalRadar"
                 setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
             }
