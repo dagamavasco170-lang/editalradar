@@ -663,15 +663,16 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
 
-                // A única exceção para frames externos é a URL estrita do player oficial.
-                if (
-                    !request.isForMainFrame &&
-                    YouTubeEmbedNavigationPolicy.allowsFrameNavigation(uri.toString())
-                ) {
-                    return false
+                // Frames da aplicação permanecem na origem confiável. Frames externos
+                // só podem navegar pelos hosts usados pelo player oficial do YouTube.
+                // A ponte JavaScript nativa nunca fica disponível em frames externos.
+                if (!request.isForMainFrame) {
+                    if (isInternalAppUrl(uri)) return false
+                    return YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                        isForMainFrame = false,
+                        rawUrl = uri.toString()
+                    )
                 }
-                // A ponte JavaScript nativa nunca fica disponível dentro de frames externos.
-                if (!request.isForMainFrame) return !isInternalAppUrl(uri)
 
                 if (isInternalAppUrl(uri)) return false
 
