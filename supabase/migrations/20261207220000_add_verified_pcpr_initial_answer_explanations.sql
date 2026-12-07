@@ -343,16 +343,16 @@ begin
     select count(*)
     into source_row_count
     from public.study_questions
-    where source_url =
-        'https://conhecimento.fgv.br/sites/default/files/concursos/'
+        where source_url =
+            'https://conhecimento.fgv.br/sites/default/files/concursos/'
         || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
       and source_document_sha256 =
         'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041';
 
     if source_row_count > 0 then
-    select count(*)
-    into target_question_count
-    from public.study_questions
+        select count(*)
+        into target_question_count
+        from public.study_questions
     where source_url =
         'https://conhecimento.fgv.br/sites/default/files/concursos/'
         || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
@@ -372,11 +372,11 @@ begin
 
     if exists (
         select 1
-        from _pcpr_initial_question_snapshot as before
-        left join public.study_questions as after
-          on after.id = before.id
-        where after.id is null
-           or before.row_data is distinct from to_jsonb(after)
+        from _pcpr_initial_question_snapshot as prior_snapshot
+        left join public.study_questions as current_row
+          on current_row.id = prior_snapshot.id
+        where current_row.id is null
+           or prior_snapshot.row_data is distinct from to_jsonb(after)
     ) then
         raise exception
             'PCPR explanation backfill unexpectedly changed question fields or rows';
@@ -384,11 +384,11 @@ begin
 
     if exists (
         select 1
-        from _pcpr_initial_answer_snapshot as before
-        left join public.study_question_answers as after
-          on after.id = before.id
-        where after.id is null
-           or (before.row_data - 'explanation')
+        from _pcpr_initial_answer_snapshot as prior_snapshot
+        left join public.study_question_answers as current_row
+          on current_row.id = prior_snapshot.id
+        where current_row.id is null
+           or (prior_snapshot.row_data - 'explanation')
               is distinct from (to_jsonb(after) - 'explanation')
     ) then
         raise exception
@@ -397,11 +397,11 @@ begin
 
     if exists (
         select 1
-        from _pcpr_initial_answer_snapshot as before
+        from _pcpr_initial_answer_snapshot as prior_snapshot
         inner join public.study_questions as questions
-          on questions.id = (before.row_data ->> 'question_id')::bigint
-        inner join public.study_question_answers as after
-          on after.id = before.id
+          on questions.id = (prior_snapshot.row_data ->> 'question_id')::bigint
+        inner join public.study_question_answers as current_row
+          on current_row.id = prior_snapshot.id
         where not (
             questions.source_url =
                 'https://conhecimento.fgv.br/sites/default/files/concursos/'
@@ -414,8 +414,8 @@ begin
                 28, 29, 31, 33, 34, 35, 37, 38, 39, 40
             )
         )
-        and before.row_data ->> 'explanation'
-            is distinct from after.explanation
+        and prior_snapshot.row_data ->> 'explanation'
+            is distinct from current_row.explanation
     ) then
         raise exception
             'PCPR explanation backfill changed a non-target explanation';
@@ -423,11 +423,11 @@ begin
 
     select count(*)
     into changed_explanation_count
-    from _pcpr_initial_answer_snapshot as before
+    from _pcpr_initial_answer_snapshot as prior_snapshot
     inner join public.study_questions as questions
-      on questions.id = (before.row_data ->> 'question_id')::bigint
-    inner join public.study_question_answers as after
-      on after.id = before.id
+      on questions.id = (prior_snapshot.row_data ->> 'question_id')::bigint
+    inner join public.study_question_answers as current_row
+      on current_row.id = prior_snapshot.id
     where questions.source_url =
         'https://conhecimento.fgv.br/sites/default/files/concursos/'
         || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
@@ -438,9 +438,9 @@ begin
         16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
         28, 29, 31, 33, 34, 35, 37, 38, 39, 40
       )
-      and before.row_data ->> 'explanation'
-          is distinct from after.explanation
-      and after.explanation not ilike
+      and prior_snapshot.row_data ->> 'explanation'
+          is distinct from current_row.explanation
+      and current_row.explanation not ilike
           'Gabarito definitivo publicado pela banca organizadora.%';
 
     if changed_explanation_count <> 30 then
