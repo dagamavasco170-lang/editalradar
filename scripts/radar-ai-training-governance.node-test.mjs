@@ -31,7 +31,6 @@ test("manual official-question curation requires a per-question rights note", ()
   assert.match(implementation, /rights_review_status !== "accepted"/);
 });
 
-
 test("main deployment publishes the training Edge Function after migrations and before Pages", () => {
   const start = buildWorkflow.indexOf("\n  supabase-functions:");
   const end = buildWorkflow.indexOf("\n  deploy:", start);
