@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
     private lateinit var updateInstallPermissionLauncher: ActivityResultLauncher<Intent>
     private var webPageReady = false
+    private val pendingOAuthError = PendingOAuthError()
     private var fcmTokenRequestInFlight = false
     private var pendingFcmTokenDelivery = false
     private var isDarkThemeEnabled = false
@@ -623,6 +624,7 @@ class MainActivity : ComponentActivity() {
 
                 if (result == "true") {
                     webPageReady = true
+                    dispatchPendingOAuthErrorIfReady()
                     val online = isInternetAvailable()
                     nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
                     nativeHeaderState.statusTextColor =
@@ -1340,13 +1342,32 @@ class MainActivity : ComponentActivity() {
             val errorMessage = uri.getQueryParameter("error_description")
                 ?: uri.getQueryParameter("error")
                 ?: "Não foi possível concluir o acesso com Google."
-            val safeMessage = org.json.JSONObject.quote(errorMessage)
-            webView.evaluateJavascript(
-                "window.dispatchEvent(new CustomEvent('editalradar:oauth-error',{detail:{message:$safeMessage}}));",
-                null
-            )
+            pendingOAuthError.enqueue(errorMessage)
+            if (isTrustedWebPageReady()) {
+                dispatchPendingOAuthErrorIfReady()
+            } else {
+                val currentUri = webView.url?.let(Uri::parse)
+                if (currentUri == null || !isInternalAppUrl(currentUri)) {
+                    // Cold-start: load the app before delivering the queued error event.
+                    webView.loadUrl(appHomeUrl())
+                }
+            }
         }
         return true
+    }
+
+    private fun dispatchPendingOAuthErrorIfReady() {
+        val message = pendingOAuthError.peekIfReady(isTrustedWebPageReady()) ?: return
+        val safeMessage = org.json.JSONObject.quote(message)
+        val targetWebView = webView
+        targetWebView.post {
+            if (targetWebView !== webView || !isTrustedWebPageReady()) return@post
+            targetWebView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('editalradar:oauth-error',{detail:{message:$safeMessage}}));"
+            ) {
+                pendingOAuthError.markDelivered(message)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
