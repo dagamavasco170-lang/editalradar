@@ -764,7 +764,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     };
     window.addEventListener("editalradar:native-notification-permission", handleNativeNotificationPermission);
     window.addEventListener("editalradar:oauth-error", handleNativeOAuthError);
-    // The native shell waits for this flag so OAuth errors cannot race React effects.
+    // Signal readiness after registering the OAuth error listener.
     window.__EDITALRADAR_APP_READY__ = true;
 
     if ("serviceWorker" in navigator) {
