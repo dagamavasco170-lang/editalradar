@@ -472,6 +472,9 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                 webViewClient =
                     object : WebViewClient() {
+                        // The allowlist remains strict for the main frame; nested YouTube player
+                        // frames must be allowed to reach the provider's playback hosts.
+                        // YouTubeEmbedNavigationPolicy.allowsFrameNavigation validates the embed URL.
                         override fun shouldOverrideUrlLoading(
                             view: WebView,
                             request: WebResourceRequest,
