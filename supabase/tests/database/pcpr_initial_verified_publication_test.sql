@@ -115,7 +115,7 @@ select ok(
             28, 29, 31, 33, 34, 35, 37, 38, 39, 40
         )
         and lower(question_row.answer) <> case
-            question_row.source_question_number
+        question_row.source_question_number
             when 1 then 'd'
             when 2 then 'b'
             when 4 then 'e'
