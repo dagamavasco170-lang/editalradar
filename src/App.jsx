@@ -755,13 +755,17 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
         });
       }
     };
-    const handleNativeOAuthError = (event) => {
+    const handleNativeOAuthError = () => {
+      setAuthMode("login");
+      setShowAuth(true);
       setAuthMessage("Não foi possível concluir seu acesso com Google.");
       setAuthMessageType("error");
       setAuthBusy(false);
     };
     window.addEventListener("editalradar:native-notification-permission", handleNativeNotificationPermission);
     window.addEventListener("editalradar:oauth-error", handleNativeOAuthError);
+    // Signal readiness after registering the OAuth error listener.
+    window.__EDITALRADAR_APP_READY__ = true;
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js").catch(() => {
@@ -770,6 +774,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     }
 
     return () => {
+      window.__EDITALRADAR_APP_READY__ = false;
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("online", handleOnline);

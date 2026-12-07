@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         private const val DEBUG_ASSET_HOST = "appassets.androidplatform.net"
         private const val DEBUG_ASSET_HOME_URL = "https://appassets.androidplatform.net/"
         private const val HOME_PATH = "/editalradar/"
+        private const val MAX_OAUTH_CODE_CHARS = 4096
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
         private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
         private const val MAX_STUDY_RESPONSE_CHARS = 32_768
@@ -116,6 +117,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
     private lateinit var updateInstallPermissionLauncher: ActivityResultLauncher<Intent>
     private var webPageReady = false
+    private val pendingOAuthError = PendingOAuthError()
     private var fcmTokenRequestInFlight = false
     private var pendingFcmTokenDelivery = false
     private var isDarkThemeEnabled = false
@@ -617,12 +619,13 @@ class MainActivity : ComponentActivity() {
             if (targetView !== webView || isFinishing || isDestroyed) return
 
             targetView.evaluateJavascript(
-                "Boolean(document.querySelector('.app-shell'))"
+                "Boolean(document.querySelector('.app-shell') && window.__EDITALRADAR_APP_READY__ === true)"
             ) { result ->
                 if (targetView !== webView || isFinishing || isDestroyed) return@evaluateJavascript
 
                 if (result == "true") {
                     webPageReady = true
+                    dispatchPendingOAuthErrorIfReady()
                     val online = isInternetAvailable()
                     nativeHeaderState.statusText = if (online) "EditalRadar • pronto" else "EditalRadar • disponível offline"
                     nativeHeaderState.statusTextColor =
@@ -1328,9 +1331,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAuthIntent(source: Intent?): Boolean {
         val uri = source?.data ?: return false
-        if (uri.scheme != "editalradar" || uri.host != "auth-callback") return false
+        if (
+            uri.scheme?.equals("editalradar", ignoreCase = true) != true ||
+            uri.host?.equals("auth-callback", ignoreCase = true) != true ||
+            uri.encodedUserInfo != null ||
+            uri.port != -1 ||
+            (uri.path.orEmpty().isNotEmpty() && uri.path != "/")
+        ) return false
 
         val code = uri.getQueryParameter("code")
+            ?.takeIf { it.isNotBlank() && it.length <= MAX_OAUTH_CODE_CHARS }
         if (!code.isNullOrBlank()) {
             val callbackUrl = Uri.parse(appHomeUrl())
                 .buildUpon()
@@ -1338,16 +1348,31 @@ class MainActivity : ComponentActivity() {
                 .build()
             webView.loadUrl(callbackUrl.toString())
         } else {
-            val errorMessage = uri.getQueryParameter("error_description")
-                ?: uri.getQueryParameter("error")
-                ?: "Não foi possível concluir o acesso com Google."
-            val safeMessage = org.json.JSONObject.quote(errorMessage)
-            webView.evaluateJavascript(
-                "window.dispatchEvent(new CustomEvent('editalradar:oauth-error',{detail:{message:$safeMessage}}));",
-                null
-            )
+            pendingOAuthError.enqueue()
+            if (isTrustedWebPageReady()) {
+                dispatchPendingOAuthErrorIfReady()
+            } else {
+                val currentUri = webView.url?.let(Uri::parse)
+                if (currentUri == null || !isInternalAppUrl(currentUri)) {
+                    // Cold-start: load the app before delivering the queued error event.
+                    webView.loadUrl(appHomeUrl())
+                }
+            }
         }
         return true
+    }
+
+    private fun dispatchPendingOAuthErrorIfReady() {
+        if (!pendingOAuthError.isReady(isTrustedWebPageReady())) return
+        val targetWebView = webView
+        targetWebView.post {
+            if (targetWebView !== webView || !isTrustedWebPageReady()) return@post
+            targetWebView.evaluateJavascript(
+                "window.dispatchEvent(new Event('editalradar:oauth-error'));"
+            ) {
+                pendingOAuthError.markDelivered()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
