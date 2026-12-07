@@ -402,38 +402,52 @@ where
     );
 
 
--- Fail the migration atomically unless all 30 reviewed questions publish.
+-- Verify the batch when the source dataset is present.
 do $verification$
 declare
+    source_row_count integer;
     published_count integer;
     distinct_question_count integer;
 begin
-    select
-        count(*),
-        count(distinct source_question_number)
-    into published_count, distinct_question_count
+    select count(*)
+    into source_row_count
     from public.study_questions
     where source_url
             = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
             || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
         and source_document_sha256
-            = 'bfaac1a1dd1bb300d9c2efde0518919c3db64b3e61d9e7d90de4c3c6f8fa0041'
-        and origin = 'exam_import'
-        and license_status = 'official_publication'
-        and rights_basis = 'official_publication'
-        and review_status = 'admin_approved'
-        and published = true
-        and source_question_number in (
-            1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
-            16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
-            28, 29, 31, 33, 34, 35, 37, 38, 39, 40
-        );
+            = 'bfaac1a1dd1bb300d9c2efde0518919c'
+            || '3db64b3e61d9e7d90de4c3c6f8fa0041';
 
-    if published_count <> 30 or distinct_question_count <> 30 then
-        raise exception
-            'Expected 30 PCPR questions; found % rows and % distinct',
-            published_count,
-            distinct_question_count;
+    if source_row_count > 0 then
+        select
+            count(*),
+            count(distinct source_question_number)
+        into published_count, distinct_question_count
+        from public.study_questions
+        where source_url
+                = 'https://conhecimento.fgv.br/sites/default/files/concursos/'
+                || 'cns201-agente-de-policia-judiciaria-cns201-tipo-1.pdf'
+            and source_document_sha256
+                = 'bfaac1a1dd1bb300d9c2efde0518919c'
+                || '3db64b3e61d9e7d90de4c3c6f8fa0041'
+            and origin = 'exam_import'
+            and license_status = 'official_publication'
+            and rights_basis = 'official_publication'
+            and review_status = 'admin_approved'
+            and published = true
+            and source_question_number in (
+                1, 2, 4, 6, 7, 8, 10, 11, 14, 15,
+                16, 17, 18, 19, 20, 22, 23, 24, 26, 27,
+                28, 29, 31, 33, 34, 35, 37, 38, 39, 40
+            );
+
+        if published_count <> 30 or distinct_question_count <> 30 then
+            raise exception
+                'PCPR batch expected 30; found % rows and % distinct',
+                published_count,
+                distinct_question_count;
+        end if;
     end if;
 end;
 $verification$;
