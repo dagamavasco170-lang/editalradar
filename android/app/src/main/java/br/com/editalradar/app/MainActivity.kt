@@ -802,7 +802,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val recreatedWebView = WebView(this)
-        recreatedWebView.getSettings().setAllowContentAccess(false)
+        recreatedWebView.settings.allowContentAccess = false
         val replacement =
             try {
                 recreatedWebView.apply {
