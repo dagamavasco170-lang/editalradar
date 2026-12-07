@@ -337,7 +337,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(!isHttps(question.gabarito_source_url)||!/^[0-9a-f]{64}$/.test(String(question.gabarito_document_sha256||""))){setMessage("O gabarito definitivo e seu hash oficial precisam estar disponíveis.");setKind("error");return;}
   if(question.auto_validation_evidence?.answerKeyExtraction?.requiresHumanReview===true&&!question.answer_key_cell_image_url){setMessage("A imagem arquivada da página do gabarito não está disponível para conferência. Abra o PDF oficial e recarregue a fila antes de liberar.");setKind("error");return;}
   if(!answer||!optionIds.includes(answer)){setMessage("Selecione o gabarito definitivo confirmado na publicação oficial.");setKind("error");return;}
-  if(question.status!=="quarantined"&&String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
+  if(String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
   if(question.rights_basis!=="official_publication"||question.official_release_verified!==true){setMessage("A autopublicação exige prova oficial divulgada e direitos aprovados sob o fundamento de publicação oficial.");setKind("error");return;}
   if(question.status==="quarantined"){
