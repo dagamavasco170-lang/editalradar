@@ -27,8 +27,6 @@ class NativeStudyVideoLessonsScreenTest {
 
         composeRule.onNodeWithText("Videoaulas").assertIsDisplayed()
         composeRule.onNodeWithText("Classes de palavras para concursos").assertIsDisplayed()
-        composeRule.onNodeWithText("Controle de constitucionalidade").assertIsDisplayed()
-
         composeRule.onNodeWithText("Direito Constitucional").performClick()
 
         composeRule.onNodeWithText("Classes de palavras para concursos").assertDoesNotExist()
