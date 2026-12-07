@@ -210,7 +210,6 @@ async function checkAnswer(authClient, payload) {
   };
 }
 
-
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
 async function getAuthenticatedUser(authClient) {
@@ -219,7 +218,8 @@ async function getAuthenticatedUser(authClient) {
   }
   const { data, error } = await authClient.auth.getUser();
   if (error) throw error;
-  if (!data?.user?.id) throw new Error("Entre na sua conta para sincronizar videoaulas.");
+  if (!data?.user?.id)
+    throw new Error("Entre na sua conta para sincronizar videoaulas.");
   return data.user;
 }
 
@@ -303,11 +303,18 @@ async function searchVideoLessons(authClient, payload) {
   if (query.length < 2 || query.length > 120) {
     throw new Error("Informe um assunto com 2 a 120 caracteres.");
   }
-  const subject = typeof payload?.subject === "string" ? payload.subject.trim().slice(0, 80) : "";
-  const board = typeof payload?.board === "string" ? payload.board.trim().slice(0, 80) : "";
-  const { data, error } = await authClient.functions.invoke("search-video-lessons", {
-    body: { query, subject, board },
-  });
+  const subject =
+    typeof payload?.subject === "string"
+      ? payload.subject.trim().slice(0, 80)
+      : "";
+  const board =
+    typeof payload?.board === "string" ? payload.board.trim().slice(0, 80) : "";
+  const { data, error } = await authClient.functions.invoke(
+    "search-video-lessons",
+    {
+      body: { query, subject, board },
+    },
+  );
   if (error) throw error;
   return {
     videos: (Array.isArray(data?.videos) ? data.videos : [])
