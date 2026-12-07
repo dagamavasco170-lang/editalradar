@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -362,7 +364,10 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                         override fun shouldOverrideUrlLoading(
                             view: WebView,
                             request: WebResourceRequest,
-                        ): Boolean = !YouTubeEmbedNavigationPolicy.allowsFrameNavigation(request.url.toString())
+                        ): Boolean =
+                            !YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
+                                request.url.toString(),
+                            )
                     }
                 webChromeClient = WebChromeClient()
                 loadDataWithBaseURL(
@@ -378,6 +383,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     DisposableEffect(webView) {
         onDispose {
             webView.stopLoading()
+            (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
         }
     }
