@@ -327,6 +327,8 @@ test("WebView só fica pronta após a interface React montar", () => {
   assert.ok(android.includes("Boolean(document.querySelector('.app-shell') && window.__EDITALRADAR_APP_READY__ === true)"));
   assert.ok(app.includes("window.__EDITALRADAR_APP_READY__ = true;"));
   assert.ok(app.includes("window.__EDITALRADAR_APP_READY__ = false;"));
+  assert.ok(app.includes('setAuthMode("login");'));
+  assert.ok(app.includes("setShowAuth(true);"));
   assert.ok(android.includes('if (result == "true")'));
   assert.ok(android.includes("React app shell was not mounted after 10 checks"));
   assert.ok(android.includes("O aplicativo não conseguiu iniciar. Toque aqui para tentar novamente."));
