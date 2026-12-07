@@ -16,5 +16,5 @@ select ok((select relrowsecurity from pg_class where oid = 'public.video_lesson_
 select ok(has_function_privilege('authenticated', 'public.consume_video_lesson_search_quota()', 'execute'), 'authenticated users can consume their own quota');
 select ok(not has_function_privilege('anon', 'public.consume_video_lesson_search_quota()', 'execute'), 'anonymous users cannot consume search quota');
 
-select * from finish();
+select * from finish(); -- noqa: AM04
 rollback;
