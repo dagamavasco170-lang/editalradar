@@ -233,7 +233,8 @@ select set_config(
 
 select throws_ok(
     format(
-        'select public.begin_study_question_answer_attempts(array[%s]::bigint[])',
+        'select public.begin_study_question_answer_attempts('
+        'array[%s]::bigint[])',
         (
             select question_id
             from official_access_fixture
