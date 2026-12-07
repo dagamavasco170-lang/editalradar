@@ -183,6 +183,8 @@ class MainActivity : ComponentActivity() {
         }
 
         webView = WebView(this).apply {
+            // Disable content-provider access on the original WebView at creation.
+            getSettings().setAllowContentAccess(false)
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
@@ -519,7 +521,8 @@ class MainActivity : ComponentActivity() {
             applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         )
 
-        webView.settings.apply {
+        webView.getSettings().setAllowContentAccess(false)
+        webView.getSettings().apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = false
@@ -532,7 +535,6 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = false
-            allowContentAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -798,7 +800,7 @@ class MainActivity : ComponentActivity() {
         val replacement = runCatching {
             WebView(this).apply {
                 // Fail closed at the creation site; renderer recovery creates a fresh WebView.
-                settings.setAllowContentAccess(false)
+                getSettings().setAllowContentAccess(false)
                 contentDescription = "Conteúdo do EditalRadar"
                 setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
             }
@@ -1584,7 +1586,7 @@ class MainActivity : ComponentActivity() {
 
     private fun retryCurrentPage() {
         if (!::webView.isInitialized) return
-        webView.settings.allowContentAccess = false
+        webView.getSettings().setAllowContentAccess(false)
         webView.settings.cacheMode = if (isInternetAvailable()) {
             WebSettings.LOAD_DEFAULT
         } else {
