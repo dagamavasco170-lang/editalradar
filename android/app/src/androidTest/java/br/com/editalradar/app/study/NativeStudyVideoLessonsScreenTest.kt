@@ -159,6 +159,6 @@ class NativeStudyVideoLessonsScreenTest {
         assertTrue(
             html.contains("referrerpolicy=" + '"' + "strict-origin-when-cross-origin" + '"'),
         )
-        assertFalse(youtubeEmbedHtml("invalid", "Aula inválida").isNotEmpty())
+        assertTrue(youtubeEmbedHtml("invalid", "Aula inválida").isEmpty())
     }
 }
