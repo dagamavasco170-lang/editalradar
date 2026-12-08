@@ -89,7 +89,7 @@ as $fingerprint$
                from jsonb_array_elements(p_options)
                  with ordinality option_row(value, ordinality)),
               NFKC), NFD)),
-            U&'[\\0300-\\036F]', '', 'g'),
+            U&'[\0300-\036F]', '', 'g'),
           '[^[:alnum:]]+', ' ', 'g'
         )),
         'UTF8'
