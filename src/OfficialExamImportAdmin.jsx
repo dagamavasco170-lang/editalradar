@@ -911,13 +911,31 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
       const contentSha256 = Array.from(new Uint8Array(digest), (byte) =>
         byte.toString(16).padStart(2, "0"),
       ).join("");
+      // Keep the worker's legacy merge marker compatible; the append-only event
+      // digest above remains the authoritative approval proof.
+      const legacyContentJson = JSON.stringify({
+        prompt,
+        options: normalizedOptions,
+        answer: String(answer).toLowerCase(),
+        answerKeyUrl: approvalPayload.answerKeyUrl,
+        answerKeySha256: approvalPayload.answerKeySha256,
+      });
+      const legacyDigest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(legacyContentJson),
+      );
+      const legacyContentSha256 = Array.from(new Uint8Array(legacyDigest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      const attestedReviewNotes =
+        reviewNotes + "\n[FIDELITY_SHA256:" + legacyContentSha256 + "]";
       const { data: approvalEventId, error } = await authClient.rpc(
         "approve_study_exam_question_import",
         {
           p_import_id: Number(question.id),
           p_content_json: contentJson,
           p_content_sha256: contentSha256,
-          p_review_notes: reviewNotes,
+          p_review_notes: attestedReviewNotes,
         },
       );
       if (error) throw error;
