@@ -13,7 +13,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import android.graphics.Color as AndroidColor
 
 private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
