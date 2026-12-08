@@ -260,7 +260,7 @@ fun NativeStudyVideoLessonsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (selectedLesson != null) {
-                item(key = "selected-video") {
+                item(key = "selected-video-${selectedLesson.videoId}-${selectedLesson.title}") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NativeYouTubePlayer(lesson = selectedLesson)
                         Text(
@@ -476,69 +476,69 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val webView =
-        remember(lesson.videoId) {
-            WebView(context).apply {
-                setBackgroundColor(AndroidColor.BLACK)
-                configureYouTubeWebViewSettings(this)
-                // Keep the sensitive content-access restriction explicit at the WebView
-                // construction site so security analysis can verify this instance directly.
-                settings.allowContentAccess = false
-                webViewClient =
-                    object : WebViewClient() {
-                        // The allowlist remains strict for the main frame; nested YouTube player
-                        // frames must be allowed to reach the provider's playback hosts.
-                        // YouTubeEmbedNavigationPolicy.allowsFrameNavigation validates the embed URL.
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: WebResourceRequest,
-                        ): Boolean =
-                            YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
-                                isForMainFrame = request.isForMainFrame,
-                                rawUrl = request.url.toString(),
-                            )
-
-                        override fun onReceivedError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            error: WebResourceError,
-                        ) {
-                            super.onReceivedError(view, request, error)
-                            if (request.isForMainFrame) {
-                                playerError =
-                                    "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
-                            }
-                        }
-
-                        override fun onReceivedHttpError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            errorResponse: WebResourceResponse,
-                        ) {
-                            super.onReceivedHttpError(view, request, errorResponse)
-                            val host = request.url.host.orEmpty()
-                            if (
-                                request.isForMainFrame ||
-                                host.endsWith("youtube.com") ||
-                                host.endsWith("youtube-nocookie.com") ||
-                                host.endsWith("googlevideo.com")
-                            ) {
-                                playerError =
-                                    "O YouTube não conseguiu carregar esta videoaula neste dispositivo."
-                            }
-                        }
-                    }
-                webChromeClient = WebChromeClient()
-                loadDataWithBaseURL(
-                    "https://dagamavasco170-lang.github.io/editalradar/",
-                    youtubeEmbedHtml(lesson.videoId, lesson.title),
-                    "text/html",
-                    "UTF-8",
-                    null,
-                )
-            }
+        remember(lesson.videoId, lesson.title) {
+            val createdWebView = WebView(context)
+            createdWebView.getSettings().setAllowContentAccess(false)
+            createdWebView
         }
+    webView.getSettings().setAllowContentAccess(false)
 
-    DisposableEffect(webView) {
+    DisposableEffect(webView, lesson.videoId, lesson.title) {
+        webView.setBackgroundColor(AndroidColor.BLACK)
+        configureYouTubeWebViewSettings(webView)
+        webView.getSettings().setAllowContentAccess(false)
+        webView.webViewClient =
+            object : WebViewClient() {
+                // The allowlist remains strict for the main frame; nested YouTube player
+                // frames must be allowed to reach the provider's playback hosts.
+                // YouTubeEmbedNavigationPolicy.allowsFrameNavigation validates the embed URL.
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean =
+                    YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                        isForMainFrame = request.isForMainFrame,
+                        rawUrl = request.url.toString(),
+                    )
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError,
+                ) = super.onReceivedError(view, request, error).also {
+                    if (request.isForMainFrame) {
+                        playerError =
+                            "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    errorResponse: WebResourceResponse,
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    val host = request.url.host.orEmpty()
+                    if (
+                        request.isForMainFrame ||
+                        host.endsWith("youtube.com") ||
+                        host.endsWith("youtube-nocookie.com") ||
+                        host.endsWith("googlevideo.com")
+                    ) {
+                        playerError =
+                            "O YouTube não conseguiu carregar esta videoaula neste dispositivo."
+                    }
+                }
+            }
+        webView.webChromeClient = WebChromeClient()
+        webView.loadDataWithBaseURL(
+            "https://dagamavasco170-lang.github.io/editalradar/",
+            youtubeEmbedHtml(lesson.videoId, lesson.title),
+            "text/html",
+            "UTF-8",
+            null,
+        )
+
         onDispose {
             webView.stopLoading()
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -656,7 +656,7 @@ internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.mediaPlaybackRequiresUserGesture = false
     webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     webView.settings.allowFileAccess = false
-    webView.settings.allowContentAccess = false
+    webView.getSettings().setAllowContentAccess(false)
     webView.settings.javaScriptCanOpenWindowsAutomatically = false
     webView.settings.setSupportMultipleWindows(false)
     CookieManager.getInstance().setAcceptCookie(true)

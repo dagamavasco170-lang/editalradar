@@ -184,7 +184,9 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
 
-        webView = WebView(this).apply {
+        val initialWebView = WebView(this)
+        initialWebView.getSettings().setAllowContentAccess(false)
+        webView = initialWebView.apply {
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
@@ -534,7 +536,7 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             mediaPlaybackRequiresUserGesture = true
             allowFileAccess = false
-            allowContentAccess = false
+            setAllowContentAccess(false)
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -799,12 +801,19 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        val replacement = runCatching {
-            WebView(this).apply {
-                contentDescription = "Conteúdo do EditalRadar"
-                setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
+        val replacement: WebView? =
+            try {
+                val recreatedWebView = WebView(this)
+                recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
+                recreatedWebView.setBackgroundColor(
+                    if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE
+                )
+                recreatedWebView.getSettings().setAllowContentAccess(false)
+                recreatedWebView
+            } catch (error: Throwable) {
+                Log.e("EditalRadarWebView", "Unable to configure replacement WebView", error)
+                null
             }
-        }.getOrNull()
 
         if (replacement == null) {
             nativeHeaderState.pageLoadProgress = 100
@@ -1608,7 +1617,7 @@ class MainActivity : ComponentActivity() {
 
     private fun retryCurrentPage() {
         if (!::webView.isInitialized) return
-        webView.settings.allowContentAccess = false
+        webView.getSettings().setAllowContentAccess(false)
         webView.settings.cacheMode = if (isInternetAvailable()) {
             WebSettings.LOAD_DEFAULT
         } else {
