@@ -491,7 +491,7 @@ create table if not exists public.study_exam_question_import_approval_events (
   question_id bigint references public.study_questions(id) on delete restrict,
   remediation_audit_id bigint references public.study_exam_question_import_remediation_audit(id) on delete restrict,
   supersedes_event_id bigint references public.study_exam_question_import_approval_events(id) on delete restrict,
-  actor_id uuid not null references auth.users(id) on delete restrict,
+  actor_id uuid not null,
   source_document_sha256 text not null check (source_document_sha256 ~ '^[0-9a-f]{64}$'),
   source_page integer not null,
   source_question_number integer not null,
