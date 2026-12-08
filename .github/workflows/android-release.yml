@@ -526,8 +526,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    concurrency:
+      group: editalradar-android-release-publish
+      cancel-in-progress: false
     steps:
-      - name: Recheck main immediately before publishing
+      - name: Recheck main before release preparation
         uses: actions/github-script@v8
         env:
           TARGET_SHA: ${{ needs.freshness.outputs.target_sha }}
@@ -638,6 +641,29 @@ jobs:
           - Sincronização de conta resiliente: favoritos, alertas, tarefas e notificações ficam em fila local por usuário e são reenviados após a reconexão.
           - Melhorias de estabilidade, segurança e experiência de uso.
           EOF
+
+      - name: Final freshness check immediately before publishing
+        if: steps.tag_check.outputs.exists != 'true'
+        uses: actions/github-script@v8
+        env:
+          TARGET_SHA: ${{ needs.freshness.outputs.target_sha }}
+        with:
+          script: |
+            const targetSha = String(process.env.TARGET_SHA || "").trim();
+            if (!targetSha) throw new Error("SHA de origem da release ausente.");
+            const branch = await github.rest.repos.getBranch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              branch: "main"
+            });
+            const currentMainSha = branch.data.commit.sha;
+            if (currentMainSha !== targetSha) {
+              throw new Error(
+                "Publicação bloqueada: main avançou durante a preparação da release. " +
+                "Build: " + targetSha + "; main atual: " + currentMainSha + "."
+              );
+            }
+            core.info("Verificação final aprovada: artefato corresponde ao HEAD atual da main.");
 
       - name: Publish permanently signed GitHub Release
         if: steps.tag_check.outputs.exists != 'true'
