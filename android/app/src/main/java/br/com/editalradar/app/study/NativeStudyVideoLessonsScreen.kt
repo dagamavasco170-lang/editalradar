@@ -279,7 +279,9 @@ fun NativeStudyVideoLessonsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "Se o player não carregar ou o canal bloquear a incorporação, você pode assistir diretamente no YouTube.",
+                            text =
+                                "Se o player não carregar ou o canal bloquear a incorporação, " +
+                                    "você pode assistir diretamente no YouTube.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
