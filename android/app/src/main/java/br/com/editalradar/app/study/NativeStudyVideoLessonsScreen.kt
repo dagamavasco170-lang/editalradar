@@ -685,6 +685,7 @@ internal fun youtubeEmbedHtml(
         appendLine("</html>")
     }
 }
+
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
