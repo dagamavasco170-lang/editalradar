@@ -1,7 +1,9 @@
 package br.com.editalradar.app.study
 
 import android.content.Context
+import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -53,6 +55,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
 import kotlinx.coroutines.launch
 import android.graphics.Color as AndroidColor
+
+private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
 
 private data class NativeStudyVideoLesson(
     val id: String,
@@ -505,7 +509,14 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     view: WebView,
                     request: WebResourceRequest,
                     error: WebResourceError,
-                ) = super.onReceivedError(view, request, error).also {
+                ) {
+                    super.onReceivedError(view, request, error)
+                    val host = request.url.host.orEmpty()
+                    Log.w(
+                        YOUTUBE_WEBVIEW_LOG_TAG,
+                        "Resource load failed: host=$host code=${error.errorCode} " +
+                            "description=${error.description} mainFrame=${request.isForMainFrame}",
+                    )
                     if (request.isForMainFrame) {
                         playerError =
                             "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
@@ -519,6 +530,11 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 ) {
                     super.onReceivedHttpError(view, request, errorResponse)
                     val host = request.url.host.orEmpty()
+                    Log.w(
+                        YOUTUBE_WEBVIEW_LOG_TAG,
+                        "Resource HTTP error: host=$host status=${errorResponse.statusCode} " +
+                            "reason=${errorResponse.reasonPhrase} mainFrame=${request.isForMainFrame}",
+                    )
                     if (
                         request.isForMainFrame ||
                         host.endsWith("youtube.com") ||
@@ -530,7 +546,17 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     }
                 }
             }
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient =
+            object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    Log.w(
+                        YOUTUBE_WEBVIEW_LOG_TAG,
+                        "JavaScript console ${consoleMessage.messageLevel()}: " +
+                            "${consoleMessage.message()} (line ${consoleMessage.lineNumber()})",
+                    )
+                    return true
+                }
+            }
         webView.loadDataWithBaseURL(
             "https://dagamavasco170-lang.github.io/editalradar/",
             youtubeEmbedHtml(lesson.videoId, lesson.title),
