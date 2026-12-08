@@ -60,6 +60,73 @@ export function deriveIngestionRunId(
 
 // Publish clean, fully evidenced text questions automatically. Items flagged by
 // any fidelity check require a matching, explicit human attestation instead.
+export function validateOfficialExamApprovalEvent(review = {}, event = null) {
+  if (!event || !review.reviewed_by || !review.reviewed_at) return false;
+  try {
+    const evidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
+      ? review.auto_validation_evidence
+      : {};
+    const payload = event.content_payload && typeof event.content_payload === "object"
+      ? event.content_payload
+      : JSON.parse(String(event.content_json || ""));
+    const contentJson = String(event.content_json || "");
+    const computedDigest = sha256(contentJson);
+    const normalizedOptions = value => (Array.isArray(value) ? value : []).map(option => ({
+      id: String(option?.id ?? "").toLowerCase(),
+      text: String(option?.text ?? "")
+    }));
+    const expectedOptions = normalizedOptions(review.options);
+    const attestedOptions = normalizedOptions(payload.options);
+    const expectedCorrectedFingerprint = fingerprintOfficialQuestion(review.prompt, review.options);
+    const originalExtractionFingerprint = String(evidence.originalExtractionFingerprint || "");
+    const reviewNotes = String(event.review_notes || "");
+    const remediationAuditId = payload.remediationAuditId == null
+      ? null
+      : String(payload.remediationAuditId);
+
+    return Boolean(
+      event.id
+      && String(event.import_id) === String(review.id)
+      && String(event.actor_id) === String(review.reviewed_by)
+      && String(evidence.approvalEventId || "") === String(event.id)
+      && event.content_sha256 === computedDigest
+      && /^[0-9a-f]{64}$/i.test(String(event.content_sha256 || ""))
+      && event.source_document_sha256 === review.source_document_sha256
+      && Number(event.source_page) === Number(review.source_page)
+      && Number(event.source_question_number) === Number(review.source_question_number)
+      && event.board === review.board
+      && event.exam_name === review.exam_name
+      && Number(event.exam_year) === Number(review.exam_year)
+      && event.answer_key_source_url === review.gabarito_source_url
+      && event.answer_key_document_sha256 === review.gabarito_document_sha256
+      && event.original_extraction_fingerprint === originalExtractionFingerprint
+      && event.corrected_fingerprint === expectedCorrectedFingerprint
+      && review.fingerprint === expectedCorrectedFingerprint
+      && payload.prompt === review.prompt
+      && JSON.stringify(attestedOptions) === JSON.stringify(expectedOptions)
+      && String(payload.answer || "").toLowerCase() === String(review.suggested_answer || "").toLowerCase()
+      && payload.answerKeyUrl === review.gabarito_source_url
+      && payload.answerKeySha256 === review.gabarito_document_sha256
+      && payload.sourceDocumentSha256 === review.source_document_sha256
+      && Number(payload.sourcePage) === Number(review.source_page)
+      && Number(payload.sourceQuestionNumber) === Number(review.source_question_number)
+      && payload.board === review.board
+      && payload.examName === review.exam_name
+      && Number(payload.examYear) === Number(review.exam_year)
+      && payload.originalExtractionFingerprint === originalExtractionFingerprint
+      && payload.correctedFingerprint === expectedCorrectedFingerprint
+      && String(payload.remediationAuditId ?? "") === String(event.remediation_audit_id ?? "")
+      && event.content_payload.prompt === payload.prompt
+      && JSON.stringify(normalizedOptions(event.content_payload.options)) === JSON.stringify(attestedOptions)
+      && reviewNotes.replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim().length >= 80
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Publish clean, fully evidenced text questions. Human-reviewed items require
+// the immutable approval event; mutable review fields and note markers are not authority.
 export function canAutoPublishOfficialQuestion(review = {}) {
   const evidence = review.auto_validation_evidence && typeof review.auto_validation_evidence === "object"
     ? review.auto_validation_evidence
@@ -75,7 +142,16 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     answerKeyUrl: String(review.gabarito_source_url ?? ""),
     answerKeySha256: String(review.gabarito_document_sha256 ?? "")
   }));
-  const marker = String(review.review_notes || "").match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+  const humanApprovalValid = Boolean(
+    review.reviewed_by
+    && evidence.originalExtractionFingerprint
+    && evidence.originalExtractionFingerprint === review.expectedFingerprint
+    && review.fingerprint === review.expectedCorrectedFingerprint
+    && validateOfficialExamApprovalEvent(review, review.approvalEvent)
+  );
+  const fingerprintValid = review.reviewed_by
+    ? humanApprovalValid
+    : review.fingerprint === review.expectedFingerprint;
   const common = review.status === "pending"
     && review.rights_review_status === "accepted"
     && review.rights_basis === "official_publication"
@@ -83,17 +159,13 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && Boolean(review.source_document_sha256)
     && review.source_document_sha256 === review.expectedSourceDocumentSha256
     && Boolean(review.fingerprint)
-    && (
-      review.reviewed_by
-        ? evidence.originalExtractionFingerprint
-          ? evidence.originalExtractionFingerprint === review.expectedFingerprint
-            && review.fingerprint === review.expectedCorrectedFingerprint
-          : review.fingerprint === review.expectedFingerprint
-        : review.fingerprint === review.expectedFingerprint
-    )
-    && actualContentSha256 === review.expectedContentSha256;
+    && fingerprintValid
+    && (review.reviewed_by
+      ? humanApprovalValid
+      : actualContentSha256 === review.expectedContentSha256);
   const requiredChecks = ["completePrompt", "optionsValid", "answerKeyMatches", "parserTextOnly", "textSpacingValid", "noVisualDependency"];
   const machineApproved = common
+    && !review.reviewed_by
     && review.gabarito_source_url === review.expectedAnswerKeyUrl
     && Boolean(review.gabarito_source_url)
     && review.gabarito_document_sha256 === review.expectedAnswerKeySha256
@@ -120,15 +192,13 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && evidence.proofQuestionPageImagePaths.length > 0;
   const humanApproved = common
     && Boolean(review.reviewed_by && review.reviewed_at)
-    && Boolean(marker && marker[1].toLowerCase() === review.expectedContentSha256)
     && evidence.bookletGatePassed !== false
     && evidence.allProofPagesArchived === true
     && evidence.allAnswerKeyPagesArchived === true
     && evidence.sourceHostValidated === true
     && Array.isArray(evidence.proofQuestionPageImagePaths)
     && evidence.proofQuestionPageImagePaths.length > 0
-    && /^[0-9a-f]{64}$/i.test(String(review.gabarito_document_sha256 || ""))
-    && String(review.review_notes || "").replace(/\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 80;
+    && /^[0-9a-f]{64}$/i.test(String(review.gabarito_document_sha256 || ""));
   return Boolean(machineApproved || humanApproved);
 }
 
@@ -2612,9 +2682,22 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
   if (item?.evidence?.bookletGatePassed === false) return "staged";
 
   const rows = await supabaseRest("study_exam_question_imports?id=eq." + encodeURIComponent(importId)
-    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
+    + "&select=id,status,rights_review_status,reviewed_by,reviewed_at,review_notes,source_document_sha256,source_page,source_question_number,published_question_id,board,exam_name,exam_year,exam_pdf_url,fingerprint,rights_basis,official_release_verified,auto_validation_evidence,prompt,options,suggested_answer,gabarito_source_url,gabarito_document_sha256");
   const review = Array.isArray(rows) ? rows[0] : null;
   if (!review) return "staged";
+
+  let approvalEvent = null;
+  if (review.reviewed_by) {
+    const eventQuery = new URLSearchParams({
+      select: "id,import_id,question_id,remediation_audit_id,actor_id,source_document_sha256,source_page,source_question_number,board,exam_name,exam_year,answer_key_source_url,answer_key_document_sha256,original_extraction_fingerprint,corrected_fingerprint,content_json,content_sha256,content_payload,review_notes,created_at",
+      import_id: "eq." + encodeURIComponent(importId),
+      order: "id.desc",
+      limit: "1"
+    });
+    const events = await supabaseRest("study_exam_question_import_approval_events?" + eventQuery.toString());
+    approvalEvent = Array.isArray(events) ? events[0] || null : null;
+  }
+
   const expectedParserContentSha256 = sha256(JSON.stringify({
     prompt: item.question.prompt,
     options: item.question.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })),
@@ -2622,18 +2705,25 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     answerKeyUrl: answerKeyFile.url,
     answerKeySha256: item.evidence.answerKeySha256
   }));
-  const expectedContentSha256 = sha256(JSON.stringify({
-    prompt: String(review.prompt ?? ""),
-    options: Array.isArray(review.options) ? review.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
-    answer: String(review.suggested_answer ?? "").toLowerCase(),
-    answerKeyUrl: String(review.gabarito_source_url ?? ""),
-    answerKeySha256: String(review.gabarito_document_sha256 ?? "")
-  }));
+  const expectedContentSha256 = review.reviewed_by
+    ? String(approvalEvent?.content_sha256 || "")
+    : sha256(JSON.stringify({
+      prompt: String(review.prompt ?? ""),
+      options: Array.isArray(review.options) ? review.options.map(option => ({ id: String(option.id ?? ""), text: String(option.text ?? "") })) : [],
+      answer: String(review.suggested_answer ?? "").toLowerCase(),
+      answerKeyUrl: String(review.gabarito_source_url ?? ""),
+      answerKeySha256: String(review.gabarito_document_sha256 ?? "")
+    }));
+  const expectedFingerprint = String(
+    review.auto_validation_evidence?.originalExtractionFingerprint || item.question.fingerprint || ""
+  );
+  const expectedCorrectedFingerprint = fingerprintOfficialQuestion(review.prompt, review.options);
   if (!canAutoPublishOfficialQuestion({
     ...review,
+    approvalEvent,
     expectedSourceDocumentSha256: item.evidence.proofSha256,
-    expectedFingerprint: item.question.fingerprint,
-    expectedCorrectedFingerprint: fingerprintOfficialQuestion(review.prompt, review.options),
+    expectedFingerprint,
+    expectedCorrectedFingerprint,
     expectedContentSha256,
     expectedParserContentSha256,
     expectedAnswerKeyUrl: answerKeyFile.url,
@@ -2650,16 +2740,24 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
       publishedAt: new Date().toISOString(),
       runId,
       sourceDocumentSha256: review.source_document_sha256,
-      contentSha256: expectedContentSha256
+      contentSha256: expectedContentSha256,
+      ...(review.reviewed_by ? {
+        approvalEventId: approvalEvent.id,
+        approvalEventCreatedAt: approvalEvent.created_at,
+        reviewerId: approvalEvent.actor_id,
+        originalExtractionFingerprint: approvalEvent.original_extraction_fingerprint,
+        correctedFingerprint: approvalEvent.corrected_fingerprint
+      } : {})
     },
     ...(review.reviewed_by ? {
       humanFidelityReview: {
-        reviewerId: review.reviewed_by,
-        reviewedAt: review.reviewed_at,
+        reviewerId: approvalEvent.actor_id,
+        reviewedAt: approvalEvent.created_at,
         sourceDocumentSha256: review.source_document_sha256,
-        fingerprint: review.fingerprint,
+        originalExtractionFingerprint: approvalEvent.original_extraction_fingerprint,
+        correctedFingerprint: approvalEvent.corrected_fingerprint,
         contentSha256: expectedContentSha256,
-        notes: String(review.review_notes || "").replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").slice(0, 3800)
+        approvalEventId: approvalEvent.id
       }
     } : {})
   };
@@ -2673,13 +2771,14 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     body: JSON.stringify({
       p_import_id: importId,
       p_answer: review.suggested_answer || item.answer,
-      p_explanation: "Gabarito definitivo publicado pela banca organizadora. Consulte a publicação oficial: " + answerKeyFile.url,
+      p_explanation: review.reviewed_by
+        ? String(approvalEvent.content_payload?.explanation || "")
+        : "Gabarito definitivo publicado pela banca organizadora. Consulte a publicação oficial: " + answerKeyFile.url,
       p_run_id: runId
     })
   });
   return publishedId ? "published" : "duplicate";
 }
-
 async function createRun(runId, mode) {
   const now = new Date().toISOString();
   await supabaseRest("study_exam_ingestion_runs", {
