@@ -196,7 +196,7 @@ export function mergeImportWithHumanFidelityReview(
   }));
   const notes = String(existing?.review_notes || "");
   const marker = notes.match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
-  const descriptiveNotes = notes.replace(/\\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim();
+  const descriptiveNotes = notes.replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim();
   const originalExtractionFingerprint = String(
     existing?.auto_validation_evidence?.originalExtractionFingerprint || existing?.fingerprint || ""
   );
