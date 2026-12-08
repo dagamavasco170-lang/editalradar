@@ -460,10 +460,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Checkout release source
+      - name: Checkout trusted main for release smoke
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.freshness.outputs.target_sha }}
+          ref: main
 
       - name: Set up Java 17
         uses: actions/setup-java@v6
