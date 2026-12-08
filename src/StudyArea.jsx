@@ -1811,7 +1811,12 @@ export default function StudyArea({
                       </small>
                     </div>
                     <div className="study-mastery-status">
-                      <span className={"mastery-level mastery-" + masteryVisual[item.learningMastery]}>
+                      <span
+                        className={
+                          "mastery-level mastery-" +
+                          masteryVisual[item.learningMastery]
+                        }
+                      >
                         {masteryLabel[item.learningMastery]}
                       </span>
                       <strong>{item.accuracy}%</strong>
@@ -1824,8 +1829,14 @@ export default function StudyArea({
                       </small>
                       <small className="mastery-progression">
                         {item.learningConfidence === "low"
-                          ? "Diagnóstico inicial · evidências: " + item.learningEvidenceCount
-                          : "Nível de prática: " + item.unlockedLevel + " · sequência: " + item.streak + " · próximo: " + item.nextLevel}
+                          ? "Diagnóstico inicial · evidências: " +
+                            item.learningEvidenceCount
+                          : "Nível de prática: " +
+                            item.unlockedLevel +
+                            " · sequência: " +
+                            item.streak +
+                            " · próximo: " +
+                            item.nextLevel}
                       </small>
                     </div>
                   </div>
