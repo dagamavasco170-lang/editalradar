@@ -498,8 +498,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     view: WebView,
                     request: WebResourceRequest,
                     error: WebResourceError,
-                ) {
-                    super.onReceivedError(view, request, error)
+                ) = super.onReceivedError(view, request, error).also {
                     if (request.isForMainFrame) {
                         playerError =
                             "Não foi possível carregar o player. Verifique sua conexão e tente novamente."
