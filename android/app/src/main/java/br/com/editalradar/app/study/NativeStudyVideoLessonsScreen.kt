@@ -473,7 +473,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val webViewHolder = remember(lesson.videoId) { YouTubeWebViewHolder() }
     if (webViewHolder.webView == null) {
         val createdWebView = WebView(context)
-        disableWebViewContentAccess(createdWebView)
+        createdWebView.getSettings().setAllowContentAccess(false)
         webViewHolder.webView = createdWebView
     }
     val webView = requireNotNull(webViewHolder.webView)
