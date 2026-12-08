@@ -838,9 +838,16 @@ export default function StudyArea({
     [topicMastery, weeklyStudyProgress, questionProgress.simulations],
   );
   const masteryLabel = {
-    starting: "Iniciando",
+    "insufficient-data": "Dados insuficientes",
+    "needs-review": "Precisa revisar",
     developing: "Em desenvolvimento",
-    strong: "Bom domínio",
+    mastered: "Domínio consolidado",
+  };
+  const masteryVisual = {
+    "insufficient-data": "starting",
+    "needs-review": "developing",
+    developing: "developing",
+    mastered: "strong",
   };
   const sessions = radarLearningProfile.studySessions;
   const dailyGoals = radarLearningProfile.dailyGoals;
@@ -1804,8 +1811,8 @@ export default function StudyArea({
                       </small>
                     </div>
                     <div className="study-mastery-status">
-                      <span className={"mastery-level mastery-" + item.mastery}>
-                        {masteryLabel[item.mastery]}
+                      <span className={"mastery-level mastery-" + masteryVisual[item.learningMastery]}>
+                        {masteryLabel[item.learningMastery]}
                       </span>
                       <strong>{item.accuracy}%</strong>
                       <small>
@@ -1816,8 +1823,9 @@ export default function StudyArea({
                             : "Revisar em " + item.intervalDays + " dia(s)"}
                       </small>
                       <small className="mastery-progression">
-                        Nível liberado: {item.unlockedLevel} · sequência:{" "}
-                        {item.streak} · próximo: {item.nextLevel}
+                        {item.learningConfidence === "low"
+                          ? "Diagnóstico inicial · evidências: " + item.learningEvidenceCount
+                          : "Nível de prática: " + item.unlockedLevel + " · sequência: " + item.streak + " · próximo: " + item.nextLevel}
                       </small>
                     </div>
                   </div>
