@@ -456,23 +456,18 @@ fun NativeStudyVideoLessonsScreen(
     }
 }
 
-private class YouTubeWebViewHolder {
-    var webView: WebView? = null
-}
-
 @Suppress("ktlint:standard:function-naming")
 @Composable
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
-    val webViewHolder = remember(lesson.videoId, lesson.title) { YouTubeWebViewHolder() }
-    if (webViewHolder.webView == null) {
-        val createdWebView = WebView(context)
-        createdWebView.getSettings().setAllowContentAccess(false)
-        webViewHolder.webView = createdWebView
-    }
-    val webView = requireNotNull(webViewHolder.webView)
+    val webView =
+        remember(lesson.videoId, lesson.title) {
+            val createdWebView = WebView(context)
+            createdWebView.getSettings().setAllowContentAccess(false)
+            createdWebView
+        }
     webView.getSettings().setAllowContentAccess(false)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
