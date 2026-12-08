@@ -65,8 +65,8 @@ async function fingerprintOfficialExamQuestion(prompt, options) {
     .normalize("NFKC")
     .normalize("NFD")
     .toLowerCase()
-    .replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
   const digest = await crypto.subtle.digest(
     "SHA-256",
