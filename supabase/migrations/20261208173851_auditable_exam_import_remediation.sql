@@ -575,50 +575,65 @@ create trigger study_exam_approval_consumptions_immutable
   before update or delete on public.study_exam_question_import_approval_consumptions
   for each row execute function public.prevent_study_exam_remediation_audit_mutation();
 
--- Old pending/quarantined reviews cannot authorize publication without an immutable event.
--- Preserve the prior reviewer metadata in the notes and return the row to the admin queue.
-with legacy_unattested as (
-  select import_row.id, import_row.published_question_id
+-- Requeue legacy approvals that predate immutable approval events. Kept in a
+-- helper so the migration behavior can be exercised with a transaction-local fixture.
+create or replace function public.requeue_legacy_study_exam_question_import_reviews()
+returns integer
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $legacy_requeue$
+declare
+  v_requeued integer;
+begin
+  update public.study_questions question
+     set review_status = 'manual_review',
+         reviewed_at = null,
+         updated_at = now()
     from public.study_exam_question_imports import_row
+   where question.id = import_row.published_question_id
+     and question.origin = 'exam_import'
+     and question.published is false
+     and import_row.status in ('pending', 'quarantined')
+     and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+     and not exists (
+       select 1
+         from public.study_exam_question_import_approval_events event
+        where event.import_id = import_row.id
+     );
+
+  update public.study_exam_question_imports import_row
+     set reviewed_by = null,
+         reviewed_at = null,
+         review_notes = left(
+           concat_ws(E'\\n',
+             nullif(import_row.review_notes, ''),
+             'REVISÃO LEGADA REENCAMINHADA PARA NOVA APROVAÇÃO APPEND-ONLY · revisor=' ||
+               coalesce(import_row.reviewed_by::text, 'não registrado') ||
+               ' · revisão=' || coalesce(import_row.reviewed_at::text, 'não registrada')
+           ),
+           4000
+         ),
+         auto_validation_evidence =
+           coalesce(import_row.auto_validation_evidence, '{}'::jsonb) - 'approvalEventId',
+         updated_at = now()
    where import_row.status in ('pending', 'quarantined')
      and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
      and not exists (
        select 1
          from public.study_exam_question_import_approval_events event
         where event.import_id = import_row.id
-     )
-)
-update public.study_questions question
-   set review_status = 'manual_review',
-       reviewed_at = null,
-       updated_at = now()
-  from legacy_unattested legacy
- where question.id = legacy.published_question_id
-   and question.origin = 'exam_import'
-   and question.published is false;
+     );
 
-update public.study_exam_question_imports import_row
-   set reviewed_by = null,
-       reviewed_at = null,
-       review_notes = left(
-         concat_ws(E'\\n',
-           nullif(import_row.review_notes, ''),
-           'REVISÃO LEGADA REENCAMINHADA PARA NOVA APROVAÇÃO APPEND-ONLY · revisor=' ||
-             coalesce(import_row.reviewed_by::text, 'não registrado') ||
-             ' · revisão=' || coalesce(import_row.reviewed_at::text, 'não registrada')
-         ),
-         4000
-       ),
-       auto_validation_evidence =
-         coalesce(import_row.auto_validation_evidence, '{}'::jsonb) - 'approvalEventId',
-       updated_at = now()
- where import_row.status in ('pending', 'quarantined')
-   and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
-   and not exists (
-     select 1
-       from public.study_exam_question_import_approval_events event
-      where event.import_id = import_row.id
-   );
+  get diagnostics v_requeued = row_count;
+  return v_requeued;
+end;
+$legacy_requeue$;
+
+revoke all on function public.requeue_legacy_study_exam_question_import_reviews()
+from public, anon, authenticated;
+
+select public.requeue_legacy_study_exam_question_import_reviews();
 
 comment on table public.study_exam_question_import_approval_events is
 'Append-only exact-content human approvals for official exam question imports.';
