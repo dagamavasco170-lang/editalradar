@@ -11,7 +11,9 @@ import {
 const normalizeTopic = (value) => String(value ?? "Geral").trim();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-/** Converts existing question-bank history into the learner engine's topic-level events. */
+/**
+ * Converts existing question-bank history into the learner engine's topic-level events.
+ */
 export function toRadarLearningAttempts({
   attempts = [],
   questions = [],
@@ -45,7 +47,9 @@ export function toRadarLearningAttempts({
   });
 }
 
-/** Derives a bounded importance signal from how often a topic occurs in the active bank. */
+/**
+ * Derives a bounded importance signal from how often a topic occurs in the active bank.
+ */
 export function deriveTopicImportance(questions = []) {
   const counts = new Map();
   for (const question of questions) {
@@ -102,7 +106,7 @@ export function buildRadarLearningInsights({
     topicImportance: deriveTopicImportance(questions),
   });
   // Preserve the existing question-level mastery and spaced-review semantics,
-  // while exposing every learner signal through one stable integration contract.
+  // while exposing learner signals through one stable integration contract.
   const canonicalTopicByKey = new Map(
     engine.topics.map((topic) => [topic.topicKey, topic]),
   );
@@ -145,7 +149,9 @@ export function buildRadarLearningInsights({
   };
 }
 
-/** Selects the next existing question using tutor plan scores and learning-profile priorities. */
+/**
+ * Selects the next existing question using tutor plan scores and learning-profile priorities.
+ */
 export function selectQuestionWithLearningProfile({
   currentQuestionId,
   plan = [],
