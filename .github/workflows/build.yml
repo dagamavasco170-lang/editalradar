@@ -422,14 +422,15 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.ref == 'fix/auditable-official-import-remediation-reconciled'
     permissions:
-      contents: read
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout PR head branch
         uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          ref: ${{ github.head_ref }}
+          persist-credentials: true
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -441,6 +442,7 @@ jobs:
         with:
           version: 3.5.0
       - name: Generate migration name with the official CLI
+        id: generated
         shell: bash
         run: |
           set -euo pipefail
@@ -456,6 +458,7 @@ jobs:
           cp src/OfficialExamImportAdmin.jsx "$RUNNER_TEMP/auditable-import-bootstrap/src/"
           cp "$migration" "$RUNNER_TEMP/auditable-import-bootstrap/supabase/migrations/"
           printf '%s\n' "$migration" > "$RUNNER_TEMP/auditable-import-bootstrap/generated-migration-path.txt"
+          echo "migration=$migration" >> "$GITHUB_OUTPUT"
           echo "CLI-generated migration: $migration"
       - name: Upload CLI-generated migration and formatted UI
         uses: actions/upload-artifact@v7
@@ -464,3 +467,28 @@ jobs:
           path: ${{ runner.temp }}/auditable-import-bootstrap/
           if-no-files-found: error
           retention-days: 1
+      - name: Commit generated migration and formatted admin component
+        env:
+          TARGET_BRANCH: ${{ github.head_ref }}
+          GENERATED_MIGRATION: ${{ steps.generated.outputs.migration }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$TARGET_BRANCH"
+          test -n "$GENERATED_MIGRATION"
+          test -f "$GENERATED_MIGRATION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('.github/workflows/build.yml')
+          content = path.read_text()
+          marker = "\n  migration-bootstrap:\n"
+          if marker not in content:
+              raise SystemExit('Temporary migration bootstrap job was not found.')
+          path.write_text(content.split(marker, 1)[0].rstrip() + "\n")
+          PY
+          git add src/OfficialExamImportAdmin.jsx "$GENERATED_MIGRATION" .github/workflows/build.yml
+          git rm supabase/migrations/20261207163000_auditable_exam_import_remediation.sql
+          git commit -m "chore(supabase): add CLI-generated remediation migration and formatted admin UI"
+          git push origin "HEAD:$TARGET_BRANCH"
