@@ -68,7 +68,7 @@ test("aplica correções literais somente ao PDF DATAPREV com hash e posição d
   const applied = applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
   assert.deepEqual(applied.map(item => item.questionNumber), [28,35]);
   assert.match(questions[0].options[0].text, /p∨q/);
-  assert.match(questions[0].prompt, /\\n• p: o sensor A detecta uma anomalia;\\n• q: o sensor B detecta uma anomalia; e\\n• r: o modo de manutenção está ativado/);
+  assert.match(questions[0].prompt, /\n• p: o sensor A detecta uma anomalia;\n• q: o sensor B detecta uma anomalia; e\n• r: o modo de manutenção está ativado/);
   assert.match(questions[1].prompt, /\( \) No aprendizado por reforço ativo/);
   assert.equal(questions[0].extraction_flags.length, 0);
   assert.equal(questions[0].ocr_used, true);
