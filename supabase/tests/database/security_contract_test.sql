@@ -613,6 +613,11 @@ select ok(
   'legacy review metadata is preserved in notes and the linked unpublished question returns to manual review'
 );
 
+create temporary table er_direct_update_attempts
+on commit drop as
+select id from public.study_questions where false;
+grant insert, select on er_direct_update_attempts to authenticated;
+
 create temporary table er_approval_context on commit drop as
 with selected_import as (
   select *
@@ -901,19 +906,22 @@ select is(
   0::bigint,
   'approval event remains unconsumed until the server publication transaction'
 );
-select is(
-  (with changed as (
-     update public.study_questions
-        set prompt = 'Tentativa de edição direta sem remediação auditável.',
-            source_fingerprint = repeat('f',64)
-      where id = (
-        select published_question_id
-          from public.study_exam_question_imports
-         where id = (select import_id from er_approval_context)
-      )
-      returning id
+with changed as (
+  update public.study_questions
+     set prompt = 'Tentativa de edição direta sem remediação auditável.',
+         source_fingerprint = repeat('f',64)
+   where id = (
+     select published_question_id
+       from public.study_exam_question_imports
+      where id = (select import_id from er_approval_context)
    )
-   select count(*) from changed),
+   returning id
+)
+insert into er_direct_update_attempts (id)
+select id from changed;
+
+select is(
+  (select count(*) from er_direct_update_attempts),
   0::bigint,
   'admin cannot edit a linked official question directly outside the audited RPCs'
 );
