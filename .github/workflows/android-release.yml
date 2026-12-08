@@ -43,9 +43,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: editalradar-android-release-${{ github.ref }}
-  # A newer push supersedes an older build; workflow_dispatch remains queued.
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  group: editalradar-android-release-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  # Pushes/PR updates supersede older runs; each manual dispatch has an isolated group.
+  cancel-in-progress: true
 
 jobs:
   freshness:
