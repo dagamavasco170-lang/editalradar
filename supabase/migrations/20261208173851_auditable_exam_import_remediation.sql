@@ -109,14 +109,23 @@ on public.study_questions
 for update to authenticated
 using (
   coalesce((select auth.jwt() -> 'app_metadata' ->> 'role'), '') = 'admin'
+  and (
+    origin is distinct from 'exam_import'
+    or current_setting('editalradar.official_import_write', true)
+       in ('remediation', 'approval')
+  )
 )
 with check (
   coalesce((select auth.jwt() -> 'app_metadata' ->> 'role'), '') = 'admin'
   and (
-    created_by = (select auth.uid())
-    or origin = 'ai_generated'
+    (
+      origin is distinct from 'exam_import'
+      and (created_by = (select auth.uid()) or origin = 'ai_generated')
+    )
     or (
       origin = 'exam_import'
+      and current_setting('editalradar.official_import_write', true)
+          in ('remediation', 'approval')
       and exists (
         select 1
         from public.study_exam_question_imports linked_import
@@ -449,6 +458,7 @@ begin
          updated_at = v_now
    where id = v_import.id;
 
+  perform set_config('editalradar.official_import_write', 'remediation', true);
   update public.study_questions
      set prompt = p_prompt,
          options = p_options,
@@ -459,6 +469,7 @@ begin
          reviewed_at = null,
          updated_at = v_now
    where id = v_question.id;
+  perform set_config('editalradar.official_import_write', '', true);
 
   update public.study_question_answers
      set answer = v_answer,
@@ -563,6 +574,51 @@ drop trigger if exists study_exam_approval_consumptions_immutable
 create trigger study_exam_approval_consumptions_immutable
   before update or delete on public.study_exam_question_import_approval_consumptions
   for each row execute function public.prevent_study_exam_remediation_audit_mutation();
+
+-- Old pending/quarantined reviews cannot authorize publication without an immutable event.
+-- Preserve the prior reviewer metadata in the notes and return the row to the admin queue.
+with legacy_unattested as (
+  select import_row.id, import_row.published_question_id
+    from public.study_exam_question_imports import_row
+   where import_row.status in ('pending', 'quarantined')
+     and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+     and not exists (
+       select 1
+         from public.study_exam_question_import_approval_events event
+        where event.import_id = import_row.id
+     )
+)
+update public.study_questions question
+   set review_status = 'manual_review',
+       reviewed_at = null,
+       updated_at = now()
+  from legacy_unattested legacy
+ where question.id = legacy.published_question_id
+   and question.origin = 'exam_import'
+   and question.published is false;
+
+update public.study_exam_question_imports import_row
+   set reviewed_by = null,
+       reviewed_at = null,
+       review_notes = left(
+         concat_ws(E'\\n',
+           nullif(import_row.review_notes, ''),
+           'REVISÃO LEGADA REENCAMINHADA PARA NOVA APROVAÇÃO APPEND-ONLY · revisor=' ||
+             coalesce(import_row.reviewed_by::text, 'não registrado') ||
+             ' · revisão=' || coalesce(import_row.reviewed_at::text, 'não registrada')
+         ),
+         4000
+       ),
+       auto_validation_evidence =
+         coalesce(import_row.auto_validation_evidence, '{}'::jsonb) - 'approvalEventId',
+       updated_at = now()
+ where import_row.status in ('pending', 'quarantined')
+   and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+   and not exists (
+     select 1
+       from public.study_exam_question_import_approval_events event
+      where event.import_id = import_row.id
+   );
 
 comment on table public.study_exam_question_import_approval_events is
 'Append-only exact-content human approvals for official exam question imports.';
@@ -712,7 +768,9 @@ begin
        or v_question.board is distinct from v_import.board
        or v_question.exam_name is distinct from v_import.exam_name
        or v_question.exam_year is distinct from v_import.exam_year
-       or v_question.source_url is distinct from v_import.exam_pdf_url then
+       or v_question.source_url is distinct from v_import.exam_pdf_url
+       or v_question.published is distinct from false
+       or v_question.review_status is distinct from 'manual_review' then
       raise exception 'A questão vinculada não corresponde à importação aprovada.'
         using errcode = '23514';
     end if;
@@ -749,7 +807,7 @@ begin
    order by id desc
    limit 1;
 
-  if found then
+  if found and v_existing_event.id = v_previous_event_id then
     if exists (
       select 1 from public.study_exam_question_import_approval_consumptions consumed
       where consumed.approval_event_id = v_existing_event.id
@@ -759,6 +817,8 @@ begin
     end if;
     v_event_id := v_existing_event.id;
   else
+    -- A prior same-content event may be stale if another reviewer appended a
+    -- newer event. Append a new superseding event instead of reactivating history.
     insert into public.study_exam_question_import_approval_events (
       import_id, question_id, remediation_audit_id, supersedes_event_id,
       actor_id, source_document_sha256, source_page, source_question_number,
@@ -774,6 +834,32 @@ begin
       p_content_json, lower(p_content_sha256), v_payload, btrim(p_review_notes), v_now
     )
     returning id into v_event_id;
+  end if;
+
+  if v_question.id is not null then
+    if exists (
+      select 1
+        from public.study_questions other
+       where other.id <> v_question.id
+         and other.origin = 'exam_import'
+         and other.source_fingerprint = v_corrected_fingerprint
+    ) then
+      raise exception 'A fingerprint corrigida já pertence a outra questão oficial.'
+        using errcode = '23505';
+    end if;
+
+    perform set_config('editalradar.official_import_write', 'approval', true);
+    update public.study_questions
+       set prompt = v_payload ->> 'prompt',
+           options = v_payload -> 'options',
+           source_fingerprint = v_corrected_fingerprint,
+           updated_at = v_now
+     where id = v_question.id;
+    if not found then
+      raise exception 'A questão vinculada deixou de existir durante a aprovação.'
+        using errcode = '23503';
+    end if;
+    perform set_config('editalradar.official_import_write', '', true);
   end if;
 
   update public.study_exam_question_imports
