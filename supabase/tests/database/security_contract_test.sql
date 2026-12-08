@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(55);
+select plan(69);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -483,6 +483,73 @@ select id,'A','Fixture answer explanation'
 from public.study_questions
 where exam_name like 'ER SECURITY TEST%';
 
+insert into public.study_exam_question_imports (
+  board, exam_name, exam_year, discipline, topic, difficulty,
+  question_format, role_name, source_url, exam_pdf_url,
+  source_document_sha256, source_page, source_question_number,
+  prompt, options, suggested_answer, fingerprint, rights_basis,
+  official_release_verified, rights_holder, license_proof_url,
+  source_terms_url, source_restrictions, source_license, source_attribution,
+  rights_review_status, status, review_notes, created_by,
+  gabarito_source_url, gabarito_document_sha256, auto_validation_evidence
+) values (
+  'FGV', 'ER APPEND ONLY APPROVAL TEST', 2026, 'Segurança', 'Fixture auditável',
+  'Fácil', 'multiple_choice', 'Analista',
+  'https://conhecimento.fgv.br/concursos/er-approval-test',
+  'https://conhecimento.fgv.br/provas/er-approval-test.pdf',
+  repeat('a',64), 3, 17,
+  'Enunciado de teste para conferir a aprovação humana imutável da questão oficial.',
+  '[{"id":"a","text":"Alternativa correta de teste."},{"id":"b","text":"Alternativa incorreta de teste."}]'::jsonb,
+  'a', repeat('c',64), 'official_publication', true, 'FGV', null,
+  null, '', 'official_publication',
+  'FGV — publicação oficial de teste',
+  'not_reviewed', 'pending', '', '22222222-2222-2222-2222-222222222222'::uuid,
+  'https://conhecimento.fgv.br/gabaritos/er-approval-test.pdf',
+  repeat('b',64),
+  jsonb_build_object('originalExtractionFingerprint',repeat('c',64))
+);
+
+create temporary table er_approval_context on commit drop as
+with selected_import as (
+  select *
+    from public.study_exam_question_imports
+   where source_document_sha256 = repeat('a',64)
+     and exam_name = 'ER APPEND ONLY APPROVAL TEST'
+),
+payload as (
+  select
+    selected_import.id as import_id,
+    jsonb_build_object(
+      'prompt', selected_import.prompt,
+      'options', selected_import.options,
+      'answer', 'a',
+      'explanation', 'Explicação validada para o teste de aprovação imutável.',
+      'answerKeyUrl', selected_import.gabarito_source_url,
+      'answerKeySha256', selected_import.gabarito_document_sha256,
+      'sourceDocumentSha256', selected_import.source_document_sha256,
+      'sourcePage', selected_import.source_page,
+      'sourceQuestionNumber', selected_import.source_question_number,
+      'board', selected_import.board,
+      'examName', selected_import.exam_name,
+      'examYear', selected_import.exam_year,
+      'originalExtractionFingerprint', selected_import.auto_validation_evidence ->> 'originalExtractionFingerprint',
+      'correctedFingerprint', public.fingerprint_official_exam_question(
+        selected_import.prompt, selected_import.options
+      ),
+      'remediationAuditId', null
+    ) as payload,
+    'Conferi integralmente enunciado, alternativas, pontuação, numeração e gabarito no documento oficial arquivado para a aprovação de teste.'::text as review_notes
+  from selected_import
+)
+select
+  import_id,
+  payload::text as content_json,
+  encode(extensions.digest(convert_to(payload::text,'UTF8'),'sha256'),'hex') as content_sha256,
+  review_notes
+from payload;
+
+grant select on er_approval_context to authenticated;
+
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 select is(
@@ -559,6 +626,75 @@ select is(
   5::bigint,
   'admin can read fixture answers'
 );
+select ok(
+  (select public.approve_study_exam_question_import(
+      import_id, content_json, content_sha256, review_notes
+    ) > 0
+   from er_approval_context),
+  'admin approval RPC records an immutable exact-content event'
+);
+select is(
+  (select count(*) from public.study_exam_question_import_approval_events
+    where import_id = (select import_id from er_approval_context)),
+  1::bigint,
+  'admin approval creates exactly one append-only event'
+);
+select ok(
+  (select event.content_sha256 =
+      encode(extensions.digest(convert_to(event.content_json,'UTF8'),'sha256'),'hex')
+     and event.actor_id = '22222222-2222-2222-2222-222222222222'::uuid
+     and event.corrected_fingerprint = public.fingerprint_official_exam_question(
+       event.content_payload ->> 'prompt', event.content_payload -> 'options'
+     )
+   from public.study_exam_question_import_approval_events event
+   where event.import_id = (select import_id from er_approval_context)),
+  'approval event stores the exact JSON digest, actor and corrected fingerprint'
+);
+select is(
+  (select public.approve_study_exam_question_import(
+      import_id, content_json, content_sha256, review_notes
+    )
+   from er_approval_context),
+  (select id from public.study_exam_question_import_approval_events
+    where import_id = (select import_id from er_approval_context)),
+  'replaying the same unconsumed approval returns the existing event id'
+);
+select throws_ok(
+  $select public.approve_study_exam_question_import(
+      import_id, content_json, repeat('f',64), review_notes
+    ) from er_approval_context$,
+  '22023',
+  'O digest não corresponde ao conteúdo exato da aprovação.',
+  'approval rejects a tampered content digest before changing the manifest'
+);
+select is(
+  (select status from public.study_exam_question_imports
+    where id = (select import_id from er_approval_context)),
+  'pending',
+  'approval records human review but never publishes the question'
+);
+select ok(
+  (select reviewed_by = '22222222-2222-2222-2222-222222222222'::uuid
+      and published_question_id is null
+   from public.study_exam_question_imports
+   where id = (select import_id from er_approval_context)),
+  'approval persists reviewer identity without setting a published question link'
+);
+select is(
+  (select count(*) from public.study_exam_question_import_approval_consumptions
+    where import_id = (select import_id from er_approval_context)),
+  0::bigint,
+  'approval event remains unconsumed until the server publication transaction'
+);
+select ok(
+  not (select prosecdef from pg_proc
+       where oid = 'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure)
+  and not (select prosecdef from pg_proc
+       where oid = 'public.approve_study_exam_question_import(bigint,text,text,text)'::regprocedure)
+  and not (select prosecdef from pg_proc
+       where oid = 'public.publish_study_exam_question_import_automated(bigint,text,text,uuid)'::regprocedure),
+  'remediation, approval and publication RPCs are SECURITY INVOKER'
+);
 reset role;
 
 set local role authenticated;
@@ -578,6 +714,46 @@ select throws_ok(
   'Apenas administradores podem remediar questões em quarentena.',
   'authenticated non-admin cannot invoke official-question remediation'
 );
+reset role;
+select throws_ok(
+  $update public.study_exam_question_import_approval_events
+       set review_notes = 'alterado'
+     where import_id = (select import_id from er_approval_context)$,
+  '42501',
+  'O histórico de remediação é imutável.',
+  'approval events cannot be updated'
+);
+select throws_ok(
+  $delete from public.study_exam_question_import_approval_events
+     where import_id = (select import_id from er_approval_context)$,
+  '42501',
+  'O histórico de remediação é imutável.',
+  'approval events cannot be deleted'
+);
+select ok(
+  not has_table_privilege('authenticated','public.study_exam_question_import_approval_events','UPDATE')
+  and not has_table_privilege('authenticated','public.study_exam_question_import_approval_events','DELETE')
+  and not has_table_privilege('anon','public.study_exam_question_import_approval_events','SELECT'),
+  'client roles cannot mutate approval events and anon cannot read them'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+select is(
+  (select count(*) from public.study_exam_question_import_approval_events
+    where import_id = (select import_id from er_approval_context)),
+  0::bigint,
+  'authenticated non-admin cannot read human approval events'
+);
+select throws_ok(
+  $select public.approve_study_exam_question_import(
+      import_id, content_json, content_sha256, review_notes
+    ) from er_approval_context$,
+  '42501',
+  'Apenas administradores podem aprovar importações oficiais.',
+  'authenticated non-admin cannot record an approval event'
+);
+
 reset role;
 
 select * from finish();
