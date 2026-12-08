@@ -1681,11 +1681,7 @@ test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento"
   assert.equal(result.pages[0].ocrInitialConfidence, 84);
   assert.equal(result.pages[0].ocrConfidence, 95);
   assert.equal(result.pages[0].ocrFailed, false);
-  assert.equal(
-    result.pages[0].ocrFallbackAttempted,
-    true,
-    JSON.stringify(result.pages[0])
-  );
+  assert.equal(result.pages[0].ocrFallbackAttempted, true);
   assert.equal(result.pages[0].ocrPreprocessed, true);
   assert.equal(result.pages[0].ocrRecovered, true);
   assert.equal(result.pages[0].ocrDpi, 360);
@@ -1732,7 +1728,11 @@ test("repete OCR quando a sequência numérica indica questão fora de ordem ou 
   );
 
   assert.equal(result.pages[0].ocrInitialConfidence, 96);
-  assert.equal(result.pages[0].ocrFallbackAttempted, true);
+  assert.equal(
+    result.pages[0].ocrFallbackAttempted,
+    true,
+    JSON.stringify(result.pages[0])
+  );
   assert.equal(result.pages[0].ocrFallbackReason, "question_number_sequence_anomaly");
   assert.equal(result.pages[0].ocrInitialQuestionNumberSequenceAnomalies, 2);
   assert.equal(result.pages[0].ocrQuestionNumberSequenceAnomalies, 0);
