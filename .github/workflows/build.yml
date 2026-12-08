@@ -446,16 +446,16 @@ jobs:
           set -euo pipefail
           supabase --version
           supabase migration new auditable_exam_import_remediation
-          migration="$(find supabase/migrations -maxdepth 1 -type f \\
-            -name '*_auditable_exam_import_remediation.sql' \\
-            ! -name '20261207163000_auditable_exam_import_remediation.sql' \\
+          migration="$(find supabase/migrations -maxdepth 1 -type f \
+            -name '*_auditable_exam_import_remediation.sql' \
+            ! -name '20261207163000_auditable_exam_import_remediation.sql' \
             -print -quit)"
           test -n "$migration" || { echo "::error::CLI did not create a new migration."; exit 1; }
           cp supabase/migrations/20261207163000_auditable_exam_import_remediation.sql "$migration"
           mkdir -p "$RUNNER_TEMP/auditable-import-bootstrap/src" "$RUNNER_TEMP/auditable-import-bootstrap/supabase/migrations"
           cp src/OfficialExamImportAdmin.jsx "$RUNNER_TEMP/auditable-import-bootstrap/src/"
           cp "$migration" "$RUNNER_TEMP/auditable-import-bootstrap/supabase/migrations/"
-          printf '%s\\n' "$migration" > "$RUNNER_TEMP/auditable-import-bootstrap/generated-migration-path.txt"
+          printf '%s\n' "$migration" > "$RUNNER_TEMP/auditable-import-bootstrap/generated-migration-path.txt"
           echo "CLI-generated migration: $migration"
       - name: Upload CLI-generated migration and formatted UI
         uses: actions/upload-artifact@v7
