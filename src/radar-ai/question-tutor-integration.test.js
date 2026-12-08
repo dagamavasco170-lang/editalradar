@@ -78,6 +78,25 @@ describe("Radar AI question/tutor integration", () => {
     expect(bySubject.Direito.minutes).toBeGreaterThan(bySubject.Português.minutes);
     expect(engine.studySessions.reduce((sum, session) => sum + session.minutes, 0)).toBe(240);
   });
+  it("uses canonical mastery when legacy per-question mastery overstates sparse evidence", () => {
+    const sparseHistory = [
+      { questionId: "q1", correct: true, at: "2026-11-04T12:00:00Z" },
+      { questionId: "q2", correct: true, at: "2026-11-04T13:00:00Z" },
+    ];
+    const profile = buildRadarLearningInsights({
+      attempts: sparseHistory,
+      questions,
+      now: new Date("2026-11-05T12:00:00Z"),
+    });
+    const crase = profile.topicMastery.find(topic => topic.topic === "Crase");
+    expect(crase).toMatchObject({
+      mastery: "strong",
+      learningMastery: "insufficient-data",
+      learningConfidence: "low",
+      learningEvidenceCount: 2,
+    });
+  });
+
   it("exposes mastery, weekly progress and adaptive sessions from the unified learning contract", () => {
     const engine = buildRadarLearningInsights({
       attempts,
