@@ -79,7 +79,7 @@ jobs:
               required=true
             else
               changed_files="$(git diff --name-only "$before" "$GITHUB_SHA")"
-              if printf '%s\n' "$changed_files" | grep -Eq '^(src/|public/|index\.html$|package\.json$|package-lock\.json$|vite\.config\.[^/]+$|postcss\.config\.[^/]+$|tailwind\.config\.[^/]+$)'; then
+              if printf '%s\n' "$changed_files" | grep -Eq '^(src/|public/|index\.html$|package\.json$|package-lock\.json$|vite\.config\.[^/]+$|postcss\.config\.[^/]+$|tailwind\.config\.[^/]+$|vercel\.json$)'; then
                 required=true
               fi
             fi
