@@ -456,6 +456,10 @@ fun NativeStudyVideoLessonsScreen(
     }
 }
 
+private fun disableWebViewContentAccess(webView: WebView) {
+    webView.getSettings().setAllowContentAccess(false)
+}
+
 private class YouTubeWebViewHolder {
     var webView: WebView? = null
 }
@@ -469,10 +473,11 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val webViewHolder = remember(lesson.videoId) { YouTubeWebViewHolder() }
     if (webViewHolder.webView == null) {
         val createdWebView = WebView(context)
-        createdWebView.getSettings().setAllowContentAccess(false)
+        disableWebViewContentAccess(createdWebView)
         webViewHolder.webView = createdWebView
     }
     val webView = requireNotNull(webViewHolder.webView)
+    disableWebViewContentAccess(webView)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
