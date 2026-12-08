@@ -124,6 +124,7 @@ fun NativeStudyVideoLessonsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val preferences =
         remember(context) {
             context.getSharedPreferences(
@@ -278,10 +279,22 @@ fun NativeStudyVideoLessonsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "A reprodução depende das permissões de incorporação do canal.",
+                            text =
+                                "Se o player não carregar ou o canal bloquear a incorporação, " +
+                                    "você pode assistir diretamente no YouTube.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        TextButton(
+                            onClick = {
+                                uriHandler.openUri(
+                                    "https://www.youtube.com/watch?v=" + selectedLesson.videoId,
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Abrir esta aula no YouTube")
+                        }
                         Button(
                             onClick = { toggleWatched(selectedLesson.id) },
                             modifier = Modifier.fillMaxWidth(),
