@@ -75,7 +75,11 @@ test("aplica correções literais somente ao PDF DATAPREV com hash e posição d
   assert.equal(questions[0].source_transcription_correction.originalOcr.prompt, "OCR");
   assert.match(questions[0].source_transcription_correction.originalOcrSha256, /^[0-9a-f]{64}$/);
   assert.equal(questions[0].fingerprint, originalFingerprint28);
-  assert.equal(buildVerifiedSourceTranscriptionCorrectionEvidence(questions[1], { proofSha256: "0".repeat(64) }), null);
+  assert.equal(buildVerifiedSourceTranscriptionCorrectionEvidence({ ...questions[1], source_transcription_correction: null }, { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 }), null);
+  assert.throws(
+    () => buildVerifiedSourceTranscriptionCorrectionEvidence(questions[1], { proofSha256: "0".repeat(64) }),
+    /proveniência verificável/
+  );
   const evidence = buildVerifiedSourceTranscriptionCorrectionEvidence(questions[0], { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
   assert.equal(evidence.method, "human_verified_against_preserved_official_pdf_page");
   assert.equal(evidence.proofSha256, VERIFIED_DATAPREV_PROOF_SHA256);
