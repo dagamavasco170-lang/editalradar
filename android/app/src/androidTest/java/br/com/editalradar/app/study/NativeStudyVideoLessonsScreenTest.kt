@@ -108,6 +108,22 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
+    fun alwaysShowsDirectYouTubeFallbackForSelectedLesson() {
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = "video-lessons-fallback-test-user",
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
+        composeRule.onNodeWithText(
+            "Se o player não carregar ou o canal bloquear a incorporação, você pode assistir diretamente no YouTube.",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Abrir esta aula no YouTube").assertIsDisplayed()
+    }
+
+    @Test
     fun configuresWebViewForEmbeddedYouTubePlaybackWithoutEnablingFileAccess() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
