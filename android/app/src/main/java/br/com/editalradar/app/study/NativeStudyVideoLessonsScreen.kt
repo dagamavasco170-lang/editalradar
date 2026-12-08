@@ -487,12 +487,11 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
                     request: WebResourceRequest,
-                ): Boolean {
-                    return YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                ): Boolean =
+                    YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
                         isForMainFrame = request.isForMainFrame,
                         rawUrl = request.url.toString(),
                     )
-                }
 
                 override fun onReceivedError(
                     view: WebView,
