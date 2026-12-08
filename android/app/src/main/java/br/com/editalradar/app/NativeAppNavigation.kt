@@ -21,7 +21,7 @@ internal enum class NativeAppDestination(
     CONTESTS("concursos", "Concursos", "▦"),
     STUDY("estudos", "Estudos", "◷"),
     FAVORITES("favoritos", "Favoritos", "♡"),
-    COMPARE("comparar", "Comparar", "⇄");
+    COMPARE("comparar", "Comparar", "⇄"),;
 
     companion object {
         fun fromPage(page: String): NativeAppDestination? =
@@ -36,6 +36,7 @@ internal enum class NativeAppDestination(
     }
 }
 
+@Suppress("ktlint:standard:function-naming")
 @Composable
 internal fun NativeAppNavigationBar(
     selectedRoute: String,
