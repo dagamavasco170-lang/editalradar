@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(78);
+select plan(89);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -733,28 +733,95 @@ select is(
   5::bigint,
   'admin can read fixture answers'
 );
-select
-  question.id as linked_question_id,
-  question.origin as linked_origin,
-  question.source_document_sha256 as linked_proof_sha256,
-  import_row.source_document_sha256 as import_proof_sha256,
-  question.source_page as linked_page,
-  import_row.source_page as import_page,
-  question.source_question_number as linked_number,
-  import_row.source_question_number as import_number,
-  question.board as linked_board,
-  import_row.board as import_board,
-  question.exam_name as linked_exam,
-  import_row.exam_name as import_exam,
-  question.exam_year as linked_year,
-  import_row.exam_year as import_year,
-  question.source_url as linked_pdf_url,
-  import_row.exam_pdf_url as import_pdf_url,
-  question.published as linked_published,
-  question.review_status as linked_review_status
-from public.study_exam_question_imports import_row
-join public.study_questions question on question.id = import_row.published_question_id
-where import_row.id = (select import_id from er_approval_context);
+select is(
+  (select count(*)::bigint
+     from public.study_exam_question_imports import_row
+     join public.study_questions question
+       on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  1::bigint,
+  'admin can select the explicit linked unpublished official question'
+);
+select is(
+  (select question.origin::text
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  'exam_import',
+  'approval fixture linked question has official import origin'
+);
+select is(
+  (select question.source_document_sha256::text
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  repeat('a',64),
+  'approval fixture linked question uses the exact proof PDF SHA-256'
+);
+select is(
+  (select question.source_page::integer
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  3,
+  'approval fixture linked question uses the exact source page'
+);
+select is(
+  (select question.source_question_number::integer
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  17,
+  'approval fixture linked question uses the exact source question number'
+);
+select is(
+  (select question.board::text
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  'FGV',
+  'approval fixture linked question uses the exact exam board'
+);
+select is(
+  (select question.exam_name::text
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  'ER APPEND ONLY APPROVAL TEST',
+  'approval fixture linked question uses the exact exam identity'
+);
+select is(
+  (select question.exam_year::integer
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  2026,
+  'approval fixture linked question uses the exact exam year'
+);
+select is(
+  (select question.source_url::text
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  'https://conhecimento.fgv.br/provas/er-approval-test.pdf',
+  'approval fixture linked question points to the exact PDF URL'
+);
+select is(
+  (select question.published
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  false,
+  'approval fixture linked question is unpublished'
+);
+select is(
+  (select question.review_status::text
+     from public.study_exam_question_imports import_row
+     join public.study_questions question on question.id = import_row.published_question_id
+    where import_row.id = (select import_id from er_approval_context)),
+  'manual_review',
+  'approval fixture linked question is awaiting manual review'
+);
 select ok(
   (select public.approve_study_exam_question_import(
       import_id, content_json, content_sha256, review_notes
