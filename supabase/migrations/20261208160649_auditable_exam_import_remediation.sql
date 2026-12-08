@@ -39,6 +39,8 @@ revoke all on public.study_exam_question_import_remediation_audit
 from public, anon, authenticated;
 grant select, insert on public.study_exam_question_import_remediation_audit
 to authenticated, service_role;
+grant usage, select on sequence public.study_exam_question_import_remediation_audit_id_seq
+to authenticated, service_role;
 
 create or replace function
 public.prevent_study_exam_remediation_audit_mutation()
@@ -530,6 +532,8 @@ create policy study_exam_import_approval_events_admin_insert
   );
 revoke all on public.study_exam_question_import_approval_events from public, anon, authenticated;
 grant select, insert on public.study_exam_question_import_approval_events to authenticated, service_role;
+grant usage, select on sequence public.study_exam_question_import_approval_events_id_seq
+to authenticated, service_role;
 
 create table if not exists public.study_exam_question_import_approval_consumptions (
   approval_event_id bigint primary key references public.study_exam_question_import_approval_events(id) on delete restrict,
@@ -915,8 +919,7 @@ begin
     select * into v_event
       from public.study_exam_question_import_approval_events event
      where event.id = nullif(v_evidence ->> 'approvalEventId', '')::bigint
-       and event.import_id = v_import.id
-     for update;
+       and event.import_id = v_import.id;
 
     if not found
        or v_event.actor_id is distinct from v_import.reviewed_by
@@ -930,6 +933,8 @@ begin
        or v_event.answer_key_document_sha256 is distinct from v_import.gabarito_document_sha256
        or v_event.original_extraction_fingerprint is distinct from v_original_fingerprint
        or v_event.corrected_fingerprint is distinct from v_corrected_fingerprint
+       or v_event.remediation_audit_id is distinct from
+            nullif(v_evidence ->> 'remediationAuditId', '')::bigint
        or v_event.content_sha256 is distinct from encode(
             extensions.digest(convert_to(v_event.content_json, 'UTF8'), 'sha256'),
             'hex'
