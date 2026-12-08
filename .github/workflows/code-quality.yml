@@ -56,6 +56,22 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changed-files.txt"
 
+      - name: Temporary Prettier format and capture OCR parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes prettier@3.5.3 --write scripts/import-official-exam-pdf.mjs
+          echo "BEGIN_FORMATTED_OCR_PARSER"
+          cat scripts/import-official-exam-pdf.mjs
+          echo "END_FORMATTED_OCR_PARSER"
+
+      - name: Upload formatted OCR parser
+        uses: actions/upload-artifact@v7
+        with:
+          name: formatted-ocr-parser
+          path: scripts/import-official-exam-pdf.mjs
+          retention-days: 1
+
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
         shell: bash
         run: |
