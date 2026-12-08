@@ -161,5 +161,4 @@ class NativeStudyVideoLessonsScreenTest {
         )
         assertFalse(youtubeEmbedHtml("invalid", "Aula inválida").isNotEmpty())
     }
-
 }
