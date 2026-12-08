@@ -2459,6 +2459,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
           answerKeyType: "official_final",
           answerKeySection: parsedKey.selectedSection || null,
           answerKeyExtraction: { method: selectedStructuredAnswerKeySection ? "native_pdf_text_camelot_tables" : "tesseract_rendered_image_ocr", requiresHumanReview: Boolean(selectedStructuredAnswerKeySection), sourceSha256: keyHash, cellEvidence: selectedStructuredAnswerKeySection ? selectedStructuredAnswerKeySection.mappings.find(mapping => Number(mapping.questionNumber) === Number(question.source_question_number)) || null : null, section: selectedStructuredAnswerKeySection ? { role: selectedStructuredAnswerKeySection.role, bookletNumber: selectedStructuredAnswerKeySection.bookletNumber, shift: selectedStructuredAnswerKeySection.shift, tableIds: selectedStructuredAnswerKeySection.tableIds } : null },
+          ...(question.source_transcription_correction ? {
+            sourceTranscriptionCorrection: buildVerifiedSourceTranscriptionCorrectionEvidence(question, { proofSha256: proofHash })
+          } : {}),
           parser: "editalradar-exam-parser-v1",
           parserOcrUsed: Boolean(question.ocr_used),
           parserOcrConfidence: Number(question.ocr_confidence) || 0,
@@ -2822,6 +2825,56 @@ async function finishRun(runId, report, status) {
 }
 
 export const VERIFIED_DATAPREV_PROOF_SHA256 = "2f5f68c6a7d0ac8751f7744526a0ba54fff9fdd9d4d8b060810cff78a4d5926c";
+
+export function buildVerifiedSourceTranscriptionCorrectionEvidence(question, { proofSha256 } = {}) {
+  const correction = question?.source_transcription_correction;
+  if (correction == null) return null;
+
+  const sourceHash = String(proofSha256 || "").toLowerCase();
+  const originalExtractionFingerprint = String(question?.fingerprint || "").toLowerCase();
+  if (
+    correction.method !== "human_verified_against_preserved_official_pdf_page"
+    || sourceHash !== VERIFIED_DATAPREV_PROOF_SHA256
+    || String(correction.proofSha256 || "").toLowerCase() !== sourceHash
+    || !/^[0-9a-f]{64}$/.test(sourceHash)
+    || !/^[0-9a-f]{64}$/.test(originalExtractionFingerprint)
+    || Number(correction.page) !== Number(question?.source_page)
+    || Number(correction.questionNumber) !== Number(question?.source_question_number)
+    || !correction.originalOcr
+    || typeof correction.originalOcr.prompt !== "string"
+    || !Array.isArray(correction.originalOcr.options)
+    || !/^[0-9a-f]{64}$/.test(String(correction.originalOcrSha256 || ""))
+    || sha256(JSON.stringify(correction.originalOcr)) !== correction.originalOcrSha256
+  ) {
+    throw new Error("A correção de transcrição oficial não possui proveniência verificável; a importação foi interrompida.");
+  }
+
+  const correctedOptions = (Array.isArray(question.options) ? question.options : []).map(option => ({
+    id: String(option?.id ?? "").toLowerCase(),
+    text: String(option?.text ?? "")
+  }));
+  const correctedPayload = {
+    prompt: String(question.prompt ?? ""),
+    options: correctedOptions
+  };
+  return {
+    method: correction.method,
+    proofSha256: sourceHash,
+    page: Number(correction.page),
+    questionNumber: Number(correction.questionNumber),
+    originalExtractionFingerprint,
+    correctedFingerprint: fingerprintOfficialQuestion(correctedPayload.prompt, correctedPayload.options),
+    originalOcrSha256: correction.originalOcrSha256,
+    originalOcr: {
+      prompt: correction.originalOcr.prompt,
+      options: correction.originalOcr.options.map(option => ({
+        id: String(option?.id ?? ""),
+        text: String(option?.text ?? "")
+      }))
+    },
+    correctedPayloadSha256: sha256(JSON.stringify(correctedPayload))
+  };
+}
 
 export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256 } = {}) {
   if (String(proofSha256 || "").toLowerCase() !== VERIFIED_DATAPREV_PROOF_SHA256) return [];
