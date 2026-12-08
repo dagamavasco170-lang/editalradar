@@ -11,28 +11,40 @@ const questions = [
     id: "q1",
     discipline: "Português",
     topic: "Crase",
-    options: [["A", "a"], ["B", "b"]],
+    options: [
+      ["A", "a"],
+      ["B", "b"],
+    ],
     answer: "a",
   },
   {
     id: "q2",
     discipline: "Português",
     topic: "Crase",
-    options: [["A", "a"], ["B", "b"]],
+    options: [
+      ["A", "a"],
+      ["B", "b"],
+    ],
     answer: "a",
   },
   {
     id: "q3",
     discipline: "Português",
     topic: "Concordância",
-    options: [["A", "a"], ["B", "b"]],
+    options: [
+      ["A", "a"],
+      ["B", "b"],
+    ],
     answer: "a",
   },
   {
     id: "q4",
     discipline: "Direito",
     topic: "Legalidade",
-    options: [["A", "a"], ["B", "b"]],
+    options: [
+      ["A", "a"],
+      ["B", "b"],
+    ],
     answer: "a",
   },
 ];
@@ -138,14 +150,20 @@ describe("Radar AI question/tutor integration", () => {
         id: "pt",
         discipline: "Português",
         topic: "Crase",
-        options: [["A", "a"], ["B", "b"]],
+        options: [
+          ["A", "a"],
+          ["B", "b"],
+        ],
         answer: "a",
       },
       {
         id: "law",
         discipline: "Direito",
         topic: "Legalidade",
-        options: [["A", "a"], ["B", "b"]],
+        options: [
+          ["A", "a"],
+          ["B", "b"],
+        ],
         answer: "a",
       },
     ];
@@ -233,8 +251,8 @@ describe("Radar AI question/tutor integration", () => {
       engine.studySessions.reduce((sum, session) => sum + session.minutes, 0),
     ).toBe(120);
     expect(engine.dailyGoals).toHaveLength(2);
-    expect(
-      engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0),
-    ).toBe(120);
+    expect(engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0)).toBe(
+      120,
+    );
   });
 });
