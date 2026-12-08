@@ -54,8 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import android.graphics.Color as AndroidColor
 
 private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
