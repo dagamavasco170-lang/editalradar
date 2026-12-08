@@ -94,157 +94,162 @@ describe("Radar AI question/tutor integration", () => {
   it(
     "exposes actionable recommendations and tutor selection from the unified engine",
     () => {
-    const engine = buildRadarLearningInsights({
-      attempts,
-      questions,
-      now: new Date("2026-11-05T12:00:00Z"),
-    });
-    const crase = engine.recommendations.find(
-      (item) => item.topicKey === "Português::Crase",
-    );
-    expect(crase).toMatchObject({ availableQuestions: 2, actionable: true });
-    expect(engine.questionCountByTopic["Português::Crase"]).toBe(2);
-    expect(engine.nextStep).toMatchObject({ topicKey: "Português::Crase" });
-    expect(["q3", "q4"]).toContain(engine.nextQuestion?.id);
-    expect(engine.limitations).toContain(
-      "O motor unificado consolida indicadores determinísticos; não é um modelo de IA treinado.",
-    );
-  });
+      const engine = buildRadarLearningInsights({
+        attempts,
+        questions,
+        now: new Date("2026-11-05T12:00:00Z"),
+      });
+      const crase = engine.recommendations.find(
+        (item) => item.topicKey === "Português::Crase",
+      );
+      expect(crase).toMatchObject({ availableQuestions: 2, actionable: true });
+      expect(engine.questionCountByTopic["Português::Crase"]).toBe(2);
+      expect(engine.nextStep).toMatchObject({ topicKey: "Português::Crase" });
+      expect(["q3", "q4"]).toContain(engine.nextQuestion?.id);
+      expect(engine.limitations).toContain(
+        "O motor unificado consolida indicadores determinísticos; não é um modelo de IA treinado.",
+      );
+    },
+  );
 
   it(
     "selects the next filtered question from the most prioritized learning topic",
     () => {
-    const profile = {
-      recommendations: [
-        { topicKey: "Direito::Legalidade", priority: 1.9 },
-        { topicKey: "Português::Crase", priority: 0.9 },
-      ],
-    };
-    const plan = [
-      { id: "q2", score: 50 },
-      { id: "q4", score: 40 },
-      { id: "q3", score: 60 },
-    ];
-    expect(
-      selectQuestionWithLearningProfile({
-        currentQuestionId: "q1",
-        plan,
-        filteredQuestions: questions,
-        learningProfile: profile,
-      }),
-    ).toBe("q4");
-  });
+      const profile = {
+        recommendations: [
+          { topicKey: "Direito::Legalidade", priority: 1.9 },
+          { topicKey: "Português::Crase", priority: 0.9 },
+        ],
+      };
+      const plan = [
+        { id: "q2", score: 50 },
+        { id: "q4", score: 40 },
+        { id: "q3", score: 60 },
+      ];
+      expect(
+        selectQuestionWithLearningProfile({
+          currentQuestionId: "q1",
+          plan,
+          filteredQuestions: questions,
+          learningProfile: profile,
+        }),
+      ).toBe("q4");
+    },
+  );
 
   it(
     "feeds adaptive study sessions from the canonical profile instead of last-attempt recalculation",
     () => {
-    const now = new Date("2026-12-02T12:00:00Z");
-    const bank = [
-      {
-        id: "pt",
-        discipline: "Português",
-        topic: "Crase",
-        options: [["A", "a"], ["B", "b"]],
-        answer: "a",
-      },
-      {
-        id: "law",
-        discipline: "Direito",
-        topic: "Legalidade",
-        options: [["A", "a"], ["B", "b"]],
-        answer: "a",
-      },
-    ];
-    const history = [
-      ...Array.from({ length: 10 }, (_, index) => ({
-        questionId: "pt",
-        correct: index < 9,
-        at: new Date(Date.UTC(2026, 10, 20 + index)).toISOString(),
-      })),
-      ...Array.from({ length: 10 }, (_, index) => ({
-        questionId: "law",
-        correct: index === 9,
-        at: new Date(Date.UTC(2026, 10, 20 + index)).toISOString(),
-      })),
-    ];
-    const engine = buildRadarLearningInsights({
-      attempts: history,
-      questions: bank,
-      now,
-      studyPlan: {
-        subjects: ["Português", "Direito"],
-        hours: 4,
-        days: ["Seg"],
-      },
-    });
-    const bySubject = Object.fromEntries(
-      engine.studySessions.map((session) => [session.subject, session]),
-    );
-    expect(
-      engine.topics.find((topic) => topic.subject === "Português")
-        .weightedAccuracy,
-    ).toBeGreaterThan(0.8);
-    expect(
-      engine.topics.find((topic) => topic.subject === "Direito")
-        .weightedAccuracy,
-    ).toBeLessThan(0.2);
-    expect(bySubject.Português.accuracy).toBeGreaterThan(
-      bySubject.Direito.accuracy,
-    );
-    expect(bySubject.Direito.minutes).toBeGreaterThan(
-      bySubject.Português.minutes,
-    );
-    expect(
-      engine.studySessions.reduce((sum, session) => sum + session.minutes, 0),
-    ).toBe(240);
-  });
+      const now = new Date("2026-12-02T12:00:00Z");
+      const bank = [
+        {
+          id: "pt",
+          discipline: "Português",
+          topic: "Crase",
+          options: [["A", "a"], ["B", "b"]],
+          answer: "a",
+        },
+        {
+          id: "law",
+          discipline: "Direito",
+          topic: "Legalidade",
+          options: [["A", "a"], ["B", "b"]],
+          answer: "a",
+        },
+      ];
+      const history = [
+        ...Array.from({ length: 10 }, (_, index) => ({
+          questionId: "pt",
+          correct: index < 9,
+          at: new Date(Date.UTC(2026, 10, 20 + index)).toISOString(),
+        })),
+        ...Array.from({ length: 10 }, (_, index) => ({
+          questionId: "law",
+          correct: index === 9,
+          at: new Date(Date.UTC(2026, 10, 20 + index)).toISOString(),
+        })),
+      ];
+      const engine = buildRadarLearningInsights({
+        attempts: history,
+        questions: bank,
+        now,
+        studyPlan: {
+          subjects: ["Português", "Direito"],
+          hours: 4,
+          days: ["Seg"],
+        },
+      });
+      const bySubject = Object.fromEntries(
+        engine.studySessions.map((session) => [session.subject, session]),
+      );
+      expect(
+        engine.topics.find((topic) => topic.subject === "Português")
+          .weightedAccuracy,
+      ).toBeGreaterThan(0.8);
+      expect(
+        engine.topics.find((topic) => topic.subject === "Direito")
+          .weightedAccuracy,
+      ).toBeLessThan(0.2);
+      expect(bySubject.Português.accuracy).toBeGreaterThan(
+        bySubject.Direito.accuracy,
+      );
+      expect(bySubject.Direito.minutes).toBeGreaterThan(
+        bySubject.Português.minutes,
+      );
+      expect(
+        engine.studySessions.reduce((sum, session) => sum + session.minutes, 0),
+      ).toBe(240);
+    },
+  );
 
   it(
     "uses canonical mastery when legacy per-question mastery overstates sparse evidence",
     () => {
-    const sparseHistory = [
-      { questionId: "q1", correct: true, at: "2026-11-04T12:00:00Z" },
-      { questionId: "q2", correct: true, at: "2026-11-04T13:00:00Z" },
-    ];
-    const profile = buildRadarLearningInsights({
-      attempts: sparseHistory,
-      questions,
-      now: new Date("2026-11-05T12:00:00Z"),
-    });
-    const crase = profile.topicMastery.find((topic) => topic.topic === "Crase");
-    expect(crase).toMatchObject({
-      mastery: "strong",
-      learningMastery: "insufficient-data",
-      learningConfidence: "low",
-      learningEvidenceCount: 2,
-    });
-  });
+      const sparseHistory = [
+        { questionId: "q1", correct: true, at: "2026-11-04T12:00:00Z" },
+        { questionId: "q2", correct: true, at: "2026-11-04T13:00:00Z" },
+      ];
+      const profile = buildRadarLearningInsights({
+        attempts: sparseHistory,
+        questions,
+        now: new Date("2026-11-05T12:00:00Z"),
+      });
+      const crase = profile.topicMastery.find((topic) => topic.topic === "Crase");
+      expect(crase).toMatchObject({
+        mastery: "strong",
+        learningMastery: "insufficient-data",
+        learningConfidence: "low",
+        learningEvidenceCount: 2,
+      });
+    },
+  );
 
   it(
     "exposes mastery, weekly progress and adaptive sessions from the unified learning contract",
     () => {
-    const engine = buildRadarLearningInsights({
-      attempts,
-      questions,
-      now: new Date("2026-11-05T12:00:00Z"),
-      studyPlan: {
-        subjects: ["Português", "Direito"],
-        hours: 2,
-        days: ["Seg", "Ter"],
-      },
-    });
-    expect(
-      engine.topicMastery.find((topic) => topic.topic === "Crase"),
-    ).toMatchObject({ attempts: 2, correct: 1, wrong: 1 });
-    expect(
-      engine.weeklyStudyProgress.reduce((sum, day) => sum + day.attempts, 0),
-    ).toBe(3);
-    expect(
-      engine.studySessions.reduce((sum, session) => sum + session.minutes, 0),
-    ).toBe(120);
-    expect(engine.dailyGoals).toHaveLength(2);
-    expect(engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0)).toBe(
-      120,
-    );
-  });
+      const engine = buildRadarLearningInsights({
+        attempts,
+        questions,
+        now: new Date("2026-11-05T12:00:00Z"),
+        studyPlan: {
+          subjects: ["Português", "Direito"],
+          hours: 2,
+          days: ["Seg", "Ter"],
+        },
+      });
+      expect(
+        engine.topicMastery.find((topic) => topic.topic === "Crase"),
+      ).toMatchObject({ attempts: 2, correct: 1, wrong: 1 });
+      expect(
+        engine.weeklyStudyProgress.reduce((sum, day) => sum + day.attempts, 0),
+      ).toBe(3);
+      expect(
+        engine.studySessions.reduce((sum, session) => sum + session.minutes, 0),
+      ).toBe(120);
+      expect(engine.dailyGoals).toHaveLength(2);
+      expect(engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0)).toBe(
+        120,
+      );
+    },
+  );
 });
