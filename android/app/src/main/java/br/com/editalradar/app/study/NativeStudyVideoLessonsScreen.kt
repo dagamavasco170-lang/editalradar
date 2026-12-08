@@ -594,7 +594,11 @@ internal fun youtubeEmbedHtml(
             "      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }",
         )
         appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
-        appendLine("      #player-error { display: none; position: absolute; inset: 0; padding: 16px; box-sizing: border-box; color: #fff; background: #161616; font: 16px sans-serif; align-items: center; justify-content: center; text-align: center; }")
+        appendLine(
+            "      #player-error { display: none; position: absolute; inset: 0; padding: 16px; " +
+                "box-sizing: border-box; color: #fff; background: #161616; font: 16px sans-serif; " +
+                "align-items: center; justify-content: center; text-align: center; }",
+        )
         appendLine("    </style>")
         appendLine("  </head>")
         appendLine("  <body>")
@@ -620,13 +624,22 @@ internal fun youtubeEmbedHtml(
         appendLine("          100: 'Este vídeo foi removido ou está privado.',")
         appendLine("          101: 'O canal não permite a reprodução deste vídeo incorporado.',")
         appendLine("          150: 'O canal não permite a reprodução deste vídeo incorporado.',")
-        appendLine("          153: 'O YouTube não recebeu a identificação necessária do aplicativo. Atualize o app ou abra a aula diretamente.',")
+        appendLine(
+            "          153: 'O YouTube não recebeu a identificação necessária do aplicativo. " +
+                "Atualize o app ou abra a aula diretamente.',",
+        )
         appendLine("        };")
-        appendLine("        errorBox.textContent = messages[code] || 'Não foi possível reproduzir esta aula incorporada.';")
+        appendLine(
+            "        errorBox.textContent = messages[code] || " +
+                "'Não foi possível reproduzir esta aula incorporada.';",
+        )
         appendLine("        errorBox.style.display = 'flex';")
         appendLine("      }")
         appendLine("      function onYouTubeIframeAPIReady() {")
-        appendLine("        new YT.Player('youtube-player', { events: { onError: event => showPlayerError(event.data) } });")
+        appendLine(
+            "        new YT.Player('youtube-player', { events: " +
+                "{ onError: event => showPlayerError(event.data) } });",
+        )
         appendLine("      }")
         appendLine("      const api = document.createElement('script');")
         appendLine("      api.src = 'https://www.youtube.com/iframe_api';")
