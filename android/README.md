@@ -5,7 +5,8 @@ Aplicativo Android com interface do EditalRadar e recursos nativos em Kotlin.
 ## O que esta versão oferece
 
 - Barra superior nativa com altura adaptável à escala de fonte do sistema, sem cortar textos longos; controles mantêm alvos de toque confortáveis.
-- A hierarquia da tela é hospedada por Jetpack Compose; a WebView permanece temporariamente como conteúdo de compatibilidade, sem remover fluxos legados durante a migração gradual.
+- A navegação principal Android passa a usar uma barra inferior nativa em Jetpack Compose; a navegação web lateral é ocultada no aplicativo Android.
+- A WebView permanece temporariamente como conteúdo de compatibilidade e ponte autenticada para os fluxos ainda não migrados; não representa a conclusão da migração nativa.
 - Progresso do atualizador limitado a mudanças reais de percentual, deixando downloads grandes mais suaves e evitando sobrecarregar a fila da interface.
 - Interface do produto existente, com favoritos, conta, histórico e catálogo sincronizado pelo Supabase.
 - Respostas corrigidas na tela nativa de questões Compose são registradas no mesmo histórico e progresso da Área de Estudos, sem duplicar tentativas em reenvios.
