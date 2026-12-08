@@ -323,11 +323,6 @@ export default function OfficialExamImportAdmin({authClient,userId}){
  };
 
  const publish=async question=>{
-  if(question.status==="quarantined"){
-   setMessage("Esta questão permanece em quarentena. A republicação exige remediação histórica com snapshot imutável, imagens oficiais arquivadas e recálculo auditável da fingerprint.");
-   setKind("error");
-   return;
-  }
   const questionId=String(question.id);
   const answer=answers[questionId]||"";
   const prompt=editedPrompts[questionId]??String(question.prompt??"");
@@ -337,7 +332,7 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(prompt.trim().length<20||prompt.length>5000||options.length<2||options.length>6||options.some(option=>typeof option.text!=="string"||option.text.trim().length<2)){setMessage("O texto corrigido precisa conter enunciado e todas as alternativas completas.");setKind("error");return;}
   if(!confirmed[String(question.id)]){setMessage("Confirme a conferência integral do PDF oficial.");setKind("error");return;}
   if(String(notes[String(question.id)]||"").trim().length<80){setMessage("Registre ao menos 80 caracteres sobre a comparação literal do enunciado, de cada alternativa, dos elementos visuais e da fonte do gabarito.");setKind("error");return;}
-  if(question.source_page_images_complete!==true||!Array.isArray(question.source_page_image_urls)||question.source_page_image_urls.length===0||question.source_page_image_urls.some(image=>!image.url)){setMessage("Todas as imagens originais das páginas da questão precisam estar disponíveis para conferência.");setKind("error");return;}
+  if(question.source_page_images_complete!==true||!Array.isArray(question.source_page_image_urls)||question.source_page_image_urls.length===0||question.source_page_image_urls.some(image=>!image.url||!image.path)){setMessage("Todas as imagens originais das páginas da questão precisam estar disponíveis para conferência.");setKind("error");return;}
   if(!/^[0-9a-f]{64}$/.test(String(question.source_document_sha256||""))||!isHttps(question.exam_pdf_url)){setMessage("A origem do PDF não possui URL e SHA-256 válidos.");setKind("error");return;}
   if(!isHttps(question.gabarito_source_url)||!/^[0-9a-f]{64}$/.test(String(question.gabarito_document_sha256||""))){setMessage("O gabarito definitivo e seu hash oficial precisam estar disponíveis.");setKind("error");return;}
   if(question.auto_validation_evidence?.answerKeyExtraction?.requiresHumanReview===true&&!question.answer_key_cell_image_url){setMessage("A imagem arquivada da página do gabarito não está disponível para conferência. Abra o PDF oficial e recarregue a fila antes de liberar.");setKind("error");return;}
@@ -345,6 +340,33 @@ export default function OfficialExamImportAdmin({authClient,userId}){
   if(String(question.suggested_answer||"").toUpperCase()==="ANULADA"){setMessage("A questão está anulada no gabarito oficial. Ela não pode ser publicada como questão válida.");setKind("error");return;}
   if(!licenseStatus){setMessage("O fundamento exige classificação jurídica adicional antes da publicação.");setKind("error");return;}
   if(question.rights_basis!=="official_publication"||question.official_release_verified!==true){setMessage("A autopublicação exige prova oficial divulgada e direitos aprovados sob o fundamento de publicação oficial.");setKind("error");return;}
+  if(question.status==="quarantined"){
+   setBusyId(String(question.id));setMessage("");
+   try{
+    const primaryImagePath=String(question.source_document_sha256||"").toLowerCase()+"/page-"+String(question.source_page).padStart(4,"0")+".jpg";
+    const imagePaths=[primaryImagePath,...question.source_page_image_urls.map(image=>String(image.path)).filter(path=>path!==primaryImagePath)];
+    const answerKeyReviewMarker="[GABARITO_FINAL_SHA256:"+String(question.gabarito_document_sha256||"").toLowerCase()+"] [GABARITO_FINAL_ANSWER:"+String(answer).toLowerCase()+"]";
+    const remediationReviewNotes=String(notes[questionId]||"").trim().slice(0,3600)+"\n"+answerKeyReviewMarker;
+    const {data,error}=await authClient.rpc("remediate_study_exam_question_import",{
+     p_import_id:Number(question.id),
+     p_prompt:prompt,
+     p_options:options.map(option=>({id:String(option.id||"").toLowerCase(),text:String(option.text||"")})),
+     p_answer:String(answer).toLowerCase(),
+     p_explanation:String(explanations[questionId]||"").trim(),
+     p_review_notes:remediationReviewNotes,
+     p_source_page_image_paths:imagePaths,
+     p_admin_confirmation:true
+    });
+    if(error)throw error;
+    if(!data)throw new Error("A remediação não retornou a questão vinculada.");
+    setMessage("Remediação registrada com snapshot imutável e fingerprint recalculada. A questão voltou à fila pendente; atualize e registre a aprovação administrativa em uma segunda conferência. Ainda não foi publicada.");
+    setKind("success");await refresh();
+   }catch(error){
+    setMessage(error?.message||"Não foi possível registrar a remediação auditável.");
+    setKind("error");
+   }finally{setBusyId("");}
+   return;
+  }
   setBusyId(String(question.id));setMessage("");
   try{
    const exactPayload=JSON.stringify({

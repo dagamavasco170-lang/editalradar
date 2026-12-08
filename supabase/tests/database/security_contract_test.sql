@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(51);
+select plan(55);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -282,9 +282,15 @@ select ok(
         'public.reschedule_push_delivery_retry(bigint,jsonb,integer)'::regprocedure,
         'public.fail_push_delivery_retry(bigint,text,text,integer)'::regprocedure,
         'public.verify_push_queue_worker_token(text)'::regprocedure,
-        'public.consume_video_lesson_search_quota()'::regprocedure
+        'public.consume_video_lesson_search_quota()'::regprocedure,
+        'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
       )
-      and not (p.proconfig @> array['search_path=""']::text[])
+      and not exists (
+         select 1
+         from unnest(coalesce(p.proconfig, array[]::text[])) setting
+         where setting like 'search_path=%'
+           and length(trim(both ' ' from substring(setting from length('search_path=') + 1))) > 0
+       )
   ),
   'audited SECURITY DEFINER functions disable implicit search_path lookup'
 );
@@ -301,7 +307,7 @@ select ok(
 
 
 -- Exposed SECURITY DEFINER inventory: only server-attempt creation,
--- attempt-bound answer checking and admin-guarded claim review are client-callable.
+-- attempt-bound answer checking, admin-guarded claim review and admin-only exam remediation are client-callable.
 select ok(
   not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -319,7 +325,8 @@ select ok(
         'public.begin_study_question_answer_attempts(bigint[])'::regprocedure,
         'public.check_study_question_answer(bigint,text,uuid)'::regprocedure,
         'public.review_radar_ai_tutor_claim(uuid,integer,text,text)'::regprocedure,
-        'public.consume_video_lesson_search_quota()'::regprocedure
+        'public.consume_video_lesson_search_quota()'::regprocedure,
+        'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
       )
   ),
   'authenticated cannot execute unexpected public SECURITY DEFINER functions'
@@ -408,11 +415,64 @@ select ok(
   'push worker and diagnostics tables grant no direct access to client roles'
 );
 
+select ok(
+  position('[GABARITO_FINAL_SHA256:' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('[GABARITO_FINAL_ANSWER:' in pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  )) > 0
+  and position('lower(coalesce(v_import.suggested_answer' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) = 0
+  and position('lpad(v_import.source_page::text' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('answer_key_document_sha256' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('proofquestionpageimagepaths' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('v_expected_image_paths' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('array_agg(distinct image_path' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('published = false' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) > 0
+  and position('published = true' in lower(pg_get_functiondef(
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure
+  ))) = 0,
+  'remediation binds the manually confirmed answer to the official answer-key hash, validates source-PDF image paths, preserves every page image, and never publishes'
+);
+
+select ok(
+  not has_function_privilege(
+    'anon',
+    'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure,
+    'EXECUTE'
+  )
+  and not has_table_privilege(
+    'anon',
+    'public.study_exam_question_import_remediation_audit',
+    'SELECT'
+  )
+  and has_table_privilege(
+    'authenticated',
+    'public.study_exam_question_import_remediation_audit',
+    'SELECT'
+  ),
+  'remediation endpoint is unavailable to anon and audit snapshots are admin-filtered by RLS'
+);
+
 -- Behavioral RLS/RPC checks with transaction-local fixtures. All rows roll back below.
 insert into public.study_questions
   (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,published,origin,review_status,rights_basis)
 values
-  ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST licensed',2026,'Prompt for security fixture licensed question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','Fixture', 'public_domain',null,true,'manual','not_required',null),
+  ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST licensed',2026,'Prompt for security fixture licensed question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','Fixture','public_domain',null,true,'manual','not_required',null),
   ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST reviewed AI',2026,'Prompt for security fixture reviewed AI question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','EditalRadar','original_content',null,false,'ai_generated','auto_approved',null),
   ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST unreviewed AI',2026,'Prompt for security fixture unreviewed AI question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','EditalRadar','original_content',null,false,'ai_generated','pending',null),
   ('Segurança','Fixture RLS','Fácil','Fixture','ER SECURITY TEST draft',2026,'Prompt for security fixture draft question','["A","B"]'::jsonb,'Fixture explanation','https://example.com/fixture','Fixture','public_domain',null,false,'manual','not_required',null),
@@ -434,6 +494,11 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+select is(
+  (select count(*) from public.study_exam_question_import_remediation_audit),
+  0::bigint,
+  'authenticated non-admin cannot read remediation snapshots'
+);
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
   2::bigint,
@@ -493,6 +558,25 @@ select is(
   (select count(*) from public.study_question_answers),
   5::bigint,
   'admin can read fixture answers'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+select throws_ok(
+  $$select public.remediate_study_exam_question_import(
+    999999,
+    'Prompt fixture com mais de vinte caracteres',
+    '[{"id":"a","text":"Alternativa A"},{"id":"b","text":"Alternativa B"}]'::jsonb,
+    'a',
+    'Explicação de teste',
+    'Conferência humana de teste com mais de oitenta caracteres para validar a proteção de autorização.',
+    array['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/page-0001.jpg'],
+    true
+  )$$,
+  '42501',
+  'Apenas administradores podem remediar questões em quarentena.',
+  'authenticated non-admin cannot invoke official-question remediation'
 );
 reset role;
 
