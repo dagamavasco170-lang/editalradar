@@ -230,6 +230,10 @@ begin
       using errcode = '22023';
   end if;
 
+  -- The admin-only transaction context must be active before FOR UPDATE:
+  -- PostgreSQL also applies the UPDATE USING policy to row-locking selects.
+  perform set_config('editalradar.official_import_write', 'remediation', true);
+
   select *
     into v_question
     from public.study_questions
@@ -458,7 +462,6 @@ begin
          updated_at = v_now
    where id = v_import.id;
 
-  perform set_config('editalradar.official_import_write', 'remediation', true);
   update public.study_questions
      set prompt = p_prompt,
          options = p_options,
@@ -771,6 +774,9 @@ begin
   end if;
 
   if v_import.published_question_id is not null then
+    -- Activate the scoped admin write context before FOR UPDATE so the
+    -- UPDATE USING policy does not hide this official row from the lock.
+    perform set_config('editalradar.official_import_write', 'approval', true);
     select * into v_question
       from public.study_questions
      where id = v_import.published_question_id
@@ -863,7 +869,6 @@ begin
         using errcode = '23505';
     end if;
 
-    perform set_config('editalradar.official_import_write', 'approval', true);
     update public.study_questions
        set prompt = v_payload ->> 'prompt',
            options = v_payload -> 'options',
