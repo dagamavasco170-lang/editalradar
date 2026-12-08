@@ -575,8 +575,10 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
 internal fun youtubeEmbedHtml(
     videoId: String,
     title: String,
+    playerReadyTimeoutMs: Int = 15_000,
 ): String {
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
+    require(playerReadyTimeoutMs > 0)
     val safeTitle =
         title
             .replace("&", "&amp;")
@@ -593,16 +595,32 @@ internal fun youtubeEmbedHtml(
         appendLine(
             "      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }",
         )
+        appendLine("      body { position: relative; overflow: hidden; }")
         appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
         appendLine(
-            "      #player-error { display: none; position: absolute; inset: 0; padding: 16px; " +
-                "box-sizing: border-box; color: #fff; background: #161616; font: 16px sans-serif; " +
+            "      #player-status, #player-error { position: absolute; z-index: 2; inset: 0; " +
+                "padding: 16px; box-sizing: border-box; color: #fff; font: 14px sans-serif; " +
                 "align-items: center; justify-content: center; text-align: center; }",
+        )
+        appendLine("      #player-status { display: flex; background: #101010; }")
+        appendLine(
+            "      #player-error { display: none; flex-direction: column; gap: 12px; background: #161616; font-size: 16px; }",
+        )
+        appendLine(
+            "      #player-retry { border: 0; border-radius: 8px; padding: 10px 14px; " +
+                "color: #171717; background: #fff; font: 600 14px sans-serif; }",
         )
         appendLine("    </style>")
         appendLine("  </head>")
         appendLine("  <body>")
-        appendLine("    <div id=\"player-error\" role=\"alert\" aria-live=\"polite\"></div>")
+        appendLine(
+            "    <div id=\"player-status\" role=\"status\" aria-live=\"polite\">Carregando vídeo...</div>",
+        )
+        appendLine(
+            "    <div id=\"player-error\" role=\"alert\" aria-live=\"assertive\">" +
+                "<p id=\"player-error-message\"></p>" +
+                "<button id=\"player-retry\" type=\"button\">Tentar novamente</button></div>",
+        )
         appendLine("    <iframe")
         appendLine("      id=\"youtube-player\"")
         appendLine(
@@ -616,7 +634,15 @@ internal fun youtubeEmbedHtml(
         appendLine("      allowfullscreen>")
         appendLine("    </iframe>")
         appendLine("    <script>")
+        appendLine("      const statusBox = document.getElementById('player-status');")
         appendLine("      const errorBox = document.getElementById('player-error');")
+        appendLine("      const errorMessage = document.getElementById('player-error-message');")
+        appendLine("      const retryButton = document.getElementById('player-retry');")
+        appendLine("      let playerReadyTimer = 0;")
+        appendLine("      function hidePlayerStatus() {")
+        appendLine("        window.clearTimeout(playerReadyTimer);")
+        appendLine("        statusBox.style.display = 'none';")
+        appendLine("      }")
         appendLine("      function showPlayerError(code) {")
         appendLine("        const messages = {")
         appendLine("          2: 'O identificador desta aula é inválido.',")
@@ -628,17 +654,27 @@ internal fun youtubeEmbedHtml(
             "          153: 'O YouTube não recebeu a identificação necessária do aplicativo. " +
                 "Atualize o app ou abra a aula diretamente.',",
         )
+        appendLine(
+            "          timeout: 'O player não respondeu dentro do prazo. Verifique sua conexão, " +
+                "tente novamente ou abra a aula diretamente no YouTube.',",
+        )
         appendLine("        };")
         appendLine(
-            "        errorBox.textContent = messages[code] || " +
+            "        errorMessage.textContent = messages[code] || " +
                 "'Não foi possível reproduzir esta aula incorporada.';",
         )
+        appendLine("        window.clearTimeout(playerReadyTimer);")
+        appendLine("        statusBox.style.display = 'none';")
         appendLine("        errorBox.style.display = 'flex';")
         appendLine("      }")
+        appendLine("      retryButton.addEventListener('click', () => window.location.reload());")
+        appendLine(
+            "      playerReadyTimer = window.setTimeout(() => showPlayerError('timeout'), $playerReadyTimeoutMs);",
+        )
         appendLine("      function onYouTubeIframeAPIReady() {")
         appendLine(
             "        new YT.Player('youtube-player', { events: " +
-                "{ onError: event => showPlayerError(event.data) } });",
+                "{ onReady: hidePlayerStatus, onError: event => showPlayerError(event.data) } });",
         )
         appendLine("      }")
         appendLine("      const api = document.createElement('script');")
@@ -649,7 +685,6 @@ internal fun youtubeEmbedHtml(
         appendLine("</html>")
     }
 }
-
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
