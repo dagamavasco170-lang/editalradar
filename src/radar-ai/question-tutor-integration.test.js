@@ -120,7 +120,11 @@ describe("Radar AI question/tutor integration", () => {
         { topicKey: "Português::Crase", priority: 0.9 },
       ],
     };
-    const plan = [{ id: "q2", score: 50 }, { id: "q4", score: 40 }, { id: "q3", score: 60 }];
+    const plan = [
+      { id: "q2", score: 50 },
+      { id: "q4", score: 40 },
+      { id: "q3", score: 60 },
+    ];
     expect(
       selectQuestionWithLearningProfile({
         currentQuestionId: "q1",
