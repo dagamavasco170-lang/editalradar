@@ -471,6 +471,7 @@ test("release Android só publica depois de instalação e atualização real em
   assert.ok(androidWorkflow.includes("  android-smoke:"));
   assert.ok(androidWorkflow.includes("needs: [freshness, android-build, android-smoke]"));
   assert.ok(androidWorkflow.includes("needs.freshness.outputs.eligible == 'true'"));
+  assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
   assert.ok(androidWorkflow.includes("Recheck main immediately before publishing"));
   assert.ok(androidWorkflow.includes("needs.freshness.outputs.target_sha"));
   assert.ok(androidWorkflow.includes("needs.android-smoke.result == 'success'"));
