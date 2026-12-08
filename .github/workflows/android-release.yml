@@ -131,7 +131,7 @@ jobs:
             if [ -z "$latest_tag" ]; then
               required=true
             else
-              changed_files="$(git diff --name-only "$latest_tag" "$GITHUB_SHA")"
+              changed_files="$(git diff --name-only "$latest_tag" HEAD)"
               if printf '%s\n' "$changed_files" | grep -Eq '^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|android/gradle/|android/gradlew(\.bat)?$)'; then
                 required=true
               fi
@@ -458,8 +458,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Checkout repository
+      - name: Checkout release source
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.freshness.outputs.target_sha }}
 
       - name: Set up Java 17
         uses: actions/setup-java@v6
