@@ -259,7 +259,7 @@ fun NativeStudyVideoLessonsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (selectedLesson != null) {
-                item(key = "selected-video") {
+                item(key = "selected-video-${selectedLesson.videoId}-${selectedLesson.title}") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NativeYouTubePlayer(lesson = selectedLesson)
                         Text(
