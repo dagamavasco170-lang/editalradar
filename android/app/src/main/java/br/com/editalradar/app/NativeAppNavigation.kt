@@ -1,5 +1,6 @@
 package br.com.editalradar.app
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -10,7 +11,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 
 internal enum class NativeAppDestination(
     val route: String,
@@ -48,6 +48,7 @@ internal fun NativeAppNavigationBar(
             modifier = Modifier.fillMaxWidth(),
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
+            windowInsets = WindowInsets(0, 0, 0, 0),
         ) {
             NativeAppDestination.entries.forEach { destination ->
                 NavigationBarItem(
@@ -63,8 +64,8 @@ internal fun NativeAppNavigationBar(
                         Text(
                             text = destination.label,
                             maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                            fontSize = 9.sp,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall,
                         )
                     },
                     alwaysShowLabel = true,
