@@ -11,40 +11,28 @@ const questions = [
     id: "q1",
     discipline: "Português",
     topic: "Crase",
-    options: [
-      ["A", "a"],
-      ["B", "b"],
-    ],
+    options: [["A", "a"], ["B", "b"]],
     answer: "a",
   },
   {
     id: "q2",
     discipline: "Português",
     topic: "Crase",
-    options: [
-      ["A", "a"],
-      ["B", "b"],
-    ],
+    options: [["A", "a"], ["B", "b"]],
     answer: "a",
   },
   {
     id: "q3",
     discipline: "Português",
     topic: "Concordância",
-    options: [
-      ["A", "a"],
-      ["B", "b"],
-    ],
+    options: [["A", "a"], ["B", "b"]],
     answer: "a",
   },
   {
     id: "q4",
     discipline: "Direito",
     topic: "Legalidade",
-    options: [
-      ["A", "a"],
-      ["B", "b"],
-    ],
+    options: [["A", "a"], ["B", "b"]],
     answer: "a",
   },
 ];
@@ -103,7 +91,9 @@ describe("Radar AI question/tutor integration", () => {
     expect(profile.recommendations[0].topicKey).toBe("Português::Crase");
   });
 
-  it("exposes actionable recommendations and tutor selection from the unified engine", () => {
+  it(
+    "exposes actionable recommendations and tutor selection from the unified engine",
+    () => {
     const engine = buildRadarLearningInsights({
       attempts,
       questions,
@@ -121,18 +111,16 @@ describe("Radar AI question/tutor integration", () => {
     );
   });
 
-  it("selects the next filtered question from the most prioritized learning topic", () => {
+  it(
+    "selects the next filtered question from the most prioritized learning topic",
+    () => {
     const profile = {
       recommendations: [
         { topicKey: "Direito::Legalidade", priority: 1.9 },
         { topicKey: "Português::Crase", priority: 0.9 },
       ],
     };
-    const plan = [
-      { id: "q2", score: 50 },
-      { id: "q4", score: 40 },
-      { id: "q3", score: 60 },
-    ];
+    const plan = [{ id: "q2", score: 50 }, { id: "q4", score: 40 }, { id: "q3", score: 60 }];
     expect(
       selectQuestionWithLearningProfile({
         currentQuestionId: "q1",
@@ -143,27 +131,23 @@ describe("Radar AI question/tutor integration", () => {
     ).toBe("q4");
   });
 
-  it("feeds adaptive study sessions from the canonical profile instead of last-attempt recalculation", () => {
+  it(
+    "feeds adaptive study sessions from the canonical profile instead of last-attempt recalculation",
+    () => {
     const now = new Date("2026-12-02T12:00:00Z");
     const bank = [
       {
         id: "pt",
         discipline: "Português",
         topic: "Crase",
-        options: [
-          ["A", "a"],
-          ["B", "b"],
-        ],
+        options: [["A", "a"], ["B", "b"]],
         answer: "a",
       },
       {
         id: "law",
         discipline: "Direito",
         topic: "Legalidade",
-        options: [
-          ["A", "a"],
-          ["B", "b"],
-        ],
+        options: [["A", "a"], ["B", "b"]],
         answer: "a",
       },
     ];
@@ -211,7 +195,9 @@ describe("Radar AI question/tutor integration", () => {
     ).toBe(240);
   });
 
-  it("uses canonical mastery when legacy per-question mastery overstates sparse evidence", () => {
+  it(
+    "uses canonical mastery when legacy per-question mastery overstates sparse evidence",
+    () => {
     const sparseHistory = [
       { questionId: "q1", correct: true, at: "2026-11-04T12:00:00Z" },
       { questionId: "q2", correct: true, at: "2026-11-04T13:00:00Z" },
@@ -230,7 +216,9 @@ describe("Radar AI question/tutor integration", () => {
     });
   });
 
-  it("exposes mastery, weekly progress and adaptive sessions from the unified learning contract", () => {
+  it(
+    "exposes mastery, weekly progress and adaptive sessions from the unified learning contract",
+    () => {
     const engine = buildRadarLearningInsights({
       attempts,
       questions,
