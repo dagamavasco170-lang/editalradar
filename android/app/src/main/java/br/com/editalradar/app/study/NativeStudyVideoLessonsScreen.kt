@@ -737,7 +737,7 @@ internal fun youtubeEmbedHtml(
         appendLine("      function onYouTubeIframeAPIReady() {")
         appendLine("        window.__editalRadarYouTube.apiLoaded = true;")
         appendLine(
-            "        new YT.Player('youtube-player', { events: " +
+            "        window.__editalRadarYouTubePlayer = new YT.Player('youtube-player', { events: " +
                 "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; hidePlayerStatus(); }, " +
                 "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
                 "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; } } });",
