@@ -118,7 +118,7 @@ export function validateOfficialExamApprovalEvent(review = {}, event = null) {
       && String(payload.remediationAuditId ?? "") === String(event.remediation_audit_id ?? "")
       && event.content_payload.prompt === payload.prompt
       && JSON.stringify(normalizedOptions(event.content_payload.options)) === JSON.stringify(attestedOptions)
-      && reviewNotes.replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim().length >= 80
+      && reviewNotes.replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim().length >= 80
     );
   } catch {
     return false;
