@@ -67,7 +67,17 @@ export function buildRadarLearningInsights({ attempts = [], questions = [], now 
   });
   // Preserve the existing question-level mastery and spaced-review semantics,
   // while exposing every learner signal through one stable integration contract.
-  const topicMastery = buildTopicMastery({ questions, attempts, now: new Date(now).getTime() });
+  const canonicalTopicByKey = new Map(engine.topics.map(topic => [topic.topicKey, topic]));
+  const topicMastery = buildTopicMastery({ questions, attempts, now: new Date(now).getTime() })
+    .map(topic => {
+      const canonical = canonicalTopicByKey.get(topic.discipline + "::" + topic.topic);
+      return {
+        ...topic,
+        learningMastery: canonical?.mastery ?? "insufficient-data",
+        learningConfidence: canonical?.confidence ?? "low",
+        learningEvidenceCount: canonical?.totalAttempts ?? 0,
+      };
+    });
   const weeklyStudyProgress = buildWeeklyStudyProgress({ attempts, now: new Date(now).getTime() });
   const days = Array.isArray(studyPlan.days) ? studyPlan.days : [];
   const studySessions = buildAdaptiveStudySessions({
