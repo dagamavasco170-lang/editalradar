@@ -57,6 +57,26 @@ const qualityFlagReferences = (flag) => {
   return parts.join(" — ");
 };
 
+async function fingerprintOfficialExamQuestion(prompt, options) {
+  const optionText = (Array.isArray(options) ? options : [])
+    .map((option) => String(option?.id ?? "") + " " + String(option?.text ?? ""))
+    .join(" ");
+  const normalized = (String(prompt ?? "") + " " + optionText)
+    .normalize("NFKC")
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .trim();
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(normalized),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 export default function OfficialExamImportAdmin({ authClient, userId }) {
   const [rows, setRows] = useState([]);
   const [orphanRows, setOrphanRows] = useState([]);
@@ -841,59 +861,77 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
     setBusyId(String(question.id));
     setMessage("");
     try {
-      const exactPayload = JSON.stringify({
+      const reviewNotes = String(notes[String(question.id)] || "").trim();
+      if (reviewNotes.length < 80) {
+        throw new Error(
+          "Registre uma justificativa de pelo menos 80 caracteres para a conferência humana.",
+        );
+      }
+      const normalizedOptions = options.map((option) => ({
+        id: String(option?.id ?? "").toLowerCase(),
+        text: String(option?.text ?? ""),
+      }));
+      const originalExtractionFingerprint = String(
+        question.auto_validation_evidence?.originalExtractionFingerprint ||
+          question.fingerprint ||
+          "",
+      ).toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(originalExtractionFingerprint)) {
+        throw new Error(
+          "A fingerprint original da extração não está disponível; a questão precisa ser reconciliada antes da aprovação.",
+        );
+      }
+      const correctedFingerprint = await fingerprintOfficialExamQuestion(
         prompt,
-        options: options.map((option) => ({
-          id: String(option?.id ?? ""),
-          text: String(option?.text ?? ""),
-        })),
+        normalizedOptions,
+      );
+      const approvalPayload = {
+        prompt,
+        options: normalizedOptions,
         answer: String(answer).toLowerCase(),
+        explanation: String(explanations[questionId] || "").trim(),
         answerKeyUrl: String(question.gabarito_source_url || ""),
-        answerKeySha256: String(question.gabarito_document_sha256 || ""),
-      });
+        answerKeySha256: String(question.gabarito_document_sha256 || "").toLowerCase(),
+        sourceDocumentSha256: String(question.source_document_sha256 || "").toLowerCase(),
+        sourcePage: Number(question.source_page),
+        sourceQuestionNumber: Number(question.source_question_number),
+        board: String(question.board || ""),
+        examName: String(question.exam_name || ""),
+        examYear: Number(question.exam_year),
+        originalExtractionFingerprint,
+        correctedFingerprint,
+        remediationAuditId:
+          question.auto_validation_evidence?.remediationAuditId ?? null,
+      };
+      const contentJson = JSON.stringify(approvalPayload);
       const digest = await crypto.subtle.digest(
         "SHA-256",
-        new TextEncoder().encode(exactPayload),
+        new TextEncoder().encode(contentJson),
       );
-      const fidelityHash = Array.from(new Uint8Array(digest), (byte) =>
+      const contentSha256 = Array.from(new Uint8Array(digest), (byte) =>
         byte.toString(16).padStart(2, "0"),
       ).join("");
-      const reviewNotes =
-        String(notes[String(question.id)] || "")
-          .trim()
-          .slice(0, 3800) +
-        "\n[FIDELITY_SHA256:" +
-        fidelityHash +
-        "]";
-      const now = new Date().toISOString();
-      const { data: updatedRows, error } = await authClient
-        .from("study_exam_question_imports")
-        .update({
-          rights_review_status: "accepted",
-          prompt,
-          options,
-          suggested_answer: String(answer).toLowerCase(),
-          created_by: userId,
-          reviewed_by: userId,
-          reviewed_at: now,
-          review_notes: reviewNotes,
-          updated_at: now,
-        })
-        .eq("id", question.id)
-        .eq("status", "pending")
-        .select("id");
+      const { data: approvalEventId, error } = await authClient.rpc(
+        "approve_study_exam_question_import",
+        {
+          p_import_id: Number(question.id),
+          p_content_json: contentJson,
+          p_content_sha256: contentSha256,
+          p_review_notes: reviewNotes,
+        },
+      );
       if (error) throw error;
-      if (!Array.isArray(updatedRows) || updatedRows.length !== 1)
-        throw new Error(
-          "A revisão não foi persistida. Verifique a permissão administrativa e o estado da importação.",
-        );
+      if (!approvalEventId)
+        throw new Error("A aprovação humana não retornou o identificador do evento imutável.");
       setRows((old) =>
         old.filter((item) => String(item.id) !== String(question.id)),
       );
       setMessage(
-        "Conferência registrada para a questão " +
+        "Aprovação humana append-only #" +
+          approvalEventId +
+          " registrada para a questão " +
           question.source_question_number +
-          ". A automação publicará o item na próxima execução que reprocessar o caderno, somente se PDF, hash, conteúdo e gabarito continuarem idênticos.",
+          ". A publicação ainda depende da validação de servidor, do vínculo documental e do consumo único deste evento.",
       );
       setKind("success");
     } catch (error) {
