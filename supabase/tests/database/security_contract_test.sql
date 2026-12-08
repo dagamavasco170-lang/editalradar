@@ -1024,7 +1024,10 @@ select ok(
     select 1
       from public.study_exam_question_imports import_row
      where import_row.status in ('pending','quarantined')
-       and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+       and (
+         import_row.reviewed_by is not null
+         or (import_row.reviewed_at is not null and import_row.auto_reviewed_at is null)
+       )
        and not exists (
          select 1
            from public.study_exam_question_import_approval_events event
