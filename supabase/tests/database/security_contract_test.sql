@@ -674,9 +674,9 @@ select is(
   'replaying the same unconsumed approval returns the existing event id'
 );
 select throws_ok(
-  $select public.approve_study_exam_question_import(
+  $$select public.approve_study_exam_question_import(
       import_id, content_json, repeat('f',64), review_notes
-    ) from er_approval_context$,
+    ) from er_approval_context$$,
   '22023',
   'O digest não corresponde ao conteúdo exato da aprovação.',
   'approval rejects a tampered content digest before changing the manifest'
@@ -730,16 +730,16 @@ select throws_ok(
 );
 reset role;
 select throws_ok(
-  $update public.study_exam_question_import_approval_events
+  $$update public.study_exam_question_import_approval_events
        set review_notes = 'alterado'
-     where import_id = (select import_id from er_approval_context)$,
+     where import_id = (select import_id from er_approval_context)$$,
   '42501',
   'O histórico de remediação é imutável.',
   'approval events cannot be updated'
 );
 select throws_ok(
-  $delete from public.study_exam_question_import_approval_events
-     where import_id = (select import_id from er_approval_context)$,
+  $$delete from public.study_exam_question_import_approval_events
+     where import_id = (select import_id from er_approval_context)$$,
   '42501',
   'O histórico de remediação é imutável.',
   'approval events cannot be deleted'
@@ -760,9 +760,9 @@ select is(
   'authenticated non-admin cannot read human approval events'
 );
 select throws_ok(
-  $select public.approve_study_exam_question_import(
+  $$select public.approve_study_exam_question_import(
       import_id, content_json, content_sha256, review_notes
-    ) from er_approval_context$,
+    ) from er_approval_context$$,
   '42501',
   'Apenas administradores podem aprovar importações oficiais.',
   'authenticated non-admin cannot record an approval event'
