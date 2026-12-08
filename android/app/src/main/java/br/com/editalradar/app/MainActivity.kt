@@ -245,6 +245,7 @@ class MainActivity : ComponentActivity() {
                     if (nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
                         NativeAppNavigationBar(
                             selectedRoute = nativeSelectedRoute.value,
+                            darkTheme = nativeHeaderState.darkThemeEnabled,
                             onDestinationSelected = ::navigateNativeDestination
                         )
                     }
@@ -1035,7 +1036,7 @@ class MainActivity : ComponentActivity() {
             "navigation_state" -> {
                 val page = message.optString("page")
                 if (page.isNotBlank()) {
-                    nativeSelectedRoute.value = NativeAppDestination.fromPage(page).route
+                    nativeSelectedRoute.value = NativeAppDestination.fromPage(page)?.route.orEmpty()
                 }
             }
             "study_response" -> handleStudyBridgeResponse(message)
@@ -1156,6 +1157,7 @@ class MainActivity : ComponentActivity() {
         if (::contentRoot.isInitialized) contentRoot.setBackgroundColor(background)
         if (::webView.isInitialized) webView.setBackgroundColor(background)
         if (::nativeHeaderState.isInitialized) {
+            nativeHeaderState.darkThemeEnabled = dark
             nativeHeaderState.statusTextColor = foreground
             nativeHeaderState.statusBackgroundColor = statusBackground
         }
