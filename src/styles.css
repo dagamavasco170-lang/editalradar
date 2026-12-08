@@ -4879,3 +4879,7 @@ html[data-theme="dark"] .video-lessons-empty,html[data-theme="dark"] .video-less
 html[data-theme="dark"] .video-lessons-filters select,html[data-theme="dark"] .video-lessons-filters input{background:#142238;border-color:#354b66;color:#e5edf8}
 @media(max-width:850px){.video-lessons-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.video-lessons-grid,.video-lessons-filters{grid-template-columns:1fr}.video-lesson-player-meta{padding:12px}.video-lesson-player-actions{width:100%}.video-lesson-player-actions .detail-btn{width:100%}}
+
+/* Android: the Compose bottom bar replaces the legacy web sidebar. */
+.app-shell[data-native-shell="true"] .sidebar{display:none!important}
+.app-shell[data-native-shell="true"] .main{width:100%;min-width:0}

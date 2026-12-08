@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var nativeStudyComposeView: ComposeView
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
+    private val nativeSelectedRoute = mutableStateOf("inicio")
+    private val nativeDarkThemeEnabled = mutableStateOf(false)
     private val nativeStudyVideoLessonsVisible = mutableStateOf(false)
     private val nativeStudyVideoLessonsUserId = mutableStateOf<String?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
@@ -241,6 +243,13 @@ class MainActivity : ComponentActivity() {
                         factory = { contentRoot },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
+                    if (nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
+                        NativeAppNavigationBar(
+                            selectedRoute = nativeSelectedRoute.value,
+                            darkTheme = nativeDarkThemeEnabled.value,
+                            onDestinationSelected = ::navigateNativeDestination
+                        )
+                    }
                 }
             }
         }
@@ -1025,6 +1034,12 @@ class MainActivity : ComponentActivity() {
                 val userId = (message.opt("userId") as? String)?.take(128)?.takeIf { it.isNotBlank() }
                 showNativeStudyVideoLessons(userId)
             }
+            "navigation_state" -> {
+                val page = message.optString("page")
+                if (page.isNotBlank()) {
+                    nativeSelectedRoute.value = NativeAppDestination.fromPage(page)?.route.orEmpty()
+                }
+            }
             "study_response" -> handleStudyBridgeResponse(message)
         }
     }
@@ -1082,6 +1097,12 @@ class MainActivity : ComponentActivity() {
         callback(message)
     }
 
+    private fun navigateNativeDestination(destination: NativeAppDestination) {
+        if (!isTrustedWebPageReady()) return
+        val targetHash = org.json.JSONObject.quote("#${destination.route}")
+        postToTrustedWebPage("window.location.hash = $targetHash;")
+    }
+
     private fun showNativeStudyQuestion(questionId: Long) {
         if (!isTrustedWebPageReady() || !::nativeStudyComposeView.isInitialized) return
         nativeStudyVideoLessonsVisible.value = false
@@ -1137,6 +1158,7 @@ class MainActivity : ComponentActivity() {
         if (::contentRoot.isInitialized) contentRoot.setBackgroundColor(background)
         if (::webView.isInitialized) webView.setBackgroundColor(background)
         if (::nativeHeaderState.isInitialized) {
+            nativeDarkThemeEnabled.value = dark
             nativeHeaderState.statusTextColor = foreground
             nativeHeaderState.statusBackgroundColor = statusBackground
         }

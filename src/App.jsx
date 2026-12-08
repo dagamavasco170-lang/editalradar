@@ -499,6 +499,12 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     themeColor?.setAttribute("content", nextTheme === "dark" ? "#101923" : "#12364b");
     sendNativeMessage("set_theme", { theme: nextTheme });
   }, [theme]);
+  useEffect(() => {
+    sendNativeMessage("navigation_state", {
+      page: page === "detalhes" ? detailOrigin : page,
+    });
+  }, [page, detailOrigin]);
+
   const notificationStorageKey = "er-notifications:" + (authUser?.id || "visitor");
   const catalogSnapshotStorageKey = "er-catalog-snapshot:" + (authUser?.id || "visitor");
   const comparisonStorageKey = "er-comparison:" + (authUser?.id || "visitor");
@@ -1915,7 +1921,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const visibleDiscoveryItems = useMemo(() => filteredDiscoveryItems.slice(0, discoveryVisibleLimit), [filteredDiscoveryItems, discoveryVisibleLimit]);
 
   return (
-    <div className="app-shell" data-page={page}>
+    <div className="app-shell" data-page={page} data-native-shell={isAndroidApp() ? "true" : undefined}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <aside className="sidebar">
         <a className="brand" href="#inicio" onClick={() => setPage("inicio")}>
