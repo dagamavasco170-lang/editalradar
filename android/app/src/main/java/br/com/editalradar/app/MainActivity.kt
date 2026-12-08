@@ -76,10 +76,6 @@ import java.io.FileInputStream
 import java.util.UUID
 import org.json.JSONObject
 
-private fun disableWebViewContentAccess(webView: WebView) {
-    webView.getSettings().setAllowContentAccess(false)
-}
-
 class MainActivity : ComponentActivity() {
     companion object {
         private const val HOME_URL = "https://dagamavasco170-lang.github.io/editalradar/"
@@ -808,7 +804,7 @@ class MainActivity : ComponentActivity() {
         val replacement =
             try {
                 val recreatedWebView = WebView(this)
-                disableWebViewContentAccess(recreatedWebView)
+                recreatedWebView.getSettings().setAllowContentAccess(false)
                 recreatedWebView.apply {
                     contentDescription = "Conteúdo do EditalRadar"
                     setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
