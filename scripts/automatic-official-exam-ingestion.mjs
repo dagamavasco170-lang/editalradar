@@ -139,8 +139,8 @@ export function fingerprintOfficialQuestion(prompt, options = []) {
     .normalize("NFKC")
     .normalize("NFD")
     .toLowerCase()
-    .replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
   return sha256(normalized);
 }
@@ -195,8 +195,8 @@ export function mergeImportWithHumanFidelityReview(
     answerKeySha256: String(existing?.gabarito_document_sha256 ?? "")
   }));
   const notes = String(existing?.review_notes || "");
-  const marker = notes.match(/\\[FIDELITY_SHA256:([0-9a-f]{64})\\]/i);
-  const descriptiveNotes = notes.replace(/\\n?\\[FIDELITY_SHA256:[0-9a-f]{64}\\]/i, "").trim();
+  const marker = notes.match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
+  const descriptiveNotes = notes.replace(/\\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim();
   const originalExtractionFingerprint = String(
     existing?.auto_validation_evidence?.originalExtractionFingerprint || existing?.fingerprint || ""
   );
