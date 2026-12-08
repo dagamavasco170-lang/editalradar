@@ -629,8 +629,12 @@ begin
   end;
 
   if jsonb_typeof(v_payload) is distinct from 'object'
-     or jsonb_typeof(v_payload -> 'options') is distinct from 'array'
-     or jsonb_array_length(v_payload -> 'options') not between 2 and 6
+     or jsonb_typeof(v_payload -> 'options') is distinct from 'array' then
+    raise exception 'O payload de aprovação precisa ser um objeto com alternativas em lista.'
+      using errcode = '22023';
+  end if;
+
+  if jsonb_array_length(v_payload -> 'options') not between 2 and 6
      or char_length(btrim(coalesce(v_payload ->> 'prompt', ''))) < 20
      or char_length(coalesce(v_payload ->> 'prompt', '')) > 5000
      or char_length(coalesce(v_payload ->> 'explanation', '')) > 5000 then
@@ -786,10 +790,7 @@ begin
          created_by = coalesce(created_by, auth.uid()),
          reviewed_by = auth.uid(),
          reviewed_at = v_now,
-         review_notes = left(
-           btrim(p_review_notes) || E'\n[FIDELITY_SHA256:' || lower(p_content_sha256) || ']',
-           4000
-         ),
+         review_notes = left(btrim(p_review_notes), 4000),
          auto_validation_evidence = jsonb_set(
            jsonb_set(
              jsonb_set(
