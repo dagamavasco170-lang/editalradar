@@ -20,23 +20,27 @@ describe("EditalRadar", () => {
     const postMessage = vi.fn();
     Object.defineProperty(window, "EditalRadarNative", {
       configurable: true,
-      value: { postMessage }
+      value: { postMessage },
     });
 
     render(<App authClient={null} authConfigured={false} />);
 
     const appShell = document.querySelector(".app-shell");
     expect(appShell).toHaveAttribute("data-native-shell", "true");
-    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({
-      page: "concursos",
-      action: "navigation_state"
-    }));
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({
+        page: "concursos",
+        action: "navigation_state",
+      }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Início" }));
-    expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({
-      page: "inicio",
-      action: "navigation_state"
-    }));
+    expect(postMessage).toHaveBeenLastCalledWith(
+      JSON.stringify({
+        page: "inicio",
+        action: "navigation_state",
+      }),
+    );
 
     delete window.EditalRadarNative;
   });
