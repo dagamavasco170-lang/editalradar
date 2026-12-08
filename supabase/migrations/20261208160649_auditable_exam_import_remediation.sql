@@ -545,6 +545,13 @@ create table if not exists public.study_exam_question_import_approval_consumptio
 alter table public.study_exam_question_import_approval_consumptions enable row level security;
 revoke all on public.study_exam_question_import_approval_consumptions from public, anon, authenticated;
 grant select, insert on public.study_exam_question_import_approval_consumptions to service_role;
+grant select on public.study_exam_question_import_approval_consumptions to authenticated;
+drop policy if exists "Admins can inspect approval consumptions"
+  on public.study_exam_question_import_approval_consumptions;
+create policy "Admins can inspect approval consumptions"
+  on public.study_exam_question_import_approval_consumptions
+  for select to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
 
 drop trigger if exists study_exam_approval_events_immutable
   on public.study_exam_question_import_approval_events;
