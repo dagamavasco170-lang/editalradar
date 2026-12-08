@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var nativeStudyComposeView: ComposeView
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private val nativeSelectedRoute = mutableStateOf("inicio")
+    private val nativeDarkThemeEnabled = mutableStateOf(false)
     private val nativeStudyVideoLessonsVisible = mutableStateOf(false)
     private val nativeStudyVideoLessonsUserId = mutableStateOf<String?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
@@ -245,7 +246,7 @@ class MainActivity : ComponentActivity() {
                     if (nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
                         NativeAppNavigationBar(
                             selectedRoute = nativeSelectedRoute.value,
-                            darkTheme = nativeHeaderState.darkThemeEnabled,
+                            darkTheme = nativeDarkThemeEnabled.value,
                             onDestinationSelected = ::navigateNativeDestination
                         )
                     }
@@ -1157,7 +1158,7 @@ class MainActivity : ComponentActivity() {
         if (::contentRoot.isInitialized) contentRoot.setBackgroundColor(background)
         if (::webView.isInitialized) webView.setBackgroundColor(background)
         if (::nativeHeaderState.isInitialized) {
-            nativeHeaderState.darkThemeEnabled = dark
+            nativeDarkThemeEnabled.value = dark
             nativeHeaderState.statusTextColor = foreground
             nativeHeaderState.statusBackgroundColor = statusBackground
         }
