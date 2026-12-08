@@ -13,6 +13,8 @@ import {
   applyVerifiedSourceTranscriptionCorrections,
   VERIFIED_DATAPREV_PROOF_SHA256,
   mergeImportWithHumanFidelityReview,
+  fingerprintOfficialQuestion,
+  validatePublishedQuestionLink,
   compareQuestionNumberCoverage,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
@@ -1274,6 +1276,8 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
   const contentHash = createHash("sha256").update(JSON.stringify({
     prompt, options, answer: "a", answerKeyUrl, answerKeySha256
   })).digest("hex");
+  const originalExtractionFingerprint = "2".repeat(64);
+  const correctedFingerprint = fingerprintOfficialQuestion(prompt, options);
   const review = {
     status: "pending",
     rights_review_status: "accepted",
@@ -1281,8 +1285,9 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     official_release_verified: true,
     source_document_sha256: "1".repeat(64),
     expectedSourceDocumentSha256: "1".repeat(64),
-    fingerprint: "2".repeat(64),
-    expectedFingerprint: "2".repeat(64),
+    fingerprint: correctedFingerprint,
+    expectedFingerprint: originalExtractionFingerprint,
+    expectedCorrectedFingerprint: correctedFingerprint,
     prompt,
     options,
     suggested_answer: "a",
@@ -1292,7 +1297,7 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     reviewed_by: "admin-user",
     reviewed_at: "2026-11-30T00:00:00.000Z",
     review_notes: "Conferi enunciado, alternativas, pontuação, símbolos, imagens, página da prova e gabarito diretamente no PDF oficial, registrando a correspondência literal. [FIDELITY_SHA256:" + contentHash + "]",
-    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true }, allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
+    auto_validation_evidence: { autoPublishEligible: false, manualReviewReasons: ["OCR"], answerKeyExtraction: { method: "native_pdf_text_camelot_tables", requiresHumanReview: true }, originalExtractionFingerprint, allProofPagesArchived: true, allAnswerKeyPagesArchived: true, sourceHostValidated: true, proofQuestionPageImagePaths: ["proof/page-0001.jpg"] }
   };
   assert.equal(canAutoPublishOfficialQuestion(review), true);
   assert.equal(
@@ -1306,6 +1311,19 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     false,
   );
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
+
+  // Revisions before the remediation migration retain their original fingerprint contract.
+  const legacyHumanReview = {
+    ...review,
+    fingerprint: originalExtractionFingerprint,
+    expectedFingerprint: originalExtractionFingerprint,
+    auto_validation_evidence: {
+      ...review.auto_validation_evidence,
+      originalExtractionFingerprint: undefined
+    }
+  };
+  delete legacyHumanReview.auto_validation_evidence.originalExtractionFingerprint;
+  assert.equal(canAutoPublishOfficialQuestion(legacyHumanReview), true);
 });
 
 
@@ -1331,6 +1349,8 @@ test("preserva correções humanas quando a atestação corresponde ao texto rev
     reviewed_by: "admin-user", reviewed_at: "2026-11-30T00:00:00.000Z",
     review_notes: "Conferi integralmente enunciado, alternativas, pontuação, ordem e gabarito diretamente nas páginas oficiais arquivadas, sem depender de OCR ou inferência. [FIDELITY_SHA256:" + contentSha256 + "]",
     rights_review_status: "accepted", source_document_sha256: "a".repeat(64), fingerprint: "b".repeat(64),
+    source_page: 4, source_question_number: 12,
+    auto_validation_evidence: { originalExtractionFingerprint: "a".repeat(64) },
     source_url: "https://conhecimento.fgv.br/concursos/exemplo", exam_pdf_url: "https://conhecimento.fgv.br/prova.pdf",
     board: "FGV", exam_name: "Concurso de teste", exam_year: 2026, discipline: "Direito", role_name: "Analista",
     question_format: "multiple_choice", rights_basis: "official_publication", official_release_verified: true,
@@ -1345,6 +1365,8 @@ test("preserva correções humanas quando a atestação corresponde ao texto rev
       { id: "b", text: "Alternativa extraída automaticamente B." }
     ],
     suggested_answer: "a", reviewed_by: null, reviewed_at: null,
+    fingerprint: "a".repeat(64),
+    source_page: 4, source_question_number: 12,
     review_notes: "Extração automática pendente de revisão.", rights_review_status: "not_reviewed"
   };
 
@@ -1356,6 +1378,65 @@ test("preserva correções humanas quando a atestação corresponde ao texto rev
   assert.equal(merged.reviewed_at, existing.reviewed_at);
   assert.equal(merged.review_notes, existing.review_notes);
   assert.equal(merged.rights_review_status, "accepted");
+  assert.equal(merged.fingerprint, "b".repeat(64));
+  assert.equal(merged.auto_validation_evidence.originalExtractionFingerprint, "a".repeat(64));
+});
+
+
+test("fingerprint corrigida segue a normalização SQL e permanece distinta da extração original", () => {
+  const first = fingerprintOfficialQuestion("AÇÚCAR e ação", [
+    { id: "a", text: "Opção — um" },
+    { id: "b", text: "Opção dois" }
+  ]);
+  const normalizedEquivalent = fingerprintOfficialQuestion("acucar e acao", [
+    { id: "a", text: "Opcao um" },
+    { id: "b", text: "Opcao dois" }
+  ]);
+  assert.match(first, /^[0-9a-f]{64}$/);
+  assert.equal(first, normalizedEquivalent);
+  assert.notEqual(first, "2".repeat(64));
+});
+
+test("preserva published_question_id somente após validar identidade documental completa", () => {
+  const existing = {
+    published_question_id: 42,
+    source_document_sha256: "a".repeat(64),
+    source_page: 8,
+    source_question_number: 12
+  };
+  const row = {
+    source_document_sha256: "a".repeat(64),
+    source_page: 8,
+    source_question_number: 12,
+    board: "FGV",
+    exam_name: "Concurso de teste",
+    exam_year: 2026
+  };
+  const linkedQuestion = {
+    id: 42,
+    origin: "exam_import",
+    source_document_sha256: "a".repeat(64),
+    source_page: 8,
+    source_question_number: 12,
+    board: "FGV",
+    exam_name: "Concurso de teste",
+    exam_year: 2026
+  };
+  assert.equal(validatePublishedQuestionLink(existing, row, linkedQuestion), 42);
+  assert.throws(
+    () => validatePublishedQuestionLink(existing, row, { ...linkedQuestion, source_document_sha256: "b".repeat(64) }),
+    /identidade documental/
+  );
+  assert.throws(
+    () => validatePublishedQuestionLink(existing, row, { ...linkedQuestion, source_question_number: 99 }),
+    /identidade documental/
+  );
+  assert.throws(
+    () => mergeImportWithHumanFidelityReview(existing, row),
+    /validado antes/
+  );
+  const merged = mergeImportWithHumanFidelityReview(existing, row, { validatedPublishedQuestionId: 42 });
+  assert.equal(merged.published_question_id, 42);
 });
 
 test("invalida a revisão humana quando o hash do conteúdo ou a identidade da fonte muda", () => {
