@@ -29,7 +29,9 @@ test("Android só publica uma release quando o aplicativo muda", () => {
       "Detect unreleased Android changes since last release tag",
     ),
   );
-  assert.ok(androidWorkflow.includes('git diff --name-only "$latest_tag" HEAD'));
+  assert.ok(
+    androidWorkflow.includes('git diff --name-only "$latest_tag" HEAD'),
+  );
   assert.ok(androidWorkflow.includes("release_required:"));
   assert.ok(androidWorkflow.includes("steps.changes.outputs.required"));
   assert.ok(androidWorkflow.includes("outputs.release_required == 'true'"));
