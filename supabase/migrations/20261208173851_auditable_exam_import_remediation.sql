@@ -578,7 +578,9 @@ create trigger study_exam_approval_consumptions_immutable
   before update or delete on public.study_exam_question_import_approval_consumptions
   for each row execute function public.prevent_study_exam_remediation_audit_mutation();
 
--- Requeue legacy approvals that predate immutable approval events. Kept in a
+-- Requeue only legacy human-review metadata. `reviewed_at` is also populated
+-- by automated validation; preserve it whenever `auto_reviewed_at` is present.
+-- Kept in a helper so the migration behavior can be exercised with a transaction-local fixture.
 -- helper so the migration behavior can be exercised with a transaction-local fixture.
 create or replace function public.requeue_legacy_study_exam_question_import_reviews()
 returns integer
@@ -598,7 +600,10 @@ begin
      and question.origin = 'exam_import'
      and question.published is false
      and import_row.status in ('pending', 'quarantined')
-     and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+     and (
+        import_row.reviewed_by is not null
+        or (import_row.reviewed_at is not null and import_row.auto_reviewed_at is null)
+      )
      and not exists (
        select 1
          from public.study_exam_question_import_approval_events event
@@ -621,7 +626,10 @@ begin
            coalesce(import_row.auto_validation_evidence, '{}'::jsonb) - 'approvalEventId',
          updated_at = now()
    where import_row.status in ('pending', 'quarantined')
-     and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+     and (
+        import_row.reviewed_by is not null
+        or (import_row.reviewed_at is not null and import_row.auto_reviewed_at is null)
+      )
      and not exists (
        select 1
          from public.study_exam_question_import_approval_events event
