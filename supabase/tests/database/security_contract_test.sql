@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(69);
+select plan(76);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -497,8 +497,48 @@ insert into auth.users (
 )
 on conflict (id) do nothing;
 
-insert into public.study_exam_question_imports (
+insert into auth.users (
+  id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values (
+  '33333333-3333-3333-3333-333333333333'::uuid,
+  'authenticated',
+  'authenticated',
+  'editalradar-approval-test-admin-two@example.invalid',
+  '{"role":"admin"}'::jsonb,
+  '{}'::jsonb,
+  now(),
+  now()
+)
+on conflict (id) do nothing;
+
+insert into public.study_questions (
   board, exam_name, exam_year, discipline, topic, difficulty,
+  prompt, options, source_url, rights_holder, license_status,
+  published, origin, review_status, reviewed_at, rights_basis,
+  source_document_sha256, source_page, source_question_number,
+  source_fingerprint
+) values
+  (
+    'FGV', 'ER APPEND ONLY APPROVAL TEST', 2026, 'Segurança', 'Fixture auditável',
+    'Fácil',
+    'Enunciado de teste para conferir a aprovação humana imutável da questão oficial.',
+    '[{"id":"a","text":"Alternativa correta de teste."},{"id":"b","text":"Alternativa incorreta de teste."}]'::jsonb,
+    'https://conhecimento.fgv.br/provas/er-approval-test.pdf', 'FGV',
+    'official_publication', false, 'exam_import', 'manual_review', null,
+    'official_publication', repeat('a',64), 3, 17, repeat('c',64)
+  ),
+  (
+    'FGV', 'ER LEGACY APPROVAL TEST', 2026, 'Segurança', 'Fixture legado',
+    'Fácil',
+    'Enunciado legado que precisa retornar à fila para nova aprovação administrativa.',
+    '[{"id":"a","text":"Alternativa correta legada."},{"id":"b","text":"Alternativa incorreta legada."}]'::jsonb,
+    'https://conhecimento.fgv.br/provas/er-legacy-test.pdf', 'FGV',
+    'official_publication', false, 'exam_import', 'admin_approved', now(),
+    'official_publication', repeat('d',64), 4, 18, repeat('e',64)
+  );
+
+insert into public.study_exam_question_imports (
+  published_question_id, board, exam_name, exam_year, discipline, topic, difficulty,
   question_format, role_name, source_url, exam_pdf_url,
   source_document_sha256, source_page, source_question_number,
   prompt, options, suggested_answer, fingerprint, rights_basis,
@@ -507,6 +547,7 @@ insert into public.study_exam_question_imports (
   rights_review_status, status, review_notes, created_by,
   gabarito_source_url, gabarito_document_sha256, auto_validation_evidence
 ) values (
+  (select id from public.study_questions where exam_name = 'ER APPEND ONLY APPROVAL TEST'),
   'FGV', 'ER APPEND ONLY APPROVAL TEST', 2026, 'Segurança', 'Fixture auditável',
   'Fácil', 'multiple_choice', 'Analista',
   'https://conhecimento.fgv.br/concursos/er-approval-test',
@@ -521,6 +562,55 @@ insert into public.study_exam_question_imports (
   'https://conhecimento.fgv.br/gabaritos/er-approval-test.pdf',
   repeat('b',64),
   jsonb_build_object('originalExtractionFingerprint',repeat('c',64))
+);
+
+insert into public.study_exam_question_imports (
+  published_question_id, board, exam_name, exam_year, discipline, topic, difficulty,
+  question_format, role_name, source_url, exam_pdf_url,
+  source_document_sha256, source_page, source_question_number,
+  prompt, options, suggested_answer, fingerprint, rights_basis,
+  official_release_verified, rights_holder, license_proof_url,
+  source_terms_url, source_restrictions, source_license, source_attribution,
+  rights_review_status, status, review_notes, created_by, reviewed_by, reviewed_at,
+  gabarito_source_url, gabarito_document_sha256, auto_validation_evidence
+) values (
+  (select id from public.study_questions where exam_name = 'ER LEGACY APPROVAL TEST'),
+  'FGV', 'ER LEGACY APPROVAL TEST', 2026, 'Segurança', 'Fixture legado',
+  'Fácil', 'multiple_choice', 'Analista',
+  'https://conhecimento.fgv.br/concursos/er-legacy-test',
+  'https://conhecimento.fgv.br/provas/er-legacy-test.pdf',
+  repeat('d',64), 4, 18,
+  'Enunciado legado que precisa retornar à fila para nova aprovação administrativa.',
+  '[{"id":"a","text":"Alternativa correta legada."},{"id":"b","text":"Alternativa incorreta legada."}]'::jsonb,
+  'a', repeat('e',64), 'official_publication', true, 'FGV', null,
+  null, '', 'official_publication', 'FGV — publicação oficial de teste',
+  'accepted', 'pending', 'Aprovação legada anterior ao evento imutável.',
+  '22222222-2222-2222-2222-222222222222'::uuid,
+  '22222222-2222-2222-2222-222222222222'::uuid, now(),
+  'https://conhecimento.fgv.br/gabaritos/er-legacy-test.pdf',
+  repeat('b',64),
+  jsonb_build_object(
+    'originalExtractionFingerprint',repeat('e',64),
+    'approvalEventId',999999
+  )
+);
+
+select is(
+  public.requeue_legacy_study_exam_question_import_reviews(),
+  1,
+  'migration requeues legacy pending reviews without immutable approval events'
+);
+select ok(
+  (select reviewed_by is null
+      and reviewed_at is null
+      and review_notes like '%REVISÃO LEGADA REENCAMINHADA%'
+      and not (auto_validation_evidence ? 'approvalEventId')
+   from public.study_exam_question_imports
+   where exam_name = 'ER LEGACY APPROVAL TEST')
+  and (select review_status = 'manual_review' and reviewed_at is null
+       from public.study_questions
+       where exam_name = 'ER LEGACY APPROVAL TEST'),
+  'legacy review metadata is preserved in notes and the linked unpublished question returns to manual review'
 );
 
 create temporary table er_approval_context on commit drop as
@@ -562,7 +652,10 @@ select
   review_notes
 from payload;
 
-grant select on er_approval_context to authenticated;
+create temporary table er_approval_context_original on commit drop as
+select * from er_approval_context;
+
+grant select on er_approval_context, er_approval_context_original to authenticated;
 
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
@@ -632,7 +725,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated","app_metadata":{"role":"admin"}}';
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
-  5::bigint,
+  6::bigint,
   'admin sees all fixtures including unpublished and unreviewed'
 );
 select is(
@@ -652,6 +745,22 @@ select is(
     where import_id = (select import_id from er_approval_context)),
   1::bigint,
   'admin approval creates exactly one append-only event'
+);
+select ok(
+  exists (
+    select 1
+      from public.study_exam_question_imports import_row
+      join public.study_questions question
+        on question.id = import_row.published_question_id
+      join public.study_exam_question_import_approval_events event
+        on event.id = nullif(import_row.auto_validation_evidence ->> 'approvalEventId','')::bigint
+     where import_row.id = (select import_id from er_approval_context)
+       and question.prompt = import_row.prompt
+       and question.options = import_row.options
+       and question.source_fingerprint = import_row.fingerprint
+       and question.source_fingerprint = event.corrected_fingerprint
+  ),
+  'approval keeps the linked question content and source fingerprint synchronized with the approved manifest'
 );
 select ok(
   (select event.content_sha256 =
@@ -700,6 +809,22 @@ select is(
   0::bigint,
   'approval event remains unconsumed until the server publication transaction'
 );
+select is(
+  (with changed as (
+     update public.study_questions
+        set prompt = 'Tentativa de edição direta sem remediação auditável.',
+            source_fingerprint = repeat('f',64)
+      where id = (
+        select published_question_id
+          from public.study_exam_question_imports
+         where id = (select import_id from er_approval_context)
+      )
+      returning id
+   )
+   select count(*) from changed),
+  0::bigint,
+  'admin cannot edit a linked official question directly outside the audited RPCs'
+);
 select ok(
   not (select prosecdef from pg_proc
        where oid = 'public.remediate_study_exam_question_import(bigint,text,jsonb,text,text,text,text[],boolean)'::regprocedure)
@@ -708,6 +833,105 @@ select ok(
   and not (select prosecdef from pg_proc
        where oid = 'public.publish_study_exam_question_import_automated(bigint,text,text,uuid)'::regprocedure),
   'remediation, approval and publication RPCs are SECURITY INVOKER'
+);
+reset role;
+
+-- A different reviewer appends a newer content event. Replaying the first
+-- reviewer's earlier payload must append a successor, never reactivate event 1.
+update er_approval_context
+   set content_json = (
+     with current_payload as (
+       select content_json::jsonb as payload
+         from er_approval_context
+     ),
+     revised as (
+       select payload || jsonb_build_object(
+         'prompt', (payload ->> 'prompt') || ' Revisão adicional do segundo administrador.',
+         'correctedFingerprint', public.fingerprint_official_exam_question(
+           (payload ->> 'prompt') || ' Revisão adicional do segundo administrador.',
+           payload -> 'options'
+         )
+       ) as payload
+       from current_payload
+     )
+     select payload::text from revised
+   );
+update er_approval_context
+   set content_sha256 = encode(
+     extensions.digest(convert_to(content_json,'UTF8'),'sha256'),
+     'hex'
+   );
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}';
+select ok(
+  (select public.approve_study_exam_question_import(
+      import_id, content_json, content_sha256, review_notes
+    ) > 0
+   from er_approval_context),
+  'a second administrator can append a newer approval event'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated","app_metadata":{"role":"admin"}}';
+select ok(
+  (select public.approve_study_exam_question_import(
+      import_id, content_json, content_sha256, review_notes
+    ) > 0
+   from er_approval_context_original),
+  'an earlier same-actor approval replay appends a new event when a newer event already exists'
+);
+select ok(
+  (select count(*) = 3
+     from public.study_exam_question_import_approval_events
+    where import_id = (select import_id from er_approval_context_original))
+  and exists (
+    select 1
+      from public.study_exam_question_import_approval_events latest
+      join public.study_exam_question_import_approval_events previous
+        on previous.id = latest.supersedes_event_id
+      join er_approval_context_original original
+        on original.content_sha256 = latest.content_sha256
+     where latest.import_id = original.import_id
+       and latest.id = (
+         select max(id)
+           from public.study_exam_question_import_approval_events
+          where import_id = original.import_id
+       )
+       and previous.actor_id = '33333333-3333-3333-3333-333333333333'::uuid
+       and latest.actor_id = '22222222-2222-2222-2222-222222222222'::uuid
+       and previous.id = (
+         select max(id)
+           from public.study_exam_question_import_approval_events
+          where import_id = original.import_id and id < latest.id
+       )
+  ),
+  'superseding approval event links to the latest predecessor and preserves the original reviewer payload'
+);
+select is(
+  (select public.approve_study_exam_question_import(
+      import_id, content_json, content_sha256, review_notes
+    )
+   from er_approval_context_original),
+  (select max(id)
+     from public.study_exam_question_import_approval_events
+    where import_id = (select import_id from er_approval_context_original)),
+  'retrying the new latest approval remains idempotent'
+);
+select ok(
+  not exists (
+    select 1
+      from public.study_exam_question_imports import_row
+     where import_row.status in ('pending','quarantined')
+       and (import_row.reviewed_by is not null or import_row.reviewed_at is not null)
+       and not exists (
+         select 1
+           from public.study_exam_question_import_approval_events event
+          where event.import_id = import_row.id
+       )
+  ),
+  'no pending or quarantined legacy review remains marked as reviewed without an approval event'
 );
 reset role;
 
