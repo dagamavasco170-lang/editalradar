@@ -36,7 +36,6 @@ internal class NativeHeaderState {
     var updateDescription by mutableStateOf("Verificar atualizações do EditalRadar")
     var updateTextColor by mutableStateOf(android.graphics.Color.WHITE)
     var updateBackgroundColor by mutableStateOf(android.graphics.Color.rgb(32, 75, 116))
-    var darkThemeEnabled by mutableStateOf(false)
     var pageLoadProgress by mutableStateOf(0)
     var isPageLoading by mutableStateOf(false)
     var pageLoadIndicatorColor by mutableStateOf(android.graphics.Color.rgb(33, 151, 115))
