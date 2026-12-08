@@ -595,6 +595,13 @@ insert into public.study_exam_question_imports (
   )
 );
 
+-- Automated validation also populates reviewed_at. It must not be mistaken for
+-- a legacy human approval or cleared by the requeue migration.
+update public.study_exam_question_imports
+   set reviewed_at = now(),
+       auto_reviewed_at = now()
+ where exam_name = 'ER APPEND ONLY APPROVAL TEST';
+
 select is(
   public.requeue_legacy_study_exam_question_import_reviews(),
   1,
@@ -611,6 +618,13 @@ select ok(
        from public.study_questions
        where exam_name = 'ER LEGACY APPROVAL TEST'),
   'legacy review metadata is preserved in notes and the linked unpublished question returns to manual review'
+);
+select ok(
+  (select reviewed_at is not null
+      and auto_reviewed_at is not null
+   from public.study_exam_question_imports
+   where exam_name = 'ER APPEND ONLY APPROVAL TEST'),
+  'automated review timestamps are preserved and are not reclassified as legacy human approval'
 );
 
 create temporary table er_direct_update_attempts
