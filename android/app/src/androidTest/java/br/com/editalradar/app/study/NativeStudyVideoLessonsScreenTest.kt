@@ -147,4 +147,18 @@ class NativeStudyVideoLessonsScreenTest {
             }
         }
     }
+
+    @Test
+    fun generatedYouTubeEmbedReportsProviderPlaybackErrors() {
+        val html = youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste")
+
+        assertTrue(html.contains("https://www.youtube.com/iframe_api"))
+        assertTrue(html.contains("onError: event => showPlayerError(event.data)"))
+        assertTrue(html.contains("O canal não permite a reprodução deste vídeo incorporado."))
+        assertTrue(html.contains("O YouTube não recebeu a identificação necessária do aplicativo."))
+        assertTrue(
+            html.contains("referrerpolicy=" + '"' + "strict-origin-when-cross-origin" + '"'),
+        )
+        assertTrue(youtubeEmbedHtml("invalid", "Aula inválida").isEmpty())
+    }
 }

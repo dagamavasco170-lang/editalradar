@@ -572,7 +572,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     }
 }
 
-private fun youtubeEmbedHtml(
+internal fun youtubeEmbedHtml(
     videoId: String,
     title: String,
 ): String {
@@ -594,10 +594,17 @@ private fun youtubeEmbedHtml(
             "      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }",
         )
         appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
+        appendLine(
+            "      #player-error { display: none; position: absolute; inset: 0; padding: 16px; " +
+                "box-sizing: border-box; color: #fff; background: #161616; font: 16px sans-serif; " +
+                "align-items: center; justify-content: center; text-align: center; }",
+        )
         appendLine("    </style>")
         appendLine("  </head>")
         appendLine("  <body>")
+        appendLine("    <div id=\"player-error\" role=\"alert\" aria-live=\"polite\"></div>")
         appendLine("    <iframe")
+        appendLine("      id=\"youtube-player\"")
         appendLine(
             """      src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"""",
         )
@@ -608,6 +615,36 @@ private fun youtubeEmbedHtml(
         appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
         appendLine("      allowfullscreen>")
         appendLine("    </iframe>")
+        appendLine("    <script>")
+        appendLine("      const errorBox = document.getElementById('player-error');")
+        appendLine("      function showPlayerError(code) {")
+        appendLine("        const messages = {")
+        appendLine("          2: 'O identificador desta aula é inválido.',")
+        appendLine("          5: 'O player HTML5 não conseguiu reproduzir este vídeo.',")
+        appendLine("          100: 'Este vídeo foi removido ou está privado.',")
+        appendLine("          101: 'O canal não permite a reprodução deste vídeo incorporado.',")
+        appendLine("          150: 'O canal não permite a reprodução deste vídeo incorporado.',")
+        appendLine(
+            "          153: 'O YouTube não recebeu a identificação necessária do aplicativo. " +
+                "Atualize o app ou abra a aula diretamente.',",
+        )
+        appendLine("        };")
+        appendLine(
+            "        errorBox.textContent = messages[code] || " +
+                "'Não foi possível reproduzir esta aula incorporada.';",
+        )
+        appendLine("        errorBox.style.display = 'flex';")
+        appendLine("      }")
+        appendLine("      function onYouTubeIframeAPIReady() {")
+        appendLine(
+            "        new YT.Player('youtube-player', { events: " +
+                "{ onError: event => showPlayerError(event.data) } });",
+        )
+        appendLine("      }")
+        appendLine("      const api = document.createElement('script');")
+        appendLine("      api.src = 'https://www.youtube.com/iframe_api';")
+        appendLine("      document.head.appendChild(api);")
+        appendLine("    </script>")
         appendLine("  </body>")
         appendLine("</html>")
     }
