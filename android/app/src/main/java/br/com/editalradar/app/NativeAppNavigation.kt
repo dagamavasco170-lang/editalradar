@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -20,18 +22,17 @@ internal enum class NativeAppDestination(
     STUDY("estudos", "Estudos", "◷"),
     FAVORITES("favoritos", "Favoritos", "♡"),
     COMPARE("comparar", "Comparar", "⇄"),
-    ALERTS("avisos", "Avisos", "♧");
+    ;
 
     companion object {
-        fun fromPage(page: String): NativeAppDestination =
+        fun fromPage(page: String): NativeAppDestination? =
             when (page) {
                 "inicio" -> HOME
-                "concursos", "detalhes", "admin" -> CONTESTS
+                "concursos", "detalhes" -> CONTESTS
                 "estudos" -> STUDY
                 "favoritos" -> FAVORITES
                 "comparar" -> COMPARE
-                "avisos" -> ALERTS
-                else -> CONTESTS
+                else -> null
             }
     }
 }
@@ -39,10 +40,15 @@ internal enum class NativeAppDestination(
 @Composable
 internal fun NativeAppNavigationBar(
     selectedRoute: String,
+    darkTheme: Boolean,
     onDestinationSelected: (NativeAppDestination) -> Unit,
 ) {
-    MaterialTheme {
-        NavigationBar(modifier = Modifier.fillMaxWidth()) {
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()) {
+        NavigationBar(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
             NativeAppDestination.entries.forEach { destination ->
                 NavigationBarItem(
                     selected = selectedRoute == destination.route,
