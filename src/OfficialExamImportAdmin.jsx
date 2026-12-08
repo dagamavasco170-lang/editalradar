@@ -59,7 +59,9 @@ const qualityFlagReferences = (flag) => {
 
 async function fingerprintOfficialExamQuestion(prompt, options) {
   const optionText = (Array.isArray(options) ? options : [])
-    .map((option) => String(option?.id ?? "") + " " + String(option?.text ?? ""))
+    .map(
+      (option) => String(option?.id ?? "") + " " + String(option?.text ?? ""),
+    )
     .join(" ");
   const normalized = (String(prompt ?? "") + " " + optionText)
     .normalize("NFKC")
@@ -891,8 +893,12 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
         answer: String(answer).toLowerCase(),
         explanation: String(explanations[questionId] || "").trim(),
         answerKeyUrl: String(question.gabarito_source_url || ""),
-        answerKeySha256: String(question.gabarito_document_sha256 || "").toLowerCase(),
-        sourceDocumentSha256: String(question.source_document_sha256 || "").toLowerCase(),
+        answerKeySha256: String(
+          question.gabarito_document_sha256 || "",
+        ).toLowerCase(),
+        sourceDocumentSha256: String(
+          question.source_document_sha256 || "",
+        ).toLowerCase(),
         sourcePage: Number(question.source_page),
         sourceQuestionNumber: Number(question.source_question_number),
         board: String(question.board || ""),
@@ -924,8 +930,9 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
         "SHA-256",
         new TextEncoder().encode(legacyContentJson),
       );
-      const legacyContentSha256 = Array.from(new Uint8Array(legacyDigest), (byte) =>
-        byte.toString(16).padStart(2, "0"),
+      const legacyContentSha256 = Array.from(
+        new Uint8Array(legacyDigest),
+        (byte) => byte.toString(16).padStart(2, "0"),
       ).join("");
       const attestedReviewNotes =
         reviewNotes + "\n[FIDELITY_SHA256:" + legacyContentSha256 + "]";
@@ -940,7 +947,9 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
       );
       if (error) throw error;
       if (!approvalEventId)
-        throw new Error("A aprovação humana não retornou o identificador do evento imutável.");
+        throw new Error(
+          "A aprovação humana não retornou o identificador do evento imutável.",
+        );
       setRows((old) =>
         old.filter((item) => String(item.id) !== String(question.id)),
       );
