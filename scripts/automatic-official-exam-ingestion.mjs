@@ -2881,7 +2881,7 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
   const corrections = [
     {
       number: 28, page: 6,
-      prompt: "Um sistema de monitoramento utiliza dois sensores e pode operar em modo de manutenção. Considere as proposições: p: o sensor A detecta uma anomalia; q: o sensor B detecta uma anomalia; e r: o modo de manutenção está ativado. O sistema aciona um alerta quando pelo menos um dos sensores detecta uma anomalia e o modo de manutenção não está ativado, ou quando ambos os sensores detectam uma anomalia. A proposição que representa o acionamento do alerta é",
+      prompt: "Um sistema de monitoramento utiliza dois sensores e pode operar em modo de manutenção.\\nConsidere as proposições:\\n• p: o sensor A detecta uma anomalia;\\n• q: o sensor B detecta uma anomalia; e\\n• r: o modo de manutenção está ativado.\\nO sistema aciona um alerta quando pelo menos um dos sensores detecta uma anomalia e o modo de manutenção não está ativado, ou quando ambos os sensores detectam uma anomalia.\\nA proposição que representa o acionamento do alerta é",
       options: [
         "[(p∨q)∧¬r]∨(p∧q)",
         "[(p∧q)∧¬r]∨(p∧q)",
