@@ -1652,12 +1652,12 @@ function buildTesseractTsvFromLines(lines, confidence) {
 function buildQuestionOcrLines(numbers) {
   return numbers.flatMap(number => [
     String(number),
-    "Enunciado suficientemente longo para reconhecer esta questão e manter o contexto.",
-    "A) Primeira alternativa suficientemente extensa.",
-    "B) Segunda alternativa suficientemente extensa.",
-    "C) Terceira alternativa suficientemente extensa.",
-    "D) Quarta alternativa suficientemente extensa.",
-    "E) Quinta alternativa suficientemente extensa."
+    "Enunciado da questão " + number + " suficientemente longo para reconhecer esta questão e manter o contexto.",
+    "A) Primeira alternativa da questão " + number + " suficientemente extensa.",
+    "B) Segunda alternativa da questão " + number + " suficientemente extensa.",
+    "C) Terceira alternativa da questão " + number + " suficientemente extensa.",
+    "D) Quarta alternativa da questão " + number + " suficientemente extensa.",
+    "E) Quinta alternativa da questão " + number + " suficientemente extensa."
   ]);
 }
 
