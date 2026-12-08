@@ -473,6 +473,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         webViewHolder.webView = createdWebView
     }
     val webView = requireNotNull(webViewHolder.webView)
+    webView.getSettings().setAllowContentAccess(false)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
@@ -487,7 +488,6 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    view.getSettings().setAllowContentAccess(false)
                     return YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
                         isForMainFrame = request.isForMainFrame,
                         rawUrl = request.url.toString(),
@@ -499,7 +499,6 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     request: WebResourceRequest,
                     error: WebResourceError,
                 ) {
-                    view.getSettings().setAllowContentAccess(false)
                     super.onReceivedError(view, request, error)
                     if (request.isForMainFrame) {
                         playerError =
@@ -512,7 +511,6 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     request: WebResourceRequest,
                     errorResponse: WebResourceResponse,
                 ) {
-                    view.getSettings().setAllowContentAccess(false)
                     super.onReceivedHttpError(view, request, errorResponse)
                     val host = request.url.host.orEmpty()
                     if (
