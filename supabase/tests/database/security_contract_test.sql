@@ -733,6 +733,28 @@ select is(
   5::bigint,
   'admin can read fixture answers'
 );
+select
+  question.id as linked_question_id,
+  question.origin as linked_origin,
+  question.source_document_sha256 as linked_proof_sha256,
+  import_row.source_document_sha256 as import_proof_sha256,
+  question.source_page as linked_page,
+  import_row.source_page as import_page,
+  question.source_question_number as linked_number,
+  import_row.source_question_number as import_number,
+  question.board as linked_board,
+  import_row.board as import_board,
+  question.exam_name as linked_exam,
+  import_row.exam_name as import_exam,
+  question.exam_year as linked_year,
+  import_row.exam_year as import_year,
+  question.source_url as linked_pdf_url,
+  import_row.exam_pdf_url as import_pdf_url,
+  question.published as linked_published,
+  question.review_status as linked_review_status
+from public.study_exam_question_imports import_row
+join public.study_questions question on question.id = import_row.published_question_id
+where import_row.id = (select import_id from er_approval_context);
 select ok(
   (select public.approve_study_exam_question_import(
       import_id, content_json, content_sha256, review_notes
