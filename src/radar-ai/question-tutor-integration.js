@@ -12,7 +12,10 @@ const normalizeTopic = (value) => String(value ?? "Geral").trim();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 /** Converts existing question-bank history into the learner engine's topic-level events. */
-export function toRadarLearningAttempts({ attempts = [], questions = [] } = {}) {
+export function toRadarLearningAttempts({
+  attempts = [],
+  questions = [],
+} = {}) {
   const questionById = new Map(
     questions.map((question) => [String(question.id), question]),
   );
@@ -74,7 +77,8 @@ export function buildRadarLearningInsights({
 } = {}) {
   const learningAttempts = toRadarLearningAttempts({ attempts, questions });
   const engineQuestions = questions.flatMap((question) => {
-    if (!question || !question.id || !Array.isArray(question.options)) return [];
+    if (!question || !question.id || !Array.isArray(question.options))
+      return [];
     const answerIndex = question.options.findIndex(
       (option) => Array.isArray(option) && option[1] === question.answer,
     );
@@ -132,7 +136,13 @@ export function buildRadarLearningInsights({
     learningProfile: engine,
   });
   const dailyGoals = buildDailyAdaptiveGoals({ sessions: studySessions, days });
-  return { ...engine, topicMastery, weeklyStudyProgress, studySessions, dailyGoals };
+  return {
+    ...engine,
+    topicMastery,
+    weeklyStudyProgress,
+    studySessions,
+    dailyGoals,
+  };
 }
 
 /** Selects the next existing question using tutor plan scores and learning-profile priorities. */
@@ -179,4 +189,3 @@ export function selectQuestionWithLearningProfile({
     })[0]?.id ?? null
   );
 }
-  
