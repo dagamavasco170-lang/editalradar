@@ -1079,6 +1079,12 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
             const options = Array.isArray(question.options)
               ? question.options
               : [];
+            const correctionEvidence =
+              question.auto_validation_evidence?.sourceTranscriptionCorrection || null;
+            const originalOcr = correctionEvidence?.originalOcr || null;
+            const originalOcrOptions = Array.isArray(originalOcr?.options)
+              ? originalOcr.options
+              : [];
             return (
               <article className="question-ai-review-item" key={question.id}>
                 <div className="question-ai-review-head">
@@ -1096,6 +1102,60 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
                   <span>{question.topic}</span>
                   <span>{rightsLabel(question.rights_basis)}</span>
                 </div>
+                {correctionEvidence && (
+                  <div
+                    className="official-exam-quality-review warning"
+                    role="status"
+                  >
+                    <strong>
+                      Correção de transcrição com proveniência preservada
+                    </strong>
+                    <p>
+                      PDF SHA-256:{" "}
+                      <code>{String(correctionEvidence.proofSha256 || "não registrado")}</code>
+                      {" "}· página {Number(correctionEvidence.page) || "?"}
+                      {" "}· questão {Number(correctionEvidence.questionNumber) || "?"}
+                    </p>
+                    <p>
+                      Fingerprint da extração original:{" "}
+                      <code>{String(correctionEvidence.originalExtractionFingerprint || "não registrada")}</code>
+                    </p>
+                    <p>
+                      Fingerprint corrigida:{" "}
+                      <code>{String(correctionEvidence.correctedFingerprint || "não registrada")}</code>
+                    </p>
+                    <p>
+                      SHA-256 do OCR original:{" "}
+                      <code>{String(correctionEvidence.originalOcrSha256 || "não registrado")}</code>
+                      {" "}· SHA-256 da transcrição corrigida:{" "}
+                      <code>{String(correctionEvidence.correctedPayloadSha256 || "não registrado")}</code>
+                    </p>
+                    <details>
+                      <summary>Consultar OCR original preservado</summary>
+                      <p><strong>Enunciado extraído pelo OCR:</strong></p>
+                      <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                        {String(originalOcr?.prompt || "Enunciado original não disponível.")}
+                      </pre>
+                      {originalOcrOptions.length > 0 && (
+                        <>
+                          <p><strong>Alternativas extraídas pelo OCR:</strong></p>
+                          <ol>
+                            {originalOcrOptions.map((option, index) => (
+                              <li key={String(option?.id || index)}>
+                                <strong>{String(option?.id || "?").toUpperCase()}:</strong>{" "}
+                                {String(option?.text || "")}
+                              </li>
+                            ))}
+                          </ol>
+                        </>
+                      )}
+                    </details>
+                    <small>
+                      O enunciado e as alternativas editáveis nesta ficha representam a versão corrigida.
+                      Compare ambas as versões com a página original do PDF; esta evidência não substitui a conferência humana.
+                    </small>
+                  </div>
+                )}
                 {question.quality_review && (
                   <div
                     className={
