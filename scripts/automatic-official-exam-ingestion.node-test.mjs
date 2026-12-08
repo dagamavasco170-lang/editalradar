@@ -1311,6 +1311,19 @@ test("manual fidelity attestation allows a flagged item only when hashes match",
     false,
   );
   assert.equal(canAutoPublishOfficialQuestion({ ...review, expectedContentSha256: "f".repeat(64) }), false);
+
+  // Revisions before the remediation migration retain their original fingerprint contract.
+  const legacyHumanReview = {
+    ...review,
+    fingerprint: originalExtractionFingerprint,
+    expectedFingerprint: originalExtractionFingerprint,
+    auto_validation_evidence: {
+      ...review.auto_validation_evidence,
+      originalExtractionFingerprint: undefined
+    }
+  };
+  delete legacyHumanReview.auto_validation_evidence.originalExtractionFingerprint;
+  assert.equal(canAutoPublishOfficialQuestion(legacyHumanReview), true);
 });
 
 
