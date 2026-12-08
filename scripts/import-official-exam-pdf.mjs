@@ -223,7 +223,7 @@ export function countQuestionNumberSequenceAnomalies(questions = []) {
   return anomalies;
 }
 
-function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice", { maxQuestionNumber = null } = {}) {
+export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice", { maxQuestionNumber = null } = {}) {
   const valid = (Array.isArray(candidates) ? candidates : [])
     .filter(candidate => candidate && typeof candidate.text === "string")
     .map(candidate => {
