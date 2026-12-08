@@ -124,6 +124,7 @@ fun NativeStudyVideoLessonsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val preferences =
         remember(context) {
             context.getSharedPreferences(
@@ -284,7 +285,7 @@ fun NativeStudyVideoLessonsScreen(
                         )
                         TextButton(
                             onClick = {
-                                LocalUriHandler.current.openUri(
+                                uriHandler.openUri(
                                     "https://www.youtube.com/watch?v=" + selectedLesson.videoId,
                                 )
                             },
