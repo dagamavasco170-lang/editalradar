@@ -15,6 +15,32 @@ afterEach(() => {
 });
 
 describe("EditalRadar", () => {
+  it("synchronizes the native Compose navigation with the current app route", () => {
+    localStorage.clear();
+    const postMessage = vi.fn();
+    Object.defineProperty(window, "EditalRadarNative", {
+      configurable: true,
+      value: { postMessage }
+    });
+
+    render(<App authClient={null} authConfigured={false} />);
+
+    const appShell = document.querySelector(".app-shell");
+    expect(appShell).toHaveAttribute("data-native-shell", "true");
+    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({
+      page: "concursos",
+      action: "navigation_state"
+    }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Início" }));
+    expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({
+      page: "inicio",
+      action: "navigation_state"
+    }));
+
+    delete window.EditalRadarNative;
+  });
+
   it("migra a preferência de modo escuro gravada pelas versões anteriores", () => {
     localStorage.clear();
     localStorage.setItem("er-theme", "dark");
