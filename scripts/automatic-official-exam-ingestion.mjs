@@ -2921,6 +2921,7 @@ export function applyVerifiedSourceTranscriptionCorrections(questions, { proofSh
       method: "human_verified_against_preserved_official_pdf_page",
       proofSha256: VERIFIED_DATAPREV_PROOF_SHA256,
       page: correction.page,
+      questionNumber: correction.number,
       originalOcrSha256: sha256(JSON.stringify(originalOcr)),
       originalOcr
     };
