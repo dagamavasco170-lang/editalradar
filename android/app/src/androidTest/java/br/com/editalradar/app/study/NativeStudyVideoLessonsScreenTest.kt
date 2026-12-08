@@ -1,7 +1,10 @@
 package br.com.editalradar.app.study
 
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +18,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class NativeStudyVideoLessonsScreenTest {
@@ -153,12 +159,91 @@ class NativeStudyVideoLessonsScreenTest {
         val html = youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste")
 
         assertTrue(html.contains("https://www.youtube.com/iframe_api"))
-        assertTrue(html.contains("onError: event => showPlayerError(event.data)"))
+        assertTrue(html.contains("Carregando vídeo..."))
+        assertTrue(html.contains("onReady: event =>"))
+        assertTrue(html.contains("window.__editalRadarYouTube.playerReady = true; hidePlayerStatus();"))
+        assertTrue(html.contains("showPlayerError(event.data)"))
         assertTrue(html.contains("O canal não permite a reprodução deste vídeo incorporado."))
         assertTrue(html.contains("O YouTube não recebeu a identificação necessária do aplicativo."))
+        assertTrue(html.contains("O player não respondeu dentro do prazo."))
+        assertTrue(html.contains("Tentar novamente"))
+        assertTrue(html.contains("window.location.reload()"))
         assertTrue(
             html.contains("referrerpolicy=" + '"' + "strict-origin-when-cross-origin" + '"'),
         )
         assertTrue(youtubeEmbedHtml("invalid", "Aula inválida").isEmpty())
+    }
+
+    @Test
+    fun generatedYouTubeEmbedShowsTimeoutWhenPlayerNeverBecomesReady() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val pageLoaded = CountDownLatch(1)
+        val resultReady = CountDownLatch(1)
+        val result = AtomicReference<String?>()
+        var webView: WebView? = null
+
+        instrumentation.runOnMainSync {
+            val createdWebView = WebView(context)
+            configureYouTubeWebViewSettings(createdWebView)
+            createdWebView.settings.blockNetworkLoads = true
+            createdWebView.webViewClient =
+                object : WebViewClient() {
+                    override fun onPageFinished(
+                        view: WebView,
+                        url: String,
+                    ) {
+                        pageLoaded.countDown()
+                    }
+                }
+            webView = createdWebView
+            createdWebView.loadDataWithBaseURL(
+                "https://dagamavasco170-lang.github.io/editalradar/",
+                youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste", playerReadyTimeoutMs = 150),
+                "text/html",
+                "UTF-8",
+                null,
+            )
+        }
+
+        try {
+            assertTrue(
+                "A página local do player não terminou de carregar.",
+                pageLoaded.await(5, TimeUnit.SECONDS),
+            )
+            instrumentation.runOnMainSync {
+                Handler(Looper.getMainLooper()).postDelayed(
+                    {
+                        webView?.evaluateJavascript(
+                            "document.getElementById('player-error').style.display + '|' + " +
+                                "document.getElementById('player-error-message').textContent",
+                        ) { value ->
+                            result.set(value)
+                            resultReady.countDown()
+                        }
+                    },
+                    500,
+                )
+            }
+
+            assertTrue(
+                "O estado do player não foi retornado pelo WebView.",
+                resultReady.await(5, TimeUnit.SECONDS),
+            )
+            val playerState = result.get().orEmpty()
+            assertTrue(
+                "A tela de erro não foi exibida após o timeout: $playerState",
+                playerState.contains("flex"),
+            )
+            assertTrue(
+                "A mensagem de timeout não foi apresentada: $playerState",
+                playerState.contains("O player não respondeu"),
+            )
+        } finally {
+            instrumentation.runOnMainSync {
+                webView?.stopLoading()
+                webView?.destroy()
+            }
+        }
     }
 }
