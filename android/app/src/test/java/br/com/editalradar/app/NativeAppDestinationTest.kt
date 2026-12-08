@@ -12,8 +12,9 @@ class NativeAppDestinationTest {
         assertEquals(NativeAppDestination.STUDY, NativeAppDestination.fromPage("estudos"))
         assertEquals(NativeAppDestination.FAVORITES, NativeAppDestination.fromPage("favoritos"))
         assertEquals(NativeAppDestination.COMPARE, NativeAppDestination.fromPage("comparar"))
-        assertEquals(NativeAppDestination.ALERTS, NativeAppDestination.fromPage("avisos"))
-        assertEquals(NativeAppDestination.CONTESTS, NativeAppDestination.fromPage("unknown"))
+        assertEquals(null, NativeAppDestination.fromPage("avisos"))
+        assertEquals(null, NativeAppDestination.fromPage("admin"))
+        assertEquals(null, NativeAppDestination.fromPage("unknown"))
     }
 
     @Test
