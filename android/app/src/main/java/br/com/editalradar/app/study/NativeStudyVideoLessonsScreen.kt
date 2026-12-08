@@ -486,17 +486,20 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
                     request: WebResourceRequest,
-                ): Boolean =
-                    YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
+                ): Boolean {
+                    view.getSettings().setAllowContentAccess(false)
+                    return YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
                         isForMainFrame = request.isForMainFrame,
                         rawUrl = request.url.toString(),
                     )
+                }
 
                 override fun onReceivedError(
                     view: WebView,
                     request: WebResourceRequest,
                     error: WebResourceError,
                 ) {
+                    view.getSettings().setAllowContentAccess(false)
                     super.onReceivedError(view, request, error)
                     if (request.isForMainFrame) {
                         playerError =
@@ -509,6 +512,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     request: WebResourceRequest,
                     errorResponse: WebResourceResponse,
                 ) {
+                    view.getSettings().setAllowContentAccess(false)
                     super.onReceivedHttpError(view, request, errorResponse)
                     val host = request.url.host.orEmpty()
                     if (
