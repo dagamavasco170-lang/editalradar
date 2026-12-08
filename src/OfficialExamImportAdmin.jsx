@@ -1080,8 +1080,8 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
               ? question.options
               : [];
             const correctionEvidence =
-              question.auto_validation_evidence?.sourceTranscriptionCorrection ||
-              null;
+              question.auto_validation_evidence
+                ?.sourceTranscriptionCorrection || null;
             const originalOcr = correctionEvidence?.originalOcr || null;
             const originalOcrOptions = Array.isArray(originalOcr?.options)
               ? originalOcr.options
@@ -1117,9 +1117,9 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
                         {String(
                           correctionEvidence.proofSha256 || "não registrado",
                         )}
-                      </code>
-                      {" "}· página {Number(correctionEvidence.page) || "?"}
-                      {" "}· questão {Number(correctionEvidence.questionNumber) || "?"}
+                      </code>{" "}
+                      · página {Number(correctionEvidence.page) || "?"} ·
+                      questão {Number(correctionEvidence.questionNumber) || "?"}
                     </p>
                     <p>
                       Fingerprint da extração original:{" "}
@@ -1146,8 +1146,8 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
                           correctionEvidence.originalOcrSha256 ||
                             "não registrado",
                         )}
-                      </code>
-                      {" "}· SHA-256 da transcrição corrigida:{" "}
+                      </code>{" "}
+                      · SHA-256 da transcrição corrigida:{" "}
                       <code>
                         {String(
                           correctionEvidence.correctedPayloadSha256 ||
