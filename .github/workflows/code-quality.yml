@@ -60,7 +60,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cp scripts/import-official-exam-pdf.mjs /tmp/ocr-parser-before.mjs
           npx --yes prettier@3.5.3 --write scripts/import-official-exam-pdf.mjs
+          diff -u /tmp/ocr-parser-before.mjs scripts/import-official-exam-pdf.mjs > /tmp/ocr-parser-prettier.patch || true
           echo "BEGIN_FORMATTED_OCR_PARSER"
           cat scripts/import-official-exam-pdf.mjs
           echo "END_FORMATTED_OCR_PARSER"
@@ -70,6 +72,13 @@ jobs:
         with:
           name: formatted-ocr-parser
           path: scripts/import-official-exam-pdf.mjs
+          retention-days: 1
+
+      - name: Upload Prettier diff for OCR parser
+        uses: actions/upload-artifact@v7
+        with:
+          name: ocr-parser-prettier-diff
+          path: /tmp/ocr-parser-prettier.patch
           retention-days: 1
 
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
