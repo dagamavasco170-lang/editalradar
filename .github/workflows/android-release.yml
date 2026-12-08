@@ -70,9 +70,10 @@ jobs:
           git fetch origin main --no-tags
           main_sha="$(git rev-parse refs/remotes/origin/main)"
           eligible=false
-          target_sha="$GITHUB_SHA"
+          target_sha=""
 
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            target_sha="$GITHUB_SHA"
             eligible=true
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
             target_sha="$main_sha"
@@ -80,6 +81,7 @@ jobs:
               eligible=true
             fi
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_SHA" = "$main_sha" ]; then
+            target_sha="$main_sha"
             eligible=true
           fi
 
@@ -454,7 +456,7 @@ jobs:
   android-smoke:
     name: Install and upgrade on Android 10 emulator
     needs: [android-build, freshness]
-    if: needs.freshness.outputs.eligible == 'true'
+    if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
