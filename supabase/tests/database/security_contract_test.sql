@@ -483,6 +483,20 @@ select id,'A','Fixture answer explanation'
 from public.study_questions
 where exam_name like 'ER SECURITY TEST%';
 
+insert into auth.users (
+  id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values (
+  '22222222-2222-2222-2222-222222222222'::uuid,
+  'authenticated',
+  'authenticated',
+  'editalradar-approval-test-admin@example.invalid',
+  '{"role":"admin"}'::jsonb,
+  '{}'::jsonb,
+  now(),
+  now()
+)
+on conflict (id) do nothing;
+
 insert into public.study_exam_question_imports (
   board, exam_name, exam_year, discipline, topic, difficulty,
   question_format, role_name, source_url, exam_pdf_url,
