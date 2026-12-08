@@ -85,8 +85,10 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && Boolean(review.fingerprint)
     && (
       review.reviewed_by
-        ? (evidence.originalExtractionFingerprint || review.fingerprint) === review.expectedFingerprint
-          && review.fingerprint === review.expectedCorrectedFingerprint
+        ? evidence.originalExtractionFingerprint
+          ? evidence.originalExtractionFingerprint === review.expectedFingerprint
+            && review.fingerprint === review.expectedCorrectedFingerprint
+          : review.fingerprint === review.expectedFingerprint
         : review.fingerprint === review.expectedFingerprint
     )
     && actualContentSha256 === review.expectedContentSha256;
