@@ -83,7 +83,14 @@ export function canAutoPublishOfficialQuestion(review = {}) {
     && Boolean(review.source_document_sha256)
     && review.source_document_sha256 === review.expectedSourceDocumentSha256
     && Boolean(review.fingerprint)
-    && review.fingerprint === review.expectedFingerprint
+    && (
+      review.reviewed_by
+        ? evidence.originalExtractionFingerprint
+          ? evidence.originalExtractionFingerprint === review.expectedFingerprint
+            && review.fingerprint === review.expectedCorrectedFingerprint
+          : review.fingerprint === review.expectedFingerprint
+        : review.fingerprint === review.expectedFingerprint
+    )
     && actualContentSha256 === review.expectedContentSha256;
   const requiredChecks = ["completePrompt", "optionsValid", "answerKeyMatches", "parserTextOnly", "textSpacingValid", "noVisualDependency"];
   const machineApproved = common
@@ -125,9 +132,60 @@ export function canAutoPublishOfficialQuestion(review = {}) {
   return Boolean(machineApproved || humanApproved);
 }
 
-// Preserve a manually corrected transcription only while its attestation still
-// hashes the exact reviewed text and every source/rights identity field is stable.
-export function mergeImportWithHumanFidelityReview(existing, row) {
+// Keep the SQL remediation fingerprint contract consistent with the ingestion worker.
+export function fingerprintOfficialQuestion(prompt, options = []) {
+  const optionText = (Array.isArray(options) ? options : []).map(option =>
+    String(option?.id ?? "") + " " + String(option?.text ?? "")
+  ).join(" ");
+  const normalized = (String(prompt ?? "") + " " + optionText)
+    .normalize("NFKC")
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return sha256(normalized);
+}
+
+// An existing link is retained only after the service-role lookup proves the
+// catalog row still represents the same official document and question position.
+export function validatePublishedQuestionLink(existing, row, question) {
+  if (existing?.published_question_id == null) return null;
+  const matches = Boolean(
+    question
+    && String(question.id) === String(existing.published_question_id)
+    && question.origin === "exam_import"
+    && String(existing.source_document_sha256) === String(row?.source_document_sha256)
+    && Number(existing.source_page) === Number(row?.source_page)
+    && Number(existing.source_question_number) === Number(row?.source_question_number)
+    && String(question.source_document_sha256) === String(row?.source_document_sha256)
+    && Number(question.source_page) === Number(row?.source_page)
+    && Number(question.source_question_number) === Number(row?.source_question_number)
+    && String(question.board) === String(row?.board)
+    && String(question.exam_name) === String(row?.exam_name)
+    && Number(question.exam_year) === Number(row?.exam_year)
+  );
+  if (!matches) {
+    throw new Error(
+      "O vínculo published_question_id não corresponde à identidade documental da importação; o reprocessamento foi interrompido sem limpar o vínculo."
+    );
+  }
+  return question.id;
+}
+
+// Preserve human corrections only when the approved payload and its original
+// extraction fingerprint still match the same immutable source.
+export function mergeImportWithHumanFidelityReview(
+  existing,
+  row,
+  { validatedPublishedQuestionId = null } = {}
+) {
+  if (
+    existing?.published_question_id != null
+    && String(validatedPublishedQuestionId) !== String(existing.published_question_id)
+  ) {
+    throw new Error("O vínculo da questão precisa ser validado antes da reconciliação do manifesto.");
+  }
   const contentSha256 = sha256(JSON.stringify({
     prompt: String(existing?.prompt ?? ""),
     options: Array.isArray(existing?.options) ? existing.options.map(option => ({
@@ -141,13 +199,18 @@ export function mergeImportWithHumanFidelityReview(existing, row) {
   const notes = String(existing?.review_notes || "");
   const marker = notes.match(/\[FIDELITY_SHA256:([0-9a-f]{64})\]/i);
   const descriptiveNotes = notes.replace(/\n?\[FIDELITY_SHA256:[0-9a-f]{64}\]/i, "").trim();
+  const originalExtractionFingerprint = String(
+    existing?.auto_validation_evidence?.originalExtractionFingerprint || existing?.fingerprint || ""
+  );
   const preserveReview = Boolean(
     existing && row
     && marker && marker[1].toLowerCase() === contentSha256
     && descriptiveNotes.length >= 80
     && existing.reviewed_by && existing.reviewed_at
+    && originalExtractionFingerprint === String(row.fingerprint || "")
     && existing.source_document_sha256 === row.source_document_sha256
-    && existing.fingerprint === row.fingerprint
+    && Number(existing.source_page) === Number(row.source_page)
+    && Number(existing.source_question_number) === Number(row.source_question_number)
     && existing.gabarito_source_url === row.gabarito_source_url
     && existing.gabarito_document_sha256 === row.gabarito_document_sha256
     && existing.source_url === row.source_url
@@ -166,10 +229,19 @@ export function mergeImportWithHumanFidelityReview(existing, row) {
     && existing.rights_holder === row.rights_holder
     && existing.source_license === row.source_license
   );
+  const preservedEvidence = preserveReview
+    ? {
+      ...(row.auto_validation_evidence || {}),
+      ...(existing.auto_validation_evidence || {}),
+      originalExtractionFingerprint
+    }
+    : row.auto_validation_evidence;
 
   return {
     ...row,
-    published_question_id: null,
+    published_question_id: validatedPublishedQuestionId,
+    fingerprint: preserveReview ? existing.fingerprint : row.fingerprint,
+    auto_validation_evidence: preservedEvidence,
     prompt: preserveReview ? existing.prompt : row.prompt,
     options: preserveReview ? existing.options : row.options,
     reviewed_by: preserveReview ? existing.reviewed_by : null,
@@ -180,6 +252,21 @@ export function mergeImportWithHumanFidelityReview(existing, row) {
   };
 }
 
+async function loadValidatedPublishedQuestionId(existing, row) {
+  if (existing?.published_question_id == null) return null;
+  const query = new URLSearchParams({
+    select: "id,origin,source_document_sha256,source_page,source_question_number,board,exam_name,exam_year",
+    id: "eq." + String(existing.published_question_id),
+    limit: "2"
+  });
+  const questions = await supabaseRest("study_questions?" + query.toString());
+  if (!Array.isArray(questions) || questions.length !== 1) {
+    throw new Error(
+      "A questão vinculada à importação não existe ou não é única; o reprocessamento foi interrompido."
+    );
+  }
+  return validatePublishedQuestionLink(existing, row, questions[0]);
+}
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 export function normalizeSupabaseProjectUrl(value) {
   let url;
@@ -2425,7 +2512,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
 async function upsertImportAtSourcePosition(row, { replacePublished = false } = {}) {
   const sourceLookup = new URLSearchParams({
-    select: "id,status,rights_review_status,published_question_id,source_document_sha256,fingerprint,source_url,exam_pdf_url,board,exam_name,exam_year,discipline,role_name,question_format,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,gabarito_source_url,gabarito_document_sha256,reviewed_by,reviewed_at,review_notes",
+    select: "id,status,rights_review_status,published_question_id,source_document_sha256,source_page,source_question_number,fingerprint,auto_validation_evidence,source_url,exam_pdf_url,board,exam_name,exam_year,discipline,role_name,question_format,rights_basis,official_release_verified,license_proof_url,source_terms_url,source_restrictions,rights_holder,source_license,gabarito_source_url,gabarito_document_sha256,reviewed_by,reviewed_at,review_notes",
     source_document_sha256: "eq." + row.source_document_sha256,
     source_page: "eq." + Number(row.source_page),
     source_question_number: "eq." + Number(row.source_question_number),
@@ -2438,7 +2525,10 @@ async function upsertImportAtSourcePosition(row, { replacePublished = false } = 
     const existing = existingRows[0];
     if (existing.status === "rejected" || existing.rights_review_status === "restricted") return null;
     if (existing.status !== "pending" && !replacePublished) return null;
-    const updatedRow = mergeImportWithHumanFidelityReview(existing, row);
+    const validatedPublishedQuestionId = await loadValidatedPublishedQuestionId(existing, row);
+    const updatedRow = mergeImportWithHumanFidelityReview(existing, row, {
+      validatedPublishedQuestionId
+    });
     const updated = await supabaseRest(
       "study_exam_question_imports?id=eq." + encodeURIComponent(existing.id),
       {
@@ -2543,6 +2633,7 @@ async function stageAndPublish(record, item, proof, answerKeyFile, runId, imageP
     ...review,
     expectedSourceDocumentSha256: item.evidence.proofSha256,
     expectedFingerprint: item.question.fingerprint,
+    expectedCorrectedFingerprint: fingerprintOfficialQuestion(review.prompt, review.options),
     expectedContentSha256,
     expectedParserContentSha256,
     expectedAnswerKeyUrl: answerKeyFile.url,
