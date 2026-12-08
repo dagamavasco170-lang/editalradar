@@ -44,15 +44,62 @@ permissions:
 
 concurrency:
   group: editalradar-android-release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push supersedes an older build; workflow_dispatch remains queued.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
+  freshness:
+    name: Verify Android release source is current
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      eligible: ${{ steps.source.outputs.eligible }}
+      target_sha: ${{ steps.source.outputs.target_sha }}
+    steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve the release source against current main
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main --no-tags
+          main_sha="$(git rev-parse refs/remotes/origin/main)"
+          eligible=false
+          target_sha="$GITHUB_SHA"
+
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            eligible=true
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            target_sha="$main_sha"
+            if git merge-base --is-ancestor "$GITHUB_SHA" "$main_sha"; then
+              eligible=true
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_SHA" = "$main_sha" ]; then
+            eligible=true
+          fi
+
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
+          echo "Event SHA: $GITHUB_SHA"
+          echo "Current main SHA: $main_sha"
+          echo "Build target SHA: $target_sha"
+          echo "Release source eligible: $eligible"
+          if [ "$eligible" != "true" ]; then
+            echo "::warning::Execução obsoleta ou fora da main; build e publicação Android serão ignorados."
+          fi
+
   code-quality:
     name: Verificações de formatação e qualidade estática
     uses: ./.github/workflows/code-quality.yml
 
   android-build:
-    needs: code-quality
+    needs: [code-quality, freshness]
+    if: needs.freshness.outputs.eligible == 'true'
     name: Build Android app
     permissions:
       contents: read
@@ -64,9 +111,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - name: Checkout repository
+      - name: Checkout current release source
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.freshness.outputs.target_sha }}
           fetch-depth: 0
 
       - name: Detect unreleased Android changes since last release tag
@@ -405,7 +453,8 @@ jobs:
 
   android-smoke:
     name: Install and upgrade on Android 10 emulator
-    needs: android-build
+    needs: [android-build, freshness]
+    if: needs.freshness.outputs.eligible == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -467,13 +516,36 @@ jobs:
 
   publish-release:
     name: Publish signed Android release
-    needs: [android-build, android-smoke]
-    if: github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-build.outputs.release_required == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
+    needs: [freshness, android-build, android-smoke]
+    if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-build.outputs.release_required == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - name: Recheck main immediately before publishing
+        uses: actions/github-script@v8
+        env:
+          TARGET_SHA: ${{ needs.freshness.outputs.target_sha }}
+        with:
+          script: |
+            const targetSha = String(process.env.TARGET_SHA || "").trim();
+            if (!targetSha) throw new Error("SHA de origem da release ausente.");
+            const branch = await github.rest.repos.getBranch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              branch: "main"
+            });
+            const currentMainSha = branch.data.commit.sha;
+            if (currentMainSha !== targetSha) {
+              throw new Error(
+                "Publicação bloqueada: main avançou durante o build. " +
+                "Build: " + targetSha + "; main atual: " + currentMainSha + ". " +
+                "Uma nova execução deve compilar o estado mais recente."
+              );
+            }
+            core.info("Origem confirmada: o artefato corresponde ao HEAD atual da main.");
+
       - name: Skip already published version
         id: tag_check
         uses: actions/github-script@v8
@@ -570,7 +642,7 @@ jobs:
           token: ${{ github.token }}
           tag_name: android-v${{ needs.android-build.outputs.version_name }}
           name: EditalRadar Android v${{ needs.android-build.outputs.version_name }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ needs.freshness.outputs.target_sha }}
           body_path: android-release-notes.md
           files: release-assets/*
           overwrite_files: true
