@@ -36,12 +36,28 @@ jobs:
           node-version: 22
       - name: Resolver dependências e gerar lockfile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Preservar a ordem canônica das dependências raiz
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const packageJson = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const lockfile = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const root = lockfile.packages?.[""];
+          if (!root) throw new Error("package-lock.json sem packages[\"\"]");
+          for (const key of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+            if (packageJson[key]) root[key] = packageJson[key];
+            else delete root[key];
+          }
+          fs.writeFileSync("package-lock.json", JSON.stringify(lockfile, null, 2) + "\n");
+          NODE
       - name: Validar árvore de dependências, testes e build
         run: |
           npm ci --no-audit --no-fund
           npm test
           npm run build
       - name: Abrir PR para atualização do lockfile
+        id: create_pr
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -55,3 +71,6 @@ jobs:
             Revise as alterações antes de integrar.
           labels: dependencies, automated
           add-paths: package-lock.json
+      - name: Avisar se o GitHub bloquear a criação automática da PR
+        if: steps.create_pr.outcome == 'failure'
+        run: echo "::warning::A branch foi atualizada, mas a configuração do repositório não permite ao GitHub Actions abrir PRs. A revisão deve ser aberta manualmente."
