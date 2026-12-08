@@ -1,6 +1,7 @@
 package br.com.editalradar.app.study
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -12,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -479,6 +481,10 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
+    val loggedYouTubeHosts =
+        remember(lesson.videoId) {
+            ConcurrentHashMap.newKeySet<String>()
+        }
     val webView =
         remember(lesson.videoId, lesson.title) {
             val createdWebView = WebView(context)
@@ -493,6 +499,33 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
             object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val host = request.url.host.orEmpty().lowercase()
+                    if (
+                        (
+                            host.endsWith("youtube.com") ||
+                                host.endsWith("youtube-nocookie.com") ||
+                                host.endsWith("googlevideo.com") ||
+                                host.endsWith("ytimg.com")
+                        ) && loggedYouTubeHosts.add(host)
+                    ) {
+                        val referer =
+                            request.requestHeaders.entries
+                                .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                                ?.value
+                        val refererHost = referer?.let { Uri.parse(it).host } ?: "missing"
+                        Log.d(
+                            YOUTUBE_WEBVIEW_LOG_TAG,
+                            "YouTube resource request: host=$host method=${request.method} " +
+                                "refererHost=$refererHost",
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
                 // The allowlist remains strict for the main frame; nested YouTube player
                 // frames must be allowed to reach the provider's playback hosts.
                 // YouTubeEmbedNavigationPolicy.allowsFrameNavigation validates the embed URL.
@@ -660,6 +693,10 @@ internal fun youtubeEmbedHtml(
         appendLine("      allowfullscreen>")
         appendLine("    </iframe>")
         appendLine("    <script>")
+        appendLine(
+            "      window.__editalRadarYouTube = { apiLoaded: false, playerReady: false, " +
+                "errorCode: null, playerState: null };",
+        )
         appendLine("      const statusBox = document.getElementById('player-status');")
         appendLine("      const errorBox = document.getElementById('player-error');")
         appendLine("      const errorMessage = document.getElementById('player-error-message');")
@@ -698,9 +735,12 @@ internal fun youtubeEmbedHtml(
             "      playerReadyTimer = window.setTimeout(() => showPlayerError('timeout'), $playerReadyTimeoutMs);",
         )
         appendLine("      function onYouTubeIframeAPIReady() {")
+        appendLine("        window.__editalRadarYouTube.apiLoaded = true;")
         appendLine(
             "        new YT.Player('youtube-player', { events: " +
-                "{ onReady: hidePlayerStatus, onError: event => showPlayerError(event.data) } });",
+                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; hidePlayerStatus(); }, " +
+                "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
+                "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; } } });",
         )
         appendLine("      }")
         appendLine("      const api = document.createElement('script');")
