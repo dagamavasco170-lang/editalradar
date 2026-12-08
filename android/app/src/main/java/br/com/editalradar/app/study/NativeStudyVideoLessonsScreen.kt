@@ -1,5 +1,6 @@
 package br.com.editalradar.app.study
 
+import br.com.editalradar.app.SecureWebViewFactory
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.CookieManager
