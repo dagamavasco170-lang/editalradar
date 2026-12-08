@@ -1681,7 +1681,11 @@ test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento"
   assert.equal(result.pages[0].ocrInitialConfidence, 84);
   assert.equal(result.pages[0].ocrConfidence, 95);
   assert.equal(result.pages[0].ocrFailed, false);
-  assert.equal(result.pages[0].ocrFallbackAttempted, true);
+  assert.equal(
+    result.pages[0].ocrFallbackAttempted,
+    true,
+    JSON.stringify(result.pages[0])
+  );
   assert.equal(result.pages[0].ocrPreprocessed, true);
   assert.equal(result.pages[0].ocrRecovered, true);
   assert.equal(result.pages[0].ocrDpi, 360);
