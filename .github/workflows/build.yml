@@ -442,10 +442,10 @@ jobs:
           from pathlib import Path
           path = Path('.github/workflows/build.yml')
           content = path.read_text()
-          marker = '\\n  format-admin-component:\\n'
+          marker = '\n  format-admin-component:\n'
           if marker not in content:
               raise SystemExit('Temporary formatter job is missing.')
-          path.write_text(content.split(marker, 1)[0].rstrip() + '\\n')
+          path.write_text(content.split(marker, 1)[0].rstrip() + '\n')
           PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
