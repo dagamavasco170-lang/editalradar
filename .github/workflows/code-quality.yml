@@ -65,6 +65,13 @@ jobs:
           cat src/radar-ai/question-tutor-integration.test.js
           echo "END_FORMATTED_TEST_FILE"
 
+      - name: Upload formatted regression test
+        uses: actions/upload-artifact@v7
+        with:
+          name: formatted-study-regression-test
+          path: src/radar-ai/question-tutor-integration.test.js
+          retention-days: 1
+
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
         shell: bash
         run: |
