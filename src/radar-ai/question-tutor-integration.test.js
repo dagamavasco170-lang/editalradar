@@ -247,9 +247,9 @@ describe("Radar AI question/tutor integration", () => {
         engine.studySessions.reduce((sum, session) => sum + session.minutes, 0),
       ).toBe(120);
       expect(engine.dailyGoals).toHaveLength(2);
-      expect(engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0)).toBe(
-        120,
-      );
+      expect(
+        engine.dailyGoals.reduce((sum, goal) => sum + goal.minutes, 0),
+      ).toBe(120);
     },
   );
 });
