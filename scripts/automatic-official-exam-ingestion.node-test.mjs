@@ -11,6 +11,7 @@ import {
   deriveIngestionRunId,
   recordQuestionDisposition,
   applyVerifiedSourceTranscriptionCorrections,
+  buildVerifiedSourceTranscriptionCorrectionEvidence,
   VERIFIED_DATAPREV_PROOF_SHA256,
   mergeImportWithHumanFidelityReview,
   fingerprintOfficialQuestion,
@@ -57,9 +58,11 @@ import {
 
 
 test("aplica correções literais somente ao PDF DATAPREV com hash e posição de origem verificados", () => {
+  const originalFingerprint28 = "a".repeat(64);
+  const originalFingerprint35 = "b".repeat(64);
   const questions = [
-    { source_question_number: 28, source_page: 6, prompt: "OCR", options: [{id:"a",text:"OCR"}], extraction_flags:["possible_logical_symbol_corruption","suspicious_word_spacing"], ocr_used:true },
-    { source_question_number: 35, source_page: 8, prompt: "OCR", options: [], extraction_flags:[], ocr_used:true }
+    { source_question_number: 28, source_page: 6, prompt: "OCR", options: [{id:"a",text:"OCR"}], fingerprint: originalFingerprint28, extraction_flags:["possible_logical_symbol_corruption","suspicious_word_spacing"], ocr_used:true },
+    { source_question_number: 35, source_page: 8, prompt: "OCR", options: [], fingerprint: originalFingerprint35, extraction_flags:[], ocr_used:true }
   ];
   assert.deepEqual(applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: "0".repeat(64) }), []);
   const applied = applyVerifiedSourceTranscriptionCorrections(questions, { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
@@ -71,6 +74,33 @@ test("aplica correções literais somente ao PDF DATAPREV com hash e posição d
   assert.equal(questions[0].source_transcription_correction.proofSha256, VERIFIED_DATAPREV_PROOF_SHA256);
   assert.equal(questions[0].source_transcription_correction.originalOcr.prompt, "OCR");
   assert.match(questions[0].source_transcription_correction.originalOcrSha256, /^[0-9a-f]{64}$/);
+  assert.equal(questions[0].fingerprint, originalFingerprint28);
+  assert.equal(buildVerifiedSourceTranscriptionCorrectionEvidence(questions[1], { proofSha256: "0".repeat(64) }), null);
+  const evidence = buildVerifiedSourceTranscriptionCorrectionEvidence(questions[0], { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 });
+  assert.equal(evidence.method, "human_verified_against_preserved_official_pdf_page");
+  assert.equal(evidence.proofSha256, VERIFIED_DATAPREV_PROOF_SHA256);
+  assert.equal(evidence.page, 6);
+  assert.equal(evidence.questionNumber, 28);
+  assert.equal(evidence.originalExtractionFingerprint, originalFingerprint28);
+  assert.equal(evidence.correctedFingerprint, fingerprintOfficialQuestion(questions[0].prompt, questions[0].options));
+  assert.equal(evidence.originalOcr.prompt, "OCR");
+  assert.match(evidence.originalOcrSha256, /^[0-9a-f]{64}$/);
+  assert.match(evidence.correctedPayloadSha256, /^[0-9a-f]{64}$/);
+  assert.throws(
+    () => buildVerifiedSourceTranscriptionCorrectionEvidence(questions[0], { proofSha256: "0".repeat(64) }),
+    /proveniência verificável/
+  );
+  const tampered = {
+    ...questions[0],
+    source_transcription_correction: {
+      ...questions[0].source_transcription_correction,
+      originalOcr: { prompt: "conteúdo alterado", options: [] }
+    }
+  };
+  assert.throws(
+    () => buildVerifiedSourceTranscriptionCorrectionEvidence(tampered, { proofSha256: VERIFIED_DATAPREV_PROOF_SHA256 }),
+    /proveniência verificável/
+  );
 });
 
 test("separa questões anuladas ou sem gabarito dos motivos de quarentena", () => {
