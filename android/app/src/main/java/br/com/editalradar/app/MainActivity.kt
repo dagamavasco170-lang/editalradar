@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var nativeStudyComposeView: ComposeView
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
+    private val nativeSelectedRoute = mutableStateOf("inicio")
     private val nativeStudyVideoLessonsVisible = mutableStateOf(false)
     private val nativeStudyVideoLessonsUserId = mutableStateOf<String?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
@@ -241,6 +242,12 @@ class MainActivity : ComponentActivity() {
                         factory = { contentRoot },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
+                    if (nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
+                        NativeAppNavigationBar(
+                            selectedRoute = nativeSelectedRoute.value,
+                            onDestinationSelected = ::navigateNativeDestination
+                        )
+                    }
                 }
             }
         }
@@ -1025,6 +1032,12 @@ class MainActivity : ComponentActivity() {
                 val userId = (message.opt("userId") as? String)?.take(128)?.takeIf { it.isNotBlank() }
                 showNativeStudyVideoLessons(userId)
             }
+            "navigation_state" -> {
+                val page = message.optString("page")
+                if (page.isNotBlank()) {
+                    nativeSelectedRoute.value = NativeAppDestination.fromPage(page).route
+                }
+            }
             "study_response" -> handleStudyBridgeResponse(message)
         }
     }
@@ -1080,6 +1093,12 @@ class MainActivity : ComponentActivity() {
         val callback = pendingStudyBridgeCallbacks.remove(requestId) ?: return
         pendingStudyBridgeTimeouts.remove(requestId)?.let(studyBridgeHandler::removeCallbacks)
         callback(message)
+    }
+
+    private fun navigateNativeDestination(destination: NativeAppDestination) {
+        if (!isTrustedWebPageReady()) return
+        val targetHash = org.json.JSONObject.quote("#${destination.route}")
+        postToTrustedWebPage("window.location.hash = $targetHash;")
     }
 
     private fun showNativeStudyQuestion(questionId: Long) {
