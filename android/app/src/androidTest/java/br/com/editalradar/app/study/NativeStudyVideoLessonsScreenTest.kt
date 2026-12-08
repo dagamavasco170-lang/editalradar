@@ -160,7 +160,8 @@ class NativeStudyVideoLessonsScreenTest {
 
         assertTrue(html.contains("https://www.youtube.com/iframe_api"))
         assertTrue(html.contains("Carregando vídeo..."))
-        assertTrue(html.contains("onReady: hidePlayerStatus"))
+        assertTrue(html.contains("onReady: event =>"))
+        assertTrue(html.contains("window.__editalRadarYouTube.playerReady = true; hidePlayerStatus();"))
         assertTrue(html.contains("showPlayerError(event.data)"))
         assertTrue(html.contains("O canal não permite a reprodução deste vídeo incorporado."))
         assertTrue(html.contains("O YouTube não recebeu a identificação necessária do aplicativo."))
