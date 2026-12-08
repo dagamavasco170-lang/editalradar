@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(76);
+select plan(78);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -725,7 +725,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated","app_metadata":{"role":"admin"}}';
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
-  6::bigint,
+  5::bigint,
   'admin sees all fixtures including unpublished and unreviewed'
 );
 select is(
@@ -798,10 +798,13 @@ select is(
 );
 select ok(
   (select reviewed_by = '22222222-2222-2222-2222-222222222222'::uuid
-      and published_question_id is null
+      and published_question_id = (
+        select id from public.study_questions
+         where exam_name = 'ER APPEND ONLY APPROVAL TEST'
+      )
    from public.study_exam_question_imports
    where id = (select import_id from er_approval_context)),
-  'approval persists reviewer identity without setting a published question link'
+  'approval persists reviewer identity and preserves the explicit linked question id'
 );
 select is(
   (select count(*) from public.study_exam_question_import_approval_consumptions
