@@ -503,15 +503,16 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     view: WebView,
                     request: WebResourceRequest,
                 ): WebResourceResponse? {
-                    val host = request.url.host.orEmpty().lowercase()
-                    if (
-                        (
-                            host.endsWith("youtube.com") ||
-                                host.endsWith("youtube-nocookie.com") ||
-                                host.endsWith("googlevideo.com") ||
-                                host.endsWith("ytimg.com")
-                        ) && loggedYouTubeHosts.add(host)
-                    ) {
+                    val host =
+                        request.url.host
+                            .orEmpty()
+                            .lowercase()
+                    val isYouTubeResource =
+                        host.endsWith("youtube.com") ||
+                            host.endsWith("youtube-nocookie.com") ||
+                            host.endsWith("googlevideo.com") ||
+                            host.endsWith("ytimg.com")
+                    if (isYouTubeResource && loggedYouTubeHosts.add(host)) {
                         val referer =
                             request.requestHeaders.entries
                                 .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
