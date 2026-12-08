@@ -1635,6 +1635,32 @@ function buildTesseractTsv(confidence, wordCount = 24) {
   return [header, ...rows].join("\n");
 }
 
+function buildTesseractTsvFromLines(lines, confidence) {
+  const header = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+  const rows = [];
+  lines.forEach((line, lineIndex) => {
+    String(line).split(/\s+/).filter(Boolean).forEach((word, wordIndex) => {
+      rows.push([
+        "5", "1", "1", "1", String(lineIndex + 1), String(wordIndex + 1),
+        String(wordIndex * 55), String(lineIndex * 24), "42", "16", String(confidence), word
+      ].join("\t"));
+    });
+  });
+  return [header, ...rows].join("\n");
+}
+
+function buildQuestionOcrLines(numbers) {
+  return numbers.flatMap(number => [
+    String(number),
+    "Enunciado suficientemente longo para reconhecer esta questão e manter o contexto.",
+    "A) Primeira alternativa suficientemente extensa.",
+    "B) Segunda alternativa suficientemente extensa.",
+    "C) Terceira alternativa suficientemente extensa.",
+    "D) Quarta alternativa suficientemente extensa.",
+    "E) Quinta alternativa suficientemente extensa."
+  ]);
+}
+
 test("refaz OCR de página com baixa confiança em 360 DPI e pré-processamento", async () => {
   const commands = [];
   const run = (command, args) => {
@@ -1686,6 +1712,30 @@ test("segundo OCR não reduz o limite de confiança de 92 por cento", async () =
   assert.equal(result.pages[0].ocrRecovered, false);
 });
 
+
+test("repete OCR quando a sequência numérica indica questão fora de ordem ou dígito inicial truncado", async () => {
+  const initialTsv = buildTesseractTsvFromLines(buildQuestionOcrLines([24, 181, 25, 43, 4]), 96);
+  const recoveredTsv = buildTesseractTsvFromLines(buildQuestionOcrLines([24, 25, 26, 43, 44]), 95);
+  const run = (command, args) => {
+    if (command === "tesseract") {
+      return args[0].endsWith("-enhanced.png") ? recoveredTsv : initialTsv;
+    }
+    return "";
+  };
+  const result = await ocrRenderedOfficialPageImages(
+    new Map([[15, { imagePath: "/tmp/prova-page-0015.jpg" }]]),
+    { pdfPath: "/tmp/prova.pdf", execFileSyncImpl: run }
+  );
+
+  assert.equal(result.pages[0].ocrInitialConfidence, 96);
+  assert.equal(result.pages[0].ocrFallbackAttempted, true);
+  assert.equal(result.pages[0].ocrFallbackReason, "question_number_sequence_anomaly");
+  assert.equal(result.pages[0].ocrInitialQuestionNumberSequenceAnomalies, 2);
+  assert.equal(result.pages[0].ocrQuestionNumberSequenceAnomalies, 0);
+  assert.equal(result.pages[0].ocrRecovered, true);
+  assert.match(result.pages[0].text, /44/);
+  assert.ok(result.pages[0].ocrAttempts > 4);
+});
 
 test("OCR de alta confiança ainda executa todas as segmentações", async () => {
   const calls = [];
