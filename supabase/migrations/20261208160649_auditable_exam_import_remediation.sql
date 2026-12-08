@@ -458,22 +458,6 @@ begin
          updated_at = v_now
    where id = v_question.id;
 
-  if v_human_approval then
-    insert into public.study_exam_question_import_approval_consumptions(
-      approval_event_id, import_id, question_id, run_id
-    ) values (v_event.id, v_import.id, v_question_id, p_run_id)
-    on conflict (approval_event_id) do nothing;
-    select * into v_consumption
-      from public.study_exam_question_import_approval_consumptions
-     where approval_event_id = v_event.id;
-    if v_consumption.import_id is distinct from v_import.id
-       or v_consumption.question_id is distinct from v_question_id
-       or v_consumption.run_id is distinct from p_run_id then
-      raise exception 'O evento de aprovação já foi consumido por outra publicação.'
-        using errcode = '55000';
-    end if;
-  end if;
-
   update public.study_question_answers
      set answer = v_answer,
          explanation = coalesce(nullif(btrim(p_explanation), ''), explanation),
@@ -1124,6 +1108,22 @@ begin
            updated_at = v_now
      where id = v_question.id
      returning id into v_question_id;
+  end if;
+
+  if v_human_approval then
+    insert into public.study_exam_question_import_approval_consumptions(
+      approval_event_id, import_id, question_id, run_id
+    ) values (v_event.id, v_import.id, v_question_id, p_run_id)
+    on conflict (approval_event_id) do nothing;
+    select * into v_consumption
+      from public.study_exam_question_import_approval_consumptions
+     where approval_event_id = v_event.id;
+    if v_consumption.import_id is distinct from v_import.id
+       or v_consumption.question_id is distinct from v_question_id
+       or v_consumption.run_id is distinct from p_run_id then
+      raise exception 'O evento de aprovação já foi consumido por outra publicação.'
+        using errcode = '55000';
+    end if;
   end if;
 
   update public.study_question_answers
