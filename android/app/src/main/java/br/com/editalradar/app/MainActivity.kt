@@ -804,11 +804,12 @@ class MainActivity : ComponentActivity() {
         val replacement: WebView? =
             try {
                 val recreatedWebView = WebView(this)
+                recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
+                recreatedWebView.setBackgroundColor(
+                    if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE
+                )
                 recreatedWebView.getSettings().setAllowContentAccess(false)
-                recreatedWebView.apply {
-                    contentDescription = "Conteúdo do EditalRadar"
-                    setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
-                }
+                recreatedWebView
             } catch (error: Throwable) {
                 Log.e("EditalRadarWebView", "Unable to configure replacement WebView", error)
                 null
