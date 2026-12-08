@@ -1,6 +1,5 @@
 package br.com.editalradar.app.study
 
-import br.com.editalradar.app.SecureWebViewFactory
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -457,10 +456,6 @@ fun NativeStudyVideoLessonsScreen(
     }
 }
 
-private fun disableWebViewContentAccess(webView: WebView) {
-    webView.getSettings().setAllowContentAccess(false)
-}
-
 private class YouTubeWebViewHolder {
     var webView: WebView? = null
 }
@@ -471,13 +466,13 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
-    val webViewHolder = remember(lesson.videoId) { YouTubeWebViewHolder() }
+    val webViewHolder = remember(lesson.videoId, lesson.title) { YouTubeWebViewHolder() }
     if (webViewHolder.webView == null) {
-        val createdWebView = SecureWebViewFactory.create(context)
+        val createdWebView = WebView(context)
+        createdWebView.getSettings().setAllowContentAccess(false)
         webViewHolder.webView = createdWebView
     }
     val webView = requireNotNull(webViewHolder.webView)
-    disableWebViewContentAccess(webView)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(AndroidColor.BLACK)
