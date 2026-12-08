@@ -1,5 +1,7 @@
 package br.com.editalradar.app.study
 
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -209,7 +211,7 @@ class NativeStudyVideoLessonsScreenTest {
                 pageLoaded.await(5, TimeUnit.SECONDS),
             )
             instrumentation.runOnMainSync {
-                webView?.postDelayed(
+                Handler(Looper.getMainLooper()).postDelayed(
                     {
                         webView?.evaluateJavascript(
                             "document.getElementById('player-error').style.display + '|' + " +
