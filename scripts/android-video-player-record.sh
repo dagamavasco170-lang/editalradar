@@ -10,6 +10,8 @@ TEST_LOG="$GITHUB_WORKSPACE/android-video-player-recording-test.log"
 LOGCAT_OUTPUT="$GITHUB_WORKSPACE/android-video-player-logcat.txt"
 SCREEN_OUTPUT="$GITHUB_WORKSPACE/android-video-player-final-screen.png"
 RECORDER_PID=""
+TEST_PID=""
+SCREEN_CAPTURED=0
 TEST_EXIT=0
 
 finish_recording() {
@@ -25,8 +27,10 @@ finish_recording() {
 
   adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 || true
   adb logcat -d -v time >"$LOGCAT_OUTPUT" 2>&1 || true
-  adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 || true
-  adb pull /sdcard/editalradar-video-player-final.png "$SCREEN_OUTPUT" >/dev/null 2>&1 || true
+  if [[ "$SCREEN_CAPTURED" -ne 1 ]]; then
+    adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 || true
+    adb pull /sdcard/editalradar-video-player-final.png "$SCREEN_OUTPUT" >/dev/null 2>&1 || true
+  fi
 
   if [[ -s "$OUTPUT_VIDEO" ]]; then
     echo "Gravação MP4 preservada: $OUTPUT_VIDEO ($(stat -c '%s' "$OUTPUT_VIDEO") bytes)"
@@ -59,8 +63,32 @@ set +e
   cd "$GITHUB_WORKSPACE/android" &&
     gradle connectedDebugAndroidTest --no-daemon --max-workers=2 \
       "-Pandroid.testInstrumentationRunnerArguments.class=br.com.editalradar.app.study.NativeStudyVideoLessonsScreenTest#recordsSelectedVideoLessonPlaybackForDiagnostics"
-) 2>&1 | tee "$TEST_LOG"
-TEST_EXIT=${PIPESTATUS[0]}
+) 2>&1 | tee "$TEST_LOG" &
+TEST_PID=$!
+
+# Capture while the app's Activity is still resumed; the EXIT trap runs after
+# Android instrumentation tears it down and would otherwise save the launcher.
+for attempt in $(seq 1 70); do
+  if ! kill -0 "$TEST_PID" >/dev/null 2>&1; then
+    break
+  fi
+  ACTIVE_ACTIVITY="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+  if [[ "$ACTIVE_ACTIVITY" == *"br.com.editalradar.app/"* && "$ACTIVE_ACTIVITY" != *"br.com.editalradar.app.test/"* ]]; then
+    echo "Capturando screenshot durante a tela nativa de videoaulas: $ACTIVE_ACTIVITY"
+    sleep 6
+    if adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 &&
+      adb pull /sdcard/editalradar-video-player-final.png "$SCREEN_OUTPUT" >/dev/null 2>&1 &&
+      [[ -s "$SCREEN_OUTPUT" ]]; then
+      SCREEN_CAPTURED=1
+      echo "Screenshot de diagnóstico capturado antes do encerramento do teste."
+    fi
+    break
+  fi
+  sleep 1
+done
+
+wait "$TEST_PID"
+TEST_EXIT=$?
 set -e
 
 if [[ "$TEST_EXIT" -ne 0 ]]; then
