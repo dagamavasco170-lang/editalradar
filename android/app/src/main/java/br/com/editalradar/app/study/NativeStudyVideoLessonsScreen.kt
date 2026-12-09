@@ -751,10 +751,15 @@ internal fun youtubeEmbedHtml(
                 "Verifique sua conexão ou abra a aula diretamente.',",
         )
         appendLine("        };")
+        appendLine("        const permanentEmbedError = code === 101 || code === 150;")
+        appendLine("        retryButton.style.display = permanentEmbedError || code === 100 ? 'none' : 'inline-flex';")
         appendLine(
             "        errorMessage.textContent = messages[code] || " +
                 "'Não foi possível reproduzir esta aula incorporada.';",
         )
+        appendLine("        if (permanentEmbedError) {")
+        appendLine("          errorMessage.textContent += ' Toque em \\\"Abrir esta aula no YouTube\\\" abaixo do player.';")
+        appendLine("        }")
         appendLine("        window.clearTimeout(playerReadyTimer);")
         appendLine("        statusBox.style.display = 'none';")
         appendLine("        errorBox.style.display = 'flex';")
@@ -780,6 +785,7 @@ internal fun youtubeEmbedHtml(
                 "setPlayerStatus('O navegador bloqueou o início automático.', 'Reproduzir vídeo'); }, " +
                 "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; " +
                 "console.info('YouTube player state: ' + event.data); " +
+                "if (window.__editalRadarYouTube.errorCode !== null) return; " +
                 "if (event.data === YT.PlayerState.PLAYING) hidePlayerStatus(); " +
                 "else if (event.data === YT.PlayerState.BUFFERING) setPlayerStatus('Carregando vídeo...'); " +
                 "else if (event.data === YT.PlayerState.PAUSED) setPlayerStatus('Vídeo pausado.', 'Continuar vídeo'); " +
