@@ -695,8 +695,7 @@ internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
             WebViewMediaIntegrityApiStatusConfig
                 .Builder(
                     WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
-                )
-                .build()
+                ).build()
         WebSettingsCompat.setWebViewMediaIntegrityApiStatus(webView.settings, config)
         val effectiveConfig = WebSettingsCompat.getWebViewMediaIntegrityApiStatus(webView.settings)
         val enabledWithIdentity =
