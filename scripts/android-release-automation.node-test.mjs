@@ -10,32 +10,72 @@ const [androidWorkflow, webWorkflow] = await Promise.all([
   readProjectFile("../.github/workflows/build.yml"),
 ]);
 
-test("Android gera uma versão única e crescente em cada push na main", () => {
-  assert.ok(androidWorkflow.includes("Calculate Android release version automatically"));
-  assert.ok(androidWorkflow.includes("patch = 1000 + run_number"));
-  assert.ok(androidWorkflow.includes("version[0] * 1_000_000 + version[1] * 1_000 + version[2]"));
-  assert.ok(androidWorkflow.includes("code > 2_100_000_000"));
-  assert.ok(androidWorkflow.includes("branches: [main]"));
-  assert.ok(androidWorkflow.includes("group: editalradar-android-release-${{ github.run_id }}"));
-  assert.ok(androidWorkflow.includes("cancel-in-progress: false"));
-  assert.ok(androidWorkflow.includes("versionName"));
-  assert.ok(androidWorkflow.includes("versionCode"));
-});
+test(
+  "Android gera uma versão única e crescente em cada push na main",
+  () => {
+    assert.ok(
+      androidWorkflow.includes(
+        "Calculate Android release version automatically",
+      ),
+    );
+    assert.ok(androidWorkflow.includes("patch = 1000 + run_number"));
+    assert.ok(
+      androidWorkflow.includes(
+        "version[0] * 1_000_000 + version[1] * 1_000 + version[2]",
+      ),
+    );
+    assert.ok(androidWorkflow.includes("code > 2_100_000_000"));
+    assert.ok(androidWorkflow.includes("branches: [main]"));
+    assert.ok(
+      androidWorkflow.includes(
+        "group: editalradar-android-release-${{ github.run_id }}",
+      ),
+    );
+    assert.ok(androidWorkflow.includes("cancel-in-progress: false"));
+    assert.ok(androidWorkflow.includes("versionName"));
+    assert.ok(androidWorkflow.includes("versionCode"));
+  },
+);
 
-test("Android gera APK/AAB em todo push e publica release quando assinatura está pronta", () => {
-  assert.ok(androidWorkflow.includes("Upload build artifacts"));
-  assert.ok(androidWorkflow.includes("Build verification APK when signing is not configured"));
-  assert.ok(androidWorkflow.includes("Build permanently signed APK and AAB"));
-  assert.ok(androidWorkflow.includes("release_ready:"));
-  assert.ok(androidWorkflow.includes("needs.android-build.outputs.release_ready == 'true'"));
-  assert.ok(androidWorkflow.includes("needs.android-smoke.result == 'success'"));
-  assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
-  assert.ok(androidWorkflow.includes("uses: softprops/action-gh-release@v3"));
-  assert.ok(androidWorkflow.includes("tag_name: android-v${{ needs.android-build.outputs.version_name }}"));
-  assert.ok(!androidWorkflow.includes("needs.android-build.outputs.release_required == 'true'"));
-  assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
-});
- 
+test(
+  "Android gera APK/AAB em todo push e publica release quando assinatura está pronta",
+  () => {
+    assert.ok(androidWorkflow.includes("Upload build artifacts"));
+    assert.ok(
+      androidWorkflow.includes(
+        "Build verification APK when signing is not configured",
+      ),
+    );
+    assert.ok(
+      androidWorkflow.includes("Build permanently signed APK and AAB"),
+    );
+    assert.ok(androidWorkflow.includes("release_ready:"));
+    assert.ok(
+      androidWorkflow.includes(
+        "needs.android-build.outputs.release_ready == 'true'",
+      ),
+    );
+    assert.ok(
+      androidWorkflow.includes("needs.android-smoke.result == 'success'"),
+    );
+    assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
+    assert.ok(
+      androidWorkflow.includes("uses: softprops/action-gh-release@v3"),
+    );
+    assert.ok(
+      androidWorkflow.includes(
+        "tag_name: android-v${{ needs.android-build.outputs.version_name }}",
+      ),
+    );
+    assert.ok(
+      !androidWorkflow.includes(
+        "needs.android-build.outputs.release_required == 'true'",
+      ),
+    );
+    assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
+  },
+);
+
 test("Vercel é validada automaticamente em cada push na main", () => {
   assert.ok(
     webWorkflow.includes("Verificar produção na Vercel automaticamente"),
