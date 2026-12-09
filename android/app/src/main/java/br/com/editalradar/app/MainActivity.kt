@@ -837,6 +837,8 @@ class MainActivity : ComponentActivity() {
         val replacement: WebView? =
             try {
                 val recreatedWebView = SecureWebViewFactory.create(this)
+                // Reassert the policy locally as the renderer replacement is a new instance.
+                recreatedWebView.settings.allowContentAccess = false
                 recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
                 recreatedWebView.setBackgroundColor(
                     if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE
@@ -1179,6 +1181,8 @@ class MainActivity : ComponentActivity() {
         if (!::nativeDashboardComposeView.isInitialized) return
         nativeDashboardComposeView.visibility = View.GONE
         if (::webView.isInitialized && nativeStudyComposeView.visibility != View.VISIBLE) {
+            // Reassert the invariant immediately before a previously hidden WebView is shown.
+            webView.settings.allowContentAccess = false
             webView.visibility = View.VISIBLE
         }
     }
