@@ -9,7 +9,7 @@ OUTPUT_VIDEO="$GITHUB_WORKSPACE/android-full-app-navigation-recording.mp4"
 CAPTURE_DIR="$GITHUB_WORKSPACE/android-full-app-navigation-frames"
 TRANSITION_LOG="$GITHUB_WORKSPACE/android-full-app-navigation.log"
 MANIFEST="$GITHUB_WORKSPACE/android-full-app-navigation-manifest.txt"
-MAX_INTERACTIONS_PER_TAB="\${MAX_INTERACTIONS_PER_TAB:-10}"
+MAX_INTERACTIONS_PER_TAB="\${MAX_INTERACTIONS_PER_TAB:-4}"
 mkdir -p "$CAPTURE_DIR"
 : >"$TRANSITION_LOG"
 : >"$MANIFEST"
@@ -102,7 +102,7 @@ skip = re.compile(
     r"excluir|remover|apagar|deletar|sair|logout|"
     r"comprar|pagar|assinar|inscrever|enviar|publicar|"
     r"baixar|download|instalar|atualizar|confirmar|"
-    r"abrir fonte|fonte oficial|compartilhar|share)"
+    r"abrir fonte|fonte oficial|compartilhar|share|consultar concursos|consultar favoritos|área de estudos|abrir área de estudos)"
 )
 seen = set()
 count = 0
