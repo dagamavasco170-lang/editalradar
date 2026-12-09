@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var nativeStudyComposeView: ComposeView
+    private lateinit var nativeDashboardComposeView: ComposeView
+    private val nativeDashboardSummary = mutableStateOf(NativeDashboardSummary())
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private val nativeSelectedRoute = mutableStateOf("inicio")
     private val nativeDarkThemeEnabled = mutableStateOf(false)
@@ -194,6 +196,24 @@ class MainActivity : ComponentActivity() {
         }
         contentRoot.addView(
             webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        nativeDashboardComposeView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                NativeDashboardScreen(
+                    summary = nativeDashboardSummary.value,
+                    onOpenContests = { navigateNativeDestination(NativeAppDestination.CONTESTS) },
+                    onOpenStudy = { navigateNativeDestination(NativeAppDestination.STUDY) },
+                    onOpenFavorites = { navigateNativeDestination(NativeAppDestination.FAVORITES) }
+                )
+            }
+        }
+        contentRoot.addView(
+            nativeDashboardComposeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -1038,6 +1058,12 @@ class MainActivity : ComponentActivity() {
                 val page = message.optString("page")
                 if (page.isNotBlank()) {
                     nativeSelectedRoute.value = NativeAppDestination.fromPage(page)?.route.orEmpty()
+                    nativeDashboardSummary.value = parseNativeDashboardSummary(message.optJSONObject("dashboard"))
+                    if (page == "inicio" && nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
+                        showNativeDashboard()
+                    } else {
+                        hideNativeDashboard()
+                    }
                 }
             }
             "study_response" -> handleStudyBridgeResponse(message)
@@ -1099,8 +1125,55 @@ class MainActivity : ComponentActivity() {
 
     private fun navigateNativeDestination(destination: NativeAppDestination) {
         if (!isTrustedWebPageReady()) return
+        if (destination == NativeAppDestination.HOME) {
+            showNativeDashboard()
+        } else {
+            hideNativeDashboard()
+        }
         val targetHash = org.json.JSONObject.quote("#${destination.route}")
         postToTrustedWebPage("window.location.hash = $targetHash;")
+    }
+
+    private fun parseNativeDashboardSummary(payload: JSONObject?): NativeDashboardSummary {
+        if (payload == null) return NativeDashboardSummary()
+        val milestones = payload.optJSONArray("milestones")
+        val parsedMilestones = buildList {
+            if (milestones != null) {
+                for (index in 0 until milestones.length()) {
+                    val item = milestones.optJSONObject(index) ?: continue
+                    val id = item.optString("id").take(160)
+                    val label = item.optString("label").take(80)
+                    val title = item.optString("title").take(180)
+                    val organization = item.optString("organization").take(180)
+                    val date = item.optString("date").take(40)
+                    if (id.isNotBlank() && label.isNotBlank() && title.isNotBlank() && date.isNotBlank()) {
+                        add(NativeDashboardMilestone(id, label, title, organization, date))
+                    }
+                }
+            }
+        }.take(3)
+        return NativeDashboardSummary(
+            catalogCount = payload.optInt("catalogCount", 0).coerceIn(0, 100_000),
+            favoriteCount = payload.optInt("favoriteCount", 0).coerceIn(0, 100_000),
+            completedTasks = payload.optInt("completedTasks", 0).coerceIn(0, 100),
+            totalTasks = payload.optInt("totalTasks", 0).coerceIn(0, 100),
+            milestones = parsedMilestones,
+        )
+    }
+
+    private fun showNativeDashboard() {
+        if (!::nativeDashboardComposeView.isInitialized || !::nativeStudyComposeView.isInitialized) return
+        if (nativeStudyComposeView.visibility == View.VISIBLE) return
+        webView.visibility = View.GONE
+        nativeDashboardComposeView.visibility = View.VISIBLE
+    }
+
+    private fun hideNativeDashboard() {
+        if (!::nativeDashboardComposeView.isInitialized) return
+        nativeDashboardComposeView.visibility = View.GONE
+        if (::webView.isInitialized && nativeStudyComposeView.visibility != View.VISIBLE) {
+            webView.visibility = View.VISIBLE
+        }
     }
 
     private fun showNativeStudyQuestion(questionId: Long) {
@@ -1108,6 +1181,7 @@ class MainActivity : ComponentActivity() {
         nativeStudyVideoLessonsVisible.value = false
         nativeStudyVideoLessonsUserId.value = null
         nativeStudyQuestionId.value = questionId
+        nativeDashboardComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())
@@ -1118,6 +1192,7 @@ class MainActivity : ComponentActivity() {
         nativeStudyQuestionId.value = null
         nativeStudyVideoLessonsUserId.value = userId
         nativeStudyVideoLessonsVisible.value = true
+        nativeDashboardComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())
