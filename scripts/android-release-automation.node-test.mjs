@@ -31,40 +31,37 @@ test("Android gera uma versão única e crescente em cada push na main", () => {
   assert.ok(androidWorkflow.includes("versionName"));
   assert.ok(androidWorkflow.includes("versionCode"));
 });
-test(
-  "Android gera APK/AAB em cada push e publica release com assinatura pronta",
-  () => {
-    assert.ok(androidWorkflow.includes("Upload build artifacts"));
-    assert.ok(
-      androidWorkflow.includes(
-        "Build verification APK when signing is not configured",
-      ),
-    );
-    assert.ok(androidWorkflow.includes("Build permanently signed APK and AAB"));
-    assert.ok(androidWorkflow.includes("release_ready:"));
-    assert.ok(
-      androidWorkflow.includes(
-        "needs.android-build.outputs.release_ready == 'true'",
-      ),
-    );
-    assert.ok(
-      androidWorkflow.includes("needs.android-smoke.result == 'success'"),
-    );
-    assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
-    assert.ok(androidWorkflow.includes("uses: softprops/action-gh-release@v3"));
-    assert.ok(
-      androidWorkflow.includes(
-        "tag_name: android-v${{ needs.android-build.outputs.version_name }}",
-      ),
-    );
-    assert.ok(
-      !androidWorkflow.includes(
-        "needs.android-build.outputs.release_required == 'true'",
-      ),
-    );
-    assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
-  },
-);
+test("Android gera APK/AAB em cada push e publica release com assinatura pronta", () => {
+  assert.ok(androidWorkflow.includes("Upload build artifacts"));
+  assert.ok(
+    androidWorkflow.includes(
+      "Build verification APK when signing is not configured",
+    ),
+  );
+  assert.ok(androidWorkflow.includes("Build permanently signed APK and AAB"));
+  assert.ok(androidWorkflow.includes("release_ready:"));
+  assert.ok(
+    androidWorkflow.includes(
+      "needs.android-build.outputs.release_ready == 'true'",
+    ),
+  );
+  assert.ok(
+    androidWorkflow.includes("needs.android-smoke.result == 'success'"),
+  );
+  assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
+  assert.ok(androidWorkflow.includes("uses: softprops/action-gh-release@v3"));
+  assert.ok(
+    androidWorkflow.includes(
+      "tag_name: android-v${{ needs.android-build.outputs.version_name }}",
+    ),
+  );
+  assert.ok(
+    !androidWorkflow.includes(
+      "needs.android-build.outputs.release_required == 'true'",
+    ),
+  );
+  assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
+});
 
 test("Vercel é validada automaticamente em cada push na main", () => {
   assert.ok(
