@@ -520,7 +520,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                             Log.w(
                                 YOUTUBE_WEBVIEW_LOG_TAG,
                                 "YouTube bot verification required: video=${lesson.videoId}",
-                            )
+                                )
                             playerError =
                                 "O YouTube solicitou uma verificação de segurança. " +
                                     "Abra esta aula diretamente no YouTube para continuar."
@@ -663,7 +663,9 @@ internal fun youtubeEmbedUrl(videoId: String): String? {
     return "https://www.youtube.com/embed/$videoId?playsinline=1&rel=0"
 }
 
-internal fun youtubeEmbedHeaders(): Map<String, String> = mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
+internal fun youtubeEmbedHeaders(): Map<String, String> {
+    return mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
+}
 
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
     configureYouTubeMediaIntegrity(webView)
