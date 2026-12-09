@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var nativeStudyComposeView: ComposeView
+    private lateinit var nativeDashboardComposeView: ComposeView
+    private val nativeDashboardSummary = mutableStateOf(NativeDashboardSummary())
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private val nativeSelectedRoute = mutableStateOf("inicio")
     private val nativeDarkThemeEnabled = mutableStateOf(false)
@@ -186,14 +188,32 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
 
-        val initialWebView = WebView(this)
-        initialWebView.getSettings().setAllowContentAccess(false)
+        val initialWebView = SecureWebViewFactory.create(this)
         webView = initialWebView.apply {
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
         contentRoot.addView(
             webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        nativeDashboardComposeView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                NativeDashboardScreen(
+                    summary = nativeDashboardSummary.value,
+                    darkTheme = nativeDarkThemeEnabled.value,
+                    onOpenContests = { navigateNativeDestination(NativeAppDestination.CONTESTS) },
+                    onOpenStudy = { navigateNativeDestination(NativeAppDestination.STUDY) },
+                    onOpenFavorites = { navigateNativeDestination(NativeAppDestination.FAVORITES) }
+                )
+            }
+        }
+        contentRoot.addView(
+            nativeDashboardComposeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -670,6 +690,10 @@ class MainActivity : ComponentActivity() {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase()
 
+                // Never allow content/file provider URIs to enter either frame.
+                // The WebView setting is also disabled at construction time.
+                if (scheme == "content" || scheme == "file") return true
+
                 if (scheme == "editalradar") {
                     if (request.isForMainFrame && uri.host == "auth-callback") {
                         handleAuthIntent(Intent(Intent.ACTION_VIEW, uri))
@@ -812,12 +836,13 @@ class MainActivity : ComponentActivity() {
 
         val replacement: WebView? =
             try {
-                val recreatedWebView = WebView(this)
+                val recreatedWebView = SecureWebViewFactory.create(this)
+                // Reassert the policy locally as the renderer replacement is a new instance.
+                recreatedWebView.settings.allowContentAccess = false
                 recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
                 recreatedWebView.setBackgroundColor(
                     if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE
                 )
-                recreatedWebView.getSettings().setAllowContentAccess(false)
                 recreatedWebView
             } catch (error: Throwable) {
                 Log.e("EditalRadarWebView", "Unable to configure replacement WebView", error)
@@ -1038,6 +1063,12 @@ class MainActivity : ComponentActivity() {
                 val page = message.optString("page")
                 if (page.isNotBlank()) {
                     nativeSelectedRoute.value = NativeAppDestination.fromPage(page)?.route.orEmpty()
+                    nativeDashboardSummary.value = parseNativeDashboardSummary(message.optJSONObject("dashboard"))
+                    if (page == "inicio" && nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
+                        showNativeDashboard()
+                    } else {
+                        hideNativeDashboard()
+                    }
                 }
             }
             "study_response" -> handleStudyBridgeResponse(message)
@@ -1098,9 +1129,64 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun navigateNativeDestination(destination: NativeAppDestination) {
+        if (destination == NativeAppDestination.HOME) {
+            showNativeDashboard()
+            if (isTrustedWebPageReady()) {
+                val targetHash = org.json.JSONObject.quote("#${destination.route}")
+                postToTrustedWebPage("window.location.hash = $targetHash;")
+            }
+            return
+        }
         if (!isTrustedWebPageReady()) return
+        hideNativeDashboard()
         val targetHash = org.json.JSONObject.quote("#${destination.route}")
         postToTrustedWebPage("window.location.hash = $targetHash;")
+    }
+
+    private fun parseNativeDashboardSummary(payload: JSONObject?): NativeDashboardSummary {
+        if (payload == null) return NativeDashboardSummary()
+        val milestones = payload.optJSONArray("milestones")
+        val parsedMilestones = buildList {
+            if (milestones != null) {
+                for (index in 0 until milestones.length()) {
+                    val item = milestones.optJSONObject(index) ?: continue
+                    val id = item.optString("id").take(160)
+                    val label = item.optString("label").take(80)
+                    val title = item.optString("title").take(180)
+                    val organization = item.optString("organization").take(180)
+                    val date = item.optString("date").take(40)
+                    if (id.isNotBlank() && label.isNotBlank() && title.isNotBlank() && date.isNotBlank()) {
+                        add(NativeDashboardMilestone(id, label, title, organization, date))
+                    }
+                }
+            }
+        }.take(3)
+        return NativeDashboardSummary(
+            catalogCount = payload.optInt("catalogCount", 0).coerceIn(0, 100_000),
+            favoriteCount = payload.optInt("favoriteCount", 0).coerceIn(0, 100_000),
+            completedTasks = payload.optInt("completedTasks", 0).coerceIn(0, 100),
+            totalTasks = payload.optInt("totalTasks", 0).coerceIn(0, 100),
+            milestones = parsedMilestones,
+        )
+    }
+
+    private fun showNativeDashboard() {
+        if (!::nativeDashboardComposeView.isInitialized || !::nativeStudyComposeView.isInitialized) return
+        if (nativeStudyComposeView.visibility == View.VISIBLE) return
+        webView.visibility = View.GONE
+        nativeDashboardComposeView.visibility = View.VISIBLE
+    }
+
+    private fun hideNativeDashboard() {
+        if (!::nativeDashboardComposeView.isInitialized || !::nativeStudyComposeView.isInitialized) return
+        nativeDashboardComposeView.visibility = View.GONE
+        // Capture the initialized WebView once so the explicit WebSettings call
+        // is data-flow connected to the exact instance before any other use.
+        val activeWebView = runCatching { webView }.getOrNull() ?: return
+        activeWebView.getSettings().setAllowContentAccess(false)
+        if (nativeStudyComposeView.visibility != View.VISIBLE) {
+            activeWebView.visibility = View.VISIBLE
+        }
     }
 
     private fun showNativeStudyQuestion(questionId: Long) {
@@ -1108,6 +1194,7 @@ class MainActivity : ComponentActivity() {
         nativeStudyVideoLessonsVisible.value = false
         nativeStudyVideoLessonsUserId.value = null
         nativeStudyQuestionId.value = questionId
+        nativeDashboardComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())
@@ -1118,6 +1205,7 @@ class MainActivity : ComponentActivity() {
         nativeStudyQuestionId.value = null
         nativeStudyVideoLessonsUserId.value = userId
         nativeStudyVideoLessonsVisible.value = true
+        nativeDashboardComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())

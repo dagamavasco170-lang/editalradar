@@ -17,20 +17,33 @@ describe("Android native Compose navigation bridge", () => {
       "data-native-shell",
       "true",
     );
-    expect(postMessage).toHaveBeenCalledWith(
-      JSON.stringify({
-        page: "concursos",
-        action: "navigation_state",
-      }),
-    );
+    const navigationMessages = () =>
+      postMessage.mock.calls
+        .map(([rawMessage]) => JSON.parse(rawMessage))
+        .filter((message) => message.action === "navigation_state");
+
+    expect(navigationMessages()[0]).toMatchObject({
+      page: "concursos",
+      dashboard: {
+        catalogCount: expect.any(Number),
+        favoriteCount: expect.any(Number),
+        completedTasks: expect.any(Number),
+        totalTasks: expect.any(Number),
+        milestones: expect.any(Array),
+      },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Início" }));
-    expect(postMessage).toHaveBeenLastCalledWith(
-      JSON.stringify({
-        page: "inicio",
-        action: "navigation_state",
-      }),
-    );
+    expect(navigationMessages().at(-1)).toMatchObject({
+      page: "inicio",
+      dashboard: {
+        catalogCount: expect.any(Number),
+        favoriteCount: expect.any(Number),
+        completedTasks: expect.any(Number),
+        totalTasks: expect.any(Number),
+        milestones: expect.any(Array),
+      },
+    });
 
     delete window.EditalRadarNative;
   });

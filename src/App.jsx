@@ -499,12 +499,6 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     themeColor?.setAttribute("content", nextTheme === "dark" ? "#101923" : "#12364b");
     sendNativeMessage("set_theme", { theme: nextTheme });
   }, [theme]);
-  useEffect(() => {
-    sendNativeMessage("navigation_state", {
-      page: page === "detalhes" ? detailOrigin : page,
-    });
-  }, [page, detailOrigin]);
-
   const notificationStorageKey = "er-notifications:" + (authUser?.id || "visitor");
   const catalogSnapshotStorageKey = "er-catalog-snapshot:" + (authUser?.id || "visitor");
   const comparisonStorageKey = "er-comparison:" + (authUser?.id || "visitor");
@@ -1224,6 +1218,27 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     return catalog.map(item=>({item,score:scoreRecommendation(item,recommendationProfile)})).filter(({score})=>score>0).sort((a,b)=>b.score-a.score||(Number(b.item.vagas)||0)-(Number(a.item.vagas)||0)).slice(0,3);
   },[catalog,authUser?.id,authUser?.user_metadata?.interest_area,authUser?.user_metadata?.education_level,authUser?.user_metadata?.state,authUser?.user_metadata?.city]);
   const upcomingMilestones = useMemo(() => getUpcomingMilestones(catalog), [catalog]);
+
+  useEffect(() => {
+    const taskList = Array.isArray(tasks) ? tasks : [];
+    const favoriteList = Array.isArray(favorites) ? favorites : [];
+    sendNativeMessage("navigation_state", {
+      page: page === "detalhes" ? detailOrigin : page,
+      dashboard: {
+        catalogCount: Array.isArray(catalog) ? catalog.length : 0,
+        favoriteCount: favoriteList.length,
+        completedTasks: taskList.filter((done) => done === true).length,
+        totalTasks: taskList.length,
+        milestones: upcomingMilestones.slice(0, 3).map((event) => ({
+          id: String(event.id) + "|" + event.type + "|" + event.date.toISOString().slice(0, 10),
+          label: event.label,
+          title: event.title,
+          organization: event.orgao,
+          date: event.date.toLocaleDateString("pt-BR")
+        }))
+      }
+    });
+  }, [page, detailOrigin, catalog, favorites, tasks, upcomingMilestones]);
   const currentFilters = { query, nivel, esfera, estado, localidade, situacao, ocultarPreliminares };
   const activeFilterCount = [
     Boolean(query.trim()),

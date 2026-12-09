@@ -14,6 +14,9 @@ public final class SecureWebViewFactory {
     public static WebView create(Context context) {
         WebView webView = new WebView(context);
         webView.getSettings().setAllowContentAccess(false);
+        webView.getSettings().setAllowFileAccess(false);
+        webView.getSettings().setAllowFileAccessFromFileURLs(false);
+        webView.getSettings().setAllowUniversalAccessFromFileURLs(false);
         return webView;
     }
 }

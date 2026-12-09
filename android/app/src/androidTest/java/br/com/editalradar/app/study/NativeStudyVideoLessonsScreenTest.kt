@@ -159,9 +159,14 @@ class NativeStudyVideoLessonsScreenTest {
         val html = youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste")
 
         assertTrue(html.contains("https://www.youtube.com/iframe_api"))
+        assertTrue(html.contains("window.onYouTubeIframeAPIReady = function()"))
+        assertTrue(html.contains("api.onerror = () => showPlayerError('api-load')"))
+        assertTrue(html.contains("YouTube player error: "))
+        assertTrue(html.contains("Não foi possível acessar o player oficial do YouTube."))
         assertTrue(html.contains("Carregando vídeo..."))
         assertTrue(html.contains("onReady: event =>"))
-        assertTrue(html.contains("window.__editalRadarYouTube.playerReady = true; hidePlayerStatus();"))
+        assertTrue(html.contains("window.__editalRadarYouTube.playerReady = true;"))
+        assertTrue(html.contains("console.info('YouTube player ready')"))
         assertTrue(html.contains("showPlayerError(event.data)"))
         assertTrue(html.contains("O canal não permite a reprodução deste vídeo incorporado."))
         assertTrue(html.contains("O YouTube não recebeu a identificação necessária do aplicativo."))
@@ -175,7 +180,7 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
-    fun generatedYouTubeEmbedShowsTimeoutWhenPlayerNeverBecomesReady() {
+    fun generatedYouTubeEmbedShowsActionableErrorWhenIframeApiCannotLoad() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val pageLoaded = CountDownLatch(1)
@@ -236,8 +241,9 @@ class NativeStudyVideoLessonsScreenTest {
                 playerState.contains("flex"),
             )
             assertTrue(
-                "A mensagem de timeout não foi apresentada: $playerState",
-                playerState.contains("O player não respondeu"),
+                "Nenhuma mensagem recuperável foi apresentada: $playerState",
+                playerState.contains("Não foi possível acessar o player oficial do YouTube") ||
+                    playerState.contains("O player não respondeu"),
             )
         } finally {
             instrumentation.runOnMainSync {

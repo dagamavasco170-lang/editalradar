@@ -708,6 +708,7 @@ internal fun youtubeEmbedHtml(
         appendLine("        statusBox.style.display = 'none';")
         appendLine("      }")
         appendLine("      function showPlayerError(code) {")
+        appendLine("        console.error('YouTube player error: ' + code);")
         appendLine("        const messages = {")
         appendLine("          2: 'O identificador desta aula é inválido.',")
         appendLine("          5: 'O player HTML5 não conseguiu reproduzir este vídeo.',")
@@ -722,6 +723,10 @@ internal fun youtubeEmbedHtml(
             "          timeout: 'O player não respondeu dentro do prazo. Verifique sua conexão, " +
                 "tente novamente ou abra a aula diretamente no YouTube.',",
         )
+        appendLine(
+            "          'api-load': 'Não foi possível acessar o player oficial do YouTube. " +
+                "Verifique sua conexão ou abra a aula diretamente.',",
+        )
         appendLine("        };")
         appendLine(
             "        errorMessage.textContent = messages[code] || " +
@@ -735,17 +740,20 @@ internal fun youtubeEmbedHtml(
         appendLine(
             "      playerReadyTimer = window.setTimeout(() => showPlayerError('timeout'), $playerReadyTimeoutMs);",
         )
-        appendLine("      function onYouTubeIframeAPIReady() {")
+        appendLine("      window.onYouTubeIframeAPIReady = function() {")
         appendLine("        window.__editalRadarYouTube.apiLoaded = true;")
+        appendLine("        console.info('YouTube IFrame API loaded');")
         appendLine(
             "        window.__editalRadarYouTubePlayer = new YT.Player('youtube-player', { events: " +
-                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; hidePlayerStatus(); }, " +
+                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; " +
+                "console.info('YouTube player ready'); hidePlayerStatus(); }, " +
                 "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
                 "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; } } });",
         )
-        appendLine("      }")
+        appendLine("      };")
         appendLine("      const api = document.createElement('script');")
         appendLine("      api.src = 'https://www.youtube.com/iframe_api';")
+        appendLine("      api.onerror = () => showPlayerError('api-load');")
         appendLine("      document.head.appendChild(api);")
         appendLine("    </script>")
         appendLine("  </body>")

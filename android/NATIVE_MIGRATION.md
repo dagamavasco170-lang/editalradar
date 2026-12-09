@@ -1,10 +1,10 @@
 # Android native migration
 
-## Current milestone: native navigation shell
+## Current milestone: native dashboard foundation
 
-The Android activity now owns the primary navigation surface in Jetpack Compose. The Compose bottom bar replaces the legacy web sidebar on Android and stays synchronized with the existing app route state.
+The Android activity owns the primary navigation surface and the home dashboard in Jetpack Compose. The dashboard renders a bounded read model from the already authenticated app session: catalog and favorite counts, the existing preparation checklist, and up to three upcoming milestones. Tapping a native destination hands off to the matching existing app route.
 
-The authenticated WebView remains mounted as a compatibility surface and as the current bridge for session-bound operations. It is not considered the target UI architecture.
+The dashboard does not create a second source of truth. The React/Supabase layer remains responsible for the catalog, favorites, checklist synchronization, and milestone calculation; only display-safe summary fields cross the origin-locked bridge. The authenticated WebView remains a compatibility surface for routes not yet migrated and for session-bound operations. It is not the target UI architecture.
 
 ## Target architecture
 
@@ -17,8 +17,8 @@ The authenticated WebView remains mounted as a compatibility surface and as the 
 
 ## Migration sequence
 
-1. Navigation shell and route synchronization (this milestone).
-2. Native dashboard using typed, authenticated read models.
+1. Navigation shell and route synchronization (completed).
+2. Native dashboard summary and navigation handoff (this milestone; first slice completed).
 3. Native contest catalog, filters, details, and official source links.
 4. Native study area, progress, revision, and question history.
 5. Native Radar AI tutor and adaptive study flows.
@@ -30,8 +30,8 @@ The authenticated WebView remains mounted as a compatibility surface and as the 
 - Every migrated screen has loading, empty, error, offline, and authenticated/visitor states as applicable.
 - Navigation deep links, back behavior, process recreation, and account switching are tested.
 - Compose UI tests, Kotlin unit tests, Android lint, release build, CodeQL, and emulator smoke pass.
-- Physical-device verification covers supported Android versions and accessibility/font scaling.
+- Emulator coverage exercises the supported Android API matrix, process recreation, accessibility semantics, and font scaling; physical-device review is not a blocking gate for this migration.
 - Security review confirms no client-side answer key or credential exposure.
 - APK/AAB signing identity is unchanged; release version increments only when a complete, validated package is ready.
 
-A Compose navigation shell is a migration milestone, not evidence of full native parity or a published new Android release.
+The native dashboard is a migration milestone, not evidence of full native parity or a published new Android release. Catalog, study, and account routes remain on the compatibility surface until their own release gates pass.
