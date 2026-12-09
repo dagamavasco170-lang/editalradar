@@ -265,14 +265,48 @@ if [[ "$NATIVE_UI_READY" != "true" ]]; then
   exit 1
 fi
 
-# Confirma que a WebView realmente abriu o catálogo, e não apenas a moldura
-# nativa. A falha transitória do UIAutomator nunca substitui esta verificação.
+# A Activity inicia na página inicial. O catálogo fica na seção Concursos;
+# navegue até ela antes de validar seu conteúdo, sem substituir a checagem real.
+find_contests_label_center() {
+  python3 - "$1" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.fromstring(sys.argv[1])
+except ET.ParseError:
+    raise SystemExit(1)
+
+for node in root.iter("node"):
+    if node.attrib.get("text") != "Concursos":
+        continue
+    bounds = node.attrib.get("bounds", "")
+    match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+    if match is None:
+        continue
+    left, top, right, bottom = map(int, match.groups())
+    print((left + right) // 2, (top + bottom) // 2)
+    raise SystemExit(0)
+
+raise SystemExit(1)
+PY
+}
+
 echo "Aguardando o catálogo principal aparecer na WebView..."
 CONTENT_READY=false
 for attempt in $(seq 1 24); do
   if capture_window_xml && printf '%s' "$WINDOW_XML" | grep -Fq "Pesquise e filtre oportunidades do catálogo atualizado."; then
     CONTENT_READY=true
     break
+  fi
+
+  if [[ "$attempt" -eq 1 ]] && [[ -n "$WINDOW_XML" ]]; then
+    if CONTESTS_CENTER="$(find_contests_label_center "$WINDOW_XML")"; then
+      read -r TAP_X TAP_Y <<<"$CONTESTS_CENTER"
+      echo "Tela inicial detectada; abrindo Concursos em ($TAP_X, $TAP_Y)..."
+      adb shell input tap "$TAP_X" "$TAP_Y"
+    fi
   fi
   sleep 5
 done
