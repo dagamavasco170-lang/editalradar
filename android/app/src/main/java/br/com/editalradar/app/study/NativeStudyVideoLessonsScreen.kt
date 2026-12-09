@@ -621,13 +621,13 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            TextButton(
-                onClick = {
-                    uriHandler.openUri("https://www.youtube.com/watch?v=" + lesson.videoId)
-                },
-            ) {
-                Text("Abrir esta aula no YouTube")
-            }
+        }
+        TextButton(
+            onClick = {
+                uriHandler.openUri("https://www.youtube.com/watch?v=" + lesson.videoId)
+            },
+        ) {
+            Text("Abrir esta aula no YouTube")
         }
     }
 }
@@ -635,177 +635,34 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
 internal fun youtubeEmbedHtml(
     videoId: String,
     title: String,
-    playerReadyTimeoutMs: Int = 15_000,
 ): String {
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
-    require(playerReadyTimeoutMs > 0)
     val safeTitle =
         title
             .replace("&", "&amp;")
             .replace("\"", "&quot;")
             .replace("<", "&lt;")
-    return buildString {
-        appendLine("<!doctype html>")
-        appendLine("<html>")
-        appendLine("  <head>")
-        appendLine(
-            """    <meta name="viewport" content="width=device-width, initial-scale=1.0">""",
-        )
-        appendLine("    <style>")
-        appendLine(
-            "      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }",
-        )
-        appendLine("      body { position: relative; overflow: hidden; }")
-        appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
-        appendLine(
-            "      #player-status, #player-error { position: absolute; z-index: 2; inset: 0; " +
-                "padding: 16px; box-sizing: border-box; color: #fff; font: 14px sans-serif; " +
-                "align-items: center; justify-content: center; text-align: center; }",
-        )
-        appendLine("      #player-status { display: flex; flex-direction: column; gap: 12px; background: #101010; pointer-events: none; }")
-        appendLine(
-            "      #player-status button { pointer-events: auto; border: 0; border-radius: 24px; padding: 12px 20px; " +
-                "min-height: 44px; color: #171717; background: #fff; font: 600 14px sans-serif; }",
-        )
-        appendLine(
-            "      #player-error { display: none; flex-direction: column; gap: 12px; background: #161616; font-size: 16px; }",
-        )
-        appendLine(
-            "      #player-retry { border: 0; border-radius: 8px; padding: 10px 14px; " +
-                "color: #171717; background: #fff; font: 600 14px sans-serif; }",
-        )
-        appendLine("    </style>")
-        appendLine("  </head>")
-        appendLine("  <body>")
-        appendLine(
-            "    <div id=\"player-status\" role=\"status\" aria-live=\"polite\">Carregando vídeo...</div>",
-        )
-        appendLine(
-            "    <div id=\"player-error\" role=\"alert\" aria-live=\"assertive\">" +
-                "<p id=\"player-error-message\"></p>" +
-                "<button id=\"player-retry\" type=\"button\">Tentar novamente</button></div>",
-        )
-        appendLine("    <iframe")
-        appendLine("      id=\"youtube-player\"")
-        appendLine(
-            """      src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"""",
-        )
-        appendLine("""      title="$safeTitle"""")
-        appendLine(
-            """      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"""",
-        )
-        appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
-        appendLine("      allowfullscreen>")
-        appendLine("    </iframe>")
-        appendLine("    <script>")
-        appendLine(
-            "      window.__editalRadarYouTube = { apiLoaded: false, playerReady: false, " +
-                "errorCode: null, playerState: null };",
-        )
-        appendLine("      const statusBox = document.getElementById('player-status');")
-        appendLine("      const errorBox = document.getElementById('player-error');")
-        appendLine("      const errorMessage = document.getElementById('player-error-message');")
-        appendLine("      const retryButton = document.getElementById('player-retry');")
-        appendLine("      let playerReadyTimer = 0;")
-        appendLine("      function hidePlayerStatus() {")
-        appendLine("        window.clearTimeout(playerReadyTimer);")
-        appendLine("        statusBox.style.display = 'none';")
-        appendLine("      }")
-        appendLine("      function setPlayerStatus(message, actionLabel) {")
-        appendLine("        statusBox.textContent = '';")
-        appendLine("        const label = document.createElement('span');")
-        appendLine("        label.textContent = message;")
-        appendLine("        statusBox.appendChild(label);")
-        appendLine("        if (actionLabel) {")
-        appendLine("          const action = document.createElement('button');")
-        appendLine("          action.type = 'button';")
-        appendLine("          action.textContent = actionLabel;")
-        appendLine("          action.style.pointerEvents = 'auto';")
-        appendLine("          action.addEventListener('click', () => {")
-        appendLine("            console.info('YouTube play button tapped');")
-        appendLine("            window.__editalRadarYouTubePlayer.playVideo();")
-        appendLine("          });")
-        appendLine("          statusBox.appendChild(action);")
-        appendLine("        }")
-        appendLine("        statusBox.style.background = 'rgba(16, 16, 16, 0.72)';")
-        appendLine("        statusBox.style.display = 'flex';")
-        appendLine("      }")
-        appendLine("      function showPlayerError(code) {")
-        appendLine("        console.error('YouTube player error: ' + code);")
-        appendLine("        const messages = {")
-        appendLine("          2: 'O identificador desta aula é inválido.',")
-        appendLine("          5: 'O player HTML5 não conseguiu reproduzir este vídeo.',")
-        appendLine("          100: 'Este vídeo foi removido ou está privado.',")
-        appendLine("          101: 'O canal não permite a reprodução deste vídeo incorporado.',")
-        appendLine("          150: 'O canal não permite a reprodução deste vídeo incorporado.',")
-        appendLine(
-            "          153: 'O YouTube não recebeu a identificação necessária do aplicativo. " +
-                "Atualize o app ou abra a aula diretamente.',",
-        )
-        appendLine(
-            "          timeout: 'O player não respondeu dentro do prazo. Verifique sua conexão, " +
-                "tente novamente ou abra a aula diretamente no YouTube.',",
-        )
-        appendLine(
-            "          'api-load': 'Não foi possível acessar o player oficial do YouTube. " +
-                "Verifique sua conexão ou abra a aula diretamente.',",
-        )
-        appendLine("        };")
-        appendLine("        const permanentEmbedError = code === 101 || code === 150;")
-        appendLine(
-            "        retryButton.style.display = permanentEmbedError || code === 100 ? " +
-                "'none' : 'inline-flex';",
-        )
-        appendLine(
-            "        errorMessage.textContent = messages[code] || " +
-                "'Não foi possível reproduzir esta aula incorporada.';",
-        )
-        appendLine("        if (permanentEmbedError) {")
-        appendLine(
-            "          errorMessage.textContent += ' Toque em \\\"Abrir esta aula no YouTube\\\" abaixo do player.';",
-        )
-        appendLine("        }")
-        appendLine("        window.clearTimeout(playerReadyTimer);")
-        appendLine("        statusBox.style.display = 'none';")
-        appendLine("        errorBox.style.display = 'flex';")
-        appendLine("      }")
-        appendLine("      retryButton.addEventListener('click', () => window.location.reload());")
-        appendLine(
-            "      playerReadyTimer = window.setTimeout(() => showPlayerError('timeout'), $playerReadyTimeoutMs);",
-        )
-        appendLine("      window.onYouTubeIframeAPIReady = function() {")
-        appendLine("        window.__editalRadarYouTube.apiLoaded = true;")
-        appendLine("        console.info('YouTube IFrame API loaded');")
-        appendLine(
-            "        window.__editalRadarYouTubePlayer = new YT.Player('youtube-player', { events: " +
-                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; " +
-                "window.clearTimeout(playerReadyTimer); " +
-                "const data = event.target.getVideoData(); " +
-                "console.info('YouTube player ready: video=' + (data.video_id || 'unknown') + " +
-                "' state=' + event.target.getPlayerState()); " +
-                "setPlayerStatus('Player pronto. Toque no botão para assistir.', 'Reproduzir vídeo'); }, " +
-                "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
-                "onAutoplayBlocked: event => { window.__editalRadarYouTube.autoplayBlocked = true; " +
-                "console.warn('YouTube autoplay blocked'); " +
-                "setPlayerStatus('O navegador bloqueou o início automático.', 'Reproduzir vídeo'); }, " +
-                "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; " +
-                "console.info('YouTube player state: ' + event.data); " +
-                "if (window.__editalRadarYouTube.errorCode !== null) return; " +
-                "if (event.data === YT.PlayerState.PLAYING) hidePlayerStatus(); " +
-                "else if (event.data === YT.PlayerState.BUFFERING) setPlayerStatus('Carregando vídeo...'); " +
-                "else if (event.data === YT.PlayerState.PAUSED) setPlayerStatus('Vídeo pausado.', 'Continuar vídeo'); " +
-                "else if (event.data === YT.PlayerState.ENDED) setPlayerStatus('Aula finalizada.'); " +
-                "else setPlayerStatus('Player pronto. Toque no botão para assistir.', 'Reproduzir vídeo'); } } });",
-        )
-        appendLine("      };")
-        appendLine("      const api = document.createElement('script');")
-        appendLine("      api.src = 'https://www.youtube.com/iframe_api';")
-        appendLine("      api.onerror = () => showPlayerError('api-load');")
-        appendLine("      document.head.appendChild(api);")
-        appendLine("    </script>")
-        appendLine("  </body>")
-        appendLine("</html>")
-    }
+    return """
+        <!doctype html>
+        <html>
+          <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+              html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }
+              iframe { border: 0; width: 100%; height: 100%; }
+            </style>
+          </head>
+          <body>
+            <iframe
+              src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"
+              title="$safeTitle"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowfullscreen>
+            </iframe>
+          </body>
+        </html>
+    """.trimIndent()
 }
 
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
