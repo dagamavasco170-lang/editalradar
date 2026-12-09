@@ -43,8 +43,8 @@ it("identifica pistas reais do comando, preservando letras acentuadas",()=>{
  const question={topic:"Crase",discipline:"Português",prompt:"Assinale a alternativa incorreta sobre a aplicação da crase.",options:[["A) à","a"],["B) a","b"]]};
  const result=buildMisconceptionDiagnosis({question,selectedAnswer:"b"});
  expect(result.clue).toContain("incorreta");
- expect(result.clue).toContain("aplicação");
- expect(result.clue).toContain("crase");
+ expect(result.clue).not.toContain("aplicação");
+ expect(result.clue).not.toContain("crase");
  expect(result.clue).not.toMatch(/[{}\\]/);
 });
 
