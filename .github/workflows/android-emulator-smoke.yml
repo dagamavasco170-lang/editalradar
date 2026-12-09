@@ -12,7 +12,6 @@ on:
       - "scripts/android-emulator-smoke.sh"
       - "scripts/android-video-player-record.sh"
       - "scripts/android-full-app-navigation-record.sh"
-      - "scripts/android-full-app-navigation-record.sh"
       - "vite.config.js"
       - "index.html"
       - "src/**"
@@ -107,6 +106,9 @@ jobs:
             echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
           fi
 
+      - name: Install ffmpeg for frame-by-frame recording review
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Install and launch on Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -155,6 +157,7 @@ jobs:
             android-full-app-navigation-recording.mp4
             android-full-app-navigation.log
             android-full-app-navigation-frames/
+            android-full-app-navigation-manifest.txt
           if-no-files-found: warn
           retention-days: 30
 
