@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -149,6 +152,35 @@ class NativeStudyVideoLessonsScreenTest {
                 assertFalse(webView.settings.allowFileAccess)
                 assertFalse(webView.settings.allowContentAccess)
                 assertTrue(CookieManager.getInstance().acceptThirdPartyCookies(webView))
+            } finally {
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
+    fun enablesWebViewMediaIntegrityWithApplicationIdentityWhenSupported() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+
+        instrumentation.runOnMainSync {
+            val webView = WebView(context)
+            try {
+                val supported =
+                    WebViewFeature.isFeatureSupported(
+                        WebViewFeature.WEBVIEW_MEDIA_INTEGRITY_API_STATUS,
+                    )
+                val configured = configureYouTubeMediaIntegrity(webView)
+
+                assertTrue(configured == supported)
+                if (supported) {
+                    val effectiveConfig =
+                        WebSettingsCompat.getWebViewMediaIntegrityApiStatus(webView.settings)
+                    assertTrue(
+                        effectiveConfig.defaultStatus ==
+                            WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
+                    )
+                }
             } finally {
                 webView.destroy()
             }
