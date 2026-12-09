@@ -17,6 +17,19 @@ const normalize = (value) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+const genericTopicLabels = new Set([
+  "provas anteriores",
+  "questoes anteriores",
+  "questoes",
+  "provas",
+]);
+
+const topicLabel = (question) => {
+  const topic = String(question.topic || "").trim();
+  if (topic && !genericTopicLabels.has(normalize(topic))) return topic;
+  return String(question.discipline || "assunto da questão").trim();
+};
+
 const commandTerms = new Set([
   "incorreta",
   "incorreto",
@@ -47,10 +60,12 @@ export function buildMisconceptionDiagnosis({
     (option) => String(option[1]) === String(selectedAnswer),
   );
   const chosenText = chosen?.[0] || "Alternativa selecionada";
-  const topic = String(question.topic || question.discipline || "assunto");
+  const topic = topicLabel(question);
   const promptTerms = String(question.prompt || "").match(/\p{L}{4,}/gu) || [];
   const commandClues = [
-    ...new Set(promptTerms.map(normalize).filter((term) => commandTerms.has(term))),
+    ...new Set(
+      promptTerms.map(normalize).filter((term) => commandTerms.has(term)),
+    ),
   ].slice(0, 2);
   const clue = [...commandClues, topic.toLocaleLowerCase("pt-BR")].join(", ");
   const explanationText = String(
@@ -88,7 +103,7 @@ export function buildTeacherRecoveryPlan({
   const normalizedExplanation = normalize(
     explanation || question.explanation || "",
   );
-  const topic = question.topic || question.discipline || "este assunto";
+  const topic = topicLabel(question);
   const history =
     confusionPattern && Number(confusionPattern.attempts) > 0
       ? `${confusionPattern.wrong || 0} erro(s) em ${confusionPattern.attempts} tentativa(s); ${confusionPattern.accuracy ?? 0}% de acerto`
