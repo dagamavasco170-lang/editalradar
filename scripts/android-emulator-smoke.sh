@@ -246,14 +246,57 @@ capture_window_xml() {
   [[ -n "$WINDOW_XML" ]]
 }
 
+# O emulador pode exibir o diálogo de ANR do Pixel Launcher depois dos testes
+# instrumentados. Isso não é uma falha do EditalRadar; aguarde o launcher e volte
+# a consultar a janela do app, sem fechar o processo testado.
+wait_for_launcher_if_unresponsive() {
+  local xml="$1"
+  if ! printf '%s' "$xml" | grep -Fq "Pixel Launcher isn't responding"; then
+    return 1
+  fi
+
+  local wait_bounds
+  wait_bounds="$(python3 - "$xml" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.fromstring(sys.argv[1])
+except ET.ParseError:
+    raise SystemExit(1)
+
+for node in root.iter("node"):
+    if node.attrib.get("resource-id") != "android:id/aerr_wait":
+        continue
+    match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+    if match is None:
+        continue
+    left, top, right, bottom = map(int, match.groups())
+    print((left + right) // 2, (top + bottom) // 2)
+    raise SystemExit(0)
+
+raise SystemExit(1)
+PY
+)" || return 1
+
+  read -r wait_x wait_y <<<"$wait_bounds"
+  echo "Diálogo de ANR do Pixel Launcher detectado; aguardando em ($wait_x, $wait_y)..."
+  adb shell input tap "$wait_x" "$wait_y"
+  sleep 5
+  return 0
+}
+
 echo "Aguardando a interface nativa Compose ficar disponível..."
 NATIVE_UI_READY=false
-for attempt in $(seq 1 10); do
-  if capture_window_xml &&
-    printf '%s' "$WINDOW_XML" | grep -Fq "androidx.compose.ui.platform.ComposeView" &&
-    printf '%s' "$WINDOW_XML" | grep -Fq "EditalRadar"; then
-    NATIVE_UI_READY=true
-    break
+for attempt in $(seq 1 20); do
+  if capture_window_xml; then
+    if printf '%s' "$WINDOW_XML" | grep -Fq "androidx.compose.ui.platform.ComposeView" &&
+      printf '%s' "$WINDOW_XML" | grep -Fq "EditalRadar"; then
+      NATIVE_UI_READY=true
+      break
+    fi
+    wait_for_launcher_if_unresponsive "$WINDOW_XML" || true
   fi
   sleep 2
 done
@@ -293,10 +336,28 @@ raise SystemExit(1)
 PY
 }
 
+# O texto introdutório do catálogo mudou entre versões da WebView. Valide
+# rótulos semânticos conhecidos e a paginação para evitar falso negativo sem
+# enfraquecer a confirmação de que a lista real foi carregada.
+catalog_content_ready() {
+  local xml="$1"
+  local has_catalog_heading=false
+  local has_results=false
+
+  if printf '%s' "$xml" | grep -Eq 'Pesquise e filtre oportunidades do catálogo atualizado\\.|Encontre concursos em todo o Brasil\\.|Resultados do catálogo'; then
+    has_catalog_heading=true
+  fi
+  if printf '%s' "$xml" | grep -Eq 'Próxima página|Página 1 de [0-9]+| oportunidades'; then
+    has_results=true
+  fi
+
+  [[ "$has_catalog_heading" == "true" && "$has_results" == "true" ]]
+}
+
 echo "Aguardando o catálogo principal aparecer na WebView..."
 CONTENT_READY=false
 for attempt in $(seq 1 24); do
-  if capture_window_xml && printf '%s' "$WINDOW_XML" | grep -Fq "Pesquise e filtre oportunidades do catálogo atualizado."; then
+  if capture_window_xml && catalog_content_ready "$WINDOW_XML"; then
     CONTENT_READY=true
     break
   fi
