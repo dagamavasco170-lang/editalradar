@@ -159,6 +159,10 @@ class NativeStudyVideoLessonsScreenTest {
         val html = youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste")
 
         assertTrue(html.contains("https://www.youtube.com/iframe_api"))
+        assertTrue(html.contains("window.onYouTubeIframeAPIReady = function()"))
+        assertTrue(html.contains("api.onerror = () => showPlayerError('api-load')"))
+        assertTrue(html.contains("YouTube player error: "))
+        assertTrue(html.contains("Não foi possível acessar o player oficial do YouTube."))
         assertTrue(html.contains("Carregando vídeo..."))
         assertTrue(html.contains("onReady: event =>"))
         assertTrue(html.contains("window.__editalRadarYouTube.playerReady = true; hidePlayerStatus();"))
