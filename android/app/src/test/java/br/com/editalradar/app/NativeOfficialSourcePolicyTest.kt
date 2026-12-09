@@ -40,5 +40,3 @@ class NativeOfficialSourcePolicyTest {
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl(" "))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://www.gov.br/" + "a".repeat(600)))
     }
-}
-android/app/src/main/java/br/com/editalradar/app/NativeContestCatalogScreen.kt:650:141: Exceeded max line length (140) (standard:max-line-length)
