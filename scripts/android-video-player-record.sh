@@ -41,7 +41,7 @@ adb shell rm -f "$REMOTE_VIDEO" >/dev/null 2>&1 || true
 adb logcat -c
 
 echo "Iniciando screenrecord no emulador Android..."
-adb shell screenrecord --bit-rate 4m --time-limit 50 "$REMOTE_VIDEO" \
+adb shell screenrecord --bit-rate 4000000 --time-limit 50 "$REMOTE_VIDEO" \
   >"$RUNNER_TEMP/android-video-screenrecord.log" 2>&1 &
 RECORDER_PID=$!
 sleep 2
