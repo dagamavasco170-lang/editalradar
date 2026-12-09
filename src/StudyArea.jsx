@@ -2623,9 +2623,17 @@ export default function StudyArea({
                           </p>
                         ))}
                       {!answerFeedback?.correct && (
-                        <div className="adaptive-recovery-card">
+                        {!recoveryExplanation && (
+                          <p className="radar-tutor-notice" role="status">
+                            A correção foi preservada, mas a explicação pedagógica não foi validada. A mini-aula e o diagnóstico foram ocultados para evitar orientação incorreta. Histórico: {confusionPattern?.wrong || 0} erro(s) em {confusionPattern?.attempts || 0} tentativa(s). Consulte a fonte oficial antes de retomar o conceito.
+                          </p>
+                        )}
+                        <div
+                          className="adaptive-recovery-card"
+                          hidden={!recoveryExplanation}
+                        >
                           <strong>
-                            {recoveryExplanation ? "Mini-aula de recuperação · " : "Revisão após erro · assunto cadastrado: "}
+                            Mini-aula de recuperação ·{" "}
                             {question.topic || question.discipline}
                           </strong>
                           <section
@@ -2633,25 +2641,24 @@ export default function StudyArea({
                             aria-label="Plano de recuperação do tutor"
                           >
                             <strong>Plano de recuperação personalizado</strong>
-                            {teacherRecoveryPlan ? (
-                              <>
-                                <p>
-                                  <b>Erro provável:</b> {teacherRecoveryPlan.errorType} ·{" "}
-                                  <b>Histórico:</b> {teacherRecoveryPlan.history}
-                                </p>
-                                {teacherRecoveryPlan.steps.map((step, i) => (
-                                  <div className="recovery-lesson-step" key={step.title}>
-                                    <b>{i + 1}. {step.title}</b>
-                                    <p>{step.detail}</p>
-                                  </div>
-                                ))}
-                                <small>{teacherRecoveryPlan.confidence}</small>
-                              </>
-                            ) : (
-                              <p role="status">
-                                Plano didático indisponível: não há explicação validada para diagnosticar este erro. A correção e o histórico foram mantidos.
-                              </p>
-                            )}
+                            <p>
+                              <b>Erro provável:</b>{" "}
+                              {teacherRecoveryPlan?.errorType ||
+                                "lacuna de compreensão"}{" "}
+                              · <b>Histórico:</b> {teacherRecoveryPlan?.history}
+                            </p>
+                            {teacherRecoveryPlan?.steps.map((step, i) => (
+                              <div
+                                className="recovery-lesson-step"
+                                key={step.title}
+                              >
+                                <b>
+                                  {i + 1}. {step.title}
+                                </b>
+                                <p>{step.detail}</p>
+                              </div>
+                            ))}
+                            <small>{teacherRecoveryPlan?.confidence}</small>
                           </section>
                           <div
                             className="adaptive-confusion-patterns"
@@ -2681,7 +2688,6 @@ export default function StudyArea({
                               <p key={i}>{item}</p>
                             ))}
                           </div>
-                          {recoveryExplanation && (
                           <div
                             className="adaptive-generated-practice"
                             aria-label="Desafio autoral"
@@ -2704,8 +2710,6 @@ export default function StudyArea({
                               aplicação.
                             </small>
                           </div>
-                          )}
-                          {recoveryExplanation && (
                           <div
                             className="adaptive-generated-practice"
                             aria-label="Rubrica estrutural de resposta aberta"
@@ -2815,8 +2819,6 @@ export default function StudyArea({
                               </div>
                             )}
                           </div>
-                          )}
-                          {misconceptionDiagnosis && (
                           <div className="adaptive-concept-diagnosis">
                             <strong>Diagnóstico da resposta</strong>
                             <p>
@@ -2875,19 +2877,11 @@ export default function StudyArea({
                               </div>
                             )}
                           </div>
-                          )}
-                          {!recoveryExplanation && (
-                            <p className="radar-tutor-notice" role="status">
-                              A correção foi preservada, mas a explicação pedagógica não foi validada. O diagnóstico, a mini-aula e o exercício conceitual foram ocultados para evitar uma orientação incorreta. Consulte a fonte oficial da questão e tente novamente quando houver explicação disponível.
-                            </p>
-                          )}
-                          {recoveryExplanation && (
-                          <>
                           <div className="recovery-lesson-step">
                             <b>1. Retome o conceito</b>
                             <p>
-                              {recoveryExplanation ||
-                                "A explicação detalhada ainda não está disponível. Consulte seu material oficial antes de tentar reconstruir a regra."}
+                              {answerFeedback?.explanation ||
+                                "A explicação detalhada ainda não está disponível. Consulte seu material de referência para revisar este conceito antes de tentar novamente."}
                             </p>
                           </div>
                           <div className="recovery-lesson-step">
@@ -2909,8 +2903,6 @@ export default function StudyArea({
                               específico.
                             </p>
                           </div>
-                          </>
-                          )}
                           <button
                             type="button"
                             className="detail-btn"
