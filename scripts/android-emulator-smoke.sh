@@ -256,7 +256,8 @@ wait_for_launcher_if_unresponsive() {
   fi
 
   local wait_bounds
-  wait_bounds="$(python3 - "$xml" <<'PY'
+  wait_bounds="$(
+    python3 - "$xml" <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -278,7 +279,7 @@ for node in root.iter("node"):
 
 raise SystemExit(1)
 PY
-)" || return 1
+  )" || return 1
 
   read -r wait_x wait_y <<<"$wait_bounds"
   echo "Diálogo de ANR do Pixel Launcher detectado; aguardando em ($wait_x, $wait_y)..."
