@@ -37,6 +37,7 @@ import {
 import {
   buildMisconceptionDiagnosis,
   buildTeacherRecoveryPlan,
+  resolveTeacherRecoveryExplanation,
 } from "./radar-ai/study-recovery-quality.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
@@ -685,6 +686,10 @@ export default function StudyArea({
   const adaptiveCurrent = question
     ? adaptiveQuestionPlan.find((item) => item.id === question.id)
     : null;
+  const recoveryExplanation = resolveTeacherRecoveryExplanation({
+    question,
+    answerFeedback,
+  });
   const confusionPattern = useMemo(
     () =>
       question
@@ -701,30 +706,30 @@ export default function StudyArea({
     () =>
       buildPersonalizedRecoveryAdvice({
         pattern: confusionPattern || {},
-        explanation: answerFeedback?.explanation || "",
+        explanation: recoveryExplanation,
       }),
-    [confusionPattern, answerFeedback],
+    [confusionPattern, recoveryExplanation],
   );
   const misconceptionDiagnosis = useMemo(
     () =>
-      !answerFeedback?.correct && question
+      !answerFeedback?.correct && question && recoveryExplanation
         ? buildMisconceptionDiagnosis({
             question,
             selectedAnswer: answer,
-            explanation: answerFeedback?.explanation || "",
+            explanation: recoveryExplanation,
           })
         : null,
-    [question, answer, answerFeedback],
+    [question, answer, answerFeedback, recoveryExplanation],
   );
   const teacherRecoveryPlan = useMemo(
     () =>
-      checked && !answerFeedback?.correct && question
+      checked && !answerFeedback?.correct && question && recoveryExplanation
         ? buildTeacherRecoveryPlan({
             question,
             selectedAnswer:
               question.options?.find((option) => option[1] === answer)?.[0] ||
               answer,
-            explanation: answerFeedback?.explanation || "",
+            explanation: recoveryExplanation,
             diagnosis: misconceptionDiagnosis,
             confusionPattern,
           })
@@ -736,6 +741,7 @@ export default function StudyArea({
       answer,
       misconceptionDiagnosis,
       confusionPattern,
+      recoveryExplanation,
     ],
   );
   const recoveryScope = recoveryTopic || question;
@@ -2622,7 +2628,7 @@ export default function StudyArea({
                             inventará justificativas.
                           </p>
                         ))}
-                      {!answerFeedback?.correct && (
+                      {!answerFeedback?.correct && recoveryExplanation && (
                         <div className="adaptive-recovery-card">
                           <strong>
                             Mini-aula de recuperação ·{" "}
@@ -2904,6 +2910,11 @@ export default function StudyArea({
                             Praticar outra questão do mesmo tema
                           </button>
                         </div>
+                      )}
+                      {!answerFeedback?.correct && !recoveryExplanation && (
+                        <p className="radar-tutor-notice" role="status">
+                          A correção foi preservada, mas não há explicação pedagógica validada para esta questão. O diagnóstico, a mini-aula e o exercício conceitual foram ocultados para evitar uma orientação sem fundamento. Consulte a fonte oficial e tente novamente quando houver explicação disponível.
+                        </p>
                       )}
                     </section>
                   </>
