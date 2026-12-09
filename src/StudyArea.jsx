@@ -2913,9 +2913,8 @@ export default function StudyArea({
                       )}
                       {!answerFeedback?.correct && !recoveryExplanation && (
                         <p className="radar-tutor-notice" role="status">
-                          Não há explicação pedagógica validada.
-                          A correção permanece válida; consulte a fonte oficial antes
-                          de continuar.
+                          Explicação indisponível; a correção permanece válida.
+                          Consulte a fonte oficial antes de continuar.
                         </p>
                       )}
                     </section>
