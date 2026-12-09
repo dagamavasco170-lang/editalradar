@@ -31,17 +31,3 @@ export function buildTeacherRecoveryPlan({ question, selectedAnswer, explanation
   ];
   return { topic, errorType, diagnosis: diagnosisText, history, steps, confidence: "heurística didática; não é uma avaliação definitiva da causa do erro" };
 }
-
-
-/**
- * Only a generated, validated explanation or a local authored explanation may
- * ground recovery teaching. Error/status messages are never learning content.
- */
-export function resolveTeacherRecoveryExplanation({ question = {}, answerFeedback = null } = {}) {
-  const generated = answerFeedback?.generatedExplanation === true
-    ? String(answerFeedback.explanation || "").trim()
-    : "";
-  if (generated) return generated;
-  if (!question.databaseId) return String(question.explanation || "").trim();
-  return "";
-}
