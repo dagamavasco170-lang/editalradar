@@ -120,10 +120,9 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            (cd "$GITHUB_WORKSPACE/android" && gradle connectedDebugAndroidTest --no-daemon --max-workers=2)
-            bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
             bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh"
             bash "$GITHUB_WORKSPACE/scripts/android-full-app-navigation-record.sh"
+            bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
       - name: Upload APK debug para instalação manual
         if: success()
         uses: actions/upload-artifact@v7
@@ -170,5 +169,7 @@ jobs:
             android/app/build/reports/lint-results-debug.html
             android/app/build/reports/lint-results-debug.xml
             android-smoke-diagnostics/
+            android/app/build/outputs/androidTest-results/connected/
+            android/app/build/reports/androidTests/connected/
           if-no-files-found: ignore
           retention-days: 14
