@@ -1340,6 +1340,9 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       const contest = catalog.find((item) => String(item?.id) === contestId);
       const detail = toNativeContestDetail(contest, {
         remuneracao: contest ? getContestSalary(contest) : "",
+        salarySourceUrl: contest ? getContestRemuneration(contest)?.sourceUrl : "",
+        registrationDeadline: contest ? getVerifiedRegistrationDeadline(contest) : null,
+        timeline: contest ? extractContestTimeline(contest) : [],
         defaultSourceUrl: sourceUrl
       });
       sendNativeMessage("catalog_detail", detail
