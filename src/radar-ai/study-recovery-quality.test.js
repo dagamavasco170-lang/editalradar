@@ -62,16 +62,16 @@ describe("study recovery quality", () => {
     "does not claim a specific misconception without supporting evidence",
     () => {
     const plan = buildTeacherRecoveryPlan({
-      question: {
-        topic: "Provas anteriores",
-        prompt: "Questão sobre democracia.",
-      },
-      selectedAnswer: "A) acessibilidade",
-    });
+          question: {
+            topic: "Provas anteriores",
+            prompt: "Questão sobre democracia.",
+          },
+          selectedAnswer: "A) acessibilidade",
+        });
 
-    expect(plan.errorType).toBe("causa não identificada");
-    expect(plan.diagnosis).toContain("não permitem determinar");
-    expect(plan.history).toContain("histórico ainda insuficiente");
+        expect(plan.errorType).toBe("causa não identificada");
+        expect(plan.diagnosis).toContain("não permitem determinar");
+        expect(plan.history).toContain("histórico ainda insuficiente");
     },
   );
 
