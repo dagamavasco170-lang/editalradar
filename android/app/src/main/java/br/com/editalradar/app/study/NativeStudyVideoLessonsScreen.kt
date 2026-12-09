@@ -752,13 +752,18 @@ internal fun youtubeEmbedHtml(
         )
         appendLine("        };")
         appendLine("        const permanentEmbedError = code === 101 || code === 150;")
-        appendLine("        retryButton.style.display = permanentEmbedError || code === 100 ? 'none' : 'inline-flex';")
+        appendLine(
+            "        retryButton.style.display = permanentEmbedError || code === 100 ? " +
+                "'none' : 'inline-flex';",
+        )
         appendLine(
             "        errorMessage.textContent = messages[code] || " +
                 "'Não foi possível reproduzir esta aula incorporada.';",
         )
         appendLine("        if (permanentEmbedError) {")
-        appendLine("          errorMessage.textContent += ' Toque em \\\"Abrir esta aula no YouTube\\\" abaixo do player.';")
+        appendLine(
+            "          errorMessage.textContent += ' Toque em \\\"Abrir esta aula no YouTube\\\" abaixo do player.';",
+        )
         appendLine("        }")
         appendLine("        window.clearTimeout(playerReadyTimer);")
         appendLine("        statusBox.style.display = 'none';")
