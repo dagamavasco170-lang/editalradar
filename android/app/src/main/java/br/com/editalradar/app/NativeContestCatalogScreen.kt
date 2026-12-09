@@ -52,6 +52,7 @@ internal fun NativeContestCatalogScreen(
     detailLoading: Boolean,
     favoritesOnly: Boolean,
     darkTheme: Boolean,
+    refreshKey: Int,
     onRequestPage: (NativeCatalogFilters, Int, Boolean) -> Unit,
     onOpenContest: (String) -> Unit,
     onBackFromDetail: () -> Unit,
@@ -82,7 +83,7 @@ internal fun NativeContestCatalogScreen(
     LaunchedEffect(favoritesOnly) {
         currentPage = 1
     }
-    LaunchedEffect(filters, currentPage, favoritesOnly) {
+    LaunchedEffect(filters, currentPage, favoritesOnly, refreshKey) {
         delay(220)
         onRequestPage(filters, currentPage, favoritesOnly)
     }
