@@ -2913,7 +2913,11 @@ export default function StudyArea({
                       )}
                       {!answerFeedback?.correct && !recoveryExplanation && (
                         <p className="radar-tutor-notice" role="status">
-                          A correção foi preservada, mas não há explicação pedagógica validada para esta questão. O diagnóstico, a mini-aula e o exercício conceitual foram ocultados para evitar uma orientação sem fundamento. Consulte a fonte oficial e tente novamente quando houver explicação disponível.
+                          A correção foi preservada, mas não há explicação pedagógica
+                          validada para esta questão. O diagnóstico, a mini-aula e o
+                          exercício conceitual foram ocultados para evitar uma orientação
+                          sem fundamento. Consulte a fonte oficial e tente novamente
+                          quando houver explicação disponível.
                         </p>
                       )}
                     </section>
