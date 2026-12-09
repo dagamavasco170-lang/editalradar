@@ -15,7 +15,7 @@ class NativeStudyVideoPlayerRecordingTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun recordsSelectedVideoLessonPlaybackForDiagnostics() {
+    fun capturesSelectedVideoLessonPlayerForDiagnostics() {
         composeRule.setContent {
             NativeStudyVideoLessonsScreen(
                 userId = "video-lessons-recording-test-user",
