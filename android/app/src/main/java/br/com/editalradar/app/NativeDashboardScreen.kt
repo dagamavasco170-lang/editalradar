@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,11 +54,12 @@ internal data class NativeDashboardSummary(
 @Composable
 internal fun NativeDashboardScreen(
     summary: NativeDashboardSummary,
+    darkTheme: Boolean = false,
     onOpenContests: () -> Unit,
     onOpenStudy: () -> Unit,
     onOpenFavorites: () -> Unit,
 ) {
-    MaterialTheme {
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
