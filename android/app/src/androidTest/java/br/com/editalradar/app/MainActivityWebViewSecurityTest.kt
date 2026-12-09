@@ -21,6 +21,7 @@ class MainActivityWebViewSecurityTest {
             }
         }
     }
+
     @Test
     fun secureWebViewFactoryDisablesContentAndFileAccessBeforeUse() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -37,5 +38,4 @@ class MainActivityWebViewSecurityTest {
             }
         }
     }
-
 }
