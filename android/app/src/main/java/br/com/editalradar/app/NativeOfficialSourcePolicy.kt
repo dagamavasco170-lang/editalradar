@@ -43,9 +43,10 @@ internal object NativeOfficialSourcePolicy {
         val host = uri.host.lowercase(Locale.ROOT).trimEnd('.')
         if (host.isBlank() || host.contains("..")) return null
         val officialHost = officialSuffixes.any { suffix -> host.endsWith(suffix) }
-        val approvedHost = approvedProviders.any { domain ->
-            host == domain || host.endsWith(".$domain")
-        }
+        val approvedHost =
+            approvedProviders.any { domain ->
+                host == domain || host.endsWith(".$domain")
+            }
         return value.takeIf { officialHost || approvedHost }
     }
 }
