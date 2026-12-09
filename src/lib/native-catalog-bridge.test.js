@@ -73,9 +73,7 @@ describe("ponte de catálogo nativo", () => {
     expect(page.page).toBe(1);
     expect(page.pageCount).toBe(1);
     expect(page.pageSize).toBe(6);
-    expect(page.levels).toEqual(
-      expect.arrayContaining(["Médio", "Superior"]),
-    );
+    expect(page.levels).toEqual(expect.arrayContaining(["Médio", "Superior"]));
     expect(page.states).toEqual(
       expect.arrayContaining(["Alagoas", "Pernambuco"]),
     );
@@ -175,12 +173,8 @@ describe("ponte de catálogo nativo", () => {
       },
     ]);
     expect(detail.registrationStatus).toBe("open");
-    expect(detail.registrationSourceUrl).toBe(
-      "https://www.gov.br/inscricoes",
-    );
-    expect(detail.salarySourceUrl).toBe(
-      "https://www.gov.br/remuneracao",
-    );
+    expect(detail.registrationSourceUrl).toBe("https://www.gov.br/inscricoes");
+    expect(detail.salarySourceUrl).toBe("https://www.gov.br/remuneracao");
   });
 
   it("remove documentos não oficiais e campos internos", () => {
