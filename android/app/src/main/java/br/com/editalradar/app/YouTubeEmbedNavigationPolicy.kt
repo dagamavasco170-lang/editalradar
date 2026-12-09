@@ -6,7 +6,7 @@ internal object YouTubeEmbedNavigationPolicy {
     private val embedPath = Regex("^/embed/[A-Za-z0-9_-]{11}$")
 
     /**
-     * Keep the WebView's top-level document on the privacy-enhanced embed URL.
+     * Keep the WebView's top-level document on YouTube's standard app embed URL.
      * Do not filter nested-frame redirects: the official YouTube player uses
      * provider/CDN hosts that can change independently of the embed endpoint.
      */
@@ -17,7 +17,7 @@ internal object YouTubeEmbedNavigationPolicy {
 
     fun allowsFrameNavigation(rawUrl: String): Boolean {
         val uri = parseSecureHttpsUri(rawUrl) ?: return false
-        return uri.host.equals("www.youtube-nocookie.com", ignoreCase = true) &&
+        return uri.host.equals("www.youtube.com", ignoreCase = true) &&
             embedPath.matches(uri.rawPath ?: "")
     }
 
