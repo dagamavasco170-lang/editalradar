@@ -1125,12 +1125,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun navigateNativeDestination(destination: NativeAppDestination) {
-        if (!isTrustedWebPageReady()) return
         if (destination == NativeAppDestination.HOME) {
             showNativeDashboard()
-        } else {
-            hideNativeDashboard()
+            if (isTrustedWebPageReady()) {
+                val targetHash = org.json.JSONObject.quote("#${destination.route}")
+                postToTrustedWebPage("window.location.hash = $targetHash;")
+            }
+            return
         }
+        if (!isTrustedWebPageReady()) return
+        hideNativeDashboard()
         val targetHash = org.json.JSONObject.quote("#${destination.route}")
         postToTrustedWebPage("window.location.hash = $targetHash;")
     }
