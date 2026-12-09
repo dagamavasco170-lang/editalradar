@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "\${GITHUB_WORKSPACE:?GITHUB_WORKSPACE não está definido}"
-: "\${RUNNER_TEMP:?RUNNER_TEMP não está definido}"
+: "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE não está definido}"
+: "${RUNNER_TEMP:?RUNNER_TEMP não está definido}"
 
 APP_ID="br.com.editalradar.app"
 REMOTE_VIDEO="/sdcard/editalradar-full-app-navigation.mp4"
@@ -9,7 +9,7 @@ OUTPUT_VIDEO="$GITHUB_WORKSPACE/android-full-app-navigation-recording.mp4"
 CAPTURE_DIR="$GITHUB_WORKSPACE/android-full-app-navigation-frames"
 TRANSITION_LOG="$GITHUB_WORKSPACE/android-full-app-navigation.log"
 MANIFEST="$GITHUB_WORKSPACE/android-full-app-navigation-manifest.txt"
-MAX_INTERACTIONS_PER_TAB="\${MAX_INTERACTIONS_PER_TAB:-4}"
+MAX_INTERACTIONS_PER_TAB="${MAX_INTERACTIONS_PER_TAB:-4}"
 mkdir -p "$CAPTURE_DIR"
 : >"$TRANSITION_LOG"
 : >"$MANIFEST"
