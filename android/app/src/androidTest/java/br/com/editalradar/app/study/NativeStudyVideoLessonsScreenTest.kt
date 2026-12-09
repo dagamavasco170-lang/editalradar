@@ -264,6 +264,4 @@ class NativeStudyVideoLessonsScreenTest {
                 webView?.destroy()
             }
         }
-    }
-
-}
+    }}
