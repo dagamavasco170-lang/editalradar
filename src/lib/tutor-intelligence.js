@@ -96,16 +96,19 @@ export function buildMisconceptionDiagnosis({question={},selectedAnswer,explanat
  const ignoredTerms=new Set(["assinale","alternativa","questao","questoes","julgue","segundo","conforme","considerando","respeito","acerca","qual","quais","sobre","entre","todas","todos","cada","deve","podem"]);
  const promptTerms=String(question.prompt||"").match(/\p{L}{4,}/gu)||[];
  const uniqueTerms=[...new Set(promptTerms)];
- const clues=[
-  ...uniqueTerms.filter(term=>commandTerms.has(normalizeText(term))),
-  ...uniqueTerms.filter(term=>!commandTerms.has(normalizeText(term))&&!ignoredTerms.has(normalizeText(term)))
- ].slice(0,4);
+ // Keep only command words and the curated topic. Arbitrary nouns from the
+ // prompt are not reliable concept clues and can mislead the learner.
+ const commandClues=uniqueTerms
+  .filter(term=>commandTerms.has(normalizeText(term)))
+  .slice(0,2);
+ const topicClue=String(question.topic||question.discipline||"").trim();
+ const clues=[...commandClues, ...(topicClue?[topicClue]:[])];
  const explanationText=String(explanation||question.explanation||"").trim();
  return {
   selectedLabel:chosenText,
   observed:true,
   topic:question.topic||question.discipline||"assunto",
-  clue:clues.length?clues.map(term=>term.toLocaleLowerCase("pt-BR")).join(", "):question.topic||question.discipline||"o conceito central do enunciado",
+  clue:clues.length?clues.map(term=>term.toLocaleLowerCase("pt-BR")).join(", "):"o comando e o conceito central do enunciado",
   explanation:explanationText,
   lesson:explanationText||"A questão ainda não possui uma explicação validada. Releia o enunciado, localize a regra central no material oficial e compare com a alternativa escolhida.",
   reflection:normalized.length>0?"Por que a alternativa escolhida parecia correta? Qual palavra do enunciado mudaria sua decisão?":"Qual regra central sustenta a resposta e como ela se aplica ao enunciado?",
