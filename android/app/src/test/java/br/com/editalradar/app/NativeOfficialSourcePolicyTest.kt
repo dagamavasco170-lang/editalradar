@@ -26,6 +26,7 @@ class NativeOfficialSourcePolicyTest {
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("http://www.gov.br/concursos"))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("javascript:alert(1)"))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://gov.br.attacker.example/edital"))
+        assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://www..gov.br/edital"))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://www.gov.br.attacker.example/edital"))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://www.gov.br@attacker.example/edital"))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://www.gov.br:444/edital"))
