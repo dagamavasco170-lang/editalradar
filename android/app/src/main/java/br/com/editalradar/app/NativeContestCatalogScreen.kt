@@ -647,7 +647,10 @@ private fun NativeContestDetailContent(
                                 NativeDetailField("Data da prova citada", detail.dataProva)
                                 NativeDetailField("Resultado citado", detail.dataResultado)
                                 Text(
-                                    text = "As datas são extraídas do texto disponível na ficha. Retificações e comunicados podem alterá-las; confirme na fonte oficial.",
+                                    text = buildString {
+                                        append("As datas são extraídas do texto disponível na ficha.")
+                                        append(" Retificações e comunicados podem alterá-las; confirme na fonte oficial.")
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
