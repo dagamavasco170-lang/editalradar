@@ -360,6 +360,20 @@ internal fun NativeContestCatalogScreen(
     }
 }
 
+private fun formatCatalogDate(value: String): String {
+    val match = Regex("^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})$").matchEntire(value) ?: return value
+    return "${match.groupValues[3]}/${match.groupValues[2]}/${match.groupValues[1]}"
+}
+
+private fun registrationStatusLabel(value: String): String =
+    when (value) {
+        "open" -> "Inscrições abertas (fonte e período validados)"
+        "upcoming" -> "Inscrições previstas"
+        "closed" -> "Inscrições encerradas (fonte e período validados)"
+        "review" -> "Datas mencionadas — exigem conferência"
+        else -> "Não informado nesta ficha"
+    }
+
 private fun sortLabel(value: String): String =
     when (value) {
         "deadline" -> "Prazo de inscrição"
@@ -547,17 +561,69 @@ private fun NativeContestDetailContent(
                 if (detail.atoOficial.isNotBlank()) {
                     item { NativeDetailSection(title = "Ato oficial", body = detail.atoOficial) }
                 }
-                if (detail.prazoInscricao.isNotBlank() || detail.dataProva.isNotBlank() || detail.dataResultado.isNotBlank()) {
+                if (detail.registrationStatus.isNotBlank() ||
+                    detail.registrationStartDate.isNotBlank() || detail.registrationEndDate.isNotBlank()
+                ) {
                     item {
                         Card {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text("Datas e etapas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                NativeDetailField("Prazo de inscrição", detail.prazoInscricao)
-                                NativeDetailField("Data da prova", detail.dataProva)
-                                NativeDetailField("Resultado", detail.dataResultado)
+                                Text("Inscrições", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                NativeDetailField("Situação verificada", registrationStatusLabel(detail.registrationStatus))
+                                NativeDetailField("Início informado", formatCatalogDate(detail.registrationStartDate))
+                                NativeDetailField("Encerramento informado", formatCatalogDate(detail.registrationEndDate))
+                                if (detail.registrationSourceUrl != null) {
+                                    TextButton(onClick = { onOpenOfficialSource(detail.registrationSourceUrl) }) {
+                                        Text("Conferir fonte oficial do prazo")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (detail.timeline.isNotEmpty() || detail.prazoInscricao.isNotBlank() ||
+                    detail.dataProva.isNotBlank() || detail.dataResultado.isNotBlank()
+                ) {
+                    item {
+                        Card {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("Cronograma e etapas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                detail.timeline.forEach { event ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "${formatCatalogDate(event.date)} · ${event.label}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        if (event.origin.isNotBlank()) {
+                                            Text(
+                                                text = event.origin,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (event.context.isNotBlank()) {
+                                            Text(
+                                                text = event.context,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                NativeDetailField("Prazo de inscrição citado", detail.prazoInscricao)
+                                NativeDetailField("Data da prova citada", detail.dataProva)
+                                NativeDetailField("Resultado citado", detail.dataResultado)
+                                Text(
+                                    text = "As datas são extraídas do texto disponível na ficha. Retificações e comunicados podem alterá-las; confirme na fonte oficial.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
