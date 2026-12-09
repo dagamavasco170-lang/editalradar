@@ -641,8 +641,7 @@ internal fun youtubeEmbedUrl(videoId: String): String? {
     return "https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&rel=0"
 }
 
-internal fun youtubeEmbedHeaders(): Map<String, String> =
-    mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
+internal fun youtubeEmbedHeaders(): Map<String, String> = mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
 
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.javaScriptEnabled = true
