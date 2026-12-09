@@ -77,7 +77,7 @@ for _ in {1..70}; do
   fi
   ACTIVE_ACTIVITY="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
   if [[ "$ACTIVE_ACTIVITY" == *"br.com.editalradar.app/"* && "$ACTIVE_ACTIVITY" != *"br.com.editalradar.app.test/"* ]]; then
-    echo "Aguardando o carregamento do documento do IFrame antes de interagir..."
+    echo "Aguardando o carregamento do player incorporado antes de interagir..."
     PLAYER_READY=0
     for _ in {1..30}; do
       if adb logcat -d -v brief | grep -Fq "YouTube embed page finished: video="; then
@@ -90,9 +90,9 @@ for _ in {1..70}; do
       sleep 1
     done
     if [[ "$PLAYER_READY" -eq 1 ]]; then
-      echo "Documento do IFrame carregado; captura e toque serão executados no player."
+      echo "Player incorporado carregado; captura e toque serão executados no player."
     else
-      echo "::warning::O documento do IFrame não terminou em 30 segundos; a captura será mantida para diagnóstico."
+      echo "::warning::O player incorporado não terminou de carregar em 30 segundos; a captura será mantida para diagnóstico."
     fi
     echo "Capturando screenshot durante a tela nativa de videoaulas: $ACTIVE_ACTIVITY"
     if adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 &&
@@ -115,9 +115,9 @@ for _ in {1..70}; do
         echo "::warning::Não foi possível determinar a resolução do emulador; toque não executado."
       fi
       sleep 10
-      echo "Toque enviado ao player; a reprodução será avaliada pela captura visual, pois o iframe direto não expõe eventos cross-origin."
+      echo "Toque enviado ao player; a reprodução será avaliada pela captura visual do emulador."
       adb logcat -d -v brief | grep -E "YouTube embed page finished|Resource load failed|Resource HTTP error|JavaScript console" | tail -30 >>"$INTERACTION_LOG" || true
-      echo "result=IFRAME_LOADED_TAP_SENT" >>"$INTERACTION_LOG"
+      echo "result=EMBED_PAGE_LOADED_TAP_SENT" >>"$INTERACTION_LOG"
       if adb shell screencap -p /sdcard/editalradar-video-player-after-tap.png >/dev/null 2>&1 &&
         adb pull /sdcard/editalradar-video-player-after-tap.png "$AFTER_TAP_SCREEN_OUTPUT" >/dev/null 2>&1 &&
         [[ -s "$AFTER_TAP_SCREEN_OUTPUT" ]]; then
