@@ -9,6 +9,7 @@ OUTPUT_VIDEO="$GITHUB_WORKSPACE/android-video-player-recording.mp4"
 TEST_LOG="$GITHUB_WORKSPACE/android-video-player-recording-test.log"
 LOGCAT_OUTPUT="$GITHUB_WORKSPACE/android-video-player-logcat.txt"
 SCREEN_OUTPUT="$GITHUB_WORKSPACE/android-video-player-final-screen.png"
+AFTER_TAP_SCREEN_OUTPUT="$GITHUB_WORKSPACE/android-video-player-after-tap.png"
 RECORDER_PID=""
 TEST_PID=""
 SCREEN_CAPTURED=0
@@ -81,6 +82,16 @@ for _ in {1..70}; do
       [[ -s "$SCREEN_OUTPUT" ]]; then
       SCREEN_CAPTURED=1
       echo "Screenshot de diagnóstico capturado antes do encerramento do teste."
+      echo "Enviando toque no centro do player (540,540) para testar o início da reprodução..."
+      adb shell input tap 540 540 >/dev/null 2>&1 || true
+      sleep 10
+      if adb shell screencap -p /sdcard/editalradar-video-player-after-tap.png >/dev/null 2>&1 &&
+        adb pull /sdcard/editalradar-video-player-after-tap.png "$AFTER_TAP_SCREEN_OUTPUT" >/dev/null 2>&1 &&
+        [[ -s "$AFTER_TAP_SCREEN_OUTPUT" ]]; then
+        echo "Screenshot após toque no player capturado."
+      else
+        echo "::warning::Não foi possível capturar a tela após o toque no player."
+      fi
     fi
     break
   fi
