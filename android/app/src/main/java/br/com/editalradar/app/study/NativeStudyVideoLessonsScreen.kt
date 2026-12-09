@@ -723,7 +723,10 @@ internal fun youtubeEmbedHtml(
             "          timeout: 'O player não respondeu dentro do prazo. Verifique sua conexão, " +
                 "tente novamente ou abra a aula diretamente no YouTube.',",
         )
-        appendLine("          'api-load': 'Não foi possível acessar o player oficial do YouTube. Verifique sua conexão ou abra a aula diretamente.',")
+        appendLine(
+            "          'api-load': 'Não foi possível acessar o player oficial do YouTube. " +
+                "Verifique sua conexão ou abra a aula diretamente.',",
+        )
         appendLine("        };")
         appendLine(
             "        errorMessage.textContent = messages[code] || " +
@@ -742,7 +745,8 @@ internal fun youtubeEmbedHtml(
         appendLine("        console.info('YouTube IFrame API loaded');")
         appendLine(
             "        window.__editalRadarYouTubePlayer = new YT.Player('youtube-player', { events: " +
-                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; console.info('YouTube player ready'); hidePlayerStatus(); }, " +
+                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; " +
+                "console.info('YouTube player ready'); hidePlayerStatus(); }, " +
                 "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
                 "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; } } });",
         )
