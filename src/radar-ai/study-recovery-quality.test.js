@@ -2,9 +2,40 @@ import { describe, expect, it } from "vitest";
 import {
   buildMisconceptionDiagnosis,
   buildTeacherRecoveryPlan,
+  resolveTeacherRecoveryExplanation,
 } from "./study-recovery-quality.js";
 
 describe("study recovery quality", () => {
+  it("requires a generated explanation for database-backed questions", () => {
+    const question = { databaseId: 42, explanation: "untrusted stale text" };
+    expect(
+      resolveTeacherRecoveryExplanation({
+        question,
+        answerFeedback: {
+          explanation: "O Professor IA não conseguiu gerar uma explicação segura agora.",
+          generatedExplanation: false,
+        },
+      }),
+    ).toBe("");
+    expect(
+      resolveTeacherRecoveryExplanation({
+        question,
+        answerFeedback: {
+          explanation: "Conceito validado.",
+          generatedExplanation: true,
+        },
+      }),
+    ).toBe("Conceito validado.");
+  });
+
+  it("allows registered explanations for authored local questions", () => {
+    expect(
+      resolveTeacherRecoveryExplanation({
+        question: { explanation: "Explicação cadastrada.", databaseId: null },
+      }),
+    ).toBe("Explicação cadastrada.");
+  });
+
   it("keeps clue extraction tied to the command and curated topic", () => {
     const diagnosis = buildMisconceptionDiagnosis({
       question: {
