@@ -509,6 +509,20 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                         YOUTUBE_WEBVIEW_LOG_TAG,
                         "YouTube embed page finished: video=${lesson.videoId}",
                     )
+                    view.evaluateJavascript(
+                        "(function(){var t=(document.body&&document.body.innerText||'').toLowerCase();" +
+                            "return t.includes('sign in to confirm')&&t.includes('not a bot');})()",
+                    ) { result ->
+                        if (isYouTubeBotVerificationRequired(result)) {
+                            Log.w(
+                                YOUTUBE_WEBVIEW_LOG_TAG,
+                                "YouTube bot verification required: video=${lesson.videoId}",
+                            )
+                            playerError =
+                                "O YouTube solicitou uma verificação de segurança. " +
+                                    "Abra esta aula diretamente no YouTube para continuar."
+                        }
+                    }
                 }
 
                 override fun shouldInterceptRequest(
@@ -618,14 +632,16 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AndroidView(
-            factory = { webView },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp)
-                    .aspectRatio(16f / 9f),
-        )
+        if (playerError == null) {
+            AndroidView(
+                factory = { webView },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 200.dp)
+                        .aspectRatio(16f / 9f),
+            )
+        }
         playerError?.let { message ->
             Text(
                 text = message,
@@ -635,6 +651,9 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         }
     }
 }
+
+internal fun isYouTubeBotVerificationRequired(evaluatedResult: String?): Boolean =
+    evaluatedResult == "true"
 
 internal fun youtubeEmbedUrl(videoId: String): String? {
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
