@@ -1365,7 +1365,9 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const markerCount = [...String(ocr.text || "").matchAll(/(?:^|\n)\s*(?:quest(?:ão|ao)\s*)?(\d{1,3})\s*[.)\-–:]\s+/gmi)]
       .map(match => Number(match[1])).filter(number => number > 0 && number <= 200);
     const uniqueMarkerCount = new Set(markerCount).size;
-    const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0);
+    const initialSequenceAnomalies = Number(initialOcr.questionNumberSequenceAnomalies || 0);
+    const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0)
+      || initialSequenceAnomalies > 0;
     const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < OCR_CONFIDENCE_REPROCESS || structuralMismatch;
     let fallbackAttempted = false;
     if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
@@ -1420,8 +1422,10 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       );
     }
     const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
+    const finalSequenceAnomalies = Number(ocr.questionNumberSequenceAnomalies || 0);
     const structuralRecovered = !structuralMismatch
-      || Number(ocr.structuralQuestionCount || 0) > Number(initialOcr.structuralQuestionCount || 0);
+      || Number(ocr.structuralQuestionCount || 0) > Number(initialOcr.structuralQuestionCount || 0)
+      || finalSequenceAnomalies < initialSequenceAnomalies;
     pages.push({
       page: Number(pageNumber),
       text: String(ocr.text || ""),
@@ -1434,8 +1438,12 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrInitialConfidence: initialConfidence,
       ocrStructuralQuestionCount: Number(ocr.structuralQuestionCount || 0),
       ocrQuestionMarkerCount: uniqueMarkerCount,
+      ocrInitialQuestionNumberSequenceAnomalies: initialSequenceAnomalies,
+      ocrQuestionNumberSequenceAnomalies: finalSequenceAnomalies,
       ocrStructuralMismatch: structuralMismatch,
-      ocrFallbackReason: needsFallback ? (structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty") : null,
+      ocrFallbackReason: needsFallback
+        ? (initialSequenceAnomalies > 0 ? "question_number_sequence_anomaly" : structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty")
+        : null,
       ocrWordCount: ocr.words,
       ocrPsm: ocr.psm,
       ocrAttempts: candidates.length,

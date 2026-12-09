@@ -207,13 +207,29 @@ export function measureTextSpacing(value) {
   };
 }
 
+export function countQuestionNumberSequenceAnomalies(questions = []) {
+  const numbers = (Array.isArray(questions) ? questions : [])
+    .map(question => Number(question?.source_question_number ?? question?.questionNumber ?? question?.number))
+    .filter(number => Number.isInteger(number) && number > 0);
+  let anomalies = 0;
+  for (let index = 1; index < numbers.length; index += 1) {
+    const previous = numbers[index - 1];
+    const current = numbers[index];
+    const outOfOrder = previous >= 10 && current >= 10 && current <= previous;
+    const likelyTruncatedLeadingDigit = previous >= 10 && current <= 9
+      && (previous + 1) % 10 === current;
+    if (outOfOrder || likelyTruncatedLeadingDigit) anomalies += 1;
+  }
+  return anomalies;
+}
+
 export function selectBestImageOcrPass(candidates = [], questionFormat = "multiple_choice", { maxQuestionNumber = null } = {}) {
   const valid = (Array.isArray(candidates) ? candidates : [])
     .filter(candidate => candidate && typeof candidate.text === "string")
     .map(candidate => {
       // Confidence alone favors OCR passes that omit or merge question structure.
-      // Rank by the parser's structurally valid question count first; confidence
-      // remains the tie-breaker so incomplete page fragments still have a fallback.
+      // Rank structurally complete passes first, then prefer a monotonic question
+      // sequence before using confidence as the tie-breaker.
       const diagnostics = [];
       const textForStructure = candidate.layoutText || candidate.text;
       const parsed = parseExamPages(
@@ -222,15 +238,26 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
         { questionFormat, maxQuestionNumber, diagnostics }
       );
       const optionCount = parsed.reduce((sum, question) => sum + (question.options?.length || 0), 0);
-      return { ...candidate, text: textForStructure, rawText: candidate.text, structuralQuestionCount: parsed.length, structuralOptionCount: optionCount };
+      return {
+        ...candidate,
+        text: textForStructure,
+        rawText: candidate.text,
+        structuralQuestionCount: parsed.length,
+        structuralOptionCount: optionCount,
+        questionNumberSequenceAnomalies: countQuestionNumberSequenceAnomalies(parsed)
+      };
     })
     .sort((left, right) =>
       Number(right.structuralQuestionCount || 0) - Number(left.structuralQuestionCount || 0)
       || Number(right.structuralOptionCount || 0) - Number(left.structuralOptionCount || 0)
+      || Number(left.questionNumberSequenceAnomalies || 0) - Number(right.questionNumberSequenceAnomalies || 0)
       || Number(right.meanConfidence || 0) - Number(left.meanConfidence || 0)
       || Number(right.words || 0) - Number(left.words || 0)
     );
-  return valid[0] || { text: "", meanConfidence: 0, words: 0, psm: null, structuralQuestionCount: 0, structuralOptionCount: 0 };
+  return valid[0] || {
+    text: "", meanConfidence: 0, words: 0, psm: null,
+    structuralQuestionCount: 0, structuralOptionCount: 0, questionNumberSequenceAnomalies: 0
+  };
 }
 
 export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
