@@ -1180,9 +1180,11 @@ class MainActivity : ComponentActivity() {
     private fun hideNativeDashboard() {
         if (!::nativeDashboardComposeView.isInitialized) return
         nativeDashboardComposeView.visibility = View.GONE
-        if (::webView.isInitialized && nativeStudyComposeView.visibility != View.VISIBLE) {
-            // Reassert the invariant immediately before a previously hidden WebView is shown.
-            webView.settings.allowContentAccess = false
+        if (!::webView.isInitialized) return
+
+        // Apply the restriction before inspecting or changing any WebView property.
+        webView.settings.allowContentAccess = false
+        if (nativeStudyComposeView.visibility != View.VISIBLE) {
             webView.visibility = View.VISIBLE
         }
     }
