@@ -1,7 +1,7 @@
 const normalize = (value) =>
   String(value ?? "")
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
 const commandTerms = new Set([
@@ -35,7 +35,7 @@ export function buildMisconceptionDiagnosis({
   );
   const chosenText = chosen?.[0] || "Alternativa selecionada";
   const topic = String(question.topic || question.discipline || "assunto");
-  const promptTerms = String(question.prompt || "").match(/\\p{L}{4,}/gu) || [];
+  const promptTerms = String(question.prompt || "").match(/\p{L}{4,}/gu) || [];
   const commandClues = [
     ...new Set(promptTerms.map(normalize).filter((term) => commandTerms.has(term))),
   ].slice(0, 2);
