@@ -2623,6 +2623,7 @@ export default function StudyArea({
                           </p>
                         ))}
                       {!answerFeedback?.correct && (
+                        <>
                         {!recoveryExplanation && (
                           <p className="radar-tutor-notice" role="status">
                             A correção foi preservada, mas a explicação pedagógica não foi validada.
@@ -2915,6 +2916,7 @@ export default function StudyArea({
                             Praticar outra questão do mesmo tema
                           </button>
                         </div>
+                        </>
                       )}
                     </section>
                   </>
