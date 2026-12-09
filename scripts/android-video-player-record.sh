@@ -89,7 +89,7 @@ for _ in {1..70}; do
         # The embedded player occupies the upper portion of the screen; tap its center
         # using the emulator's logical coordinates (not the scaled MP4 dimensions).
         TAP_X=$((DEVICE_WIDTH / 2))
-        TAP_Y=$((DEVICE_HEIGHT * 40 / 100))
+        TAP_Y=$((DEVICE_HEIGHT * 23 / 100))
         echo "Enviando toque no player em coordenadas do dispositivo ($TAP_X,$TAP_Y; tela $DEVICE_SIZE)..."
         adb shell input tap "$TAP_X" "$TAP_Y" >/dev/null 2>&1 || true
       else
