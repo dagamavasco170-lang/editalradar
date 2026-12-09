@@ -17,6 +17,7 @@ finish_recording() {
   echo "Finalizando gravação de tela do player (test exit: $TEST_EXIT, script exit: $exit_code)..."
 
   if [[ -n "$RECORDER_PID" ]]; then
+    # shellcheck disable=SC2016 # Expand variables inside the remote Android shell, not on the runner.
     adb shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [[ -n "$pid" ]]; then kill -2 $pid; fi' \
       >/dev/null 2>&1 || true
     wait "$RECORDER_PID" || true
