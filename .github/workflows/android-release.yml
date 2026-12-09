@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: editalradar-android-release-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  group: editalradar-android-release-${{ github.run_id }}
   # Serialize every push so no version/release is skipped when commits arrive close together.
   cancel-in-progress: false
 
@@ -152,16 +152,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --tags --force
           python3 - <<'PY'
           import os
           import re
-          import subprocess
           from pathlib import Path
 
           path = Path("android/app/build.gradle")
           source = path.read_text()
-          match = re.search(r"""(?m)^\s*versionName\s+['"]([^'"]+)['"]""", source)
+          match = re.search(r"""(?m)^\\s*versionName\\s+['"]([^'"]+)['"]""", source)
           if not match:
               raise SystemExit("Não foi possível ler versionName do Gradle.")
           current = tuple(map(int, match.group(1).split(".")))
@@ -169,38 +167,29 @@ jobs:
               raise SystemExit("versionName precisa seguir X.Y.Z.")
 
           event = os.environ.get("GITHUB_EVENT_NAME")
-          run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
           if event == "pull_request":
               version = current
-              code_match = re.search(r"(?m)^\s*versionCode\s+(\d+)", source)
+              code_match = re.search(r"(?m)^\\s*versionCode\\s+(\\d+)", source)
               code = int(code_match.group(1)) if code_match else 1
           else:
-              tags = subprocess.check_output(
-                  ["git", "tag", "--list", "android-v*", "--sort=-v:refname"],
-                  text=True,
-              ).splitlines()
-              latest_patch = 0
-              if tags:
-                  latest_match = re.fullmatch(r"android-v(\d+)\.(\d+)\.(\d+)", tags[0])
-                  if not latest_match:
-                      raise SystemExit(f"Tag Android inválida: {tags[0]}")
-                  latest_patch = int(latest_match.group(3))
-
-              patch = max(run_number, latest_patch + 1, current[2] + 1)
+              run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+              # Reserve a patch range above the repository's previous static version.
+              # Workflow run_number is unique and increases once for every main push.
+              patch = 1000 + run_number
               version = (current[0], current[1], patch)
-              code = current[0] * 1_000_000 + 100_000 + run_number
+              code = current[0] * 1_000_000 + current[1] * 1_000 + patch
 
           if code <= 0 or code > 2_100_000_000:
               raise SystemExit(f"versionCode fora do limite do Google Play: {code}")
 
           updated = re.sub(
-              r"(?m)^(\s*versionCode\s+)\d+",
+              r"(?m)^(\\s*versionCode\\s+)\\d+",
               lambda item: item.group(1) + str(code),
               source,
               count=1,
           )
           updated = re.sub(
-              r"""(?m)^(\s*versionName\s+)['"][^'"]+['"]""",
+              r"""(?m)^(\\s*versionName\\s+)['"][^'"]+['"]""",
               lambda item: item.group(1) + "'" + ".".join(map(str, version)) + "'",
               updated,
               count=1,
@@ -208,8 +197,8 @@ jobs:
           path.write_text(updated)
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"name={'.'.join(map(str, version))}\n")
-              output.write(f"code={code}\n")
+              output.write(f"name={'.'.join(map(str, version))}\\n")
+              output.write(f"code={code}\\n")
           print(f"Versão Android calculada: {'.'.join(map(str, version))} ({code})")
           PY
 
@@ -520,7 +509,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: editalradar-android-release-publish
+      group: editalradar-android-release-publish-${{ github.run_id }}
       cancel-in-progress: false
     steps:
       - name: Recheck main before release preparation
