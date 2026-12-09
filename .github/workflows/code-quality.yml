@@ -68,13 +68,7 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
-          if ! npx --yes prettier@3.5.3 --check "${files[@]}"; then
-            echo "PRETTIER_FORMATTED_ANDROID_TEST_BEGIN"
-            npx --yes prettier@3.5.3 scripts/android-release-automation.node-test.mjs | base64 -w0
-            echo
-            echo "PRETTIER_FORMATTED_ANDROID_TEST_END"
-            exit 1
-          fi
+          npx --yes prettier@3.5.3 --check "${files[@]}"
 
       - name: Validate web manifests and XML formatting
         shell: bash
