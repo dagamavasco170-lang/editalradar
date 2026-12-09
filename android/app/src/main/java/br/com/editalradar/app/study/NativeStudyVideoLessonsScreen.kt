@@ -499,7 +499,10 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
             object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
+                override fun onPageFinished(
+                    view: WebView,
+                    url: String,
+                ) {
                     super.onPageFinished(view, url)
                     Log.i(
                         YOUTUBE_WEBVIEW_LOG_TAG,
@@ -665,7 +668,11 @@ internal fun youtubeEmbedHtml(
         appendLine("  </head>")
         appendLine("  <body>")
         appendLine("    <iframe")
-        appendLine("      src=\"https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0\"")
+        appendLine(
+            "      src=\"https://www.youtube-nocookie.com/embed/$videoId?" +
+                "enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;" +
+                "playsinline=1&amp;rel=0\"",
+        )
         appendLine("""      title="$safeTitle"""")
         appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
         appendLine("      allow=\"$iframePermissions\"")
