@@ -115,42 +115,40 @@ test("resumo de diagnósticos identifica chave anon sem abrir permissões públi
 });
 
 test(
-  "Android cria versão única e release em cada push na main",
+  "Android calcula versão patch e versionCode monotônicos automaticamente",
   () => {
     assert.ok(
       androidWorkflow.includes(
         "Calculate Android release version automatically",
       ),
     );
-    assert.ok(androidWorkflow.includes("patch = 1000 + run_number"));
     assert.ok(
       androidWorkflow.includes(
-        "code = version[0] * 1_000_000 + version[1] * 1_000 + version[2]",
+        "version[0] * 1_000_000 + version[1] * 1_000 + version[2]",
       ),
     );
-    assert.ok(androidWorkflow.includes("versionName\\\\s+"));
-    assert.ok(androidWorkflow.includes("versionCode\\\\s+"));
-    assert.ok(androidWorkflow.includes("branches: [main]"));
+    assert.ok(androidWorkflow.includes("versionCode"));
+    assert.ok(androidWorkflow.includes("patch = 1000 + run_number"));
     assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
-    assert.ok(androidWorkflow.includes("group: editalradar-android-release-publish-${{ github.run_id }}"));
     assert.ok(androidWorkflow.includes("cancel-in-progress: false"));
+    assert.ok(androidWorkflow.includes("release_required"));
     assert.doesNotMatch(
       androidWorkflow,
-      /needs\\.android-build\\.outputs\\.release_required == 'true'/,
+      /needs\.android-build\.outputs\.release_required == 'true'/,
     );
     const releasePathFilters = [
       ...androidWorkflow.matchAll(
-        /^ {4}paths:\\s*\\n((?:^ {6}- .*\\n)+)/gm,
+        /^ {4}paths:\s*\n((?:^ {6}- .*\n)+)/gm,
       ),
     ]
       .map(match => match[1])
-      .join("\\n");
-    assert.match(releasePathFilters, /android\\/app\\/src/);
-    assert.match(releasePathFilters, /android\\/app\\/build\\.gradle/);
-    assert.match(releasePathFilters, /android\\/gradle\\.properties/);
-    assert.match(releasePathFilters, /scripts\\/platform-resilience\\.node-test\\.mjs/);
-    assert.match(releasePathFilters, /scripts\\/android-release-automation\\.node-test\\.mjs/);
-    assert.doesNotMatch(releasePathFilters, /android-emulator-smoke|android\\/README/);
+      .join("\n");
+    assert.match(releasePathFilters, /android\/app\/src/);
+    assert.match(releasePathFilters, /android\/app\/build\.gradle/);
+    assert.match(releasePathFilters, /android\/gradle\.properties/);
+    assert.match(releasePathFilters, /scripts\/platform-resilience\.node-test\.mjs/);
+    assert.match(releasePathFilters, /scripts\/android-release-automation\.node-test\.mjs/);
+    assert.doesNotMatch(releasePathFilters, /android-emulator-smoke|android\/README/);
   },
 );
 
