@@ -61,6 +61,15 @@ test("Android gera APK/AAB em cada push e publica release com assinatura pronta"
     ),
   );
   assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
+  assert.ok(androidWorkflow.includes("id: freshness"));
+  assert.ok(
+    androidWorkflow.includes('core.setOutput("is_latest", String(isLatest))'),
+  );
+  assert.ok(
+    androidWorkflow.includes(
+      "make_latest: ${{ steps.freshness.outputs.is_latest }}",
+    ),
+  );
 });
 
 test("Vercel é validada automaticamente em cada push na main", () => {
