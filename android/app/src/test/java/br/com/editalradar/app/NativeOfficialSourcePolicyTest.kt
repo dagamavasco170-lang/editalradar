@@ -40,3 +40,4 @@ class NativeOfficialSourcePolicyTest {
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl(" "))
         assertNull(NativeOfficialSourcePolicy.trustedHttpsUrl("https://www.gov.br/" + "a".repeat(600)))
     }
+}
