@@ -23,8 +23,8 @@ class YouTubeEmbedNavigationPolicyTest {
     }
 
     @Test
-    fun allowsProviderSpecificNestedFrameRedirects() {
-        val nestedFrameUrls =
+    fun allowsOnlyTrustedYouTubeAndGoogleSubframeHosts() {
+        val allowedUrls =
             listOf(
                 "https://www.youtube.com/s/player/example/base.js",
                 "https://www.youtube-nocookie.com/embed/jotiPMGFOqo",
@@ -36,9 +36,39 @@ class YouTubeEmbedNavigationPolicyTest {
                 "https://www.gstatic.com/player/iframe.html",
             )
 
-        nestedFrameUrls.forEach { url ->
+        allowedUrls.forEach { url ->
+            assertTrue(
+                "Expected trusted nested frame to be allowed: $url",
+                YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
+            )
             assertFalse(
-                "Nested provider redirect must remain inside the iframe: $url",
+                "Trusted nested frame should not be overridden: $url",
+                YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
+            )
+        }
+    }
+
+    @Test
+    fun blocksUntrustedSubframeHostsAndUnsafeSchemes() {
+        val blockedUrls =
+            listOf(
+                "https://example.com/player.html",
+                "https://youtube.com.evil.test/player.js",
+                "https://notyoutube.com/player.js",
+                "https://googlevideo.com.evil.test/videoplayback",
+                "https://ytimg.com.attacker.test/image.jpg",
+                "http://www.youtube.com/s/player/example.js",
+                "https://www.google.com:444/recaptcha",
+                "javascript:alert(1)",
+            )
+
+        blockedUrls.forEach { url ->
+            assertFalse(
+                "Untrusted nested frame must be blocked: $url",
+                YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
+            )
+            assertTrue(
+                "Untrusted nested frame must be overridden: $url",
                 YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
             )
         }
