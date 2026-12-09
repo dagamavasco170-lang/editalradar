@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
         private const val MAX_OAUTH_CODE_CHARS = 4096
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
         private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
+        private const val MAX_CATALOG_MESSAGE_CHARS = 8_192
         private const val MAX_STUDY_RESPONSE_CHARS = 32_768
         private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         private const val UPDATE_PREFERENCES = "editalradar_app_updates"
@@ -99,7 +100,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var nativeStudyComposeView: ComposeView
     private lateinit var nativeDashboardComposeView: ComposeView
+    private lateinit var nativeCatalogComposeView: ComposeView
     private val nativeDashboardSummary = mutableStateOf(NativeDashboardSummary())
+    private val nativeCatalogPage = mutableStateOf(NativeCatalogPage())
+    private val nativeContestDetail = mutableStateOf<NativeContestDetail?>(null)
+    private val nativeCatalogDetailLoading = mutableStateOf(false)
+    private val nativeCatalogRefreshKey = mutableStateOf(0)
+    private var pendingNativeCatalogPageRequestId: String? = null
+    private var pendingNativeCatalogDetailRequestId: String? = null
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private val nativeSelectedRoute = mutableStateOf("inicio")
     private val nativeDarkThemeEnabled = mutableStateOf(false)
@@ -214,6 +222,30 @@ class MainActivity : ComponentActivity() {
         }
         contentRoot.addView(
             nativeDashboardComposeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        nativeCatalogComposeView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                NativeContestCatalogScreen(
+                    page = nativeCatalogPage.value,
+                    detail = nativeContestDetail.value,
+                    detailLoading = nativeCatalogDetailLoading.value,
+                    favoritesOnly = nativeSelectedRoute.value == NativeAppDestination.FAVORITES.route,
+                    darkTheme = nativeDarkThemeEnabled.value,
+                    refreshKey = nativeCatalogRefreshKey.value,
+                    onRequestPage = ::requestNativeCatalogPage,
+                    onOpenContest = ::requestNativeContestDetail,
+                    onBackFromDetail = ::closeNativeContestDetail,
+                    onOpenOfficialSource = ::openNativeOfficialSource
+                )
+            }
+        }
+        contentRoot.addView(
+            nativeCatalogComposeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -984,10 +1016,10 @@ class MainActivity : ComponentActivity() {
                         val payload = message.data ?: return
                         if (payload.length > MAX_STUDY_RESPONSE_CHARS) return
                         val action = runCatching { JSONObject(payload).optString("action") }.getOrNull() ?: return
-                        val maxChars = if (action == "study_response") {
-                            MAX_STUDY_RESPONSE_CHARS
-                        } else {
-                            MAX_NATIVE_MESSAGE_CHARS
+                        val maxChars = when (action) {
+                            "study_response" -> MAX_STUDY_RESPONSE_CHARS
+                            "catalog_page", "catalog_detail" -> MAX_CATALOG_MESSAGE_CHARS
+                            else -> MAX_NATIVE_MESSAGE_CHARS
                         }
                         if (payload.length > maxChars) return
                         handleNativeBridgeMessage(payload)
@@ -1064,11 +1096,37 @@ class MainActivity : ComponentActivity() {
                 if (page.isNotBlank()) {
                     nativeSelectedRoute.value = NativeAppDestination.fromPage(page)?.route.orEmpty()
                     nativeDashboardSummary.value = parseNativeDashboardSummary(message.optJSONObject("dashboard"))
-                    if (page == "inicio" && nativeStudyQuestionId.value == null && !nativeStudyVideoLessonsVisible.value) {
-                        showNativeDashboard()
-                    } else {
-                        hideNativeDashboard()
+                    val nativeStudyVisible = nativeStudyQuestionId.value != null || nativeStudyVideoLessonsVisible.value
+                    if (!nativeStudyVisible) {
+                        when (page) {
+                            "inicio" -> showNativeDashboard()
+                            "concursos", "favoritos" -> showNativeCatalog()
+                            else -> {
+                                hideNativeDashboard()
+                                hideNativeCatalog()
+                            }
+                        }
                     }
+                }
+            }
+            "catalog_page" -> {
+                val requestId = message.optString("requestId").take(64)
+                if (requestId.isNotBlank() && requestId == pendingNativeCatalogPageRequestId) {
+                    nativeCatalogPage.value = NativeCatalogPayloadParser.parsePage(message)
+                        .copy(isLoading = false, error = "")
+                    pendingNativeCatalogPageRequestId = null
+                }
+            }
+            "catalog_detail" -> {
+                val requestId = message.optString("requestId").take(64)
+                if (requestId.isNotBlank() && requestId == pendingNativeCatalogDetailRequestId) {
+                    nativeContestDetail.value = NativeCatalogPayloadParser.parseDetail(message)
+                    nativeCatalogDetailLoading.value = false
+                    pendingNativeCatalogDetailRequestId = null
+                    if (nativeContestDetail.value == null) {
+                        Toast.makeText(this, "Não foi possível abrir os detalhes deste concurso.", Toast.LENGTH_LONG).show()
+                    }
+                    updateWebViewBackNavigation(webView.canGoBack())
                 }
             }
             "study_response" -> handleStudyBridgeResponse(message)
@@ -1129,18 +1187,90 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun navigateNativeDestination(destination: NativeAppDestination) {
-        if (destination == NativeAppDestination.HOME) {
-            showNativeDashboard()
-            if (isTrustedWebPageReady()) {
-                val targetHash = org.json.JSONObject.quote("#${destination.route}")
-                postToTrustedWebPage("window.location.hash = $targetHash;")
+        if (destination != NativeAppDestination.HOME && !isTrustedWebPageReady()) return
+        nativeSelectedRoute.value = destination.route
+        nativeContestDetail.value = null
+        nativeCatalogDetailLoading.value = false
+        val targetHash = org.json.JSONObject.quote("#${destination.route}")
+        when (destination) {
+            NativeAppDestination.HOME -> showNativeDashboard()
+            NativeAppDestination.CONTESTS, NativeAppDestination.FAVORITES -> showNativeCatalog()
+            else -> {
+                hideNativeDashboard()
+                hideNativeCatalog()
             }
+        }
+        if (isTrustedWebPageReady()) {
+            postToTrustedWebPage("window.location.hash = $targetHash;")
+        }
+    }
+
+    private fun requestNativeCatalogPage(filters: NativeCatalogFilters, page: Int, favoritesOnly: Boolean) {
+        if (!isTrustedWebPageReady()) {
+            nativeCatalogPage.value = nativeCatalogPage.value.copy(
+                isLoading = false,
+                error = "Não foi possível conectar ao catálogo. Verifique sua conexão e tente novamente."
+            )
             return
         }
-        if (!isTrustedWebPageReady()) return
-        hideNativeDashboard()
-        val targetHash = org.json.JSONObject.quote("#${destination.route}")
-        postToTrustedWebPage("window.location.hash = $targetHash;")
+        val requestId = UUID.randomUUID().toString()
+        pendingNativeCatalogPageRequestId = requestId
+        nativeCatalogPage.value = nativeCatalogPage.value.copy(isLoading = true, error = "")
+        val requestFilters = JSONObject()
+            .put("query", filters.query.take(120))
+            .put("nivel", filters.nivel.take(80))
+            .put("esfera", filters.esfera.take(80))
+            .put("estado", filters.estado.take(100))
+            .put("localidade", filters.localidade.take(100))
+            .put("situacao", filters.situacao.take(100))
+            .put("ocultarPreliminares", filters.ocultarPreliminares)
+            .put("sortMode", filters.sortMode.take(32))
+        val detail = JSONObject()
+            .put("requestId", requestId)
+            .put("filters", requestFilters)
+            .put("page", page.coerceIn(1, 100_000))
+            .put("favoritesOnly", favoritesOnly)
+        postToTrustedWebPage(
+            "window.dispatchEvent(new CustomEvent('editalradar:native-catalog-query',{detail:$detail}));"
+        )
+    }
+
+    private fun requestNativeContestDetail(rawId: String) {
+        val id = rawId.trim().take(64)
+        if (id.isBlank() || !isTrustedWebPageReady()) {
+            Toast.makeText(this, "Detalhes indisponíveis no momento.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val requestId = UUID.randomUUID().toString()
+        pendingNativeCatalogDetailRequestId = requestId
+        nativeContestDetail.value = null
+        nativeCatalogDetailLoading.value = true
+        val detail = JSONObject().put("requestId", requestId).put("id", id)
+        postToTrustedWebPage(
+            "window.dispatchEvent(new CustomEvent('editalradar:native-catalog-detail-request',{detail:$detail}));"
+        )
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun closeNativeContestDetail() {
+        nativeContestDetail.value = null
+        nativeCatalogDetailLoading.value = false
+        pendingNativeCatalogDetailRequestId = null
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun openNativeOfficialSource(rawUrl: String) {
+        val trustedUrl = NativeOfficialSourcePolicy.trustedHttpsUrl(rawUrl)
+        if (trustedUrl == null) {
+            Toast.makeText(this, "Este endereço não é uma fonte oficial verificada.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trustedUrl))
+            startActivity(Intent.createChooser(intent, "Abrir fonte oficial"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir a fonte oficial neste dispositivo.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun parseNativeDashboardSummary(payload: JSONObject?): NativeDashboardSummary {
@@ -1173,8 +1303,30 @@ class MainActivity : ComponentActivity() {
     private fun showNativeDashboard() {
         if (!::nativeDashboardComposeView.isInitialized || !::nativeStudyComposeView.isInitialized) return
         if (nativeStudyComposeView.visibility == View.VISIBLE) return
+        if (::nativeCatalogComposeView.isInitialized) nativeCatalogComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeDashboardComposeView.visibility = View.VISIBLE
+    }
+
+    private fun showNativeCatalog() {
+        if (!::nativeCatalogComposeView.isInitialized || !::nativeStudyComposeView.isInitialized) return
+        if (nativeStudyComposeView.visibility == View.VISIBLE) return
+        nativeDashboardComposeView.visibility = View.GONE
+        webView.visibility = View.GONE
+        nativeCatalogComposeView.visibility = View.VISIBLE
+        nativeCatalogRefreshKey.value += 1
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun hideNativeCatalog() {
+        if (!::nativeCatalogComposeView.isInitialized) return
+        nativeCatalogComposeView.visibility = View.GONE
+        if (::nativeDashboardComposeView.isInitialized &&
+            nativeDashboardComposeView.visibility != View.VISIBLE &&
+            (!::nativeStudyComposeView.isInitialized || nativeStudyComposeView.visibility != View.VISIBLE)
+        ) {
+            webView.visibility = View.VISIBLE
+        }
     }
 
     private fun hideNativeDashboard() {
@@ -1184,7 +1336,9 @@ class MainActivity : ComponentActivity() {
         // is data-flow connected to the exact instance before any other use.
         val activeWebView = runCatching { webView }.getOrNull() ?: return
         activeWebView.getSettings().setAllowContentAccess(false)
-        if (nativeStudyComposeView.visibility != View.VISIBLE) {
+        if (nativeStudyComposeView.visibility != View.VISIBLE &&
+            (!::nativeCatalogComposeView.isInitialized || nativeCatalogComposeView.visibility != View.VISIBLE)
+        ) {
             activeWebView.visibility = View.VISIBLE
         }
     }
@@ -1195,6 +1349,7 @@ class MainActivity : ComponentActivity() {
         nativeStudyVideoLessonsUserId.value = null
         nativeStudyQuestionId.value = questionId
         nativeDashboardComposeView.visibility = View.GONE
+        if (::nativeCatalogComposeView.isInitialized) nativeCatalogComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())
@@ -1206,6 +1361,7 @@ class MainActivity : ComponentActivity() {
         nativeStudyVideoLessonsUserId.value = userId
         nativeStudyVideoLessonsVisible.value = true
         nativeDashboardComposeView.visibility = View.GONE
+        if (::nativeCatalogComposeView.isInitialized) nativeCatalogComposeView.visibility = View.GONE
         webView.visibility = View.GONE
         nativeStudyComposeView.visibility = View.VISIBLE
         updateWebViewBackNavigation(webView.canGoBack())
@@ -1219,12 +1375,20 @@ class MainActivity : ComponentActivity() {
         nativeStudyVideoLessonsVisible.value = false
         nativeStudyVideoLessonsUserId.value = null
         if (::webView.isInitialized) {
-            webView.visibility = View.VISIBLE
             if (closingVideoLessons) {
                 webView.evaluateJavascript(
                     "window.dispatchEvent(new CustomEvent('editalradar-native-video-lessons-closed'))",
                     null
                 )
+            }
+            when (nativeSelectedRoute.value) {
+                NativeAppDestination.HOME.route -> showNativeDashboard()
+                NativeAppDestination.CONTESTS.route, NativeAppDestination.FAVORITES.route -> showNativeCatalog()
+                else -> {
+                    hideNativeDashboard()
+                    hideNativeCatalog()
+                    webView.visibility = View.VISIBLE
+                }
             }
         }
         updateWebViewBackNavigation(::webView.isInitialized && webView.canGoBack())
@@ -1754,6 +1918,12 @@ class MainActivity : ComponentActivity() {
             override fun handleOnBackPressed() {
                 if (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE) {
                     closeNativeStudyQuestion()
+                } else if (
+                    ::nativeCatalogComposeView.isInitialized &&
+                    nativeCatalogComposeView.visibility == View.VISIBLE &&
+                    nativeContestDetail.value != null
+                ) {
+                    closeNativeContestDetail()
                 } else if (::webView.isInitialized && webView.canGoBack()) {
                     webView.goBack()
                 } else {
@@ -1770,7 +1940,10 @@ class MainActivity : ComponentActivity() {
     private fun updateWebViewBackNavigation(canGoBack: Boolean) {
         if (::webViewBackCallback.isInitialized) {
             webViewBackCallback.isEnabled = canGoBack ||
-                (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE)
+                (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE) ||
+                (::nativeCatalogComposeView.isInitialized &&
+                    nativeCatalogComposeView.visibility == View.VISIBLE &&
+                    nativeContestDetail.value != null)
         }
     }
 
@@ -1779,6 +1952,8 @@ class MainActivity : ComponentActivity() {
         webPageReady = false
         pendingFcmTokenDelivery = false
         fcmTokenRequestInFlight = false
+        pendingNativeCatalogPageRequestId = null
+        pendingNativeCatalogDetailRequestId = null
         pendingStudyBridgeTimeouts.values.forEach(studyBridgeHandler::removeCallbacks)
         pendingStudyBridgeTimeouts.clear()
         pendingStudyBridgeCallbacks.values.forEach { callback ->
