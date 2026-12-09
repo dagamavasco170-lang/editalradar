@@ -68,7 +68,7 @@ TEST_PID=$!
 
 # Capture while the app's Activity is still resumed; the EXIT trap runs after
 # Android instrumentation tears it down and would otherwise save the launcher.
-for attempt in $(seq 1 70); do
+for _ in {1..70}; do
   if ! kill -0 "$TEST_PID" >/dev/null 2>&1; then
     break
   fi
