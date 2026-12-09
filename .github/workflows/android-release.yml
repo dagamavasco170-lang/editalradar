@@ -3,20 +3,10 @@ name: Build and publish EditalRadar Android release
 # API 36 release uses the AndroidX Activity Result contract with Fragment 1.9.1.
 
 on:
+  # Build an APK for every main update, including web/backend-only commits.
+  # Publishing a signed release remains restricted to unreleased Android changes.
   push:
     branches: [main]
-    paths:
-      - "android/app/src/**"
-      - "android/app/build.gradle"
-      - "android/build.gradle"
-      - "android/settings.gradle"
-      - "android/gradle.properties"
-      - "android/gradle/**"
-      - "android/gradlew"
-      - "android/gradlew.bat"
-      - ".github/workflows/android-release.yml"
-      - "scripts/platform-resilience.node-test.mjs"
-      - "scripts/android-release-automation.node-test.mjs"
   pull_request:
     branches: [main]
     paths:
@@ -456,7 +446,8 @@ jobs:
   android-smoke:
     name: Install and upgrade on Android 10 emulator
     needs: [android-build, freshness]
-    if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request'
+    # Emulator upgrade smoke is required only when a new Android release is eligible.
+    if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request' && needs.android-build.outputs.release_required == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
