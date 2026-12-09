@@ -8,7 +8,6 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -787,7 +786,6 @@ internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
         false
     }
 }
-
 
 private tailrec fun Context.findActivity(): Activity? =
     when (this) {
