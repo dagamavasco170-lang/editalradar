@@ -2625,191 +2625,191 @@ export default function StudyArea({
                       {!answerFeedback?.correct &&
                         Boolean(answerFeedback?.explanation?.trim()) && (
                           <div className="adaptive-recovery-card">
-                          <strong>
-                            Mini-aula de recuperação ·{" "}
-                            {question.topic || question.discipline}
-                          </strong>
-                          <section
-                            className="adaptive-teacher-recovery"
-                            aria-label="Plano de recuperação do tutor"
-                          >
-                            <strong>Plano de recuperação personalizado</strong>
-                            <p>
-                              <b>Erro provável:</b>{" "}
-                              {teacherRecoveryPlan?.errorType ||
-                                "lacuna de compreensão"}{" "}
-                              · <b>Histórico:</b> {teacherRecoveryPlan?.history}
-                            </p>
-                            {teacherRecoveryPlan?.steps.map((step, i) => (
-                              <div
-                                className="recovery-lesson-step"
-                                key={step.title}
-                              >
-                                <b>
-                                  {i + 1}. {step.title}
-                                </b>
-                                <p>{step.detail}</p>
-                              </div>
-                            ))}
-                            <small>{teacherRecoveryPlan?.confidence}</small>
-                          </section>
-                          <div
-                            className="adaptive-confusion-patterns"
-                            aria-label="Padrões observados no histórico"
-                          >
-                            <strong>O que seu histórico mostra</strong>
-                            <p>
-                              {confusionPattern?.attempts
-                                ? confusionPattern.wrong +
-                                  " erro(s) em " +
-                                  confusionPattern.attempts +
-                                  " tentativa(s) recente(s) · " +
-                                  confusionPattern.accuracy +
-                                  "% de acerto"
-                                : "Ainda não há histórico suficiente para identificar um padrão."}
-                            </p>
-                            {confusionPattern?.patterns?.map((item) => (
-                              <div key={item.id}>
-                                <b>{item.label}</b>
-                                <span>{item.detail}</span>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="adaptive-personalized-advice">
-                            <strong>Orientação adaptada</strong>
-                            {personalizedRecoveryAdvice.map((item, i) => (
-                              <p key={i}>{item}</p>
-                            ))}
-                          </div>
-                          <div
-                            className="adaptive-generated-practice"
-                            aria-label="Desafio autoral"
-                          >
                             <strong>
-                              Proposta de aplicação autoral ·{" "}
+                              Mini-aula de recuperação ·{" "}
                               {question.topic || question.discipline}
                             </strong>
-                            <p>
-                              {
-                                buildGeneratedPractice({
-                                  question,
-                                  explanation:
-                                    answerFeedback?.explanation || "",
-                                }).prompt
-                              }
-                            </p>
-                            <small>
-                              Use a explicação cadastrada como ponto de partida;
-                              construa um exemplo próprio e justifique sua
-                              aplicação.
-                            </small>
-                          </div>
-                          <div
-                            className="adaptive-generated-practice"
-                            aria-label="Rubrica estrutural de resposta aberta"
-                          >
-                            <strong>
-                              Organize seu raciocínio em três partes
-                            </strong>
-                            <p>
-                              Descreva a regra, aplique-a a um exemplo criado
-                              por você e justifique a relação. Desenvolva pelo
-                              menos 8 palavras em cada parte.
-                            </p>
-                            <label className="adaptive-reflection-field">
-                              1. Regra ou conceito central
-                              <textarea
-                                value={generatedReasoning.concept}
-                                onChange={(event) => {
-                                  setGeneratedReasoning((current) => ({
-                                    ...current,
-                                    concept: event.target.value,
-                                  }));
-                                  setGeneratedAssessment(null);
-                                }}
-                                rows={3}
-                                placeholder="Qual é a regra ou o conceito que resolve a questão?"
-                              />
-                            </label>
-                            <label className="adaptive-reflection-field">
-                              2. Aplicação em exemplo próprio
-                              <textarea
-                                value={generatedReasoning.application}
-                                onChange={(event) => {
-                                  setGeneratedReasoning((current) => ({
-                                    ...current,
-                                    application: event.target.value,
-                                  }));
-                                  setGeneratedAssessment(null);
-                                }}
-                                rows={3}
-                                placeholder="Crie uma situação concreta em que a regra se aplica..."
-                              />
-                            </label>
-                            <label className="adaptive-reflection-field">
-                              3. Justificativa da aplicação
-                              <textarea
-                                value={generatedReasoning.justification}
-                                onChange={(event) => {
-                                  setGeneratedReasoning((current) => ({
-                                    ...current,
-                                    justification: event.target.value,
-                                  }));
-                                  setGeneratedAssessment(null);
-                                }}
-                                rows={3}
-                                placeholder="Explique por que a regra resolve o exemplo..."
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              className="primary-btn"
-                              disabled={
-                                !Object.values(generatedReasoning).some(
-                                  (value) => value.trim(),
-                                )
-                              }
-                              onClick={() =>
-                                setGeneratedAssessment(
-                                  evaluateReasoningRubric({
-                                    fields: generatedReasoning,
-                                  }),
-                                )
-                              }
+                            <section
+                              className="adaptive-teacher-recovery"
+                              aria-label="Plano de recuperação do tutor"
                             >
-                              Revisar estrutura da resposta
-                            </button>
-                            {generatedAssessment && (
-                              <div
-                                className="adaptive-generated-feedback"
-                                role="status"
+                              <strong>Plano de recuperação personalizado</strong>
+                              <p>
+                                <b>Erro provável:</b>{" "}
+                                {teacherRecoveryPlan?.errorType ||
+                                  "lacuna de compreensão"}{" "}
+                                · <b>Histórico:</b> {teacherRecoveryPlan?.history}
+                              </p>
+                              {teacherRecoveryPlan?.steps.map((step, i) => (
+                                <div
+                                  className="recovery-lesson-step"
+                                  key={step.title}
+                                >
+                                  <b>
+                                    {i + 1}. {step.title}
+                                  </b>
+                                  <p>{step.detail}</p>
+                                </div>
+                              ))}
+                              <small>{teacherRecoveryPlan?.confidence}</small>
+                            </section>
+                            <div
+                              className="adaptive-confusion-patterns"
+                              aria-label="Padrões observados no histórico"
+                            >
+                              <strong>O que seu histórico mostra</strong>
+                              <p>
+                                {confusionPattern?.attempts
+                                  ? confusionPattern.wrong +
+                                    " erro(s) em " +
+                                    confusionPattern.attempts +
+                                    " tentativa(s) recente(s) · " +
+                                    confusionPattern.accuracy +
+                                    "% de acerto"
+                                  : "Ainda não há histórico suficiente para identificar um padrão."}
+                              </p>
+                              {confusionPattern?.patterns?.map((item) => (
+                                <div key={item.id}>
+                                  <b>{item.label}</b>
+                                  <span>{item.detail}</span>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="adaptive-personalized-advice">
+                              <strong>Orientação adaptada</strong>
+                              {personalizedRecoveryAdvice.map((item, i) => (
+                                <p key={i}>{item}</p>
+                              ))}
+                            </div>
+                            <div
+                              className="adaptive-generated-practice"
+                              aria-label="Desafio autoral"
+                            >
+                              <strong>
+                                Proposta de aplicação autoral ·{" "}
+                                {question.topic || question.discipline}
+                              </strong>
+                              <p>
+                                {
+                                  buildGeneratedPractice({
+                                    question,
+                                    explanation:
+                                      answerFeedback?.explanation || "",
+                                  }).prompt
+                                }
+                              </p>
+                              <small>
+                                Use a explicação cadastrada como ponto de partida;
+                                construa um exemplo próprio e justifique sua
+                                aplicação.
+                              </small>
+                            </div>
+                            <div
+                              className="adaptive-generated-practice"
+                              aria-label="Rubrica estrutural de resposta aberta"
+                            >
+                              <strong>
+                                Organize seu raciocínio em três partes
+                              </strong>
+                              <p>
+                                Descreva a regra, aplique-a a um exemplo criado
+                                por você e justifique a relação. Desenvolva pelo
+                                menos 8 palavras em cada parte.
+                              </p>
+                              <label className="adaptive-reflection-field">
+                                1. Regra ou conceito central
+                                <textarea
+                                  value={generatedReasoning.concept}
+                                  onChange={(event) => {
+                                    setGeneratedReasoning((current) => ({
+                                      ...current,
+                                      concept: event.target.value,
+                                    }));
+                                    setGeneratedAssessment(null);
+                                  }}
+                                  rows={3}
+                                  placeholder="Qual é a regra ou o conceito que resolve a questão?"
+                                />
+                              </label>
+                              <label className="adaptive-reflection-field">
+                                2. Aplicação em exemplo próprio
+                                <textarea
+                                  value={generatedReasoning.application}
+                                  onChange={(event) => {
+                                    setGeneratedReasoning((current) => ({
+                                      ...current,
+                                      application: event.target.value,
+                                    }));
+                                    setGeneratedAssessment(null);
+                                  }}
+                                  rows={3}
+                                  placeholder="Crie uma situação concreta em que a regra se aplica..."
+                                />
+                              </label>
+                              <label className="adaptive-reflection-field">
+                                3. Justificativa da aplicação
+                                <textarea
+                                  value={generatedReasoning.justification}
+                                  onChange={(event) => {
+                                    setGeneratedReasoning((current) => ({
+                                      ...current,
+                                      justification: event.target.value,
+                                    }));
+                                    setGeneratedAssessment(null);
+                                  }}
+                                  rows={3}
+                                  placeholder="Explique por que a regra resolve o exemplo..."
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="primary-btn"
+                                disabled={
+                                  !Object.values(generatedReasoning).some(
+                                    (value) => value.trim(),
+                                  )
+                                }
+                                onClick={() =>
+                                  setGeneratedAssessment(
+                                    evaluateReasoningRubric({
+                                      fields: generatedReasoning,
+                                    }),
+                                  )
+                                }
                               >
-                                <strong>
-                                  {generatedAssessment.completionPercent}% ·
-                                  estrutura preenchida
-                                </strong>
-                                <p>{generatedAssessment.feedback}</p>
-                                {generatedAssessment.criteria.map((item) => (
-                                  <p key={item.key}>
-                                    {item.complete ? "✓" : "•"} {item.label}:{" "}
-                                    {item.wordCount}/{item.minimumWords}{" "}
-                                    palavras
+                                Revisar estrutura da resposta
+                              </button>
+                              {generatedAssessment && (
+                                <div
+                                  className="adaptive-generated-feedback"
+                                  role="status"
+                                >
+                                  <strong>
+                                    {generatedAssessment.completionPercent}% ·
+                                    estrutura preenchida
+                                  </strong>
+                                  <p>{generatedAssessment.feedback}</p>
+                                  {generatedAssessment.criteria.map((item) => (
+                                    <p key={item.key}>
+                                      {item.complete ? "✓" : "•"} {item.label}:{" "}
+                                      {item.wordCount}/{item.minimumWords}{" "}
+                                      palavras
+                                    </p>
+                                  ))}
+                                  <p>
+                                    Registro de domínio exibido:{" "}
+                                    {conceptMastery[
+                                      question.topic || question.discipline
+                                    ] || 0}
+                                    %
                                   </p>
-                                ))}
-                                <p>
-                                  Registro de domínio exibido:{" "}
-                                  {conceptMastery[
-                                    question.topic || question.discipline
-                                  ] || 0}
-                                  %
-                                </p>
-                                <p>
-                                  Esta rubrica verifica apenas a estrutura e o
-                                  desenvolvimento da resposta. Não avalia se a
-                                  regra, o exemplo ou a conclusão estão
-                                  corretos; por isso, não valida semanticamente
-                                  nem altera o domínio registrado.
-                                </p>
+                                  <p>
+                                    Esta rubrica verifica apenas a estrutura e o
+                                    desenvolvimento da resposta. Não avalia se a
+                                    regra, o exemplo ou a conclusão estão
+                                    corretos; por isso, não valida semanticamente
+                                    nem altera o domínio registrado.
+                                  </p>
                               </div>
                             )}
                           </div>
