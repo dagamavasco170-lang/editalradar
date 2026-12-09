@@ -2624,19 +2624,20 @@ export default function StudyArea({
                         ))}
                       {!answerFeedback?.correct && (
                         <>
-                        {!recoveryExplanation && (
-                          <p className="radar-tutor-notice" role="status">
-                            A correção foi preservada, mas a explicação pedagógica não foi validada.
-                            A mini-aula e o diagnóstico foram ocultados para evitar
-                            orientação incorreta. Histórico: {confusionPattern?.wrong || 0} erro(s)
-                            em {confusionPattern?.attempts || 0} tentativa(s). Consulte a
-                            fonte oficial antes de retomar o conceito.
-                          </p>
-                        )}
-                        <div
-                          className="adaptive-recovery-card"
-                          hidden={!recoveryExplanation}
-                        >
+                          {!recoveryExplanation && (
+                            <p className="radar-tutor-notice" role="status">
+                              A correção foi preservada, mas a explicação pedagógica
+                              não foi validada. A mini-aula e o diagnóstico foram
+                              ocultados para evitar orientação incorreta. Histórico:
+                              {confusionPattern?.wrong || 0} erro(s) em{" "}
+                              {confusionPattern?.attempts || 0} tentativa(s). Consulte
+                              a fonte oficial antes de retomar o conceito.
+                            </p>
+                          )}
+                          <div
+                            className="adaptive-recovery-card"
+                            hidden={!recoveryExplanation}
+                          >
                           <strong>
                             Mini-aula de recuperação ·{" "}
                             {question.topic || question.discipline}
@@ -2915,7 +2916,7 @@ export default function StudyArea({
                           >
                             Praticar outra questão do mesmo tema
                           </button>
-                        </div>
+                          </div>
                         </>
                       )}
                     </section>
