@@ -18,12 +18,14 @@ class NativeDashboardScreenTest {
         var openedContests = false
         var openedFavorites = false
         var openedStudy = false
-        val summary = NativeDashboardSummary(
+        val summary =
+            NativeDashboardSummary(
             catalogCount = 24,
             favoriteCount = 3,
             completedTasks = 2,
             totalTasks = 4,
-            milestones = listOf(
+            milestones =
+                listOf(
                 NativeDashboardMilestone(
                     id = "44|deadline|2026-12-20",
                     label = "Fim das inscrições",
