@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+: "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE não está definido pelo GitHub Actions}"
+: "${RUNNER_TEMP:?RUNNER_TEMP não está definido pelo GitHub Actions}"
+
+REMOTE_VIDEO="/sdcard/editalradar-video-player.mp4"
+OUTPUT_VIDEO="$GITHUB_WORKSPACE/android-video-player-recording.mp4"
+TEST_LOG="$GITHUB_WORKSPACE/android-video-player-recording-test.log"
+LOGCAT_OUTPUT="$GITHUB_WORKSPACE/android-video-player-logcat.txt"
+SCREEN_OUTPUT="$GITHUB_WORKSPACE/android-video-player-final-screen.png"
+RECORDER_PID=""
+TEST_EXIT=0
+
+finish_recording() {
+  local exit_code=$?
+  echo "Finalizando gravação de tela do player (test exit: $TEST_EXIT, script exit: $exit_code)..."
+
+  if [[ -n "$RECORDER_PID" ]]; then
+    adb shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [[ -n "$pid" ]]; then kill -2 $pid; fi' \
+      >/dev/null 2>&1 || true
+    wait "$RECORDER_PID" || true
+  fi
+
+  adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 || true
+  adb logcat -d -v time >"$LOGCAT_OUTPUT" 2>&1 || true
+  adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 || true
+  adb pull /sdcard/editalradar-video-player-final.png "$SCREEN_OUTPUT" >/dev/null 2>&1 || true
+
+  if [[ -s "$OUTPUT_VIDEO" ]]; then
+    echo "Gravação MP4 preservada: $OUTPUT_VIDEO ($(stat -c '%s' "$OUTPUT_VIDEO") bytes)"
+  else
+    echo "::warning::O emulador não produziu o MP4 esperado."
+  fi
+}
+trap finish_recording EXIT
+
+adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+adb shell rm -f "$REMOTE_VIDEO" >/dev/null 2>&1 || true
+adb logcat -c
+
+echo "Iniciando screenrecord no emulador Android..."
+adb shell screenrecord --bit-rate 4m --time-limit 50 "$REMOTE_VIDEO" \
+  >"$RUNNER_TEMP/android-video-screenrecord.log" 2>&1 &
+RECORDER_PID=$!
+sleep 2
+
+echo "Abrindo a tela nativa de videoaulas e mantendo o player visível por 25 segundos..."
+set +e
+(
+  cd "$GITHUB_WORKSPACE/android" &&
+    gradle connectedDebugAndroidTest --no-daemon --max-workers=2 \
+      "-Pandroid.testInstrumentationRunnerArguments.class=br.com.editalradar.app.study.NativeStudyVideoLessonsScreenTest#recordsSelectedVideoLessonPlaybackForDiagnostics"
+) 2>&1 | tee "$TEST_LOG"
+TEST_EXIT=${PIPESTATUS[0]}
+set -e
+
+if [[ "$TEST_EXIT" -ne 0 ]]; then
+  echo "::error::O teste instrumentado de gravação do player falhou (exit $TEST_EXIT)."
+  exit "$TEST_EXIT"
+fi
+
+echo "Teste de gravação concluído; o MP4 e o logcat serão anexados ao workflow."
