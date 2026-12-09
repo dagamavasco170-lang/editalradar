@@ -252,4 +252,19 @@ class NativeStudyVideoLessonsScreenTest {
             }
         }
     }
+
+    @Test
+    fun recordsSelectedVideoLessonPlaybackForDiagnostics() {
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = "video-lessons-recording-test-user",
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
+        composeRule.onNodeWithText("Abrir esta aula no YouTube").assertIsDisplayed()
+        composeRule.waitForIdle()
+        Thread.sleep(25_000)
+    }
 }
