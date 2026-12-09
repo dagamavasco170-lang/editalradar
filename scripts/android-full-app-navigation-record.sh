@@ -13,7 +13,7 @@ RECORDER_PID=""
 finish_recording() {
   local exit_code=$?
   if [[ -n "$RECORDER_PID" ]]; then
-    adb shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [[ -n "$pid" ]]; then kill -2 $pid; fi' >/dev/null 2>&1 || true
+    adb shell "pid=\$(pidof screenrecord 2>/dev/null || true); if [[ -n \"\$pid\" ]]; then kill -2 \$pid; fi" >/dev/null 2>&1 || true
     wait "$RECORDER_PID" || true
   fi
   adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 || true
@@ -77,6 +77,7 @@ for TAB in "${TABS[@]}"; do
   WINDOW_XML="$RUNNER_TEMP/editalradar-tab-$INDEX"
   LABEL_FOUND=false
   for attempt in $(seq 1 12); do
+    : "$attempt"
     if capture_window "$WINDOW_XML" && CENTER="$(find_label_center "$WINDOW_XML.xml" "$TAB")"; then
       LABEL_FOUND=true
       break
