@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -124,7 +125,7 @@ class NativeContestCatalogScreenTest {
         composeRule.onNodeWithText("Auditor Fiscal").assertIsDisplayed()
         composeRule.onNodeWithText("Banco Central · Concurso público 2026").assertIsDisplayed()
         composeRule.onNodeWithText("Portaria MGI nº 5.508").assertIsDisplayed()
-        composeRule.onNodeWithText("Abrir fonte oficial").assertIsDisplayed()
+        composeRule.onNodeWithText("Abrir fonte oficial").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("10/01/2027").assertIsDisplayed()
     }
 }
