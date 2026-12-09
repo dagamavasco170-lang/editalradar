@@ -2699,6 +2699,7 @@ export default function StudyArea({
                             </small>
                           </div>
                           )}
+                          {recoveryExplanation && (
                           <div
                             className="adaptive-generated-practice"
                             aria-label="Rubrica estrutural de resposta aberta"
@@ -2808,6 +2809,7 @@ export default function StudyArea({
                               </div>
                             )}
                           </div>
+                          )}
                           {misconceptionDiagnosis && (
                           <div className="adaptive-concept-diagnosis">
                             <strong>Diagnóstico da resposta</strong>
@@ -2873,6 +2875,8 @@ export default function StudyArea({
                               A correção foi preservada, mas a explicação pedagógica não foi validada. O diagnóstico, a mini-aula e o exercício conceitual foram ocultados para evitar uma orientação incorreta. Consulte a fonte oficial da questão e tente novamente quando houver explicação disponível.
                             </p>
                           )}
+                          {recoveryExplanation && (
+                          <>
                           <div className="recovery-lesson-step">
                             <b>1. Retome o conceito</b>
                             <p>
@@ -2899,6 +2903,8 @@ export default function StudyArea({
                               específico.
                             </p>
                           </div>
+                          </>
+                          )}
                           <button
                             type="button"
                             className="detail-btn"
