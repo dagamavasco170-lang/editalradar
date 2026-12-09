@@ -292,4 +292,4 @@ if adb logcat -d -s AndroidRuntime:E | grep -Fq "FATAL EXCEPTION"; then
   exit 1
 fi
 
-echo "Teste concluído: instalação/atualização verificada e catálogo nativo ativo em Android 15."
+echo "Teste concluído: instalação/atualização verificada e catálogo nativo ativo."
