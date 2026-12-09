@@ -183,7 +183,7 @@ internal object NativeCatalogPayloadParser {
                 for (index in 0 until minOf(rawTimeline.length(), 24)) {
                     val event = rawTimeline.optJSONObject(index) ?: continue
                     val date = event.text("date", 10)
-                    if (!Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(date)) continue
+                    if (!Regex("\\d{4}-\\d{2}-\\d{2}").matches(date)) continue
                     add(
                         NativeContestTimelineEvent(
                             date = date,
