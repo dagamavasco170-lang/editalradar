@@ -35,7 +35,7 @@ import {
   buildRadarLearningInsights,
   selectQuestionWithLearningProfile,
 } from "./radar-ai/question-tutor-integration.js";
-import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
+import { buildTeacherRecoveryPlan, resolveTeacherRecoveryExplanation } from "./radar-ai/teacher-recovery-plan.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
 import { getStudyAnswerCheckErrorMessage } from "./lib/study-answer-check-error.js";
@@ -683,6 +683,7 @@ export default function StudyArea({
   const adaptiveCurrent = question
     ? adaptiveQuestionPlan.find((item) => item.id === question.id)
     : null;
+  const recoveryExplanation = resolveTeacherRecoveryExplanation({ question, answerFeedback });
   const confusionPattern = useMemo(
     () =>
       question
@@ -699,30 +700,30 @@ export default function StudyArea({
     () =>
       buildPersonalizedRecoveryAdvice({
         pattern: confusionPattern || {},
-        explanation: answerFeedback?.explanation || "",
+        explanation: recoveryExplanation,
       }),
-    [confusionPattern, answerFeedback],
+    [confusionPattern, recoveryExplanation],
   );
   const misconceptionDiagnosis = useMemo(
     () =>
-      !answerFeedback?.correct && question
+      !answerFeedback?.correct && question && recoveryExplanation
         ? buildMisconceptionDiagnosis({
             question,
             selectedAnswer: answer,
-            explanation: answerFeedback?.explanation || "",
+            explanation: recoveryExplanation,
           })
         : null,
     [question, answer, answerFeedback],
   );
   const teacherRecoveryPlan = useMemo(
     () =>
-      checked && !answerFeedback?.correct && question
+      checked && !answerFeedback?.correct && question && recoveryExplanation
         ? buildTeacherRecoveryPlan({
             question,
             selectedAnswer:
               question.options?.find((option) => option[1] === answer)?.[0] ||
               answer,
-            explanation: answerFeedback?.explanation || "",
+            explanation: recoveryExplanation,
             diagnosis: misconceptionDiagnosis,
             confusionPattern,
           })
@@ -2673,6 +2674,7 @@ export default function StudyArea({
                               <p key={i}>{item}</p>
                             ))}
                           </div>
+                          {recoveryExplanation && (
                           <div
                             className="adaptive-generated-practice"
                             aria-label="Desafio autoral"
@@ -2685,8 +2687,7 @@ export default function StudyArea({
                               {
                                 buildGeneratedPractice({
                                   question,
-                                  explanation:
-                                    answerFeedback?.explanation || "",
+                                  explanation: recoveryExplanation,
                                 }).prompt
                               }
                             </p>
@@ -2696,6 +2697,7 @@ export default function StudyArea({
                               aplicação.
                             </small>
                           </div>
+                          )}
                           <div
                             className="adaptive-generated-practice"
                             aria-label="Rubrica estrutural de resposta aberta"
@@ -2805,6 +2807,7 @@ export default function StudyArea({
                               </div>
                             )}
                           </div>
+                          {misconceptionDiagnosis && (
                           <div className="adaptive-concept-diagnosis">
                             <strong>Diagnóstico da resposta</strong>
                             <p>
@@ -2863,11 +2866,17 @@ export default function StudyArea({
                               </div>
                             )}
                           </div>
+                          )}
+                          {!recoveryExplanation && (
+                            <p className="radar-tutor-notice" role="status">
+                              A correção foi preservada, mas a explicação pedagógica não foi validada. O diagnóstico, a mini-aula e o exercício conceitual foram ocultados para evitar uma orientação incorreta. Consulte a fonte oficial da questão e tente novamente quando houver explicação disponível.
+                            </p>
+                          )}
                           <div className="recovery-lesson-step">
                             <b>1. Retome o conceito</b>
                             <p>
-                              {answerFeedback?.explanation ||
-                                "A explicação detalhada ainda não está disponível. Consulte seu material de referência para revisar este conceito antes de tentar novamente."}
+                              {recoveryExplanation ||
+                                "A explicação detalhada ainda não está disponível. Consulte seu material oficial antes de tentar reconstruir a regra."}
                             </p>
                           </div>
                           <div className="recovery-lesson-step">
