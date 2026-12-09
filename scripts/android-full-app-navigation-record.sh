@@ -146,10 +146,11 @@ RECORDER_PID=$!
 sleep 3
 
 TABS=("Início" "Concursos" "Estudos" "Favoritos" "Comparar")
-for TAB in "\${TABS[@]}"; do
+for TAB in "${TABS[@]}"; do
   CURRENT_XML="$RUNNER_TEMP/editalradar-current.xml"
   CENTER=""
   for attempt in $(seq 1 12); do
+    : "$attempt"
     adb shell uiautomator dump /sdcard/editalradar-current.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/editalradar-current.xml >"$CURRENT_XML" 2>/dev/null || true
     if CENTER=$(find_label_center "$CURRENT_XML" "$TAB"); then break; fi
@@ -173,7 +174,7 @@ for TAB in "\${TABS[@]}"; do
   adb shell cat /sdcard/editalradar-controls.xml >"$CURRENT_XML" 2>/dev/null || true
   mapfile -t TARGETS < <(list_safe_click_targets "$CURRENT_XML")
   ACTION_INDEX=0
-  for TARGET in "\${TARGETS[@]}"; do
+  for TARGET in "${TARGETS[@]}"; do
     read -r ACTION_X ACTION_Y ACTION_LABEL <<<"$TARGET"
     ACTION_INDEX=$((ACTION_INDEX + 1))
     echo "[$(date -u +%FT%TZ)] action=$TAB/$ACTION_INDEX label=$ACTION_LABEL" | tee -a "$TRANSITION_LOG"
