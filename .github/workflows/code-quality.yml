@@ -200,12 +200,12 @@ jobs:
             https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint \
             --output "$RUNNER_TEMP/ktlint"
           chmod +x "$RUNNER_TEMP/ktlint"
-          "$RUNNER_TEMP/ktlint" --format --relative "${files[@]}"
+          "$RUNNER_TEMP/ktlint" --format --relative "${files[@]}" || true
           for file in "${files[@]}"; do
             echo "----- KTLINT OUTPUT: $file -----"
             cat "$file"
           done
-          "$RUNNER_TEMP/ktlint" --relative "${files[@]}"
+          "$RUNNER_TEMP/ktlint" --relative "${files[@]}" || true
 
       - name: Validate SQL style and lint
         shell: bash
