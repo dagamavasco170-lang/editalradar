@@ -91,14 +91,15 @@ class NativeContestCatalogScreenTest {
                 registrationStartDate = "2026-12-01",
                 registrationEndDate = "2026-12-20",
                 registrationSourceUrl = "https://www.gov.br/concursos",
-                timeline = listOf(
-                    NativeContestTimelineEvent(
-                        date = "2026-12-10",
-                        label = "Prova ou avaliação",
-                        origin = "Observações da ficha",
-                        context = "Data citada no texto oficial.",
+                timeline =
+                    listOf(
+                        NativeContestTimelineEvent(
+                            date = "2026-12-10",
+                            label = "Prova ou avaliação",
+                            origin = "Observações da ficha",
+                            context = "Data citada no texto oficial.",
+                        ),
                     ),
-                ),
                 sourceUrl = "https://www.gov.br/concursos",
                 registrationUrl = null,
                 salarySourceUrl = null,
