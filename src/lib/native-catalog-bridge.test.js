@@ -96,6 +96,7 @@ describe("ponte de catálogo nativo", () => {
       sourceUrl: "https://www.gov.br/orgaos/edital",
       inscricaoUrl: "https://inscricao.tribunal.gov.br/edital",
       documentos: [
+        "https://www.gov.br/orgaos/edital-text.pdf",
         { title: "Edital PDF", url: "https://www.gov.br/orgaos/edital.pdf" },
         { title: "Link suspeito", url: "https://evil.example/file.pdf" },
         "Texto legado sem endereço"
@@ -103,7 +104,10 @@ describe("ponte de catálogo nativo", () => {
       internalSecret: "must never cross bridge"
     });
 
-    expect(detail.documents).toEqual([{ title: "Edital PDF", url: "https://www.gov.br/orgaos/edital.pdf" }]);
+    expect(detail.documents).toEqual([
+      { title: "Documento oficial", url: "https://www.gov.br/orgaos/edital-text.pdf" },
+      { title: "Edital PDF", url: "https://www.gov.br/orgaos/edital.pdf" }
+    ]);
     expect(detail.registrationUrl).toBe("https://inscricao.tribunal.gov.br/edital");
     expect(detail).not.toHaveProperty("internalSecret");
     expect(detail).not.toHaveProperty("inscricaoUrl");
