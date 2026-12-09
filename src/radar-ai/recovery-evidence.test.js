@@ -5,17 +5,20 @@ import {
 } from "./recovery-evidence.js";
 
 describe("recovery evidence", () => {
-  it("accepts only a validated generated explanation for database questions", () => {
-    expect(
-      resolveTeacherRecoveryExplanation({
+  it(
+    "accepts only a validated generated explanation for database questions",
+    () => {
+      expect(
+        resolveTeacherRecoveryExplanation({
         question: { databaseId: 42 },
         answerFeedback: {
           generatedExplanation: true,
           explanation: "Conceito validado.",
         },
-      }),
-    ).toBe("Conceito validado.");
-  });
+        }),
+      ).toBe("Conceito validado.");
+    },
+  );
 
   it("never treats an AI failure message as teaching content", () => {
     expect(
@@ -43,7 +46,8 @@ describe("recovery evidence", () => {
     const result = buildSafeMisconceptionDiagnosis({
       question: {
         topic: "Democracia",
-        prompt: "Assinale a alternativa correta sobre cubo, democracia e proposta.",
+        prompt:
+          "Assinale a alternativa correta sobre cubo, democracia e proposta.",
         options: [["A) alternativa A", "a"]],
       },
       selectedAnswer: "a",
