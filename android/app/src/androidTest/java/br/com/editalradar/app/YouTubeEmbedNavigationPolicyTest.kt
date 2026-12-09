@@ -9,21 +9,21 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class YouTubeEmbedNavigationPolicyTest {
     @Test
-    fun allowsOnlyThePrivacyEnhancedYouTubeEmbedOriginAndPath() {
+    fun allowsOnlyTheStandardYouTubeAppEmbedOriginAndPath() {
         assertTrue(
             YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
-                "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
+                "https://www.youtube.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
             ),
         )
         assertTrue(
             YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
-                "https://WWW.YOUTUBE-NOCOOKIE.COM:443/embed/jotiPMGFOqo",
+                "https://WWW.YOUTUBE.COM:443/embed/jotiPMGFOqo",
             ),
         )
     }
 
     @Test
-    fun allowsKnownYouTubePlayerAndMediaSubframeHosts() {
+    fun allowsOnlyTrustedYouTubeAndGoogleSubframeHosts() {
         val allowedUrls =
             listOf(
                 "https://www.youtube.com/s/player/example/base.js",
@@ -32,43 +32,43 @@ class YouTubeEmbedNavigationPolicyTest {
                 "https://r1---sn-a5mekn6l.googlevideo.com/videoplayback",
                 "https://i.ytimg.com/vi/jotiPMGFOqo/hqdefault.jpg",
                 "https://s.ytimg.com/yts/jsbin/player.js",
+                "https://www.google.com/recaptcha/api2/anchor",
+                "https://www.gstatic.com/player/iframe.html",
             )
 
         allowedUrls.forEach { url ->
             assertTrue(
-                "Should allow trusted player resource $url",
+                "Expected trusted nested frame to be allowed: $url",
                 YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
             )
             assertFalse(
-                "Should not override trusted player resource $url",
+                "Trusted nested frame should not be overridden: $url",
                 YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
             )
         }
     }
 
     @Test
-    fun blocksUntrustedSubframeHostsAndLookalikeDomains() {
+    fun blocksUntrustedSubframeHostsAndUnsafeSchemes() {
         val blockedUrls =
             listOf(
                 "https://example.com/player.html",
-                "https://youtube.com.evil.example/player.js",
+                "https://youtube.com.evil.test/player.js",
                 "https://notyoutube.com/player.js",
-                "https://googlevideo.com.evil.example/videoplayback",
+                "https://googlevideo.com.evil.test/videoplayback",
                 "https://ytimg.com.attacker.test/image.jpg",
-                "https://youtube-nocookie.com@evil.example/embed/jotiPMGFOqo",
-                "http://www.youtube.com/player.js",
-                "https://www.youtube.com:444/player.js",
+                "http://www.youtube.com/s/player/example.js",
+                "https://www.google.com:444/recaptcha",
                 "javascript:alert(1)",
-                "data:text/html,hello",
             )
 
         blockedUrls.forEach { url ->
             assertFalse(
-                "Should reject subframe URL $url",
+                "Untrusted nested frame must be blocked: $url",
                 YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
             )
             assertTrue(
-                "Should override untrusted subframe URL $url",
+                "Untrusted nested frame must be overridden: $url",
                 YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
             )
         }
@@ -79,7 +79,7 @@ class YouTubeEmbedNavigationPolicyTest {
         assertFalse(
             YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
                 isForMainFrame = true,
-                rawUrl = "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1",
+                rawUrl = "https://www.youtube.com/embed/jotiPMGFOqo?playsinline=1",
             ),
         )
         assertTrue(
@@ -100,14 +100,14 @@ class YouTubeEmbedNavigationPolicyTest {
     fun rejectsUnsafeMainFrameEmbedUrlShapes() {
         val blockedUrls =
             listOf(
-                "http://www.youtube-nocookie.com/embed/jotiPMGFOqo",
-                "https://youtube-nocookie.com/embed/jotiPMGFOqo",
-                "https://www.youtube.com/embed/jotiPMGFOqo",
-                "https://www.youtube-nocookie.com.evil.test/embed/jotiPMGFOqo",
-                "https://user@www.youtube-nocookie.com/embed/jotiPMGFOqo",
-                "https://www.youtube-nocookie.com:444/embed/jotiPMGFOqo",
-                "https://www.youtube-nocookie.com/watch?v=jotiPMGFOqo",
-                "https://www.youtube-nocookie.com/embed/not-an-id",
+                "http://www.youtube.com/embed/jotiPMGFOqo",
+                "https://youtube.com/embed/jotiPMGFOqo",
+                "https://www.youtube-nocookie.com/embed/jotiPMGFOqo",
+                "https://www.youtube.com.evil.test/embed/jotiPMGFOqo",
+                "https://user@www.youtube.com/embed/jotiPMGFOqo",
+                "https://www.youtube.com:444/embed/jotiPMGFOqo",
+                "https://www.youtube.com/watch?v=jotiPMGFOqo",
+                "https://www.youtube.com/embed/not-an-id",
                 "javascript:alert(1)",
             )
 

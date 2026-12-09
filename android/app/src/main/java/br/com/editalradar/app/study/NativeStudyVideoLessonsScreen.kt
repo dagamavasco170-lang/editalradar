@@ -1,6 +1,7 @@
 package br.com.editalradar.app.study
 
 import android.content.Context
+import android.graphics.Color
 import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup
@@ -53,12 +54,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
-import android.graphics.Color as AndroidColor
 
 private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
+internal const val YOUTUBE_ANDROID_APP_REFERRER = "https://br.com.editalradar.app/"
+private const val YOUTUBE_ANDROID_APP_ORIGIN = "https://br.com.editalradar.app"
 
 private data class NativeStudyVideoLesson(
     val id: String,
@@ -286,8 +291,8 @@ fun NativeStudyVideoLessonsScreen(
                         )
                         Text(
                             text =
-                                "Se o player não carregar ou o canal bloquear a incorporação, " +
-                                    "você pode assistir diretamente no YouTube.",
+                                "Se o YouTube solicitar login ou uma verificação, ou o player não carregar, " +
+                                    "abra esta aula diretamente no YouTube.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -479,7 +484,6 @@ fun NativeStudyVideoLessonsScreen(
 @Composable
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val loggedYouTubeHosts =
         remember(lesson.videoId) {
@@ -494,11 +498,36 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     webView.getSettings().setAllowContentAccess(false)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
-        webView.setBackgroundColor(AndroidColor.BLACK)
+        webView.setBackgroundColor(Color.BLACK)
         configureYouTubeWebViewSettings(webView)
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
             object : WebViewClient() {
+                override fun onPageFinished(
+                    view: WebView,
+                    url: String,
+                ) {
+                    super.onPageFinished(view, url)
+                    Log.i(
+                        YOUTUBE_WEBVIEW_LOG_TAG,
+                        "YouTube embed page finished: video=${lesson.videoId}",
+                    )
+                    view.evaluateJavascript(
+                        "(function(){var t=(document.body&&document.body.innerText||'').toLowerCase();" +
+                            "return t.includes('sign in to confirm')&&t.includes('not a bot');})()",
+                    ) { result ->
+                        if (isYouTubeBotVerificationRequired(result)) {
+                            Log.w(
+                                YOUTUBE_WEBVIEW_LOG_TAG,
+                                "YouTube bot verification required: video=${lesson.videoId}",
+                            )
+                            playerError =
+                                "O YouTube solicitou uma verificação de segurança. " +
+                                "Abra esta aula diretamente no YouTube para continuar."
+                        }
+                    }
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
@@ -591,13 +620,12 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     return true
                 }
             }
-        webView.loadDataWithBaseURL(
-            "https://dagamavasco170-lang.github.io/editalradar/",
-            youtubeEmbedHtml(lesson.videoId, lesson.title),
-            "text/html",
-            "UTF-8",
-            null,
-        )
+        youtubeEmbedUrl(lesson.videoId)?.let { embedUrl ->
+            webView.loadUrl(
+                embedUrl,
+                youtubeEmbedHeaders(),
+            )
+        }
 
         onDispose {
             webView.stopLoading()
@@ -607,161 +635,37 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AndroidView(
-            factory = { webView },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp)
-                    .aspectRatio(16f / 9f),
-        )
+        if (playerError == null) {
+            AndroidView(
+                factory = { webView },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 200.dp)
+                        .aspectRatio(16f / 9f),
+            )
+        }
         playerError?.let { message ->
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            TextButton(
-                onClick = {
-                    uriHandler.openUri("https://www.youtube.com/watch?v=" + lesson.videoId)
-                },
-            ) {
-                Text("Abrir esta aula no YouTube")
-            }
         }
     }
 }
 
-internal fun youtubeEmbedHtml(
-    videoId: String,
-    title: String,
-    playerReadyTimeoutMs: Int = 15_000,
-): String {
-    if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
-    require(playerReadyTimeoutMs > 0)
-    val safeTitle =
-        title
-            .replace("&", "&amp;")
-            .replace("\"", "&quot;")
-            .replace("<", "&lt;")
-    return buildString {
-        appendLine("<!doctype html>")
-        appendLine("<html>")
-        appendLine("  <head>")
-        appendLine(
-            """    <meta name="viewport" content="width=device-width, initial-scale=1.0">""",
-        )
-        appendLine("    <style>")
-        appendLine(
-            "      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }",
-        )
-        appendLine("      body { position: relative; overflow: hidden; }")
-        appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
-        appendLine(
-            "      #player-status, #player-error { position: absolute; z-index: 2; inset: 0; " +
-                "padding: 16px; box-sizing: border-box; color: #fff; font: 14px sans-serif; " +
-                "align-items: center; justify-content: center; text-align: center; }",
-        )
-        appendLine("      #player-status { display: flex; background: #101010; }")
-        appendLine(
-            "      #player-error { display: none; flex-direction: column; gap: 12px; background: #161616; font-size: 16px; }",
-        )
-        appendLine(
-            "      #player-retry { border: 0; border-radius: 8px; padding: 10px 14px; " +
-                "color: #171717; background: #fff; font: 600 14px sans-serif; }",
-        )
-        appendLine("    </style>")
-        appendLine("  </head>")
-        appendLine("  <body>")
-        appendLine(
-            "    <div id=\"player-status\" role=\"status\" aria-live=\"polite\">Carregando vídeo...</div>",
-        )
-        appendLine(
-            "    <div id=\"player-error\" role=\"alert\" aria-live=\"assertive\">" +
-                "<p id=\"player-error-message\"></p>" +
-                "<button id=\"player-retry\" type=\"button\">Tentar novamente</button></div>",
-        )
-        appendLine("    <iframe")
-        appendLine("      id=\"youtube-player\"")
-        appendLine(
-            """      src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"""",
-        )
-        appendLine("""      title="$safeTitle"""")
-        appendLine(
-            """      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"""",
-        )
-        appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
-        appendLine("      allowfullscreen>")
-        appendLine("    </iframe>")
-        appendLine("    <script>")
-        appendLine(
-            "      window.__editalRadarYouTube = { apiLoaded: false, playerReady: false, " +
-                "errorCode: null, playerState: null };",
-        )
-        appendLine("      const statusBox = document.getElementById('player-status');")
-        appendLine("      const errorBox = document.getElementById('player-error');")
-        appendLine("      const errorMessage = document.getElementById('player-error-message');")
-        appendLine("      const retryButton = document.getElementById('player-retry');")
-        appendLine("      let playerReadyTimer = 0;")
-        appendLine("      function hidePlayerStatus() {")
-        appendLine("        window.clearTimeout(playerReadyTimer);")
-        appendLine("        statusBox.style.display = 'none';")
-        appendLine("      }")
-        appendLine("      function showPlayerError(code) {")
-        appendLine("        console.error('YouTube player error: ' + code);")
-        appendLine("        const messages = {")
-        appendLine("          2: 'O identificador desta aula é inválido.',")
-        appendLine("          5: 'O player HTML5 não conseguiu reproduzir este vídeo.',")
-        appendLine("          100: 'Este vídeo foi removido ou está privado.',")
-        appendLine("          101: 'O canal não permite a reprodução deste vídeo incorporado.',")
-        appendLine("          150: 'O canal não permite a reprodução deste vídeo incorporado.',")
-        appendLine(
-            "          153: 'O YouTube não recebeu a identificação necessária do aplicativo. " +
-                "Atualize o app ou abra a aula diretamente.',",
-        )
-        appendLine(
-            "          timeout: 'O player não respondeu dentro do prazo. Verifique sua conexão, " +
-                "tente novamente ou abra a aula diretamente no YouTube.',",
-        )
-        appendLine(
-            "          'api-load': 'Não foi possível acessar o player oficial do YouTube. " +
-                "Verifique sua conexão ou abra a aula diretamente.',",
-        )
-        appendLine("        };")
-        appendLine(
-            "        errorMessage.textContent = messages[code] || " +
-                "'Não foi possível reproduzir esta aula incorporada.';",
-        )
-        appendLine("        window.clearTimeout(playerReadyTimer);")
-        appendLine("        statusBox.style.display = 'none';")
-        appendLine("        errorBox.style.display = 'flex';")
-        appendLine("      }")
-        appendLine("      retryButton.addEventListener('click', () => window.location.reload());")
-        appendLine(
-            "      playerReadyTimer = window.setTimeout(() => showPlayerError('timeout'), $playerReadyTimeoutMs);",
-        )
-        appendLine("      window.onYouTubeIframeAPIReady = function() {")
-        appendLine("        window.__editalRadarYouTube.apiLoaded = true;")
-        appendLine("        console.info('YouTube IFrame API loaded');")
-        appendLine(
-            "        window.__editalRadarYouTubePlayer = new YT.Player('youtube-player', { events: " +
-                "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; " +
-                "console.info('YouTube player ready'); hidePlayerStatus(); }, " +
-                "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
-                "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; } } });",
-        )
-        appendLine("      };")
-        appendLine("      const api = document.createElement('script');")
-        appendLine("      api.src = 'https://www.youtube.com/iframe_api';")
-        appendLine("      api.onerror = () => showPlayerError('api-load');")
-        appendLine("      document.head.appendChild(api);")
-        appendLine("    </script>")
-        appendLine("  </body>")
-        appendLine("</html>")
-    }
+internal fun isYouTubeBotVerificationRequired(evaluatedResult: String?): Boolean = evaluatedResult == "true"
+
+internal fun youtubeEmbedUrl(videoId: String): String? {
+    if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
+    return "https://www.youtube.com/embed/$videoId?playsinline=1&rel=0"
 }
 
+internal fun youtubeEmbedHeaders(): Map<String, String> = mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
+
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
+    configureYouTubeMediaIntegrity(webView)
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
     webView.settings.mediaPlaybackRequiresUserGesture = false
@@ -772,4 +676,41 @@ internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.setSupportMultipleWindows(false)
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+}
+
+/**
+ * YouTube uses WebView Media Integrity to verify the embedding Android app.
+ * Keep the API enabled with app identity sharing; this is also AndroidX's
+ * documented default, but setting it explicitly prevents an app-level opt-out
+ * from silently disabling the signal YouTube expects.
+ */
+internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEBVIEW_MEDIA_INTEGRITY_API_STATUS)) {
+        Log.w(
+            YOUTUBE_WEBVIEW_LOG_TAG,
+            "WebView Media Integrity API status feature is not supported by this WebView",
+        )
+        return false
+    }
+
+    return runCatching {
+        val config =
+            WebViewMediaIntegrityApiStatusConfig
+                .Builder(
+                    WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
+                ).build()
+        WebSettingsCompat.setWebViewMediaIntegrityApiStatus(webView.settings, config)
+        val effectiveConfig = WebSettingsCompat.getWebViewMediaIntegrityApiStatus(webView.settings)
+        val enabledWithIdentity =
+            effectiveConfig.defaultStatus ==
+                WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED
+        Log.i(
+            YOUTUBE_WEBVIEW_LOG_TAG,
+            "WebView Media Integrity API configured: enabledWithAppIdentity=$enabledWithIdentity",
+        )
+        enabledWithIdentity
+    }.getOrElse { error ->
+        Log.w(YOUTUBE_WEBVIEW_LOG_TAG, "Unable to configure WebView Media Integrity API", error)
+        false
+    }
 }

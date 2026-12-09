@@ -1,10 +1,7 @@
 package br.com.editalradar.app.study
 
-import android.os.Handler
-import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,14 +10,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class NativeStudyVideoLessonsScreenTest {
@@ -114,6 +111,13 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
+    fun detectsYouTubeBotVerificationInsteadOfTreatingEmbedLoadAsPlayback() {
+        assertTrue(isYouTubeBotVerificationRequired("true"))
+        assertFalse(isYouTubeBotVerificationRequired("false"))
+        assertFalse(isYouTubeBotVerificationRequired(null))
+    }
+
+    @Test
     fun alwaysShowsDirectYouTubeFallbackForSelectedLesson() {
         composeRule.setContent {
             NativeStudyVideoLessonsScreen(
@@ -125,7 +129,7 @@ class NativeStudyVideoLessonsScreenTest {
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
         composeRule
             .onNodeWithText(
-                "Se o player não carregar ou o canal bloquear a incorporação, você pode assistir diretamente no YouTube.",
+                "Se o YouTube solicitar login ou uma verificação, ou o player não carregar, abra esta aula diretamente no YouTube.",
             ).assertIsDisplayed()
         composeRule.onNodeWithText("Abrir esta aula no YouTube").assertIsDisplayed()
     }
@@ -155,101 +159,47 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
-    fun generatedYouTubeEmbedReportsProviderPlaybackErrors() {
-        val html = youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste")
+    fun enablesWebViewMediaIntegrityWithApplicationIdentityWhenSupported() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
 
-        assertTrue(html.contains("https://www.youtube.com/iframe_api"))
-        assertTrue(html.contains("window.onYouTubeIframeAPIReady = function()"))
-        assertTrue(html.contains("api.onerror = () => showPlayerError('api-load')"))
-        assertTrue(html.contains("YouTube player error: "))
-        assertTrue(html.contains("Não foi possível acessar o player oficial do YouTube."))
-        assertTrue(html.contains("Carregando vídeo..."))
-        assertTrue(html.contains("onReady: event =>"))
-        assertTrue(html.contains("window.__editalRadarYouTube.playerReady = true;"))
-        assertTrue(html.contains("console.info('YouTube player ready')"))
-        assertTrue(html.contains("showPlayerError(event.data)"))
-        assertTrue(html.contains("O canal não permite a reprodução deste vídeo incorporado."))
-        assertTrue(html.contains("O YouTube não recebeu a identificação necessária do aplicativo."))
-        assertTrue(html.contains("O player não respondeu dentro do prazo."))
-        assertTrue(html.contains("Tentar novamente"))
-        assertTrue(html.contains("window.location.reload()"))
-        assertTrue(
-            html.contains("referrerpolicy=" + '"' + "strict-origin-when-cross-origin" + '"'),
-        )
-        assertTrue(youtubeEmbedHtml("invalid", "Aula inválida").isEmpty())
+        instrumentation.runOnMainSync {
+            val webView = WebView(context)
+            try {
+                val supported =
+                    WebViewFeature.isFeatureSupported(
+                        WebViewFeature.WEBVIEW_MEDIA_INTEGRITY_API_STATUS,
+                    )
+                val configured = configureYouTubeMediaIntegrity(webView)
+
+                assertTrue(configured == supported)
+                if (supported) {
+                    val effectiveConfig =
+                        WebSettingsCompat.getWebViewMediaIntegrityApiStatus(webView.settings)
+                    assertTrue(
+                        effectiveConfig.defaultStatus ==
+                            WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
+                    )
+                }
+            } finally {
+                webView.destroy()
+            }
+        }
     }
 
     @Test
-    fun generatedYouTubeEmbedShowsActionableErrorWhenIframeApiCannotLoad() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val pageLoaded = CountDownLatch(1)
-        val resultReady = CountDownLatch(1)
-        val result = AtomicReference<String?>()
-        var webView: WebView? = null
+    fun buildsDirectYouTubeEmbedRequestWithApplicationReferer() {
+        val embedUrl = youtubeEmbedUrl("jotiPMGFOqo")
 
-        instrumentation.runOnMainSync {
-            val createdWebView = WebView(context)
-            configureYouTubeWebViewSettings(createdWebView)
-            createdWebView.settings.blockNetworkLoads = true
-            createdWebView.webViewClient =
-                object : WebViewClient() {
-                    override fun onPageFinished(
-                        view: WebView,
-                        url: String,
-                    ) {
-                        pageLoaded.countDown()
-                    }
-                }
-            webView = createdWebView
-            createdWebView.loadDataWithBaseURL(
-                "https://dagamavasco170-lang.github.io/editalradar/",
-                youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste", playerReadyTimeoutMs = 150),
-                "text/html",
-                "UTF-8",
-                null,
-            )
-        }
-
-        try {
-            assertTrue(
-                "A página local do player não terminou de carregar.",
-                pageLoaded.await(5, TimeUnit.SECONDS),
-            )
-            instrumentation.runOnMainSync {
-                Handler(Looper.getMainLooper()).postDelayed(
-                    {
-                        webView?.evaluateJavascript(
-                            "document.getElementById('player-error').style.display + '|' + " +
-                                "document.getElementById('player-error-message').textContent",
-                        ) { value ->
-                            result.set(value)
-                            resultReady.countDown()
-                        }
-                    },
-                    500,
-                )
-            }
-
-            assertTrue(
-                "O estado do player não foi retornado pelo WebView.",
-                resultReady.await(5, TimeUnit.SECONDS),
-            )
-            val playerState = result.get().orEmpty()
-            assertTrue(
-                "A tela de erro não foi exibida após o timeout: $playerState",
-                playerState.contains("flex"),
-            )
-            assertTrue(
-                "Nenhuma mensagem recuperável foi apresentada: $playerState",
-                playerState.contains("Não foi possível acessar o player oficial do YouTube") ||
-                    playerState.contains("O player não respondeu"),
-            )
-        } finally {
-            instrumentation.runOnMainSync {
-                webView?.stopLoading()
-                webView?.destroy()
-            }
-        }
+        assertTrue(
+            embedUrl ==
+                "https://www.youtube.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
+        )
+        assertTrue(youtubeEmbedHeaders()["Referer"] == "https://br.com.editalradar.app/")
+        assertTrue(YOUTUBE_ANDROID_APP_REFERRER == "https://br.com.editalradar.app/")
+        assertFalse(embedUrl.orEmpty().contains("youtube-nocookie.com"))
+        assertFalse(embedUrl.orEmpty().contains("origin="))
+        assertFalse(embedUrl.orEmpty().contains("enablejsapi="))
+        assertTrue(youtubeEmbedUrl("invalid") == null)
     }
 }

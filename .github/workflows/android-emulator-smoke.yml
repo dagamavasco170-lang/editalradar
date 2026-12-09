@@ -10,6 +10,7 @@ on:
       - "android/settings.gradle"
       - "android/gradle.properties"
       - "scripts/android-emulator-smoke.sh"
+      - "scripts/android-video-player-record.sh"
       - "vite.config.js"
       - "index.html"
       - "src/**"
@@ -26,6 +27,7 @@ on:
       - "android/settings.gradle"
       - "android/gradle.properties"
       - "scripts/android-emulator-smoke.sh"
+      - "scripts/android-video-player-record.sh"
       - "vite.config.js"
       - "index.html"
       - "src/**"
@@ -49,7 +51,7 @@ jobs:
 
   smoke:
     needs: code-quality
-    name: Install and launch on Android 10 emulator
+    name: Install and launch on Android 15 emulator
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -102,10 +104,10 @@ jobs:
             echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
           fi
 
-      - name: Install and launch on Android 10 emulator
+      - name: Install and launch on Android 15 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 29
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -114,6 +116,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             (cd "$GITHUB_WORKSPACE/android" && gradle connectedDebugAndroidTest --no-daemon --max-workers=2)
+            bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
             bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh"
       - name: Upload APK debug para instalação manual
         if: success()
@@ -122,6 +125,21 @@ jobs:
           name: EditalRadar-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Android video player screen recording
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-video-player-emulator-recording
+          path: |
+            android-video-player-recording.mp4
+            android-video-player-logcat.txt
+            android-video-player-recording-test.log
+            android-video-player-final-screen.png
+            android-video-player-after-tap.png
+            android-video-player-interaction.log
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Upload Android lint and failure diagnostics
