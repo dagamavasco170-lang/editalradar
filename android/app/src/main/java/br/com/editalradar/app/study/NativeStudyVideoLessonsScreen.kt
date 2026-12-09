@@ -692,9 +692,10 @@ internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
 
     return runCatching {
         val config =
-            WebViewMediaIntegrityApiStatusConfig.Builder(
-                WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
-            )
+            WebViewMediaIntegrityApiStatusConfig
+                .Builder(
+                    WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
+                )
                 .build()
         WebSettingsCompat.setWebViewMediaIntegrityApiStatus(webView.settings, config)
         val effectiveConfig = WebSettingsCompat.getWebViewMediaIntegrityApiStatus(webView.settings)
