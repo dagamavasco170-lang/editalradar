@@ -288,8 +288,8 @@ fun NativeStudyVideoLessonsScreen(
                         )
                         Text(
                             text =
-                                "Se o player não carregar ou o canal bloquear a incorporação, " +
-                                    "você pode assistir diretamente no YouTube.",
+                                "Se o YouTube solicitar login ou uma verificação, ou o player não carregar, " +
+                                    "abra esta aula diretamente no YouTube.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
