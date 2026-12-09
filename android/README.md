@@ -58,7 +58,7 @@ Os avisos locais existentes continuam funcionando quando o aplicativo está aber
 
 ## Pacotes publicados
 
-- **Versão estável publicada: 1.3.17 (versionCode 30). Versão em validação: 1.3.18 (versionCode 31), com release prevista `android-v1.3.18`.** A tela inicial e a navegação já são nativas em Compose; catálogo, estudos e demais rotas ainda usam a WebView de compatibilidade. A substituição será gradual e não deve ser anunciada como concluída até haver paridade funcional.
+- **Versão estável publicada: 1.3.1580 (versionCode 10031580), release `android-v1.3.1580`.** Esta PR migra a tela inicial para Compose sem alterar versionCode, versionName, assinatura ou release; a nova interface só será distribuída em uma publicação posterior validada. Catálogo, estudos e demais rotas ainda usam a WebView de compatibilidade. A substituição será gradual e não deve ser anunciada como concluída até haver paridade funcional.
 - O APK é o pacote para instalação direta. O AAB fica disponível para uma eventual distribuição pela Play Store; a publicação na loja não é automática.
 - Builds debug são usados somente para verificação de CI quando a assinatura de produção não está disponível e não substituem a versão estável.
 
