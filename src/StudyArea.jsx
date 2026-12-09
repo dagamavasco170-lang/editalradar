@@ -2624,7 +2624,7 @@ export default function StudyArea({
                         ))}
                       {!answerFeedback?.correct &&
                         Boolean(answerFeedback?.explanation?.trim()) && (
-                        <div className="adaptive-recovery-card">
+                          <div className="adaptive-recovery-card">
                           <strong>
                             Mini-aula de recuperação ·{" "}
                             {question.topic || question.discipline}
