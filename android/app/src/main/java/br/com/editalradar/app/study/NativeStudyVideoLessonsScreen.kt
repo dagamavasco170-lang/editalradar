@@ -1,6 +1,7 @@
 package br.com.editalradar.app.study
 
 import android.content.Context
+import android.graphics.Color
 import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup
@@ -59,7 +60,7 @@ import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.launch
-import android.graphics.Color as AndroidColor
+
 private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
 internal const val YOUTUBE_ANDROID_APP_REFERRER = "https://br.com.editalradar.app/"
 private const val YOUTUBE_ANDROID_APP_ORIGIN = "https://br.com.editalradar.app"
@@ -497,7 +498,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     webView.getSettings().setAllowContentAccess(false)
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
-        webView.setBackgroundColor(AndroidColor.BLACK)
+        webView.setBackgroundColor(Color.BLACK)
         configureYouTubeWebViewSettings(webView)
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
