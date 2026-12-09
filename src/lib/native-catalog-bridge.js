@@ -19,16 +19,14 @@ const DEFAULT_FILTERS = {
 const boundedText = (value, limit = 180) =>
   String(value ?? "").trim().slice(0, limit);
 
-const uniqueOptions = (items, field, fallback, limit = 100) => [
-  fallback,
-  ...[
-    ...new Set(
-      items.map((item) => boundedText(item?.[field], 100)).filter(Boolean),
-    ),
-  ]
+const uniqueOptions = (items, field, fallback, limit = 100) => {
+  const values = [...new Set(
+    items.map((item) => boundedText(item?.[field], 100)).filter(Boolean),
+  )]
     .sort((left, right) => left.localeCompare(right, "pt-BR"))
-    .slice(0, limit),
-];
+    .slice(0, limit);
+  return [fallback, ...values];
+};
 
 const getOfficialUrl = (...values) => {
   for (const value of values) {
@@ -210,8 +208,7 @@ export const buildNativeCatalogPage = ({
       }
       if (sortMode === "status") {
         return (
-          getStatusPriority(left) -
-            getStatusPriority(right) ||
+          getStatusPriority(left) - getStatusPriority(right) ||
           String(left.cargo || "").localeCompare(
             String(right.cargo || ""),
             "pt-BR",
