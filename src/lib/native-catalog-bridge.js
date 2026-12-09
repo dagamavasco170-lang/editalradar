@@ -1,5 +1,5 @@
-import { isTrustedOfficialUrl } from "./official-sources.js";
 import { isPreliminaryContest, matchesContestCatalogFilters } from "./catalog-filters.js";
+import { isTrustedOfficialUrl } from "./official-sources.js";
 
 export const NATIVE_CATALOG_PAGE_SIZE = 6;
 
@@ -17,9 +17,7 @@ const boundedText = (value, limit = 180) => String(value ?? "").trim().slice(0, 
 
 const uniqueOptions = (items, field, fallback, limit = 100) => [
   fallback,
-  ...[...new Set(items
-    .map((item) => boundedText(item?.[field], 100))
-    .filter(Boolean))]
+  ...[...new Set(items.map((item) => boundedText(item?.[field], 100)).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right, "pt-BR"))
     .slice(0, limit)
 ];
@@ -65,18 +63,23 @@ export const toNativeContestDetail = (item, options = {}) => {
   if (!item || item.id == null) return null;
   const rawDocuments = Array.isArray(item.documentos)
     ? item.documentos
-    : Array.isArray(item.documents) ? item.documents : [];
+    : Array.isArray(item.documents)
+      ? item.documents
+      : [];
   const documents = rawDocuments
     .map((document) => {
-      const rawUrl = typeof document === "string"
-        ? document
-        : document?.url ?? document?.href ?? document?.sourceUrl;
+      const rawUrl =
+        typeof document === "string" ? document : (document?.url ?? document?.href ?? document?.sourceUrl);
       const url = getOfficialUrl(rawUrl);
       if (!url) return null;
       return {
-        title: boundedText(typeof document === "string"
-          ? "Documento oficial"
-          : document.title ?? document.titulo ?? document.label, 100) || "Documento oficial",
+        title:
+          boundedText(
+            typeof document === "string"
+              ? "Documento oficial"
+              : (document.title ?? document.titulo ?? document.label),
+            100
+          ) || "Documento oficial",
         url
       };
     })
@@ -85,9 +88,14 @@ export const toNativeContestDetail = (item, options = {}) => {
   const timeline = (Array.isArray(options.timeline) ? options.timeline : [])
     .map((event) => {
       if (!event || typeof event !== "object") return null;
-      const date = event.date instanceof Date && Number.isFinite(event.date.getTime())
-        ? [event.date.getFullYear(), String(event.date.getMonth() + 1).padStart(2, "0"), String(event.date.getDate()).padStart(2, "0")].join("-")
-        : boundedText(event.date, 24);
+      const date =
+        event.date instanceof Date && Number.isFinite(event.date.getTime())
+          ? [
+              event.date.getFullYear(),
+              String(event.date.getMonth() + 1).padStart(2, "0"),
+              String(event.date.getDate()).padStart(2, "0")
+            ].join("-")
+          : boundedText(event.date, 24);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
       return {
         date,
@@ -98,9 +106,10 @@ export const toNativeContestDetail = (item, options = {}) => {
     })
     .filter(Boolean)
     .slice(0, 24);
-  const registrationDeadline = options.registrationDeadline && typeof options.registrationDeadline === "object"
-    ? options.registrationDeadline
-    : null;
+  const registrationDeadline =
+    options.registrationDeadline && typeof options.registrationDeadline === "object"
+      ? options.registrationDeadline
+      : null;
 
   return {
     id: boundedText(item.id, 64),
@@ -124,7 +133,11 @@ export const toNativeContestDetail = (item, options = {}) => {
     preliminar: isPreliminaryContest(item),
     sourceUrl: getOfficialUrl(item.sourceUrl, item.url, options.defaultSourceUrl),
     registrationUrl: getOfficialUrl(item.inscricaoUrl),
-    salarySourceUrl: getOfficialUrl(options.salarySourceUrl, item.remuneracao?.sourceUrl, item.salario?.sourceUrl),
+    salarySourceUrl: getOfficialUrl(
+      options.salarySourceUrl,
+      item.remuneracao?.sourceUrl,
+      item.salario?.sourceUrl
+    ),
     registrationStatus: boundedText(registrationDeadline?.state, 24),
     registrationStartDate: boundedText(registrationDeadline?.startDate, 24),
     registrationEndDate: boundedText(registrationDeadline?.endDate, 24),
@@ -147,10 +160,14 @@ export const buildNativeCatalogPage = ({
   getStatusPriority = () => 5,
   sortByDeadline = null
 } = {}) => {
-  const safeCatalog = Array.isArray(catalog) ? catalog.filter((item) => item && typeof item === "object") : [];
+  const safeCatalog = Array.isArray(catalog)
+    ? catalog.filter((item) => item && typeof item === "object")
+    : [];
   const safeFavorites = Array.isArray(favorites) ? favorites : [];
   const normalizedFilters = normalizeNativeCatalogFilters(filters);
-  let matching = safeCatalog.filter((item) => matchesContestCatalogFilters(item, normalizedFilters));
+  let matching = safeCatalog.filter((item) =>
+    matchesContestCatalogFilters(item, normalizedFilters)
+  );
 
   if (favoritesOnly) {
     matching = matching.filter((item) => safeFavorites.includes(item.id));
@@ -171,8 +188,10 @@ export const buildNativeCatalogPage = ({
         return b - a;
       }
       if (sortMode === "status") {
-        return getStatusPriority(left) - getStatusPriority(right)
-          || String(left.cargo || "").localeCompare(String(right.cargo || ""), "pt-BR");
+        return (
+          getStatusPriority(left) - getStatusPriority(right) ||
+          String(left.cargo || "").localeCompare(String(right.cargo || ""), "pt-BR")
+        );
       }
       return String(left.cargo || "").localeCompare(String(right.cargo || ""), "pt-BR");
     });
@@ -190,11 +209,14 @@ export const buildNativeCatalogPage = ({
     pageSize: NATIVE_CATALOG_PAGE_SIZE,
     total,
     favoritesOnly: favoritesOnly === true,
-    items: sorted.slice(start, start + NATIVE_CATALOG_PAGE_SIZE)
-      .map((item) => toNativeCatalogItem(item, {
-        remuneracao: optionsSafeSalary(item, getSalaryAmount),
-        defaultSourceUrl
-      }))
+    items: sorted
+      .slice(start, start + NATIVE_CATALOG_PAGE_SIZE)
+      .map((item) =>
+        toNativeCatalogItem(item, {
+          remuneracao: optionsSafeSalary(item, getSalaryAmount),
+          defaultSourceUrl
+        })
+      )
       .filter(Boolean),
     levels: uniqueOptions(safeCatalog, "nivel", DEFAULT_FILTERS.nivel, 20),
     states: uniqueOptions(safeCatalog, "estado", DEFAULT_FILTERS.estado, 40),
