@@ -269,7 +269,7 @@ except ET.ParseError:
 for node in root.iter("node"):
     if node.attrib.get("resource-id") != "android:id/aerr_wait":
         continue
-    match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
     if match is None:
         continue
     left, top, right, bottom = map(int, match.groups())
@@ -344,7 +344,7 @@ catalog_content_ready() {
   local has_catalog_heading=false
   local has_results=false
 
-  if printf '%s' "$xml" | grep -Eq 'Pesquise e filtre oportunidades do catálogo atualizado\\.|Encontre concursos em todo o Brasil\\.|Resultados do catálogo'; then
+  if printf '%s' "$xml" | grep -Eq 'Pesquise e filtre oportunidades do catálogo atualizado\.|Encontre concursos em todo o Brasil\.|Resultados do catálogo'; then
     has_catalog_heading=true
   fi
   if printf '%s' "$xml" | grep -Eq 'Próxima página|Página 1 de [0-9]+| oportunidades'; then
