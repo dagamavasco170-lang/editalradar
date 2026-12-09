@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity() {
             setContent {
                 NativeDashboardScreen(
                     summary = nativeDashboardSummary.value,
+                    darkTheme = nativeDarkThemeEnabled.value,
                     onOpenContests = { navigateNativeDestination(NativeAppDestination.CONTESTS) },
                     onOpenStudy = { navigateNativeDestination(NativeAppDestination.STUDY) },
                     onOpenFavorites = { navigateNativeDestination(NativeAppDestination.FAVORITES) }
