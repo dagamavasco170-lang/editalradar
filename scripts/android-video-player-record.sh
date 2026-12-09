@@ -38,10 +38,16 @@ trap finish_recording EXIT
 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 adb shell rm -f "$REMOTE_VIDEO" >/dev/null 2>&1 || true
+echo "Preparando o APK instrumentado antes de iniciar a gravação..."
+(
+  cd "$GITHUB_WORKSPACE/android" &&
+    gradle assembleDebugAndroidTest --no-daemon --max-workers=2
+)
+
 adb logcat -c
 
 echo "Iniciando screenrecord no emulador Android..."
-adb shell screenrecord --bit-rate 4000000 --time-limit 50 "$REMOTE_VIDEO" \
+adb shell screenrecord --bit-rate 4000000 --time-limit 90 "$REMOTE_VIDEO" \
   >"$RUNNER_TEMP/android-video-screenrecord.log" 2>&1 &
 RECORDER_PID=$!
 sleep 2
