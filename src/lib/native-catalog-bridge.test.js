@@ -7,14 +7,50 @@ import {
 } from "./native-catalog-bridge.js";
 
 const contests = [
-  { id: 1, cargo: "Analista", orgao: "Tribunal A", nivel: "Superior", area: "Federal", estado: "Alagoas", localidade: "Maceió", status: "Inscrições abertas", vagas: 8, sourceUrl: "https://www.gov.br/orgaos/edital" },
-  { id: 2, cargo: "Técnico", orgao: "Tribunal B", nivel: "Médio", area: "Estadual", estado: "Pernambuco", localidade: "Recife", status: "Autorizado · pré-edital", vagas: 20 },
-  { id: 3, cargo: "Agente", orgao: "Prefeitura", nivel: "Médio", area: "Municipal", estado: "Alagoas", localidade: "Arapiraca", status: "Concurso listado · verificar", vagas: 100 }
+  {
+    id: 1,
+    cargo: "Analista",
+    orgao: "Tribunal A",
+    nivel: "Superior",
+    area: "Federal",
+    estado: "Alagoas",
+    localidade: "Maceió",
+    status: "Inscrições abertas",
+    vagas: 8,
+    sourceUrl: "https://www.gov.br/orgaos/edital"
+  },
+  {
+    id: 2,
+    cargo: "Técnico",
+    orgao: "Tribunal B",
+    nivel: "Médio",
+    area: "Estadual",
+    estado: "Pernambuco",
+    localidade: "Recife",
+    status: "Autorizado · pré-edital",
+    vagas: 20
+  },
+  {
+    id: 3,
+    cargo: "Agente",
+    orgao: "Prefeitura",
+    nivel: "Médio",
+    area: "Municipal",
+    estado: "Alagoas",
+    localidade: "Arapiraca",
+    status: "Concurso listado · verificar",
+    vagas: 100
+  }
 ];
 
 describe("ponte de catálogo nativo", () => {
   it("normaliza filtros e limita texto recebido da interface nativa", () => {
-    expect(normalizeNativeCatalogFilters({ query: " x ".repeat(100), ocultarPreliminares: 1 })).toMatchObject({
+    expect(
+      normalizeNativeCatalogFilters({
+        query: " x ".repeat(100),
+        ocultarPreliminares: 1
+      })
+    ).toMatchObject({
       query: expect.any(String),
       nivel: "Todos os níveis",
       esfera: "Todas as esferas",
@@ -26,7 +62,14 @@ describe("ponte de catálogo nativo", () => {
   it("usa os mesmos filtros, pagina resultados e preserva as opções do catálogo", () => {
     const page = buildNativeCatalogPage({
       catalog: contests,
-      filters: { query: "tribunal", nivel: "Todos os níveis", esfera: "Todas as esferas", estado: "Todos os estados", localidade: "Todas as cidades", situacao: "Todas as situações" }
+      filters: {
+        query: "tribunal",
+        nivel: "Todos os níveis",
+        esfera: "Todas as esferas",
+        estado: "Todos os estados",
+        localidade: "Todas as cidades",
+        situacao: "Todas as situações"
+      }
     });
 
     expect(page).toMatchObject({
@@ -55,14 +98,17 @@ describe("ponte de catálogo nativo", () => {
     const page = buildNativeCatalogPage({
       catalog: contests,
       sortMode: "vacancies",
-      getVacancyAmount: (item) => item.vagas == null ? null : Number(item.vagas)
+      getVacancyAmount: (item) => (item.vagas == null ? null : Number(item.vagas))
     });
 
     expect(page.items.map((item) => item.id)).toEqual(["3", "2", "1"]);
   });
 
   it("aplica limite de página e impede índices inválidos", () => {
-    const catalog = Array.from({ length: 15 }, (_, index) => ({ id: index + 1, cargo: "Cargo " + index }));
+    const catalog = Array.from({ length: 15 }, (_, index) => ({
+      id: index + 1,
+      cargo: "Cargo " + index
+    }));
     const page = buildNativeCatalogPage({ catalog, page: 99 });
 
     expect(page.page).toBe(3);
@@ -85,6 +131,48 @@ describe("ponte de catálogo nativo", () => {
 
     expect(valid.sourceUrl).toBe("https://www.gov.br/orgaos/edital");
     expect(rejected.sourceUrl).toBe("");
+  });
+
+  it("preserva o cronograma e o período de inscrição validados nos detalhes", () => {
+    const detail = toNativeContestDetail(
+      {
+        id: 9,
+        cargo: "Analista",
+        documentos: ["https://www.gov.br/edital.pdf"]
+      },
+      {
+        timeline: [
+          {
+            date: new Date(2026, 11, 10, 12, 0, 0),
+            label: "Prova ou avaliação",
+            origin: "Observações da ficha",
+            context: "A prova está prevista para 10/12/2026."
+          }
+        ],
+        registrationDeadline: {
+          state: "open",
+          startDate: "2026-12-01",
+          endDate: "2026-12-20",
+          sourceUrl: "https://www.gov.br/inscricoes"
+        },
+        salarySourceUrl: "https://www.gov.br/remuneracao"
+      }
+    );
+
+    expect(detail.timeline).toEqual([
+      {
+        date: "2026-12-10",
+        label: "Prova ou avaliação",
+        origin: "Observações da ficha",
+        context: "A prova está prevista para 10/12/2026."
+      }
+    ]);
+    expect(detail.documents).toEqual([
+      { title: "Documento oficial", url: "https://www.gov.br/edital.pdf" }
+    ]);
+    expect(detail.registrationStatus).toBe("open");
+    expect(detail.registrationSourceUrl).toBe("https://www.gov.br/inscricoes");
+    expect(detail.salarySourceUrl).toBe("https://www.gov.br/remuneracao");
   });
 
   it("prepara detalhes sem vazar propriedades extras e remove documentos não oficiais", () => {
