@@ -21,4 +21,21 @@ class MainActivityWebViewSecurityTest {
             }
         }
     }
+    @Test
+    fun secureWebViewFactoryDisablesContentAndFileAccessBeforeUse() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val webView = SecureWebViewFactory.create(activity)
+                try {
+                    assertFalse(webView.settings.allowContentAccess)
+                    assertFalse(webView.settings.allowFileAccess)
+                    assertFalse(webView.settings.allowFileAccessFromFileURLs)
+                    assertFalse(webView.settings.allowUniversalAccessFromFileURLs)
+                } finally {
+                    webView.destroy()
+                }
+            }
+        }
+    }
+
 }
