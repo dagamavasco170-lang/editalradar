@@ -649,8 +649,13 @@ private fun NativeContestDetailContent(
                                 Text(
                                     text =
                                         buildString {
-                                            append("As datas são extraídas do texto disponível na ficha.")
-                                            append(" Retificações e comunicados podem alterá-las; confirme na fonte oficial.")
+                                            append(
+                                                "As datas são extraídas do texto disponível na ficha."
+                                            )
+                                            append(
+                                                " Retificações e comunicados podem alterá-las;"
+                                            )
+                                            append(" confirme na fonte oficial.")
                                         },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
