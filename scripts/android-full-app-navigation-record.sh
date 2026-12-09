@@ -17,10 +17,16 @@ RECORDER_PID=""
 
 finish_recording() {
   local exit_code=$?
+  if [[ -n "${LOGCAT_PID:-}" ]]; then
+    kill "$LOGCAT_PID" >/dev/null 2>&1 || true
+    wait "$LOGCAT_PID" 2>/dev/null || true
+  fi
   if [[ -n "$RECORDER_PID" ]]; then
     adb shell "pid=\$(pidof screenrecord 2>/dev/null || true); if [[ -n \"\$pid\" ]]; then kill -2 \$pid; fi" >/dev/null 2>&1 || true
     wait "$RECORDER_PID" || true
   fi
+  adb shell dumpsys activity activities >"$CAPTURE_DIR/final-activity-state.txt" 2>&1 || true
+  adb shell pidof "$APP_ID" >"$CAPTURE_DIR/final-app-pid.txt" 2>&1 || true
   adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 || true
   if [[ ! -s "$OUTPUT_VIDEO" ]]; then
     echo "::error::A gravação integral do aplicativo não foi gerada."
@@ -31,7 +37,10 @@ finish_recording() {
     return 1
   fi
   mkdir -p "$CAPTURE_DIR/video-frames"
-  ffmpeg -hide_banner -loglevel error -i "$OUTPUT_VIDEO" -vsync 0 -q:v 4 \
+  # screenrecord pode produzir PTS duplicados; normaliza a linha temporal sem
+  # descartar frames para garantir a extração integral, sem amostragem.
+  ffmpeg -hide_banner -loglevel error -i "$OUTPUT_VIDEO" -map 0:v:0 \
+    -vf "setpts=N/(30*TB)" -fps_mode passthrough -q:v 4 \
     "$CAPTURE_DIR/video-frames/frame-%06d.jpg"
   local frame_count
   frame_count=$(find "$CAPTURE_DIR/video-frames" -maxdepth 1 -name 'frame-*.jpg' | wc -l)
@@ -97,13 +106,9 @@ try:
 except (ET.ParseError, OSError):
     raise SystemExit(0)
 limit = int(sys.argv[2])
-skip = re.compile(
-    r"(?i)(início|concursos|estudos|favoritos|comparar|"
-    r"excluir|remover|apagar|deletar|sair|logout|"
-    r"comprar|pagar|assinar|inscrever|enviar|publicar|"
-    r"baixar|download|instalar|atualizar|confirmar|"
-    r"abrir fonte|fonte oficial|compartilhar|share|consultar concursos|consultar favoritos|área de estudos|abrir área de estudos|estado da conexão|toque para tentar novamente|verificar atualizações|atualizações)"
-)
+# Whitelist: nunca tocar links externos, calendários, pagamentos, autenticação,
+# downloads ou ações que possam tirar o app da atividade em primeiro plano.
+safe = re.compile(r"(?i)^(ativar modo escuro|desativar modo escuro|ver notificações|visão geral)$")
 seen = set()
 count = 0
 for node in root.iter("node"):
@@ -112,7 +117,7 @@ for node in root.iter("node"):
     label = (node.attrib.get("content-desc") or node.attrib.get("text") or "").strip()
     bounds = node.attrib.get("bounds", "")
     match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-    if not match or not label or skip.search(label):
+    if not match or not safe.fullmatch(label):
         continue
     left, top, right, bottom = map(int, match.groups())
     if right <= left or bottom <= top:
@@ -138,6 +143,9 @@ for attempt in $(seq 1 30); do
   sleep 2
 done
 adb shell pidof "$APP_ID" >/dev/null
+adb logcat -c
+adb logcat -v threadtime >"$GITHUB_WORKSPACE/android-full-app-logcat.txt" 2>&1 &
+LOGCAT_PID=$!
 
 echo "Iniciando captura contínua da navegação (limite de 180 segundos)..."
 adb shell screenrecord --bit-rate 6000000 --time-limit 180 "$REMOTE_VIDEO" \
@@ -206,6 +214,10 @@ for TAB in "${TABS[@]}"; do
   for SCROLL_INDEX in 1 2 3; do
     adb shell input swipe 540 1500 540 520 450
     sleep 2
+    if ! adb shell pidof "$APP_ID" >/dev/null 2>&1; then
+      echo "::error::O processo do EditalRadar encerrou durante a navegação da aba '$TAB'."
+      exit 1
+    fi
     capture_state "rolagem-$TAB-$SCROLL_INDEX"
   done
   adb shell input swipe 540 520 540 1500 350
