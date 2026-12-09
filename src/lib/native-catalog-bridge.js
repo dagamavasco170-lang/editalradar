@@ -1,6 +1,6 @@
 import {
   isPreliminaryContest,
-  matchesContestCatalogFilters
+  matchesContestCatalogFilters,
 } from "./catalog-filters.js";
 import { isTrustedOfficialUrl } from "./official-sources.js";
 
@@ -13,7 +13,7 @@ const DEFAULT_FILTERS = {
   estado: "Todos os estados",
   localidade: "Todas as cidades",
   situacao: "Todas as situações",
-  ocultarPreliminares: false
+  ocultarPreliminares: false,
 };
 
 const boundedText = (value, limit = 180) =>
@@ -21,11 +21,13 @@ const boundedText = (value, limit = 180) =>
 
 const uniqueOptions = (items, field, fallback, limit = 100) => [
   fallback,
-  ...[...new Set(
-    items.map((item) => boundedText(item?.[field], 100)).filter(Boolean)
-  )]
+  ...[
+    ...new Set(
+      items.map((item) => boundedText(item?.[field], 100)).filter(Boolean),
+    ),
+  ]
     .sort((left, right) => left.localeCompare(right, "pt-BR"))
-    .slice(0, limit)
+    .slice(0, limit),
 ];
 
 const getOfficialUrl = (...values) => {
@@ -44,7 +46,7 @@ export const normalizeNativeCatalogFilters = (filters = {}) => ({
   localidade:
     boundedText(filters.localidade, 100) || DEFAULT_FILTERS.localidade,
   situacao: boundedText(filters.situacao, 100) || DEFAULT_FILTERS.situacao,
-  ocultarPreliminares: filters.ocultarPreliminares === true
+  ocultarPreliminares: filters.ocultarPreliminares === true,
 });
 
 export const toNativeCatalogItem = (item, options = {}) => {
@@ -65,8 +67,8 @@ export const toNativeCatalogItem = (item, options = {}) => {
     sourceUrl: getOfficialUrl(
       item.sourceUrl,
       item.url,
-      options.defaultSourceUrl
-    )
+      options.defaultSourceUrl,
+    ),
   };
 };
 
@@ -90,10 +92,10 @@ export const toNativeContestDetail = (item, options = {}) => {
           boundedText(
             typeof document === "string"
               ? "Documento oficial"
-              : (document.title ?? document.titulo ?? document.label),
-            100
+              : document.title ?? document.titulo ?? document.label,
+            100,
           ) || "Documento oficial",
-        url
+        url,
       };
     })
     .filter(Boolean)
@@ -106,7 +108,7 @@ export const toNativeContestDetail = (item, options = {}) => {
           ? [
               event.date.getFullYear(),
               String(event.date.getMonth() + 1).padStart(2, "0"),
-              String(event.date.getDate()).padStart(2, "0")
+              String(event.date.getDate()).padStart(2, "0"),
             ].join("-")
           : boundedText(event.date, 24);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -114,7 +116,7 @@ export const toNativeContestDetail = (item, options = {}) => {
         date,
         label: boundedText(event.label, 80) || "Data mencionada na ficha",
         origin: boundedText(event.origin, 80),
-        context: boundedText(event.context, 220)
+        context: boundedText(event.context, 220),
       };
     })
     .filter(Boolean)
@@ -148,20 +150,20 @@ export const toNativeContestDetail = (item, options = {}) => {
     sourceUrl: getOfficialUrl(
       item.sourceUrl,
       item.url,
-      options.defaultSourceUrl
+      options.defaultSourceUrl,
     ),
     registrationUrl: getOfficialUrl(item.inscricaoUrl),
     salarySourceUrl: getOfficialUrl(
       options.salarySourceUrl,
       item.remuneracao?.sourceUrl,
-      item.salario?.sourceUrl
+      item.salario?.sourceUrl,
     ),
     registrationStatus: boundedText(registrationDeadline?.state, 24),
     registrationStartDate: boundedText(registrationDeadline?.startDate, 24),
     registrationEndDate: boundedText(registrationDeadline?.endDate, 24),
     registrationSourceUrl: getOfficialUrl(registrationDeadline?.sourceUrl),
     timeline,
-    documents
+    documents,
   };
 };
 
@@ -176,7 +178,7 @@ export const buildNativeCatalogPage = ({
   getSalaryAmount = () => null,
   getVacancyAmount = () => null,
   getStatusPriority = () => 5,
-  sortByDeadline = null
+  sortByDeadline = null,
 } = {}) => {
   const safeCatalog = Array.isArray(catalog)
     ? catalog.filter((item) => item && typeof item === "object")
@@ -184,7 +186,7 @@ export const buildNativeCatalogPage = ({
   const safeFavorites = Array.isArray(favorites) ? favorites : [];
   const normalizedFilters = normalizeNativeCatalogFilters(filters);
   let matching = safeCatalog.filter((item) =>
-    matchesContestCatalogFilters(item, normalizedFilters)
+    matchesContestCatalogFilters(item, normalizedFilters),
   );
 
   if (favoritesOnly) {
@@ -208,16 +210,17 @@ export const buildNativeCatalogPage = ({
       }
       if (sortMode === "status") {
         return (
-          getStatusPriority(left) - getStatusPriority(right) ||
+          getStatusPriority(left) -
+            getStatusPriority(right) ||
           String(left.cargo || "").localeCompare(
             String(right.cargo || ""),
-            "pt-BR"
+            "pt-BR",
           )
         );
       }
       return String(left.cargo || "").localeCompare(
         String(right.cargo || ""),
-        "pt-BR"
+        "pt-BR",
       );
     });
   }
@@ -241,18 +244,18 @@ export const buildNativeCatalogPage = ({
       .map((item) =>
         toNativeCatalogItem(item, {
           remuneracao: optionsSafeSalary(item, getSalaryAmount),
-          defaultSourceUrl
-        })
+          defaultSourceUrl,
+        }),
       )
       .filter(Boolean),
     levels: uniqueOptions(safeCatalog, "nivel", DEFAULT_FILTERS.nivel, 20),
-    states: uniqueOptions(safeCatalog, "estado", DEFAULT_FILTERS.estado, 40),
+    states: uniqueOptions(safeCatalog, "estado", "Todos os estados", 40),
     cities: uniqueOptions(
       safeCatalog,
       "localidade",
-      DEFAULT_FILTERS.localidade,
-      120
-    )
+      "Todas as cidades",
+      120,
+    ),
   };
 };
 
@@ -262,6 +265,6 @@ const optionsSafeSalary = (item, getSalaryAmount) => {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
-    maximumFractionDigits: 2
+    maximumFractionDigits: 2,
   }).format(Number(amount));
 };
