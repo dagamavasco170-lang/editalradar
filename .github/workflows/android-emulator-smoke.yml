@@ -138,6 +138,7 @@ jobs:
             android-video-player-recording-test.log
             android-video-player-final-screen.png
             android-video-player-after-tap.png
+            android-video-player-interaction.log
           if-no-files-found: warn
           retention-days: 30
 
