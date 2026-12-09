@@ -180,7 +180,7 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
-    fun generatedYouTubeEmbedShowsTimeoutWhenPlayerNeverBecomesReady() {
+    fun generatedYouTubeEmbedShowsActionableErrorWhenIframeApiCannotLoad() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val pageLoaded = CountDownLatch(1)
@@ -241,8 +241,8 @@ class NativeStudyVideoLessonsScreenTest {
                 playerState.contains("flex"),
             )
             assertTrue(
-                "A mensagem de timeout não foi apresentada: $playerState",
-                playerState.contains("O player não respondeu"),
+                "A mensagem de falha da API não foi apresentada: $playerState",
+                playerState.contains("Não foi possível acessar o player oficial do YouTube"),
             )
         } finally {
             instrumentation.runOnMainSync {
