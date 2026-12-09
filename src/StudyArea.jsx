@@ -1085,7 +1085,7 @@ export default function StudyArea({
         correct,
         explanation,
         generatedExplanation,
-        explanationUnavailable: !explanation.trim(),
+        explanationUnavailable: Boolean(question.databaseId && !explanation.trim()),
       });
       setChecked(true);
     } catch (error) {
