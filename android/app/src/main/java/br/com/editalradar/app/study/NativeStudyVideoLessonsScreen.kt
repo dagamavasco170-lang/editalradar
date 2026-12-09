@@ -642,6 +642,9 @@ internal fun youtubeEmbedHtml(
             .replace("&", "&amp;")
             .replace("\"", "&quot;")
             .replace("<", "&lt;")
+    val iframePermissions =
+        "accelerometer; autoplay; clipboard-write; encrypted-media; " +
+            "gyroscope; picture-in-picture; web-share"
     return buildString {
         appendLine("<!doctype html>")
         appendLine("<html>")
@@ -657,7 +660,7 @@ internal fun youtubeEmbedHtml(
         appendLine("      src=\"https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0\"")
         appendLine("""      title="$safeTitle"""")
         appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
-        appendLine("""      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"""")
+        appendLine("      allow=\"$iframePermissions\"")
         appendLine("      allowfullscreen>")
         appendLine("    </iframe>")
         appendLine("  </body>")
