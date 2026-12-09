@@ -154,10 +154,11 @@ class NativeStudyVideoLessonsScreenTest {
 
         assertTrue(
             embedUrl ==
-                "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
+                "https://www.youtube.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
         )
         assertTrue(youtubeEmbedHeaders()["Referer"] == "https://br.com.editalradar.app/")
         assertTrue(YOUTUBE_ANDROID_APP_REFERRER == "https://br.com.editalradar.app/")
+        assertFalse(embedUrl.orEmpty().contains("youtube-nocookie.com"))
         assertFalse(embedUrl.orEmpty().contains("origin="))
         assertFalse(embedUrl.orEmpty().contains("enablejsapi="))
         assertTrue(youtubeEmbedUrl("invalid") == null)
