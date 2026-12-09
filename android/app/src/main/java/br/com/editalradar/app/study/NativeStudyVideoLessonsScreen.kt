@@ -603,13 +603,12 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     return true
                 }
             }
-        webView.loadDataWithBaseURL(
-            YOUTUBE_ANDROID_APP_REFERRER,
-            youtubeEmbedHtml(lesson.videoId, lesson.title),
-            "text/html",
-            "UTF-8",
-            null,
-        )
+        youtubeEmbedUrl(lesson.videoId)?.let { embedUrl ->
+            webView.loadUrl(
+                embedUrl,
+                youtubeEmbedHeaders(),
+            )
+        }
 
         onDispose {
             webView.stopLoading()
@@ -637,45 +636,13 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     }
 }
 
-internal fun youtubeEmbedHtml(
-    videoId: String,
-    title: String,
-): String {
-    if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return ""
-    val safeTitle =
-        title
-            .replace("&", "&amp;")
-            .replace("\"", "&quot;")
-            .replace("<", "&lt;")
-    val iframePermissions =
-        "accelerometer; autoplay; clipboard-write; encrypted-media; " +
-            "gyroscope; picture-in-picture; web-share"
-    return buildString {
-        appendLine("<!doctype html>")
-        appendLine("<html>")
-        appendLine("  <head>")
-        appendLine("""    <meta name="viewport" content="width=device-width, initial-scale=1.0">""")
-        appendLine("    <style>")
-        appendLine("      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }")
-        appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
-        appendLine("    </style>")
-        appendLine("  </head>")
-        appendLine("  <body>")
-        appendLine("    <iframe")
-        appendLine(
-            "      src=\"https://www.youtube-nocookie.com/embed/$videoId?" +
-                "enablejsapi=1&amp;origin=https%3A%2F%2Fbr.com.editalradar.app&amp;" +
-                "playsinline=1&amp;rel=0\"",
-        )
-        appendLine("""      title="$safeTitle"""")
-        appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
-        appendLine("      allow=\"$iframePermissions\"")
-        appendLine("      allowfullscreen>")
-        appendLine("    </iframe>")
-        appendLine("  </body>")
-        appendLine("</html>")
-    }
+internal fun youtubeEmbedUrl(videoId: String): String? {
+    if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
+    return "https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&rel=0"
 }
+
+internal fun youtubeEmbedHeaders(): Map<String, String> =
+    mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
 
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.javaScriptEnabled = true
