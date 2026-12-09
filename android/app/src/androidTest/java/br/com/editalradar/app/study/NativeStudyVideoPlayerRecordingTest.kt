@@ -2,6 +2,7 @@ package br.com.editalradar.app.study
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +25,10 @@ class NativeStudyVideoPlayerRecordingTest {
         }
 
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithText("Abrir esta aula no YouTube")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Abrir esta aula no YouTube").assertIsDisplayed()
         composeRule.waitForIdle()
         Thread.sleep(45_000)
