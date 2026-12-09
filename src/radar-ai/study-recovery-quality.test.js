@@ -12,7 +12,8 @@ describe("study recovery quality", () => {
       resolveTeacherRecoveryExplanation({
         question,
         answerFeedback: {
-          explanation: "O Professor IA não conseguiu gerar uma explicação segura agora.",
+          explanation:
+            "O Professor IA não conseguiu gerar uma explicação segura agora.",
           generatedExplanation: false,
         },
       }),
@@ -61,17 +62,17 @@ describe("study recovery quality", () => {
   it(
     "does not claim a specific misconception without supporting evidence",
     () => {
-    const plan = buildTeacherRecoveryPlan({
-          question: {
-            topic: "Provas anteriores",
-            prompt: "Questão sobre democracia.",
-          },
-          selectedAnswer: "A) acessibilidade",
-        });
+      const plan = buildTeacherRecoveryPlan({
+        question: {
+          topic: "Provas anteriores",
+          prompt: "Questão sobre democracia.",
+        },
+        selectedAnswer: "A) acessibilidade",
+      });
 
-        expect(plan.errorType).toBe("causa não identificada");
-        expect(plan.diagnosis).toContain("não permitem determinar");
-        expect(plan.history).toContain("histórico ainda insuficiente");
+      expect(plan.errorType).toBe("causa não identificada");
+      expect(plan.diagnosis).toContain("não permitem determinar");
+      expect(plan.history).toContain("histórico ainda insuficiente");
     },
   );
 
