@@ -9,15 +9,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class YouTubeEmbedNavigationPolicyTest {
     @Test
-    fun allowsOnlyThePrivacyEnhancedYouTubeEmbedOriginAndPath() {
+    fun allowsOnlyTheStandardYouTubeAppEmbedOriginAndPath() {
         assertTrue(
             YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
-                "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
+                "https://www.youtube.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
             ),
         )
         assertTrue(
             YouTubeEmbedNavigationPolicy.allowsFrameNavigation(
-                "https://WWW.YOUTUBE-NOCOOKIE.COM:443/embed/jotiPMGFOqo",
+                "https://WWW.YOUTUBE.COM:443/embed/jotiPMGFOqo",
             ),
         )
     }
@@ -49,7 +49,7 @@ class YouTubeEmbedNavigationPolicyTest {
         assertFalse(
             YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(
                 isForMainFrame = true,
-                rawUrl = "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1",
+                rawUrl = "https://www.youtube.com/embed/jotiPMGFOqo?playsinline=1",
             ),
         )
         assertTrue(
@@ -70,14 +70,14 @@ class YouTubeEmbedNavigationPolicyTest {
     fun rejectsUnsafeMainFrameEmbedUrlShapes() {
         val blockedUrls =
             listOf(
-                "http://www.youtube-nocookie.com/embed/jotiPMGFOqo",
-                "https://youtube-nocookie.com/embed/jotiPMGFOqo",
-                "https://www.youtube.com/embed/jotiPMGFOqo",
-                "https://www.youtube-nocookie.com.evil.test/embed/jotiPMGFOqo",
-                "https://user@www.youtube-nocookie.com/embed/jotiPMGFOqo",
-                "https://www.youtube-nocookie.com:444/embed/jotiPMGFOqo",
-                "https://www.youtube-nocookie.com/watch?v=jotiPMGFOqo",
-                "https://www.youtube-nocookie.com/embed/not-an-id",
+                "http://www.youtube.com/embed/jotiPMGFOqo",
+                "https://youtube.com/embed/jotiPMGFOqo",
+                "https://www.youtube-nocookie.com/embed/jotiPMGFOqo",
+                "https://www.youtube.com.evil.test/embed/jotiPMGFOqo",
+                "https://user@www.youtube.com/embed/jotiPMGFOqo",
+                "https://www.youtube.com:444/embed/jotiPMGFOqo",
+                "https://www.youtube.com/watch?v=jotiPMGFOqo",
+                "https://www.youtube.com/embed/not-an-id",
                 "javascript:alert(1)",
             )
 
