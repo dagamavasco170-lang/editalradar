@@ -13,8 +13,8 @@ export function buildTeacherRecoveryPlan({ question, selectedAnswer, explanation
   const history = confusionPattern && Number(confusionPattern.attempts) > 0
     ? `${confusionPattern.wrong || 0} erro(s) em ${confusionPattern.attempts} tentativa(s); ${confusionPattern.accuracy ?? 0}% de acerto`
     : "histórico ainda insuficiente para identificar um padrão recorrente";
-  let errorType = "causa não identificada";
-  let diagnosisText = "A resposta não corresponde ao gabarito, mas os dados disponíveis não permitem determinar a causa do erro. Compare o comando, a alternativa escolhida e a justificativa validada antes de concluir qual conceito precisa ser revisto.";
+  let errorType = "lacuna de compreensão";
+  let diagnosisText = "A resposta não corresponde ao gabarito. Use o enunciado e a explicação para localizar a regra decisiva, em vez de memorizar a letra.";
   if (includesAny(prompt, ["exceto", "incorreta", "errada", "nao", "nunca", "somente", "apenas"])) {
     errorType = "leitura do comando ou de uma exceção";
     diagnosisText = "Confira se o comando pede uma afirmação correta, incorreta, uma exceção ou um limite. Palavras restritivas podem inverter o sentido da questão.";
