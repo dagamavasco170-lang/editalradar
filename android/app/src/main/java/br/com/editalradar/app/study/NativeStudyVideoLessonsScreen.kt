@@ -59,6 +59,8 @@ import java.util.concurrent.ConcurrentHashMap
 import android.graphics.Color as AndroidColor
 
 private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
+internal const val YOUTUBE_ANDROID_APP_REFERRER = "https://br.com.editalradar.app/"
+private const val YOUTUBE_ANDROID_APP_ORIGIN = "https://br.com.editalradar.app"
 
 private data class NativeStudyVideoLesson(
     val id: String,
@@ -602,7 +604,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 }
             }
         webView.loadDataWithBaseURL(
-            "https://dagamavasco170-lang.github.io/editalradar/",
+            YOUTUBE_ANDROID_APP_REFERRER,
             youtubeEmbedHtml(lesson.videoId, lesson.title),
             "text/html",
             "UTF-8",
@@ -662,7 +664,7 @@ internal fun youtubeEmbedHtml(
         appendLine("    <iframe")
         appendLine(
             "      src=\"https://www.youtube-nocookie.com/embed/$videoId?" +
-                "enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;" +
+                "enablejsapi=1&amp;origin=https%3A%2F%2Fbr.com.editalradar.app&amp;" +
                 "playsinline=1&amp;rel=0\"",
         )
         appendLine("""      title="$safeTitle"""")
