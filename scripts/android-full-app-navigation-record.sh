@@ -40,14 +40,21 @@ finish_recording() {
   # screenrecord pode produzir PTS duplicados; normaliza a linha temporal sem
   # descartar frames para garantir a extração integral, sem amostragem.
   ffmpeg -hide_banner -loglevel error -i "$OUTPUT_VIDEO" -map 0:v:0 \
-    -vf "setpts=N/(30*TB)" -fps_mode passthrough -q:v 4 \
+    -vf "setpts=N/(30*TB)" -fps_mode passthrough -q:v 4 -start_number 1 \
     "$CAPTURE_DIR/video-frames/frame-%06d.jpg"
-  local frame_count
+  local frame_count decoded_frame_count
   frame_count=$(find "$CAPTURE_DIR/video-frames" -maxdepth 1 -name 'frame-*.jpg' | wc -l)
+  decoded_frame_count=$(ffprobe -v error -select_streams v:0 -count_frames \
+    -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 "$OUTPUT_VIDEO")
+  if [[ "$frame_count" -ne "$decoded_frame_count" ]]; then
+    echo "::error::Extração incompleta: extraídos=$frame_count decodificados=$decoded_frame_count"
+    return 1
+  fi
   {
     echo "video=$OUTPUT_VIDEO"
     echo "bytes=$(stat -c '%s' "$OUTPUT_VIDEO")"
     echo "frames_extracted=$frame_count"
+    echo "frames_decoded=$decoded_frame_count"
     echo "frame_policy=every decoded video frame; no sampling"
     echo "captured_states=$(find "$CAPTURE_DIR" -maxdepth 1 -name '*.png' | wc -l)"
   } | tee -a "$MANIFEST"
@@ -84,15 +91,21 @@ try:
 except (ET.ParseError, OSError):
     raise SystemExit(1)
 wanted = sys.argv[2]
+candidates = []
 for node in root.iter("node"):
     if node.attrib.get("text", "").strip() != wanted and node.attrib.get("content-desc", "").strip() != wanted:
         continue
     match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
     if match:
         left, top, right, bottom = map(int, match.groups())
-        print((left + right) // 2, (top + bottom) // 2)
-        raise SystemExit(0)
-raise SystemExit(1)
+        if right > left and bottom > top:
+            candidates.append((bottom, (left + right) // 2, (top + bottom) // 2))
+if not candidates:
+    raise SystemExit(1)
+# Labels duplicados podem existir em conteúdo rolável. A navegação inferior
+# fica mais próxima da borda inferior, portanto priorizamos o maior bottom.
+_, x, y = max(candidates)
+print(x, y)
 PY
 }
 
