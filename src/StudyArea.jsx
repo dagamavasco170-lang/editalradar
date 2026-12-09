@@ -2619,7 +2619,7 @@ export default function StudyArea({
                       {!answerFeedback?.correct && (
                         <div className="adaptive-recovery-card">
                           <strong>
-                            Mini-aula de recuperação ·{" "}
+                            {recoveryExplanation ? "Mini-aula de recuperação · " : "Revisão após erro · assunto cadastrado: "}
                             {question.topic || question.discipline}
                           </strong>
                           <section
@@ -2627,24 +2627,25 @@ export default function StudyArea({
                             aria-label="Plano de recuperação do tutor"
                           >
                             <strong>Plano de recuperação personalizado</strong>
-                            <p>
-                              <b>Erro provável:</b>{" "}
-                              {teacherRecoveryPlan?.errorType ||
-                                "lacuna de compreensão"}{" "}
-                              · <b>Histórico:</b> {teacherRecoveryPlan?.history}
-                            </p>
-                            {teacherRecoveryPlan?.steps.map((step, i) => (
-                              <div
-                                className="recovery-lesson-step"
-                                key={step.title}
-                              >
-                                <b>
-                                  {i + 1}. {step.title}
-                                </b>
-                                <p>{step.detail}</p>
-                              </div>
-                            ))}
-                            <small>{teacherRecoveryPlan?.confidence}</small>
+                            {teacherRecoveryPlan ? (
+                              <>
+                                <p>
+                                  <b>Erro provável:</b> {teacherRecoveryPlan.errorType} ·{" "}
+                                  <b>Histórico:</b> {teacherRecoveryPlan.history}
+                                </p>
+                                {teacherRecoveryPlan.steps.map((step, i) => (
+                                  <div className="recovery-lesson-step" key={step.title}>
+                                    <b>{i + 1}. {step.title}</b>
+                                    <p>{step.detail}</p>
+                                  </div>
+                                ))}
+                                <small>{teacherRecoveryPlan.confidence}</small>
+                              </>
+                            ) : (
+                              <p role="status">
+                                Plano didático indisponível: não há explicação validada para diagnosticar este erro. A correção e o histórico foram mantidos.
+                              </p>
+                            )}
                           </section>
                           <div
                             className="adaptive-confusion-patterns"
