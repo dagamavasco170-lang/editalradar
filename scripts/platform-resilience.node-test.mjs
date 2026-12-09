@@ -567,9 +567,9 @@ test("smoke test Android inicializa ADB com tentativas limitadas e reinício do 
 
 test("smoke test Android confirma o conteúdo principal, não apenas a Activity", () => {
   assert.ok(androidSmokeScript.includes("uiautomator dump"));
-  assert.ok(androidSmokeScript.includes('grep -Eiq "Encontre concursos"'));
+  assert.ok(androidSmokeScript.includes('grep -Fq "Pesquise e filtre oportunidades do catálogo atualizado."'));
   assert.ok(androidSmokeScript.includes("CONTENT_READY"));
-  assert.ok(androidSmokeScript.includes("Conteúdo principal do catálogo confirmado na WebView."));
+  assert.ok(androidSmokeScript.includes("Conteúdo principal do catálogo Compose confirmado."));
 });
 
 test("smoke test Android tolera falhas transitórias do UIAutomator sem aceitar XML antigo", () => {
@@ -579,7 +579,7 @@ test("smoke test Android tolera falhas transitórias do UIAutomator sem aceitar 
   assert.ok(androidSmokeScript.includes('adb shell cat "$WINDOW_XML_PATH" 2>/dev/null || true'));
   assert.ok(androidSmokeScript.includes("NATIVE_UI_READY"));
   assert.ok(androidSmokeScript.includes("for attempt in $(seq 1 24)"));
-  assert.ok(androidSmokeScript.includes('grep -Eiq "Encontre concursos"'));
+  assert.ok(androidSmokeScript.includes('grep -Fq "Pesquise e filtre oportunidades do catálogo atualizado."'));
 });
 
 test("workflow de release Android depende de alterações nativas, não do teste do emulador", () => {
