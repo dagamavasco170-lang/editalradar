@@ -19,6 +19,11 @@ import { parseBrazilianNumber } from "./lib/brazilian-numbers.js";
 import { buildCsv } from "./lib/csv-export.js";
 import { buildContestChangeHistory, describeContestHistoryEntry, formatContestHistoryDate } from "./lib/admin-history.js";
 import { isAndroidApp, sendNativeMessage } from "./lib/android-bridge.js";
+import {
+  buildNativeCatalogPage,
+  normalizeNativeCatalogFilters,
+  toNativeContestDetail
+} from "./lib/native-catalog-bridge.js";
 import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopic, discoveryKindLabel, discoveryPriorityLabel, discoveryTopicLabel, discoveryStatusLabel, filterDiscoveries, sortDiscoveriesByPriority, countDiscoveriesByStatus } from "./lib/discovery-filters.js";
 import { buildDiscoveryCursorFilter, loadCompleteDiscoveryQueue } from "./lib/discovery-queue.js";
 import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
@@ -1296,6 +1301,60 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const currentCatalogPage = Math.min(catalogPage, catalogPageCount);
   const catalogPageStart = (currentCatalogPage - 1) * CATALOG_PAGE_SIZE;
   const paginatedCatalog = visibleCatalog.slice(catalogPageStart, catalogPageStart + CATALOG_PAGE_SIZE);
+
+  useEffect(() => {
+    if (!isAndroidApp() || typeof window === "undefined") return undefined;
+
+    const handleNativeCatalogQuery = (event) => {
+      const request = event?.detail && typeof event.detail === "object" ? event.detail : {};
+      const requestId = String(request.requestId || "").slice(0, 64);
+      if (!requestId) return;
+
+      const rawFilters = request.filters && typeof request.filters === "object" ? request.filters : {};
+      const filters = normalizeNativeCatalogFilters(rawFilters);
+      const sortMode = ["catalog", "deadline", "salary", "vacancies", "status", "cargo"].includes(rawFilters.sortMode)
+        ? rawFilters.sortMode
+        : "catalog";
+      const result = buildNativeCatalogPage({
+        catalog,
+        favorites,
+        filters,
+        favoritesOnly: request.favoritesOnly === true,
+        page: Number(request.page),
+        sortMode,
+        defaultSourceUrl: sourceUrl,
+        getSalaryAmount,
+        getVacancyAmount,
+        getStatusPriority,
+        sortByDeadline: sortContestsByOfficialDeadline
+      });
+      sendNativeMessage("catalog_page", { requestId, ...result });
+    };
+
+    const handleNativeContestDetail = (event) => {
+      const request = event?.detail && typeof event.detail === "object" ? event.detail : {};
+      const requestId = String(request.requestId || "").slice(0, 64);
+      const contestId = String(request.id ?? "").slice(0, 64);
+      if (!requestId || !contestId) return;
+
+      const contest = catalog.find((item) => String(item?.id) === contestId);
+      const detail = toNativeContestDetail(contest, {
+        remuneracao: contest ? getContestSalary(contest) : "",
+        defaultSourceUrl: sourceUrl
+      });
+      sendNativeMessage("catalog_detail", detail
+        ? { requestId, ...detail }
+        : { requestId, id: "" });
+    };
+
+    window.addEventListener("editalradar:native-catalog-query", handleNativeCatalogQuery);
+    window.addEventListener("editalradar:native-catalog-detail-request", handleNativeContestDetail);
+    return () => {
+      window.removeEventListener("editalradar:native-catalog-query", handleNativeCatalogQuery);
+      window.removeEventListener("editalradar:native-catalog-detail-request", handleNativeContestDetail);
+    };
+  }, [catalog, favorites]);
+
   const goToCatalogPage = (nextPage) => {
     setCatalogPage(Math.max(1, Math.min(nextPage, catalogPageCount)));
     catalogResultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
