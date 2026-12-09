@@ -10,11 +10,11 @@ describe("recovery evidence", () => {
     () => {
       expect(
         resolveTeacherRecoveryExplanation({
-        question: { databaseId: 42 },
-        answerFeedback: {
-          generatedExplanation: true,
-          explanation: "Conceito validado.",
-        },
+          question: { databaseId: 42 },
+          answerFeedback: {
+            generatedExplanation: true,
+            explanation: "Conceito validado.",
+          },
         }),
       ).toBe("Conceito validado.");
     },
