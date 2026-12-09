@@ -122,19 +122,19 @@ test(
         "Calculate Android release version automatically",
       ),
     );
-    assert.ok(androidWorkflow.includes("git fetch --tags --force"));
-    assert.ok(androidWorkflow.includes('"android-v*"'));
-    assert.ok(androidWorkflow.includes("version <= latest"));
-    assert.ok(androidWorkflow.includes("latest[2] + 1"));
     assert.ok(
       androidWorkflow.includes(
         "version[0] * 1_000_000 + version[1] * 1_000 + version[2]",
       ),
     );
     assert.ok(androidWorkflow.includes("versionCode"));
+    assert.ok(androidWorkflow.includes("patch = 1000 + run_number"));
+    assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
+    assert.ok(androidWorkflow.includes("cancel-in-progress: false"));
     assert.ok(androidWorkflow.includes("release_required"));
-    assert.ok(
-      androidWorkflow.includes("outputs.release_required == 'true'"),
+    assert.doesNotMatch(
+      androidWorkflow,
+      /needs\.android-build\.outputs\.release_required == 'true'/,
     );
     const releasePathFilters = [
       ...androidWorkflow.matchAll(
@@ -143,12 +143,13 @@ test(
     ]
       .map(match => match[1])
       .join("\n");
-    assert.match(releasePathFilters, /android\/app\/src/);
-    assert.match(releasePathFilters, /android\/app\/build\.gradle/);
-    assert.match(releasePathFilters, /android\/gradle\.properties/);
-    assert.match(releasePathFilters, /scripts\/platform-resilience\.node-test\.mjs/);
-    assert.match(releasePathFilters, /scripts\/android-release-automation\.node-test\.mjs/);
-    assert.doesNotMatch(releasePathFilters, /android-emulator-smoke|android\/README/);
+    assert.ok(releasePathFilters.includes("android/app/src"));
+    assert.ok(releasePathFilters.includes("android/app/build.gradle"));
+    assert.ok(releasePathFilters.includes("android/gradle.properties"));
+    assert.ok(releasePathFilters.includes("scripts/platform-resilience.node-test.mjs"));
+    assert.ok(releasePathFilters.includes("scripts/android-release-automation.node-test.mjs"));
+    assert.ok(!releasePathFilters.includes("android-emulator-smoke"));
+    assert.ok(!releasePathFilters.includes("android/README"));
   },
 );
 

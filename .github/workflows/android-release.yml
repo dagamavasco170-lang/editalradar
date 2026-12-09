@@ -3,20 +3,10 @@ name: Build and publish EditalRadar Android release
 # API 36 release uses the AndroidX Activity Result contract with Fragment 1.9.1.
 
 on:
+  # Build an APK for every main update, including web/backend-only commits.
+  # Every main push gets a unique Android version and a signed public release when signing is configured.
   push:
     branches: [main]
-    paths:
-      - "android/app/src/**"
-      - "android/app/build.gradle"
-      - "android/build.gradle"
-      - "android/settings.gradle"
-      - "android/gradle.properties"
-      - "android/gradle/**"
-      - "android/gradlew"
-      - "android/gradlew.bat"
-      - ".github/workflows/android-release.yml"
-      - "scripts/platform-resilience.node-test.mjs"
-      - "scripts/android-release-automation.node-test.mjs"
   pull_request:
     branches: [main]
     paths:
@@ -43,9 +33,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: editalradar-android-release-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
-  # Pushes/PR updates supersede older runs; each manual dispatch has an isolated group.
-  cancel-in-progress: true
+  group: editalradar-android-release-${{ github.run_id }}
+  # Give every run its own concurrency group so GitHub cannot replace queued pushes.
+  cancel-in-progress: false
 
 jobs:
   freshness:
@@ -76,7 +66,7 @@ jobs:
             target_sha="$GITHUB_SHA"
             eligible=true
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            target_sha="$main_sha"
+            target_sha="$GITHUB_SHA"
             if git merge-base --is-ancestor "$GITHUB_SHA" "$main_sha"; then
               eligible=true
             fi
@@ -162,11 +152,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --tags --force
           python3 - <<'PY'
           import os
           import re
-          import subprocess
           from pathlib import Path
 
           path = Path("android/app/build.gradle")
@@ -175,27 +163,20 @@ jobs:
           if not match:
               raise SystemExit("Não foi possível ler versionName do Gradle.")
           current = tuple(map(int, match.group(1).split(".")))
-          if len(current) != 3 or current[1] > 999 or current[2] > 999:
-              raise SystemExit("versionName precisa seguir X.Y.Z, com minor e patch entre 0 e 999.")
+          if len(current) != 3:
+              raise SystemExit("versionName precisa seguir X.Y.Z.")
 
-          tags = subprocess.check_output(
-              ["git", "tag", "--list", "android-v*", "--sort=-v:refname"],
-              text=True,
-          ).splitlines()
-          latest = None
-          if tags:
-              latest_match = re.fullmatch(r"android-v(\d+)\.(\d+)\.(\d+)", tags[0])
-              if not latest_match:
-                  raise SystemExit(f"Tag Android inválida: {tags[0]}")
-              latest = tuple(map(int, latest_match.groups()))
+          if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+              version = current
+              code_match = re.search(r"(?m)^\s*versionCode\s+(\d+)", source)
+              code = int(code_match.group(1)) if code_match else 1
+          else:
+              run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+              # Unique monotonically increasing version for every workflow push run.
+              patch = 1000 + run_number
+              version = (current[0], current[1], patch)
+              code = version[0] * 1_000_000 + version[1] * 1_000 + version[2]
 
-          version = current
-          if latest is not None and version <= latest and os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
-              version = (latest[0], latest[1], latest[2] + 1)
-          if version[1] > 999 or version[2] > 999:
-              raise SystemExit("A versão minor/patch excedeu o limite de três dígitos.")
-
-          code = version[0] * 1_000_000 + version[1] * 1_000 + version[2]
           if code <= 0 or code > 2_100_000_000:
               raise SystemExit(f"versionCode fora do limite do Google Play: {code}")
 
@@ -217,8 +198,6 @@ jobs:
               output.write(f"name={'.'.join(map(str, version))}\n")
               output.write(f"code={code}\n")
           print(f"Versão Android calculada: {'.'.join(map(str, version))} ({code})")
-          if latest is not None:
-              print(f"Última release publicada: {'.'.join(map(str, latest))}")
           PY
 
       - name: Validate Firebase Android configuration
@@ -456,6 +435,7 @@ jobs:
   android-smoke:
     name: Install and upgrade on Android 10 emulator
     needs: [android-build, freshness]
+    # Validate every main-push build in the emulator before publishing its release.
     if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -521,13 +501,13 @@ jobs:
   publish-release:
     name: Publish signed Android release
     needs: [freshness, android-build, android-smoke]
-    if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-build.outputs.release_required == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
+    if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     concurrency:
-      group: editalradar-android-release-publish
+      group: editalradar-android-release-publish-${{ github.run_id }}
       cancel-in-progress: false
     steps:
       - name: Recheck main before release preparation
@@ -544,14 +524,9 @@ jobs:
               branch: "main"
             });
             const currentMainSha = branch.data.commit.sha;
-            if (currentMainSha !== targetSha) {
-              throw new Error(
-                "Publicação bloqueada: main avançou durante o build. " +
-                "Build: " + targetSha + "; main atual: " + currentMainSha + ". " +
-                "Uma nova execução deve compilar o estado mais recente."
-              );
-            }
-            core.info("Origem confirmada: o artefato corresponde ao HEAD atual da main.");
+            core.info("Commit deste push: " + targetSha);
+            core.info("HEAD atual da main: " + currentMainSha);
+            core.info("A execução mantém sua própria versão mesmo que a main avance.");
 
       - name: Skip already published version
         id: tag_check
@@ -643,6 +618,7 @@ jobs:
           EOF
 
       - name: Final freshness check immediately before publishing
+        id: freshness
         if: steps.tag_check.outputs.exists != 'true'
         uses: actions/github-script@v8
         env:
@@ -657,13 +633,11 @@ jobs:
               branch: "main"
             });
             const currentMainSha = branch.data.commit.sha;
-            if (currentMainSha !== targetSha) {
-              throw new Error(
-                "Publicação bloqueada: main avançou durante a preparação da release. " +
-                "Build: " + targetSha + "; main atual: " + currentMainSha + "."
-              );
-            }
-            core.info("Verificação final aprovada: artefato corresponde ao HEAD atual da main.");
+            const isLatest = currentMainSha === targetSha;
+            core.setOutput("is_latest", String(isLatest));
+            core.info("Publicando a versão vinculada ao commit " + targetSha);
+            core.info("HEAD atual da main: " + currentMainSha);
+            core.info("Esta versão será marcada como latest: " + isLatest);
 
       - name: Publish permanently signed GitHub Release
         if: steps.tag_check.outputs.exists != 'true'
@@ -677,6 +651,6 @@ jobs:
           files: release-assets/*
           overwrite_files: true
           fail_on_unmatched_files: true
-          make_latest: true
+          make_latest: ${{ steps.freshness.outputs.is_latest }}
           draft: false
           prerelease: false
