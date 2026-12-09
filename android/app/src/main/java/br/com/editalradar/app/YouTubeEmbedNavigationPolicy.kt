@@ -1,48 +1,24 @@
 package br.com.editalradar.app
 
 import java.net.URI
-import java.util.Locale
 
 internal object YouTubeEmbedNavigationPolicy {
     private val embedPath = Regex("^/embed/[A-Za-z0-9_-]{11}$")
 
-    // These are the host families used by the YouTube player for player code,
-    // thumbnails and media delivery. Match a DNS label boundary, never a
-    // textual suffix such as youtube.com.attacker.example.
-    private val trustedSubframeHostSuffixes =
-        setOf(
-            "youtube.com",
-            "youtube-nocookie.com",
-            "googlevideo.com",
-            "ytimg.com",
-        )
-
     /**
-     * The top-level frame must remain on the privacy-enhanced embed endpoint.
-     * Nested frames may use only the YouTube player/media host families above.
+     * Keep the WebView's top-level document on the privacy-enhanced embed URL.
+     * Do not filter nested-frame redirects: the official YouTube player uses
+     * provider/CDN hosts that can change independently of the embed endpoint.
      */
     fun shouldOverrideUrlLoading(
         isForMainFrame: Boolean,
         rawUrl: String,
-    ): Boolean =
-        if (isForMainFrame) {
-            !allowsFrameNavigation(rawUrl)
-        } else {
-            !allowsSubframeNavigation(rawUrl)
-        }
+    ): Boolean = isForMainFrame && !allowsFrameNavigation(rawUrl)
 
     fun allowsFrameNavigation(rawUrl: String): Boolean {
         val uri = parseSecureHttpsUri(rawUrl) ?: return false
         return uri.host.equals("www.youtube-nocookie.com", ignoreCase = true) &&
             embedPath.matches(uri.rawPath ?: "")
-    }
-
-    fun allowsSubframeNavigation(rawUrl: String): Boolean {
-        val uri = parseSecureHttpsUri(rawUrl) ?: return false
-        val host = uri.host.lowercase(Locale.ROOT).trimEnd('.')
-        return trustedSubframeHostSuffixes.any { suffix ->
-            host == suffix || host.endsWith(".$suffix")
-        }
     }
 
     private fun parseSecureHttpsUri(rawUrl: String): URI? {
