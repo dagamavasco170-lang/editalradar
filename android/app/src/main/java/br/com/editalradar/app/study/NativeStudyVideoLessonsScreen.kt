@@ -499,6 +499,14 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
             object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    Log.i(
+                        YOUTUBE_WEBVIEW_LOG_TAG,
+                        "YouTube embed page finished: video=${lesson.videoId}",
+                    )
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
