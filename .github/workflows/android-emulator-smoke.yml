@@ -115,8 +115,8 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
             (cd "$GITHUB_WORKSPACE/android" && gradle connectedDebugAndroidTest --no-daemon --max-workers=2)
+            bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
             bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh"
       - name: Upload APK debug para instalação manual
         if: success()
