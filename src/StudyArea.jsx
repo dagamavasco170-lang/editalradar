@@ -1040,8 +1040,12 @@ export default function StudyArea({
           explanation = formatStudyQuestionExplanation(generated);
           generatedExplanation = true;
         } catch {
+          // Preserve only a pre-existing, question-specific explanation.
+          // A transport/model failure must not become teaching content.
           explanation =
-            "O Professor IA não conseguiu gerar uma explicação segura agora. Tente novamente mais tarde; o resultado da correção permanece válido.";
+            typeof question.explanation === "string"
+              ? question.explanation.trim()
+              : "";
         } finally {
           setGeneratingExplanation(false);
         }
@@ -1081,6 +1085,7 @@ export default function StudyArea({
         correct,
         explanation,
         generatedExplanation,
+        explanationUnavailable: !explanation.trim(),
       });
       setChecked(true);
     } catch (error) {
@@ -2528,7 +2533,9 @@ export default function StudyArea({
                         {generatingExplanation
                           ? "O Professor IA está preparando a explicação desta questão…"
                           : answerFeedback?.explanation ||
-                            "Esta questão ainda não possui uma explicação detalhada cadastrada. Revise o conceito do assunto e consulte seu material de referência."}
+                            (answerFeedback?.explanationUnavailable
+                              ? "A correção foi concluída e o resultado permanece válido, mas a explicação pedagógica não ficou disponível nesta tentativa. Para evitar uma orientação inventada, o plano de recuperação foi suspenso. Consulte o enunciado, o gabarito e a fonte da questão e tente gerar a explicação novamente mais tarde."
+                              : "Esta questão ainda não possui uma explicação detalhada cadastrada. Revise o conceito do assunto e consulte seu material de referência.")}
                       </p>
                       <div className="question-review-tip">
                         <strong>Como aproveitar esta revisão</strong>
@@ -2615,7 +2622,8 @@ export default function StudyArea({
                             inventará justificativas.
                           </p>
                         ))}
-                      {!answerFeedback?.correct && (
+                      {!answerFeedback?.correct &&
+                        Boolean(answerFeedback?.explanation?.trim()) && (
                         <div className="adaptive-recovery-card">
                           <strong>
                             Mini-aula de recuperação ·{" "}
