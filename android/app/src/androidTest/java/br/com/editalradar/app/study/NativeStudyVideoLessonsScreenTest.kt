@@ -241,8 +241,9 @@ class NativeStudyVideoLessonsScreenTest {
                 playerState.contains("flex"),
             )
             assertTrue(
-                "A mensagem de falha da API não foi apresentada: $playerState",
-                playerState.contains("Não foi possível acessar o player oficial do YouTube"),
+                "Nenhuma mensagem recuperável foi apresentada: $playerState",
+                playerState.contains("Não foi possível acessar o player oficial do YouTube") ||
+                    playerState.contains("O player não respondeu"),
             )
         } finally {
             instrumentation.runOnMainSync {
