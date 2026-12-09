@@ -159,7 +159,7 @@ jobs:
 
           path = Path("android/app/build.gradle")
           source = path.read_text()
-          match = re.search(r"""(?m)^[ \t]*versionName[ \t]+['"]([^'"]+)['"]""", source)
+          match = re.search(r"""(?m)^\s*versionName\s+['"]([^'"]+)['"]""", source)
           if not match:
               raise SystemExit("Não foi possível ler versionName do Gradle.")
           current = tuple(map(int, match.group(1).split(".")))
@@ -168,26 +168,26 @@ jobs:
 
           if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
               version = current
-              code_match = re.search(r"(?m)^[ \t]*versionCode[ \t]+(\d+)", source)
+              code_match = re.search(r"(?m)^\s*versionCode\s+(\d+)", source)
               code = int(code_match.group(1)) if code_match else 1
           else:
               run_number = int(os.environ["GITHUB_RUN_NUMBER"])
               # Unique monotonically increasing version for every workflow push run.
               patch = 1000 + run_number
               version = (current[0], current[1], patch)
-              code = current[0] * 1_000_000 + current[1] * 1_000 + patch
+              code = version[0] * 1_000_000 + version[1] * 1_000 + version[2]
 
           if code <= 0 or code > 2_100_000_000:
               raise SystemExit(f"versionCode fora do limite do Google Play: {code}")
 
           updated = re.sub(
-              r"(?m)^([ \t]*versionCode[ \t]+)\d+",
+              r"(?m)^(\s*versionCode\s+)\d+",
               lambda item: item.group(1) + str(code),
               source,
               count=1,
           )
           updated = re.sub(
-              r"""(?m)^([ \t]*versionName[ \t]+)['"][^'"]+['"]""",
+              r"""(?m)^(\s*versionName\s+)['"][^'"]+['"]""",
               lambda item: item.group(1) + "'" + ".".join(map(str, version)) + "'",
               updated,
               count=1,
