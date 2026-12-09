@@ -1,5 +1,6 @@
 package br.com.editalradar.app.study
 
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
@@ -145,7 +146,9 @@ class NativeStudyVideoLessonsScreenTest {
             val webView = WebView(context)
             try {
                 configureYouTubeWebViewSettings(webView)
+                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
+                assertTrue(webView.layerType == View.LAYER_TYPE_HARDWARE)
                 assertTrue(webView.settings.javaScriptEnabled)
                 assertTrue(webView.settings.domStorageEnabled)
                 assertFalse(webView.settings.mediaPlaybackRequiresUserGesture)
