@@ -18,7 +18,6 @@ import { buildAdaptiveQuestionQueue } from "./lib/adaptive-question-queue.js";
 import {
   buildConfusionPatterns,
   buildPersonalizedRecoveryAdvice,
-  buildMisconceptionDiagnosis,
 } from "./lib/tutor-intelligence.js";
 import {
   buildGeneratedPractice,
@@ -35,7 +34,10 @@ import {
   buildRadarLearningInsights,
   selectQuestionWithLearningProfile,
 } from "./radar-ai/question-tutor-integration.js";
-import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
+import {
+  buildMisconceptionDiagnosis,
+  buildTeacherRecoveryPlan,
+} from "./radar-ai/study-recovery-quality.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
 import { getStudyAnswerCheckErrorMessage } from "./lib/study-answer-check-error.js";
