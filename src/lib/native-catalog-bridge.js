@@ -17,7 +17,9 @@ const DEFAULT_FILTERS = {
 };
 
 const boundedText = (value, limit = 180) =>
-  String(value ?? "").trim().slice(0, limit);
+  String(value ?? "")
+    .trim()
+    .slice(0, limit);
 
 const uniqueOptions = (items, field, fallback, limit = 100) => {
   const values = items
@@ -289,11 +291,6 @@ export const buildNativeCatalogPage = ({
     items: items.filter(Boolean),
     levels: uniqueOptions(safeCatalog, "nivel", DEFAULT_FILTERS.nivel, 20),
     states: uniqueOptions(safeCatalog, "estado", "Todos os estados", 40),
-    cities: uniqueOptions(
-      safeCatalog,
-      "localidade",
-      "Todas as cidades",
-      120,
-    ),
+    cities: uniqueOptions(safeCatalog, "localidade", "Todas as cidades", 120),
   };
 };
