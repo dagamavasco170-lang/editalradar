@@ -181,6 +181,10 @@ class NativeStudyVideoLessonsScreenTest {
         assertTrue(html.contains("O YouTube não recebeu a identificação necessária do aplicativo."))
         assertTrue(html.contains("O player não respondeu dentro do prazo."))
         assertTrue(html.contains("Tentar novamente"))
+        assertTrue(html.contains("const permanentEmbedError = code === 101 || code === 150;"))
+        assertTrue(html.contains("retryButton.style.display = permanentEmbedError || code === 100 ? 'none' : 'inline-flex';"))
+        assertTrue(html.contains("Toque em \\\"Abrir esta aula no YouTube\\\" abaixo do player."))
+        assertTrue(html.contains("if (window.__editalRadarYouTube.errorCode !== null) return;"))
         assertTrue(html.contains("window.location.reload()"))
         assertTrue(
             html.contains("referrerpolicy=" + '"' + "strict-origin-when-cross-origin" + '"'),
