@@ -499,12 +499,6 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     themeColor?.setAttribute("content", nextTheme === "dark" ? "#101923" : "#12364b");
     sendNativeMessage("set_theme", { theme: nextTheme });
   }, [theme]);
-  useEffect(() => {
-    sendNativeMessage("navigation_state", {
-      page: page === "detalhes" ? detailOrigin : page,
-    });
-  }, [page, detailOrigin]);
-
   const notificationStorageKey = "er-notifications:" + (authUser?.id || "visitor");
   const catalogSnapshotStorageKey = "er-catalog-snapshot:" + (authUser?.id || "visitor");
   const comparisonStorageKey = "er-comparison:" + (authUser?.id || "visitor");
