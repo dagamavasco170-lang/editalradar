@@ -38,7 +38,7 @@ test(
 );
 
 test(
-  "Android gera APK/AAB em todo push e publica release quando assinatura está pronta",
+  "Android gera APK/AAB em cada push e publica release com assinatura pronta",
   () => {
     assert.ok(androidWorkflow.includes("Upload build artifacts"));
     assert.ok(
