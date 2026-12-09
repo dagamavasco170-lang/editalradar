@@ -2,6 +2,7 @@ package br.com.editalradar.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
@@ -48,8 +49,8 @@ class NativeDashboardScreenTest {
         composeRule.onNodeWithText("Fim das inscrições").assertIsDisplayed()
         composeRule.onNodeWithText("20/12/2026").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Concursos").performClick()
-        composeRule.onNodeWithText("Favoritos").performClick()
+        composeRule.onNodeWithContentDescription("Concursos: 24. Consultar concursos").performClick()
+        composeRule.onNodeWithContentDescription("Favoritos: 3. Consultar favoritos").performClick()
         composeRule.onNodeWithText("Abrir Área de Estudos").performClick()
 
         assertEquals(true, openedContests)
