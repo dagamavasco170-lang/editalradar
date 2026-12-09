@@ -1,11 +1,14 @@
 package br.com.editalradar.app.study
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -485,6 +488,7 @@ fun NativeStudyVideoLessonsScreen(
 @Composable
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val loggedYouTubeHosts =
         remember(lesson.videoId) {
@@ -613,8 +617,65 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     }
                 }
             }
+        var fullscreenView: View? = null
+        var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+        var previousSystemUiVisibility: Int? = null
+
+        fun exitFullscreen() {
+            val activeView = fullscreenView ?: return
+            (activeView.parent as? ViewGroup)?.removeView(activeView)
+            fullscreenView = null
+            fullscreenCallback?.onCustomViewHidden()
+            fullscreenCallback = null
+            previousSystemUiVisibility?.let { visibility ->
+                activity?.window?.decorView?.systemUiVisibility = visibility
+            }
+            previousSystemUiVisibility = null
+        }
+
         webView.webChromeClient =
             object : WebChromeClient() {
+                override fun onShowCustomView(
+                    view: View,
+                    callback: CustomViewCallback,
+                ) {
+                    val hostActivity = activity
+                    val decor = hostActivity?.window?.decorView as? ViewGroup
+                    if (decor == null || fullscreenView != null) {
+                        callback.onCustomViewHidden()
+                        return
+                    }
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    previousSystemUiVisibility = decor.systemUiVisibility
+                    view.setBackgroundColor(Color.BLACK)
+                    decor.addView(
+                        view,
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                    decor.systemUiVisibility =
+                        (
+                            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        )
+                    hostActivity.window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    fullscreenView = view
+                    fullscreenCallback = callback
+                    Log.i(YOUTUBE_WEBVIEW_LOG_TAG, "YouTube entered fullscreen")
+                }
+
+                override fun onHideCustomView() {
+                    exitFullscreen()
+                    activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    Log.i(YOUTUBE_WEBVIEW_LOG_TAG, "YouTube exited fullscreen")
+                }
+
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                     Log.w(
                         YOUTUBE_WEBVIEW_LOG_TAG,
@@ -632,6 +693,14 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         }
 
         onDispose {
+            val decor = activity?.window?.decorView as? ViewGroup
+            fullscreenView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            fullscreenCallback?.onCustomViewHidden()
+            previousSystemUiVisibility?.let { visibility ->
+                decor?.systemUiVisibility = visibility
+            }
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            webView.webChromeClient = null
             webView.stopLoading()
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
@@ -718,3 +787,11 @@ internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
         false
     }
 }
+
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is android.content.ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
