@@ -479,7 +479,6 @@ fun NativeStudyVideoLessonsScreen(
 @Composable
 private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     var playerError by remember(lesson.videoId) { mutableStateOf<String?>(null) }
     val loggedYouTubeHosts =
         remember(lesson.videoId) {
@@ -632,13 +631,6 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
-        }
-        TextButton(
-            onClick = {
-                uriHandler.openUri("https://www.youtube.com/watch?v=" + lesson.videoId)
-            },
-        ) {
-            Text("Abrir esta aula no YouTube")
         }
     }
 }
