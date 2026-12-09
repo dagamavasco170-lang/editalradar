@@ -1018,7 +1018,8 @@ export default function StudyArea({
     setAnswerFeedback(null);
     try {
       let correct = false,
-        explanation = "";
+        explanation = "",
+        explanationError = "";
       let generatedExplanation = false;
       if (question.databaseId) {
         if (!activeUserId)
@@ -1040,7 +1041,9 @@ export default function StudyArea({
           explanation = formatStudyQuestionExplanation(generated);
           generatedExplanation = true;
         } catch {
-          explanation =
+          // Keep service failures separate from educational source material.
+          // Recovery guidance must never treat an error message as an explanation.
+          explanationError =
             "O Professor IA não conseguiu gerar uma explicação segura agora. Tente novamente mais tarde; o resultado da correção permanece válido.";
         } finally {
           setGeneratingExplanation(false);
@@ -1080,6 +1083,7 @@ export default function StudyArea({
       setAnswerFeedback({
         correct,
         explanation,
+        explanationError,
         generatedExplanation,
       });
       setChecked(true);
@@ -2527,7 +2531,8 @@ export default function StudyArea({
                       <p style={{ whiteSpace: "pre-line" }}>
                         {generatingExplanation
                           ? "O Professor IA está preparando a explicação desta questão…"
-                          : answerFeedback?.explanation ||
+                          : answerFeedback?.explanationError ||
+                            answerFeedback?.explanation ||
                             "Esta questão ainda não possui uma explicação detalhada cadastrada. Revise o conceito do assunto e consulte seu material de referência."}
                       </p>
                       <div className="question-review-tip">
@@ -2629,7 +2634,7 @@ export default function StudyArea({
                             <p>
                               <b>Erro provável:</b>{" "}
                               {teacherRecoveryPlan?.errorType ||
-                                "lacuna de compreensão"}{" "}
+                                "causa não identificada"}{" "}
                               · <b>Histórico:</b> {teacherRecoveryPlan?.history}
                             </p>
                             {teacherRecoveryPlan?.steps.map((step, i) => (
