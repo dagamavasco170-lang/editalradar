@@ -295,11 +295,19 @@ internal fun NativeContestCatalogScreen(
                         }
                         if (page.error.isNotBlank()) {
                             item {
-                                Text(
-                                    text = page.error,
-                                    modifier = Modifier.semantics { contentDescription = "Erro do catálogo: ${page.error}" },
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = page.error,
+                                        modifier = Modifier.semantics { contentDescription = "Erro do catálogo: ${page.error}" },
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onRequestPage(filters, currentPage, favoritesOnly) },
+                                        enabled = !page.isLoading,
+                                    ) {
+                                        Text("Tentar novamente")
+                                    }
+                                }
                             }
                         }
                         if (!page.isLoading && page.items.isEmpty() && page.error.isBlank()) {
