@@ -274,6 +274,6 @@ class NativeStudyVideoLessonsScreenTest {
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
         composeRule.onNodeWithText("Abrir esta aula no YouTube").assertIsDisplayed()
         composeRule.waitForIdle()
-        Thread.sleep(25_000)
+        Thread.sleep(45_000)
     }
 }
