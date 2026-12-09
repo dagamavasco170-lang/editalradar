@@ -40,7 +40,7 @@ finish_recording() {
   # screenrecord pode produzir PTS duplicados; normaliza a linha temporal sem
   # descartar frames para garantir a extração integral, sem amostragem.
   ffmpeg -hide_banner -loglevel error -i "$OUTPUT_VIDEO" -map 0:v:0 \
-    -vf "setpts=N/(30*TB)" -fps_mode passthrough -q:v 4 -start_number 1 \
+    -vf "setpts=N/(30*TB),format=yuvj420p" -fps_mode passthrough -q:v 4 -start_number 1 \
     "$CAPTURE_DIR/video-frames/frame-%06d.jpg"
   local frame_count decoded_frame_count
   frame_count=$(find "$CAPTURE_DIR/video-frames" -maxdepth 1 -name 'frame-*.jpg' | wc -l)
@@ -121,7 +121,7 @@ except (ET.ParseError, OSError):
 limit = int(sys.argv[2])
 # Whitelist: nunca tocar links externos, calendários, pagamentos, autenticação,
 # downloads ou ações que possam tirar o app da atividade em primeiro plano.
-safe = re.compile(r"(?i)^(ativar modo escuro|desativar modo escuro|ver notificações|visão geral)$")
+safe = re.compile(r"(?i)^(ativar modo escuro|desativar modo escuro|ver notificações)$")
 seen = set()
 count = 0
 for node in root.iter("node"):
