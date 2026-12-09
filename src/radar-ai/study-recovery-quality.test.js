@@ -52,13 +52,15 @@ describe("study recovery quality", () => {
     });
 
     expect(diagnosis.selectedLabel).toBe("B) acessibilidade");
-    expect(diagnosis.clue).toBe("correta, provas anteriores");
+    expect(diagnosis.clue).toBe("correta, direito");
     expect(diagnosis.clue).not.toContain("cubo");
     expect(diagnosis.clue).not.toContain("democracia");
     expect(diagnosis.clue).not.toContain("propõe");
   });
 
-  it("does not claim a specific misconception without supporting evidence", () => {
+  it(
+    "does not claim a specific misconception without supporting evidence",
+    () => {
     const plan = buildTeacherRecoveryPlan({
       question: {
         topic: "Provas anteriores",
@@ -70,7 +72,8 @@ describe("study recovery quality", () => {
     expect(plan.errorType).toBe("causa não identificada");
     expect(plan.diagnosis).toContain("não permitem determinar");
     expect(plan.history).toContain("histórico ainda insuficiente");
-  });
+    },
+  );
 
   it("uses valid question explanation as the basis for recovery", () => {
     const plan = buildTeacherRecoveryPlan({
