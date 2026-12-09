@@ -1227,7 +1227,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       dashboard: {
         catalogCount: Array.isArray(catalog) ? catalog.length : 0,
         favoriteCount: favoriteList.length,
-        completedTasks: taskList.filter(Boolean).length,
+        completedTasks: taskList.filter((done) => done === true).length,
         totalTasks: taskList.length,
         milestones: upcomingMilestones.slice(0, 3).map((event) => ({
           id: String(event.id) + "|" + event.type + "|" + event.date.toISOString().slice(0, 10),
