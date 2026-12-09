@@ -58,8 +58,8 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import br.com.editalradar.app.YouTubeEmbedNavigationPolicy
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 private const val YOUTUBE_WEBVIEW_LOG_TAG = "EditalRadarYouTube"
 internal const val YOUTUBE_ANDROID_APP_REFERRER = "https://br.com.editalradar.app/"
