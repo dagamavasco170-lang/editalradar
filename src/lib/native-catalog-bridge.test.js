@@ -56,10 +56,14 @@ describe("ponte de catálogo nativo", () => {
       esfera: "Todas as esferas",
       ocultarPreliminares: false
     });
-    expect(normalizeNativeCatalogFilters({ query: " x ".repeat(100) }).query).toHaveLength(120);
+    expect(
+      normalizeNativeCatalogFilters({ query: " x ".repeat(100) }).query
+    ).toHaveLength(120);
   });
 
-  it("usa os mesmos filtros, pagina resultados e preserva as opções do catálogo", () => {
+  it(
+    "usa os mesmos filtros, pagina resultados e preserva as opções do catálogo",
+    () => {
     const page = buildNativeCatalogPage({
       catalog: contests,
       filters: {
@@ -78,12 +82,18 @@ describe("ponte de catálogo nativo", () => {
       pageCount: 1,
       pageSize: 6,
       levels: expect.arrayContaining(["Todos os níveis", "Médio", "Superior"]),
-      states: expect.arrayContaining(["Todos os estados", "Alagoas", "Pernambuco"])
+      states: expect.arrayContaining([
+        "Todos os estados",
+        "Alagoas",
+        "Pernambuco"
+      ])
     });
     expect(page.items.map((item) => item.id)).toEqual(["1", "2"]);
   });
 
-  it("filtra favoritos sem converter nem alterar os identificadores originais", () => {
+  it(
+    "filtra favoritos sem converter nem alterar os identificadores originais",
+    () => {
     const page = buildNativeCatalogPage({
       catalog: contests,
       favorites: [2],
@@ -98,7 +108,8 @@ describe("ponte de catálogo nativo", () => {
     const page = buildNativeCatalogPage({
       catalog: contests,
       sortMode: "vacancies",
-      getVacancyAmount: (item) => (item.vagas == null ? null : Number(item.vagas))
+      getVacancyAmount: (item) =>
+        item.vagas == null ? null : Number(item.vagas)
     });
 
     expect(page.items.map((item) => item.id)).toEqual(["3", "2", "1"]);
@@ -133,7 +144,9 @@ describe("ponte de catálogo nativo", () => {
     expect(rejected.sourceUrl).toBe("");
   });
 
-  it("preserva o cronograma e o período de inscrição validados nos detalhes", () => {
+  it(
+    "preserva o cronograma e o período de inscrição validados nos detalhes",
+    () => {
     const detail = toNativeContestDetail(
       {
         id: 9,
@@ -175,7 +188,9 @@ describe("ponte de catálogo nativo", () => {
     expect(detail.salarySourceUrl).toBe("https://www.gov.br/remuneracao");
   });
 
-  it("prepara detalhes sem vazar propriedades extras e remove documentos não oficiais", () => {
+  it(
+    "prepara detalhes sem vazar propriedades extras e remove documentos não oficiais",
+    () => {
     const detail = toNativeContestDetail({
       id: 7,
       cargo: "Analista",
@@ -193,10 +208,15 @@ describe("ponte de catálogo nativo", () => {
     });
 
     expect(detail.documents).toEqual([
-      { title: "Documento oficial", url: "https://www.gov.br/orgaos/edital-text.pdf" },
+      {
+        title: "Documento oficial",
+        url: "https://www.gov.br/orgaos/edital-text.pdf"
+      },
       { title: "Edital PDF", url: "https://www.gov.br/orgaos/edital.pdf" }
     ]);
-    expect(detail.registrationUrl).toBe("https://inscricao.tribunal.gov.br/edital");
+    expect(detail.registrationUrl).toBe(
+      "https://inscricao.tribunal.gov.br/edital"
+    );
     expect(detail).not.toHaveProperty("internalSecret");
     expect(detail).not.toHaveProperty("inscricaoUrl");
   });
