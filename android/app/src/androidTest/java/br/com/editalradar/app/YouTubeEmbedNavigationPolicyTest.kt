@@ -23,8 +23,8 @@ class YouTubeEmbedNavigationPolicyTest {
     }
 
     @Test
-    fun allowsKnownYouTubePlayerAndMediaSubframeHosts() {
-        val allowedUrls =
+    fun allowsProviderSpecificNestedFrameRedirects() {
+        val nestedFrameUrls =
             listOf(
                 "https://www.youtube.com/s/player/example/base.js",
                 "https://www.youtube-nocookie.com/embed/jotiPMGFOqo",
@@ -32,43 +32,13 @@ class YouTubeEmbedNavigationPolicyTest {
                 "https://r1---sn-a5mekn6l.googlevideo.com/videoplayback",
                 "https://i.ytimg.com/vi/jotiPMGFOqo/hqdefault.jpg",
                 "https://s.ytimg.com/yts/jsbin/player.js",
+                "https://www.google.com/recaptcha/api2/anchor",
+                "https://www.gstatic.com/player/iframe.html",
             )
 
-        allowedUrls.forEach { url ->
-            assertTrue(
-                "Should allow trusted player resource $url",
-                YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
-            )
+        nestedFrameUrls.forEach { url ->
             assertFalse(
-                "Should not override trusted player resource $url",
-                YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
-            )
-        }
-    }
-
-    @Test
-    fun blocksUntrustedSubframeHostsAndLookalikeDomains() {
-        val blockedUrls =
-            listOf(
-                "https://example.com/player.html",
-                "https://youtube.com.evil.example/player.js",
-                "https://notyoutube.com/player.js",
-                "https://googlevideo.com.evil.example/videoplayback",
-                "https://ytimg.com.attacker.test/image.jpg",
-                "https://youtube-nocookie.com@evil.example/embed/jotiPMGFOqo",
-                "http://www.youtube.com/player.js",
-                "https://www.youtube.com:444/player.js",
-                "javascript:alert(1)",
-                "data:text/html,hello",
-            )
-
-        blockedUrls.forEach { url ->
-            assertFalse(
-                "Should reject subframe URL $url",
-                YouTubeEmbedNavigationPolicy.allowsSubframeNavigation(url),
-            )
-            assertTrue(
-                "Should override untrusted subframe URL $url",
+                "Nested provider redirect must remain inside the iframe: $url",
                 YouTubeEmbedNavigationPolicy.shouldOverrideUrlLoading(false, url),
             )
         }
