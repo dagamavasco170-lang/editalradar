@@ -662,7 +662,7 @@ internal fun youtubeEmbedHtml(
                 "padding: 16px; box-sizing: border-box; color: #fff; font: 14px sans-serif; " +
                 "align-items: center; justify-content: center; text-align: center; }",
         )
-        appendLine("      #player-status { display: flex; background: #101010; }")
+        appendLine("      #player-status { display: flex; background: #101010; pointer-events: none; }")
         appendLine(
             "      #player-error { display: none; flex-direction: column; gap: 12px; background: #161616; font-size: 16px; }",
         )
@@ -707,6 +707,11 @@ internal fun youtubeEmbedHtml(
         appendLine("        window.clearTimeout(playerReadyTimer);")
         appendLine("        statusBox.style.display = 'none';")
         appendLine("      }")
+        appendLine("      function setPlayerStatus(message) {")
+        appendLine("        statusBox.textContent = message;")
+        appendLine("        statusBox.style.background = 'rgba(16, 16, 16, 0.62)';")
+        appendLine("        statusBox.style.display = 'flex';")
+        appendLine("      }")
         appendLine("      function showPlayerError(code) {")
         appendLine("        console.error('YouTube player error: ' + code);")
         appendLine("        const messages = {")
@@ -746,9 +751,19 @@ internal fun youtubeEmbedHtml(
         appendLine(
             "        window.__editalRadarYouTubePlayer = new YT.Player('youtube-player', { events: " +
                 "{ onReady: event => { window.__editalRadarYouTube.playerReady = true; " +
-                "console.info('YouTube player ready'); hidePlayerStatus(); }, " +
+                "window.clearTimeout(playerReadyTimer); " +
+                "const data = event.target.getVideoData(); " +
+                "console.info('YouTube player ready: video=' + (data.video_id || 'unknown') + " +
+                "' state=' + event.target.getPlayerState()); " +
+                "setPlayerStatus('Player pronto. Toque em reproduzir para assistir.'); }, " +
                 "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
-                "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; } } });",
+                "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; " +
+                "console.info('YouTube player state: ' + event.data); " +
+                "if (event.data === YT.PlayerState.PLAYING) hidePlayerStatus(); " +
+                "else if (event.data === YT.PlayerState.BUFFERING) setPlayerStatus('Carregando vídeo...'); " +
+                "else if (event.data === YT.PlayerState.PAUSED) setPlayerStatus('Vídeo pausado. Toque para continuar.'); " +
+                "else if (event.data === YT.PlayerState.ENDED) setPlayerStatus('Aula finalizada.'); " +
+                "else setPlayerStatus('Player pronto. Toque em reproduzir para assistir.'); } } });",
         )
         appendLine("      };")
         appendLine("      const api = document.createElement('script');")
