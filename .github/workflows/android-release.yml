@@ -34,7 +34,7 @@ permissions:
 
 concurrency:
   group: editalradar-android-release-${{ github.run_id }}
-  # Serialize every push so no version/release is skipped when commits arrive close together.
+  # Give every run its own concurrency group so GitHub cannot replace queued pushes.
   cancel-in-progress: false
 
 jobs:
@@ -159,22 +159,20 @@ jobs:
 
           path = Path("android/app/build.gradle")
           source = path.read_text()
-          match = re.search(r"""(?m)^\\s*versionName\\s+['"]([^'"]+)['"]""", source)
+          match = re.search(r"""(?m)^[ \t]*versionName[ \t]+['"]([^'"]+)['"]""", source)
           if not match:
               raise SystemExit("Não foi possível ler versionName do Gradle.")
           current = tuple(map(int, match.group(1).split(".")))
           if len(current) != 3:
               raise SystemExit("versionName precisa seguir X.Y.Z.")
 
-          event = os.environ.get("GITHUB_EVENT_NAME")
-          if event == "pull_request":
+          if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
               version = current
-              code_match = re.search(r"(?m)^\\s*versionCode\\s+(\\d+)", source)
+              code_match = re.search(r"(?m)^[ \t]*versionCode[ \t]+(\d+)", source)
               code = int(code_match.group(1)) if code_match else 1
           else:
               run_number = int(os.environ["GITHUB_RUN_NUMBER"])
-              # Reserve a patch range above the repository's previous static version.
-              # Workflow run_number is unique and increases once for every main push.
+              # Unique monotonically increasing version for every workflow push run.
               patch = 1000 + run_number
               version = (current[0], current[1], patch)
               code = current[0] * 1_000_000 + current[1] * 1_000 + patch
@@ -183,13 +181,13 @@ jobs:
               raise SystemExit(f"versionCode fora do limite do Google Play: {code}")
 
           updated = re.sub(
-              r"(?m)^(\\s*versionCode\\s+)\\d+",
+              r"(?m)^([ \t]*versionCode[ \t]+)\d+",
               lambda item: item.group(1) + str(code),
               source,
               count=1,
           )
           updated = re.sub(
-              r"""(?m)^(\\s*versionName\\s+)['"][^'"]+['"]""",
+              r"""(?m)^([ \t]*versionName[ \t]+)['"][^'"]+['"]""",
               lambda item: item.group(1) + "'" + ".".join(map(str, version)) + "'",
               updated,
               count=1,
@@ -197,8 +195,8 @@ jobs:
           path.write_text(updated)
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"name={'.'.join(map(str, version))}\\n")
-              output.write(f"code={code}\\n")
+              output.write(f"name={'.'.join(map(str, version))}\n")
+              output.write(f"code={code}\n")
           print(f"Versão Android calculada: {'.'.join(map(str, version))} ({code})")
           PY
 
