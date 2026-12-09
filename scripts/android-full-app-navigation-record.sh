@@ -9,7 +9,6 @@ OUTPUT_VIDEO="$GITHUB_WORKSPACE/android-full-app-navigation-recording.mp4"
 CAPTURE_DIR="$GITHUB_WORKSPACE/android-full-app-navigation-frames"
 TRANSITION_LOG="$GITHUB_WORKSPACE/android-full-app-navigation.log"
 MANIFEST="$GITHUB_WORKSPACE/android-full-app-navigation-manifest.txt"
-MAX_INTERACTIONS_PER_TAB="${MAX_INTERACTIONS_PER_TAB:-4}"
 mkdir -p "$CAPTURE_DIR"
 : >"$TRANSITION_LOG"
 : >"$MANIFEST"
@@ -109,41 +108,18 @@ print(x, y)
 PY
 }
 
-list_safe_click_targets() {
-  python3 - "$1" "$MAX_INTERACTIONS_PER_TAB" <<'PY'
-import re
-import sys
-import xml.etree.ElementTree as ET
-try:
-    root = ET.parse(sys.argv[1]).getroot()
-except (ET.ParseError, OSError):
-    raise SystemExit(0)
-limit = int(sys.argv[2])
-# Whitelist: nunca tocar links externos, calendários, pagamentos, autenticação,
-# downloads ou ações que possam tirar o app da atividade em primeiro plano.
-safe = re.compile(r"(?i)^(ativar modo escuro|desativar modo escuro|ver notificações)$")
-seen = set()
-count = 0
-for node in root.iter("node"):
-    if node.attrib.get("clickable") != "true" and node.attrib.get("focusable") != "true":
-        continue
-    label = (node.attrib.get("content-desc") or node.attrib.get("text") or "").strip()
-    bounds = node.attrib.get("bounds", "")
-    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-    if not match or not safe.fullmatch(label):
-        continue
-    left, top, right, bottom = map(int, match.groups())
-    if right <= left or bottom <= top:
-        continue
-    center = ((left + right) // 2, (top + bottom) // 2)
-    if center in seen:
-        continue
-    seen.add(center)
-    print(f"{center[0]} {center[1]} {label[:90].replace(chr(9), ' ')}")
-    count += 1
-    if count >= limit:
-        break
-PY
+is_app_foreground() {
+  local resumed
+  resumed=$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | head -n 1 || true)
+  [[ "$resumed" == *"$APP_ID"* ]]
+}
+
+assert_app_foreground() {
+  if ! is_app_foreground; then
+    echo "::error::O EditalRadar deixou de estar em primeiro plano durante $1."
+    adb shell dumpsys activity activities | tail -n 80 || true
+    exit 1
+  fi
 }
 
 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
@@ -187,50 +163,14 @@ for TAB in "${TABS[@]}"; do
   echo "[$(date -u +%FT%TZ)] Abrindo aba $TAB em ($TAP_X,$TAP_Y)" | tee -a "$TRANSITION_LOG"
   adb shell input tap "$TAP_X" "$TAP_Y"
   sleep 4
+  assert_app_foreground "abertura da aba $TAB"
   capture_state "aba-$TAB"
-
-  # Exercita controles acessíveis não destrutivos. Cada ação é registrada,
-  # filmada, capturada e revertida com Back antes do próximo controle.
-  adb shell uiautomator dump /sdcard/editalradar-controls.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/editalradar-controls.xml >"$CURRENT_XML" 2>/dev/null || true
-  mapfile -t TARGETS < <(list_safe_click_targets "$CURRENT_XML")
-  ACTION_INDEX=0
-  for TARGET in "${TARGETS[@]}"; do
-    read -r ACTION_X ACTION_Y ACTION_LABEL <<<"$TARGET"
-    ACTION_INDEX=$((ACTION_INDEX + 1))
-    echo "[$(date -u +%FT%TZ)] action=$TAB/$ACTION_INDEX label=$ACTION_LABEL" | tee -a "$TRANSITION_LOG"
-    adb shell input tap "$ACTION_X" "$ACTION_Y"
-    sleep 2
-    capture_state "acao-$TAB-$ACTION_INDEX"
-    adb shell input keyevent KEYCODE_BACK
-    sleep 2
-    # Reestabelece a aba de origem caso a ação tenha aberto outra tela.
-    adb shell uiautomator dump /sdcard/editalradar-return.xml >/dev/null 2>&1 || true
-    adb shell cat /sdcard/editalradar-return.xml >"$CURRENT_XML" 2>/dev/null || true
-    if ! find_label_center "$CURRENT_XML" "$TAB" >/dev/null; then
-      if CENTER=$(find_label_center "$CURRENT_XML" "Início"); then
-        read -r HOME_X HOME_Y <<<"$CENTER"
-        adb shell input tap "$HOME_X" "$HOME_Y"
-        sleep 2
-      fi
-      adb shell uiautomator dump /sdcard/editalradar-return.xml >/dev/null 2>&1 || true
-      adb shell cat /sdcard/editalradar-return.xml >"$CURRENT_XML" 2>/dev/null || true
-      if CENTER=$(find_label_center "$CURRENT_XML" "$TAB"); then
-        read -r RESTORE_X RESTORE_Y <<<"$CENTER"
-        adb shell input tap "$RESTORE_X" "$RESTORE_Y"
-        sleep 3
-      fi
-    fi
-  done
 
   # Captura estados inferiores da tela para auditar conteúdo além da primeira dobra.
   for SCROLL_INDEX in 1 2 3; do
     adb shell input swipe 540 1500 540 520 450
     sleep 2
-    if ! adb shell pidof "$APP_ID" >/dev/null 2>&1; then
-      echo "::error::O processo do EditalRadar encerrou durante a navegação da aba '$TAB'."
-      exit 1
-    fi
+    assert_app_foreground "rolagem da aba $TAB"
     capture_state "rolagem-$TAB-$SCROLL_INDEX"
   done
   adb shell input swipe 540 520 540 1500 350
@@ -238,4 +178,4 @@ for TAB in "${TABS[@]}"; do
 done
 
 echo "[$(date -u +%FT%TZ)] Navegação das cinco abas concluída." | tee -a "$TRANSITION_LOG"
-echo "A gravação contém a navegação, interações seguras e rolagens; o trap extrairá cada frame."
+echo "A gravação contém navegação e rolagens nas cinco abas; ações em controles serão validadas em testes instrumentados separados."
