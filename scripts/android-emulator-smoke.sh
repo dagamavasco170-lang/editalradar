@@ -270,7 +270,7 @@ fi
 echo "Aguardando o catálogo principal aparecer na WebView..."
 CONTENT_READY=false
 for attempt in $(seq 1 24); do
-  if capture_window_xml && printf '%s' "$WINDOW_XML" | grep -Eiq "Encontre concursos"; then
+  if capture_window_xml && printf '%s' "$WINDOW_XML" | grep -Fq "Pesquise e filtre oportunidades do catálogo atualizado."; then
     CONTENT_READY=true
     break
   fi
@@ -278,13 +278,13 @@ for attempt in $(seq 1 24); do
 done
 
 if [[ "$CONTENT_READY" != "true" ]]; then
-  echo "O aplicativo iniciou, mas o título principal do catálogo não apareceu na WebView."
+  echo "O aplicativo iniciou, mas o conteúdo principal do catálogo Compose não apareceu."
   printf '%s\n' "$WINDOW_XML"
   adb logcat -d -s EditalRadarWebView:W chromium:E WebViewFactory:E AndroidRuntime:E
   exit 1
 fi
 
-echo "Conteúdo principal do catálogo confirmado na WebView."
+echo "Conteúdo principal do catálogo Compose confirmado."
 
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "FATAL EXCEPTION"; then
   echo "Foi detectada uma exceção fatal durante a inicialização do EditalRadar."
@@ -292,4 +292,4 @@ if adb logcat -d -s AndroidRuntime:E | grep -Fq "FATAL EXCEPTION"; then
   exit 1
 fi
 
-echo "Teste concluído: instalação/atualização verificada e MainActivity ativa em Android 10."
+echo "Teste concluído: instalação/atualização verificada e catálogo nativo ativo em Android 15."
