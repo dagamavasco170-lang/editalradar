@@ -1,4 +1,7 @@
-import { isPreliminaryContest, matchesContestCatalogFilters } from "./catalog-filters.js";
+import {
+  isPreliminaryContest,
+  matchesContestCatalogFilters
+} from "./catalog-filters.js";
 import { isTrustedOfficialUrl } from "./official-sources.js";
 
 export const NATIVE_CATALOG_PAGE_SIZE = 6;
@@ -13,11 +16,14 @@ const DEFAULT_FILTERS = {
   ocultarPreliminares: false
 };
 
-const boundedText = (value, limit = 180) => String(value ?? "").trim().slice(0, limit);
+const boundedText = (value, limit = 180) =>
+  String(value ?? "").trim().slice(0, limit);
 
 const uniqueOptions = (items, field, fallback, limit = 100) => [
   fallback,
-  ...[...new Set(items.map((item) => boundedText(item?.[field], 100)).filter(Boolean))]
+  ...[...new Set(
+    items.map((item) => boundedText(item?.[field], 100)).filter(Boolean)
+  )]
     .sort((left, right) => left.localeCompare(right, "pt-BR"))
     .slice(0, limit)
 ];
@@ -35,7 +41,8 @@ export const normalizeNativeCatalogFilters = (filters = {}) => ({
   nivel: boundedText(filters.nivel, 80) || DEFAULT_FILTERS.nivel,
   esfera: boundedText(filters.esfera, 80) || DEFAULT_FILTERS.esfera,
   estado: boundedText(filters.estado, 100) || DEFAULT_FILTERS.estado,
-  localidade: boundedText(filters.localidade, 100) || DEFAULT_FILTERS.localidade,
+  localidade:
+    boundedText(filters.localidade, 100) || DEFAULT_FILTERS.localidade,
   situacao: boundedText(filters.situacao, 100) || DEFAULT_FILTERS.situacao,
   ocultarPreliminares: filters.ocultarPreliminares === true
 });
@@ -55,7 +62,11 @@ export const toNativeCatalogItem = (item, options = {}) => {
     vagas: boundedText(item.vagasTotais ?? item.vagas ?? "A divulgar", 32),
     remuneracao: boundedText(options.remuneracao, 80),
     preliminar: isPreliminaryContest(item),
-    sourceUrl: getOfficialUrl(item.sourceUrl, item.url, options.defaultSourceUrl)
+    sourceUrl: getOfficialUrl(
+      item.sourceUrl,
+      item.url,
+      options.defaultSourceUrl
+    )
   };
 };
 
@@ -69,7 +80,9 @@ export const toNativeContestDetail = (item, options = {}) => {
   const documents = rawDocuments
     .map((document) => {
       const rawUrl =
-        typeof document === "string" ? document : (document?.url ?? document?.href ?? document?.sourceUrl);
+        typeof document === "string"
+          ? document
+          : document?.url ?? document?.href ?? document?.sourceUrl;
       const url = getOfficialUrl(rawUrl);
       if (!url) return null;
       return {
@@ -107,7 +120,8 @@ export const toNativeContestDetail = (item, options = {}) => {
     .filter(Boolean)
     .slice(0, 24);
   const registrationDeadline =
-    options.registrationDeadline && typeof options.registrationDeadline === "object"
+    options.registrationDeadline &&
+    typeof options.registrationDeadline === "object"
       ? options.registrationDeadline
       : null;
 
@@ -131,7 +145,11 @@ export const toNativeContestDetail = (item, options = {}) => {
     dataProva: boundedText(item.dataProva, 40),
     dataResultado: boundedText(item.dataResultado, 40),
     preliminar: isPreliminaryContest(item),
-    sourceUrl: getOfficialUrl(item.sourceUrl, item.url, options.defaultSourceUrl),
+    sourceUrl: getOfficialUrl(
+      item.sourceUrl,
+      item.url,
+      options.defaultSourceUrl
+    ),
     registrationUrl: getOfficialUrl(item.inscricaoUrl),
     salarySourceUrl: getOfficialUrl(
       options.salarySourceUrl,
@@ -179,7 +197,8 @@ export const buildNativeCatalogPage = ({
   } else if (["salary", "vacancies", "status", "cargo"].includes(sortMode)) {
     sorted = [...matching].sort((left, right) => {
       if (sortMode === "salary" || sortMode === "vacancies") {
-        const getValue = sortMode === "salary" ? getSalaryAmount : getVacancyAmount;
+        const getValue =
+          sortMode === "salary" ? getSalaryAmount : getVacancyAmount;
         const a = getValue(left);
         const b = getValue(right);
         if (a == null && b == null) return 0;
@@ -190,16 +209,24 @@ export const buildNativeCatalogPage = ({
       if (sortMode === "status") {
         return (
           getStatusPriority(left) - getStatusPriority(right) ||
-          String(left.cargo || "").localeCompare(String(right.cargo || ""), "pt-BR")
+          String(left.cargo || "").localeCompare(
+            String(right.cargo || ""),
+            "pt-BR"
+          )
         );
       }
-      return String(left.cargo || "").localeCompare(String(right.cargo || ""), "pt-BR");
+      return String(left.cargo || "").localeCompare(
+        String(right.cargo || ""),
+        "pt-BR"
+      );
     });
   }
 
   const total = sorted.length;
   const pageCount = Math.max(1, Math.ceil(total / NATIVE_CATALOG_PAGE_SIZE));
-  const requestedPage = Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1;
+  const requestedPage = Number.isFinite(Number(page))
+    ? Math.floor(Number(page))
+    : 1;
   const currentPage = Math.min(Math.max(1, requestedPage), pageCount);
   const start = (currentPage - 1) * NATIVE_CATALOG_PAGE_SIZE;
 
@@ -220,7 +247,12 @@ export const buildNativeCatalogPage = ({
       .filter(Boolean),
     levels: uniqueOptions(safeCatalog, "nivel", DEFAULT_FILTERS.nivel, 20),
     states: uniqueOptions(safeCatalog, "estado", DEFAULT_FILTERS.estado, 40),
-    cities: uniqueOptions(safeCatalog, "localidade", DEFAULT_FILTERS.localidade, 120)
+    cities: uniqueOptions(
+      safeCatalog,
+      "localidade",
+      DEFAULT_FILTERS.localidade,
+      120
+    )
   };
 };
 
