@@ -1178,14 +1178,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideNativeDashboard() {
-        if (!::nativeDashboardComposeView.isInitialized) return
+        if (!::nativeDashboardComposeView.isInitialized || !::nativeStudyComposeView.isInitialized) return
         nativeDashboardComposeView.visibility = View.GONE
-        if (!::webView.isInitialized) return
-
-        // Apply the restriction before inspecting or changing any WebView property.
-        webView.settings.allowContentAccess = false
+        // Capture the initialized WebView once so the explicit WebSettings call
+        // is data-flow connected to the exact instance before any other use.
+        val activeWebView = runCatching { webView }.getOrNull() ?: return
+        activeWebView.getSettings().setAllowContentAccess(false)
         if (nativeStudyComposeView.visibility != View.VISIBLE) {
-            webView.visibility = View.VISIBLE
+            activeWebView.visibility = View.VISIBLE
         }
     }
 
