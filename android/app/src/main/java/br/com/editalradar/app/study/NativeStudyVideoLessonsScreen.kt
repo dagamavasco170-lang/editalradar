@@ -662,7 +662,11 @@ internal fun youtubeEmbedHtml(
                 "padding: 16px; box-sizing: border-box; color: #fff; font: 14px sans-serif; " +
                 "align-items: center; justify-content: center; text-align: center; }",
         )
-        appendLine("      #player-status { display: flex; background: #101010; pointer-events: none; }")
+        appendLine("      #player-status { display: flex; flex-direction: column; gap: 12px; background: #101010; pointer-events: none; }")
+        appendLine(
+            "      #player-status button { pointer-events: auto; border: 0; border-radius: 24px; padding: 12px 20px; " +
+                "min-height: 44px; color: #171717; background: #fff; font: 600 14px sans-serif; }",
+        )
         appendLine(
             "      #player-error { display: none; flex-direction: column; gap: 12px; background: #161616; font-size: 16px; }",
         )
@@ -707,9 +711,23 @@ internal fun youtubeEmbedHtml(
         appendLine("        window.clearTimeout(playerReadyTimer);")
         appendLine("        statusBox.style.display = 'none';")
         appendLine("      }")
-        appendLine("      function setPlayerStatus(message) {")
-        appendLine("        statusBox.textContent = message;")
-        appendLine("        statusBox.style.background = 'rgba(16, 16, 16, 0.62)';")
+        appendLine("      function setPlayerStatus(message, actionLabel) {")
+        appendLine("        statusBox.textContent = '';")
+        appendLine("        const label = document.createElement('span');")
+        appendLine("        label.textContent = message;")
+        appendLine("        statusBox.appendChild(label);")
+        appendLine("        if (actionLabel) {")
+        appendLine("          const action = document.createElement('button');")
+        appendLine("          action.type = 'button';")
+        appendLine("          action.textContent = actionLabel;")
+        appendLine("          action.style.pointerEvents = 'auto';")
+        appendLine("          action.addEventListener('click', () => {")
+        appendLine("            console.info('YouTube play button tapped');")
+        appendLine("            window.__editalRadarYouTubePlayer.playVideo();")
+        appendLine("          });")
+        appendLine("          statusBox.appendChild(action);")
+        appendLine("        }")
+        appendLine("        statusBox.style.background = 'rgba(16, 16, 16, 0.72)';")
         appendLine("        statusBox.style.display = 'flex';")
         appendLine("      }")
         appendLine("      function showPlayerError(code) {")
@@ -755,15 +773,18 @@ internal fun youtubeEmbedHtml(
                 "const data = event.target.getVideoData(); " +
                 "console.info('YouTube player ready: video=' + (data.video_id || 'unknown') + " +
                 "' state=' + event.target.getPlayerState()); " +
-                "setPlayerStatus('Player pronto. Toque em reproduzir para assistir.'); }, " +
+                "setPlayerStatus('Player pronto. Toque no botão para assistir.', 'Reproduzir vídeo'); }, " +
                 "onError: event => { window.__editalRadarYouTube.errorCode = event.data; showPlayerError(event.data); }, " +
+                "onAutoplayBlocked: event => { window.__editalRadarYouTube.autoplayBlocked = true; " +
+                "console.warn('YouTube autoplay blocked'); " +
+                "setPlayerStatus('O navegador bloqueou o início automático.', 'Reproduzir vídeo'); }, " +
                 "onStateChange: event => { window.__editalRadarYouTube.playerState = event.data; " +
                 "console.info('YouTube player state: ' + event.data); " +
                 "if (event.data === YT.PlayerState.PLAYING) hidePlayerStatus(); " +
                 "else if (event.data === YT.PlayerState.BUFFERING) setPlayerStatus('Carregando vídeo...'); " +
-                "else if (event.data === YT.PlayerState.PAUSED) setPlayerStatus('Vídeo pausado. Toque para continuar.'); " +
+                "else if (event.data === YT.PlayerState.PAUSED) setPlayerStatus('Vídeo pausado.', 'Continuar vídeo'); " +
                 "else if (event.data === YT.PlayerState.ENDED) setPlayerStatus('Aula finalizada.'); " +
-                "else setPlayerStatus('Player pronto. Toque em reproduzir para assistir.'); } } });",
+                "else setPlayerStatus('Player pronto. Toque no botão para assistir.', 'Reproduzir vídeo'); } } });",
         )
         appendLine("      };")
         appendLine("      const api = document.createElement('script');")
