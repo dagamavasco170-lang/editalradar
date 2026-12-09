@@ -157,6 +157,7 @@ jobs:
             android-full-app-navigation.log
             android-full-app-navigation-frames/
             android-full-app-navigation-manifest.txt
+            android-full-app-logcat.txt
           if-no-files-found: warn
           retention-days: 30
 
