@@ -119,7 +119,7 @@ class NativeStudyVideoLessonsScreenTest {
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
         composeRule
             .onNodeWithText(
-                "Se o player não carregar ou o canal bloquear a incorporação, você pode assistir diretamente no YouTube.",
+                "Se o YouTube solicitar login ou uma verificação, ou o player não carregar, abra esta aula diretamente no YouTube.",
             ).assertIsDisplayed()
         composeRule.onNodeWithText("Abrir esta aula no YouTube").assertIsDisplayed()
     }
