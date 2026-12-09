@@ -60,12 +60,12 @@ adb shell screenrecord --bit-rate 4000000 --time-limit 90 "$REMOTE_VIDEO" \
 RECORDER_PID=$!
 sleep 2
 
-echo "Abrindo a tela nativa de videoaulas e mantendo o player visível por 25 segundos..."
+echo "Abrindo a tela nativa de videoaulas para diagnóstico visual; isto não comprova reprodução..."
 set +e
 (
   cd "$GITHUB_WORKSPACE/android" &&
     gradle connectedDebugAndroidTest --no-daemon --max-workers=2 \
-      "-Pandroid.testInstrumentationRunnerArguments.class=br.com.editalradar.app.study.NativeStudyVideoPlayerRecordingTest#recordsSelectedVideoLessonPlaybackForDiagnostics"
+      "-Pandroid.testInstrumentationRunnerArguments.class=br.com.editalradar.app.study.NativeStudyVideoPlayerRecordingTest#capturesSelectedVideoLessonPlayerForDiagnostics"
 ) 2>&1 | tee "$TEST_LOG" &
 TEST_PID=$!
 
@@ -140,4 +140,4 @@ if [[ "$TEST_EXIT" -ne 0 ]]; then
   exit "$TEST_EXIT"
 fi
 
-echo "Teste de gravação concluído; o MP4 e o logcat serão anexados ao workflow."
+echo "Captura diagnóstica concluída; o MP4 e o logcat serão anexados. Reprodução real exige imagem de vídeo em movimento."
