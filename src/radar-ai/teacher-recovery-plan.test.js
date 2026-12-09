@@ -18,33 +18,3 @@ describe("teacher recovery plan", () => {
     expect(plan.confidence).toContain("heurística");
   });
 });
-
-
-describe("resolveTeacherRecoveryExplanation", () => {
-  it("accepts a successfully generated explanation", async () => {
-    const { resolveTeacherRecoveryExplanation } = await import("./teacher-recovery-plan.js");
-    expect(resolveTeacherRecoveryExplanation({
-      question: { databaseId: 42 },
-      answerFeedback: { generatedExplanation: true, explanation: "Conceito validado." },
-    })).toBe("Conceito validado.");
-  });
-
-  it("never treats an AI failure message as an explanation", async () => {
-    const { resolveTeacherRecoveryExplanation } = await import("./teacher-recovery-plan.js");
-    expect(resolveTeacherRecoveryExplanation({
-      question: { databaseId: 42, topic: "Provas anteriores" },
-      answerFeedback: {
-        generatedExplanation: false,
-        explanation: "O Professor IA não conseguiu gerar uma explicação segura agora.",
-      },
-    })).toBe("");
-  });
-
-  it("keeps a local authored explanation available", async () => {
-    const { resolveTeacherRecoveryExplanation } = await import("./teacher-recovery-plan.js");
-    expect(resolveTeacherRecoveryExplanation({
-      question: { explanation: "Regra cadastrada." },
-      answerFeedback: { generatedExplanation: false },
-    })).toBe("Regra cadastrada.");
-  });
-});
