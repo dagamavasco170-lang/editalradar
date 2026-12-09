@@ -21,8 +21,9 @@ finish_recording() {
     echo "Gravação completa: $OUTPUT_VIDEO ($(stat -c '%s' "$OUTPUT_VIDEO") bytes)"
   else
     echo "::error::A gravação completa do aplicativo não foi gerada."
-    return "$exit_code"
+    return 1
   fi
+  return "$exit_code"
 }
 trap finish_recording EXIT
 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
@@ -73,10 +74,10 @@ PY
 TABS=("Início" "Concursos" "Estudos" "Favoritos" "Comparar")
 INDEX=0
 for TAB in "${TABS[@]}"; do
-  WINDOW_XML="$RUNNER_TEMP/editalradar-tab-$INDEX.xml"
+  WINDOW_XML="$RUNNER_TEMP/editalradar-tab-$INDEX"
   LABEL_FOUND=false
   for attempt in $(seq 1 12); do
-    if capture_window "$WINDOW_XML" && CENTER="$(find_label_center "$WINDOW_XML" "$TAB")"; then
+    if capture_window "$WINDOW_XML" && CENTER="$(find_label_center "$WINDOW_XML.xml" "$TAB")"; then
       LABEL_FOUND=true
       break
     fi
@@ -98,9 +99,9 @@ for TAB in "${TABS[@]}"; do
   echo "captured=$TAB" >>"$TRANSITION_LOG"
   INDEX=$((INDEX + 1))
 done
-WINDOW_XML="$RUNNER_TEMP/editalradar-return-home.xml"
+WINDOW_XML="$RUNNER_TEMP/editalradar-return-home"
 capture_window "$WINDOW_XML"
-if CENTER="$(find_label_center "$WINDOW_XML" "Início")"; then
+if CENTER="$(find_label_center "$WINDOW_XML.xml" "Início")"; then
   read -r TAP_X TAP_Y <<<"$CENTER"
   adb shell input tap "$TAP_X" "$TAP_Y"
   sleep 5
