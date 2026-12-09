@@ -11,28 +11,28 @@ import org.junit.Test
 class NativeCatalogPayloadParserTest {
     @Test
     fun parsesOnlyBoundedCatalogRecordsAndTrustedSourceLinks() {
-        val payload = JSONObject()
-            .put("page", 2)
-            .put("pageCount", 4)
-            .put("total", 19)
-            .put(
-                "items",
-                JSONArray()
-                    .put(
-                        JSONObject()
-                            .put("id", 42)
-                            .put("cargo", "Auditor")
-                            .put("orgao", "Banco Central")
-                            .put("sourceUrl", "https://www.gov.br/concursos"),
-                    )
-                    .put(JSONObject().put("id", "").put("cargo", "Ignorar"))
-                    .put(
-                        JSONObject()
-                            .put("id", "43")
-                            .put("cargo", "Técnico")
-                            .put("sourceUrl", "https://attacker.example/edital"),
-                    ),
-            )
+        val payload =
+            JSONObject()
+                .put("page", 2)
+                .put("pageCount", 4)
+                .put("total", 19)
+                .put(
+                    "items",
+                    JSONArray()
+                        .put(
+                            JSONObject()
+                                .put("id", 42)
+                                .put("cargo", "Auditor")
+                                .put("orgao", "Banco Central")
+                                .put("sourceUrl", "https://www.gov.br/concursos"),
+                        ).put(JSONObject().put("id", "").put("cargo", "Ignorar"))
+                        .put(
+                            JSONObject()
+                                .put("id", "43")
+                                .put("cargo", "Técnico")
+                                .put("sourceUrl", "https://attacker.example/edital"),
+                        ),
+                )
 
         val result = NativeCatalogPayloadParser.parsePage(payload)
 
@@ -48,15 +48,16 @@ class NativeCatalogPayloadParserTest {
     @Test
     fun clampsPaginationAndTextAndParsesFilterOptions() {
         val oversized = "x".repeat(1_000)
-        val payload = JSONObject()
-            .put("page", 900)
-            .put("pageCount", 3)
-            .put("pageSize", 100)
-            .put("total", 1_000_001)
-            .put("items", JSONArray().put(JSONObject().put("id", 1).put("cargo", oversized)))
-            .put("levels", JSONArray().put("Superior").put("Médio"))
-            .put("states", JSONArray().put("Alagoas"))
-            .put("cities", JSONArray().put("Maceió"))
+        val payload =
+            JSONObject()
+                .put("page", 900)
+                .put("pageCount", 3)
+                .put("pageSize", 100)
+                .put("total", 1_000_001)
+                .put("items", JSONArray().put(JSONObject().put("id", 1).put("cargo", oversized)))
+                .put("levels", JSONArray().put("Superior").put("Médio"))
+                .put("states", JSONArray().put("Alagoas"))
+                .put("cities", JSONArray().put("Maceió"))
 
         val result = NativeCatalogPayloadParser.parsePage(payload)
 
@@ -64,7 +65,12 @@ class NativeCatalogPayloadParserTest {
         assertEquals(3, result.pageCount)
         assertEquals(6, result.pageSize)
         assertEquals(1_000_000, result.total)
-        assertEquals(120, result.items.first().cargo.length)
+        assertEquals(
+            120,
+            result.items
+                .first()
+                .cargo.length,
+        )
         assertTrue(result.levels.contains("Todos os níveis"))
         assertTrue(result.states.contains("Alagoas"))
         assertTrue(result.cities.contains("Maceió"))
@@ -72,31 +78,31 @@ class NativeCatalogPayloadParserTest {
 
     @Test
     fun rejectsUnsafeUrlsAndLimitsDetailDocuments() {
-        val payload = JSONObject()
-            .put("id", "contest-1")
-            .put("cargo", "Auditor")
-            .put("sourceUrl", "https://evil.example/notice")
-            .put("registrationUrl", "https://www.gov.br/inscricoes")
-            .put("registrationStatus", "open")
-            .put("registrationStartDate", "2026-12-01")
-            .put("registrationEndDate", "2026-12-20")
-            .put("registrationSourceUrl", "https://www.gov.br/concursos")
-            .put(
-                "timeline",
-                JSONArray().put(
-                    JSONObject()
-                        .put("date", "2026-12-10")
-                        .put("label", "Prova ou avaliação")
-                        .put("origin", "Observações da ficha")
-                        .put("context", "Data citada no texto oficial."),
-                ),
-            )
-            .put(
-                "documents",
-                JSONArray()
-                    .put(JSONObject().put("title", "Edital").put("url", "https://www.gov.br/edital.pdf"))
-                    .put(JSONObject().put("title", "Ata falsa").put("url", "https://evil.example/ata.pdf")),
-            )
+        val payload =
+            JSONObject()
+                .put("id", "contest-1")
+                .put("cargo", "Auditor")
+                .put("sourceUrl", "https://evil.example/notice")
+                .put("registrationUrl", "https://www.gov.br/inscricoes")
+                .put("registrationStatus", "open")
+                .put("registrationStartDate", "2026-12-01")
+                .put("registrationEndDate", "2026-12-20")
+                .put("registrationSourceUrl", "https://www.gov.br/concursos")
+                .put(
+                    "timeline",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("date", "2026-12-10")
+                            .put("label", "Prova ou avaliação")
+                            .put("origin", "Observações da ficha")
+                            .put("context", "Data citada no texto oficial."),
+                    ),
+                ).put(
+                    "documents",
+                    JSONArray()
+                        .put(JSONObject().put("title", "Edital").put("url", "https://www.gov.br/edital.pdf"))
+                        .put(JSONObject().put("title", "Ata falsa").put("url", "https://evil.example/ata.pdf")),
+                )
 
         val result = NativeCatalogPayloadParser.parseDetail(payload)
 
