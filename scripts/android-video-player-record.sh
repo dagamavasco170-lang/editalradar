@@ -65,7 +65,7 @@ set +e
 (
   cd "$GITHUB_WORKSPACE/android" &&
     gradle connectedDebugAndroidTest --no-daemon --max-workers=2 \
-      "-Pandroid.testInstrumentationRunnerArguments.class=br.com.editalradar.app.study.NativeStudyVideoLessonsScreenTest#recordsSelectedVideoLessonPlaybackForDiagnostics"
+      "-Pandroid.testInstrumentationRunnerArguments.class=br.com.editalradar.app.study.NativeStudyVideoPlayerRecordingTest#recordsSelectedVideoLessonPlaybackForDiagnostics"
 ) 2>&1 | tee "$TEST_LOG" &
 TEST_PID=$!
 
