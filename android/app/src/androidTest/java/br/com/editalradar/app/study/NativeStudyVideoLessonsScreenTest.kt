@@ -108,6 +108,13 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
+    fun detectsYouTubeBotVerificationInsteadOfTreatingEmbedLoadAsPlayback() {
+        assertTrue(isYouTubeBotVerificationRequired("true"))
+        assertFalse(isYouTubeBotVerificationRequired("false"))
+        assertFalse(isYouTubeBotVerificationRequired(null))
+    }
+
+    @Test
     fun alwaysShowsDirectYouTubeFallbackForSelectedLesson() {
         composeRule.setContent {
             NativeStudyVideoLessonsScreen(
