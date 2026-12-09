@@ -188,8 +188,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
         }
 
-        val initialWebView = WebView(this)
-        initialWebView.getSettings().setAllowContentAccess(false)
+        val initialWebView = SecureWebViewFactory.create(this)
         webView = initialWebView.apply {
             contentDescription = "Conteúdo do EditalRadar"
             setBackgroundColor(if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE)
@@ -691,6 +690,10 @@ class MainActivity : ComponentActivity() {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase()
 
+                // Never allow content/file provider URIs to enter either frame.
+                // The WebView setting is also disabled at construction time.
+                if (scheme == "content" || scheme == "file") return true
+
                 if (scheme == "editalradar") {
                     if (request.isForMainFrame && uri.host == "auth-callback") {
                         handleAuthIntent(Intent(Intent.ACTION_VIEW, uri))
@@ -833,12 +836,11 @@ class MainActivity : ComponentActivity() {
 
         val replacement: WebView? =
             try {
-                val recreatedWebView = WebView(this)
+                val recreatedWebView = SecureWebViewFactory.create(this)
                 recreatedWebView.contentDescription = "Conteúdo do EditalRadar"
                 recreatedWebView.setBackgroundColor(
                     if (isDarkThemeEnabled) Color.rgb(13, 22, 36) else Color.WHITE
                 )
-                recreatedWebView.getSettings().setAllowContentAccess(false)
                 recreatedWebView
             } catch (error: Throwable) {
                 Log.e("EditalRadarWebView", "Unable to configure replacement WebView", error)
