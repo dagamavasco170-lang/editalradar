@@ -49,6 +49,13 @@ internal data class NativeCatalogDocument(
     val url: String,
 )
 
+internal data class NativeContestTimelineEvent(
+    val date: String,
+    val label: String,
+    val origin: String,
+    val context: String,
+)
+
 internal data class NativeContestDetail(
     val id: String,
     val sigla: String,
@@ -69,6 +76,11 @@ internal data class NativeContestDetail(
     val dataProva: String,
     val dataResultado: String,
     val preliminar: Boolean,
+    val registrationStatus: String,
+    val registrationStartDate: String,
+    val registrationEndDate: String,
+    val registrationSourceUrl: String?,
+    val timeline: List<NativeContestTimelineEvent>,
     val sourceUrl: String?,
     val registrationUrl: String?,
     val salarySourceUrl: String?,
@@ -153,6 +165,22 @@ internal object NativeCatalogPayloadParser {
                 add(NativeCatalogDocument(title, url))
             }
         }
+        val rawTimeline = payload.optJSONArray("timeline") ?: JSONArray()
+        val timeline = buildList {
+            for (index in 0 until minOf(rawTimeline.length(), 24)) {
+                val event = rawTimeline.optJSONObject(index) ?: continue
+                val date = event.text("date", 10)
+                if (!Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(date)) continue
+                add(
+                    NativeContestTimelineEvent(
+                        date = date,
+                        label = event.text("label", 80).ifBlank { "Data mencionada na ficha" },
+                        origin = event.text("origin", 80),
+                        context = event.text("context", 220),
+                    ),
+                )
+            }
+        }
 
         return NativeContestDetail(
             id = id,
@@ -174,6 +202,11 @@ internal object NativeCatalogPayloadParser {
             dataProva = payload.text("dataProva", 40),
             dataResultado = payload.text("dataResultado", 40),
             preliminar = payload.optBoolean("preliminar", false),
+            registrationStatus = payload.text("registrationStatus", 24),
+            registrationStartDate = payload.text("registrationStartDate", 24),
+            registrationEndDate = payload.text("registrationEndDate", 24),
+            registrationSourceUrl = NativeOfficialSourcePolicy.trustedHttpsUrl(payload.text("registrationSourceUrl", 500)),
+            timeline = timeline,
             sourceUrl = NativeOfficialSourcePolicy.trustedHttpsUrl(payload.text("sourceUrl", 500)),
             registrationUrl = NativeOfficialSourcePolicy.trustedHttpsUrl(payload.text("registrationUrl", 500)),
             salarySourceUrl = NativeOfficialSourcePolicy.trustedHttpsUrl(payload.text("salarySourceUrl", 500)),
