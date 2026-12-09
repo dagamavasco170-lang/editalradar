@@ -282,7 +282,7 @@ for node in root.iter("node"):
     if node.attrib.get("text") != "Concursos":
         continue
     bounds = node.attrib.get("bounds", "")
-    match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
+    match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
     if match is None:
         continue
     left, top, right, bottom = map(int, match.groups())
