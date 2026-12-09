@@ -11,12 +11,14 @@
         android:roundIcon="@drawable/ic_launcher"
         android:usesCleartextTraffic="false"
         android:allowBackup="false"
+        android:hardwareAccelerated="true"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
+            android:hardwareAccelerated="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="unspecified">
