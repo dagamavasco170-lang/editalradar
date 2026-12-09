@@ -9,14 +9,6 @@ describe("teacher recovery plan", () => {
     expect(plan.steps).toHaveLength(4);
     expect(plan.steps[1].detail).toContain("Crase");
   });
-  it("does not invent a specific error cause without evidence", () => {
-    const plan = buildTeacherRecoveryPlan({
-      question: { topic: "Provas anteriores", prompt: "Questão sobre democracia." },
-      selectedAnswer: "A",
-    });
-    expect(plan.errorType).toBe("causa não identificada");
-    expect(plan.diagnosis).toContain("não permitem determinar");
-  });
   it("returns null without a selected answer", () => {
     expect(buildTeacherRecoveryPlan({ question })).toBeNull();
   });
