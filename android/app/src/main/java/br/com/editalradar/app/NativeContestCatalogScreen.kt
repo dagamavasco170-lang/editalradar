@@ -192,19 +192,26 @@ internal fun NativeContestCatalogScreen(
                                             selected = nivel,
                                             options = page.levels,
                                             modifier = Modifier.weight(1f),
-                                            onSelected = { nivel = it; currentPage = 1 },
+                                            onSelected = {
+                                                nivel = it
+                                                currentPage = 1
+                                            },
                                         )
                                         NativeCatalogDropdown(
                                             label = "Esfera",
                                             selected = esfera,
-                                            options = listOf(
-                                                "Todas as esferas",
-                                                "Federal",
-                                                "Estadual",
-                                                "Municipal",
-                                            ),
+                                            options =
+                                                listOf(
+                                                    "Todas as esferas",
+                                                    "Federal",
+                                                    "Estadual",
+                                                    "Municipal",
+                                                ),
                                             modifier = Modifier.weight(1f),
-                                            onSelected = { esfera = it; currentPage = 1 },
+                                            onSelected = {
+                                                esfera = it
+                                                currentPage = 1
+                                            },
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,28 +220,38 @@ internal fun NativeContestCatalogScreen(
                                             selected = estado,
                                             options = page.states,
                                             modifier = Modifier.weight(1f),
-                                            onSelected = { estado = it; currentPage = 1 },
+                                            onSelected = {
+                                                estado = it
+                                                currentPage = 1
+                                            },
                                         )
                                         NativeCatalogDropdown(
                                             label = "Cidade",
                                             selected = localidade,
                                             options = page.cities,
                                             modifier = Modifier.weight(1f),
-                                            onSelected = { localidade = it; currentPage = 1 },
+                                            onSelected = {
+                                                localidade = it
+                                                currentPage = 1
+                                            },
                                         )
                                     }
                                     NativeCatalogDropdown(
                                         label = "Situação",
                                         selected = situacao,
-                                        options = listOf(
-                                            "Todas as situações",
-                                            "Pré-edital / anunciado",
-                                            "Inscrições abertas",
-                                            "Inscrições encerradas",
-                                            "Provas / resultados",
-                                        ),
+                                        options =
+                                            listOf(
+                                                "Todas as situações",
+                                                "Pré-edital / anunciado",
+                                                "Inscrições abertas",
+                                                "Inscrições encerradas",
+                                                "Provas / resultados",
+                                            ),
                                         modifier = Modifier.fillMaxWidth(),
-                                        onSelected = { situacao = it; currentPage = 1 },
+                                        onSelected = {
+                                            situacao = it
+                                            currentPage = 1
+                                        },
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -255,14 +272,15 @@ internal fun NativeContestCatalogScreen(
                                     NativeCatalogDropdown(
                                         label = "Ordenação",
                                         selected = sortLabel(sortMode),
-                                        options = listOf(
-                                            "Ordem do catálogo",
-                                            "Prazo de inscrição",
-                                            "Maior remuneração",
-                                            "Maior número de vagas",
-                                            "Situação",
-                                            "Nome do cargo",
-                                        ),
+                                        options =
+                                            listOf(
+                                                "Ordem do catálogo",
+                                                "Prazo de inscrição",
+                                                "Maior remuneração",
+                                                "Maior número de vagas",
+                                                "Situação",
+                                                "Nome do cargo",
+                                            ),
                                         modifier = Modifier.fillMaxWidth(),
                                         onSelected = {
                                             sortMode = sortValue(it)
@@ -314,11 +332,12 @@ internal fun NativeContestCatalogScreen(
                             item {
                                 Card {
                                     Text(
-                                        text = if (favoritesOnly) {
-                                            "Nenhum favorito corresponde a esses filtros."
-                                        } else {
-                                            "Nenhum concurso corresponde a esses filtros."
-                                        },
+                                        text =
+                                            if (favoritesOnly) {
+                                                "Nenhum favorito corresponde a esses filtros."
+                                            } else {
+                                                "Nenhum concurso corresponde a esses filtros."
+                                            },
                                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
@@ -442,9 +461,10 @@ private fun NativeCatalogResultCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().semantics {
-            contentDescription = "Abrir concurso: ${item.cargo}"
-        },
+        modifier =
+            Modifier.fillMaxWidth().semantics {
+                contentDescription = "Abrir concurso: ${item.cargo}"
+            },
         colors =
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -478,8 +498,9 @@ private fun NativeCatalogResultCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "Vagas: ${item.vagas}" +
-                    if (item.remuneracao.isNotBlank()) " · ${item.remuneracao}" else "",
+                text =
+                    "Vagas: ${item.vagas}" +
+                        if (item.remuneracao.isNotBlank()) " · ${item.remuneracao}" else "",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
@@ -553,7 +574,10 @@ private fun NativeContestDetailContent(
                             NativeDetailField("Remuneração", detail.remuneracao)
                             NativeDetailField("Escolaridade", detail.nivel)
                             NativeDetailField("Esfera", detail.esfera)
-                            NativeDetailField("Localidade", listOf(detail.localidade, detail.estado).filter { it.isNotBlank() }.joinToString(" · "))
+                            NativeDetailField(
+                                "Localidade",
+                                listOf(detail.localidade, detail.estado).filter { it.isNotBlank() }.joinToString(" · "),
+                            )
                             NativeDetailField("Banca", detail.banca)
                         }
                     }
@@ -562,7 +586,8 @@ private fun NativeContestDetailContent(
                     item { NativeDetailSection(title = "Ato oficial", body = detail.atoOficial) }
                 }
                 if (detail.registrationStatus.isNotBlank() ||
-                    detail.registrationStartDate.isNotBlank() || detail.registrationEndDate.isNotBlank()
+                    detail.registrationStartDate.isNotBlank() ||
+                    detail.registrationEndDate.isNotBlank()
                 ) {
                     item {
                         Card {
@@ -583,8 +608,10 @@ private fun NativeContestDetailContent(
                         }
                     }
                 }
-                if (detail.timeline.isNotEmpty() || detail.prazoInscricao.isNotBlank() ||
-                    detail.dataProva.isNotBlank() || detail.dataResultado.isNotBlank()
+                if (detail.timeline.isNotEmpty() ||
+                    detail.prazoInscricao.isNotBlank() ||
+                    detail.dataProva.isNotBlank() ||
+                    detail.dataResultado.isNotBlank()
                 ) {
                     item {
                         Card {
@@ -658,8 +685,10 @@ private fun NativeContestDetailContent(
                                     Text(document.title)
                                 }
                             }
-                            if (detail.sourceUrl == null && detail.registrationUrl == null &&
-                                detail.salarySourceUrl == null && detail.documents.isEmpty()
+                            if (detail.sourceUrl == null &&
+                                detail.registrationUrl == null &&
+                                detail.salarySourceUrl == null &&
+                                detail.documents.isEmpty()
                             ) {
                                 Text(
                                     text = "Nenhum link oficial verificado está disponível nesta ficha.",
