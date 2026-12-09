@@ -1,3 +1,16 @@
+export function resolveTeacherRecoveryExplanation({
+  question = {},
+  answerFeedback = null,
+} = {}) {
+  if (answerFeedback?.generatedExplanation === true) {
+    return String(answerFeedback.explanation || "").trim();
+  }
+  if (!question.databaseId) {
+    return String(question.explanation || "").trim();
+  }
+  return "";
+}
+
 const normalize = (value) =>
   String(value ?? "")
     .normalize("NFD")
