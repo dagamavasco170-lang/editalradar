@@ -82,8 +82,19 @@ for _ in {1..70}; do
       [[ -s "$SCREEN_OUTPUT" ]]; then
       SCREEN_CAPTURED=1
       echo "Screenshot de diagnóstico capturado antes do encerramento do teste."
-      echo "Enviando toque no centro do player (540,540) para testar o início da reprodução..."
-      adb shell input tap 540 540 >/dev/null 2>&1 || true
+      DEVICE_SIZE="$(adb shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -n 1 || true)"
+      DEVICE_WIDTH="${DEVICE_SIZE%x*}"
+      DEVICE_HEIGHT="${DEVICE_SIZE#*x}"
+      if [[ "$DEVICE_WIDTH" =~ ^[0-9]+$ && "$DEVICE_HEIGHT" =~ ^[0-9]+$ ]]; then
+        # The embedded player occupies the upper portion of the screen; tap its center
+        # using the emulator's logical coordinates (not the scaled MP4 dimensions).
+        TAP_X=$((DEVICE_WIDTH / 2))
+        TAP_Y=$((DEVICE_HEIGHT * 40 / 100))
+        echo "Enviando toque no player em coordenadas do dispositivo ($TAP_X,$TAP_Y; tela $DEVICE_SIZE)..."
+        adb shell input tap "$TAP_X" "$TAP_Y" >/dev/null 2>&1 || true
+      else
+        echo "::warning::Não foi possível determinar a resolução do emulador; toque não executado."
+      fi
       sleep 10
       if adb shell screencap -p /sdcard/editalradar-video-player-after-tap.png >/dev/null 2>&1 &&
         adb pull /sdcard/editalradar-video-player-after-tap.png "$AFTER_TAP_SCREEN_OUTPUT" >/dev/null 2>&1 &&
