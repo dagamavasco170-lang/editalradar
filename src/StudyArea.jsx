@@ -18,7 +18,6 @@ import { buildAdaptiveQuestionQueue } from "./lib/adaptive-question-queue.js";
 import {
   buildConfusionPatterns,
   buildPersonalizedRecoveryAdvice,
-  buildMisconceptionDiagnosis,
 } from "./lib/tutor-intelligence.js";
 import {
   buildGeneratedPractice,
@@ -35,7 +34,11 @@ import {
   buildRadarLearningInsights,
   selectQuestionWithLearningProfile,
 } from "./radar-ai/question-tutor-integration.js";
-import { buildTeacherRecoveryPlan, resolveTeacherRecoveryExplanation } from "./radar-ai/teacher-recovery-plan.js";
+import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
+import {
+  buildSafeMisconceptionDiagnosis,
+  resolveTeacherRecoveryExplanation,
+} from "./radar-ai/recovery-evidence.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
 import { getStudyAnswerCheckErrorMessage } from "./lib/study-answer-check-error.js";
@@ -683,7 +686,10 @@ export default function StudyArea({
   const adaptiveCurrent = question
     ? adaptiveQuestionPlan.find((item) => item.id === question.id)
     : null;
-  const recoveryExplanation = resolveTeacherRecoveryExplanation({ question, answerFeedback });
+  const recoveryExplanation = resolveTeacherRecoveryExplanation({
+    question,
+    answerFeedback,
+  });
   const confusionPattern = useMemo(
     () =>
       question
@@ -707,7 +713,7 @@ export default function StudyArea({
   const misconceptionDiagnosis = useMemo(
     () =>
       !answerFeedback?.correct && question && recoveryExplanation
-        ? buildMisconceptionDiagnosis({
+        ? buildSafeMisconceptionDiagnosis({
             question,
             selectedAnswer: answer,
             explanation: recoveryExplanation,
