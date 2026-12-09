@@ -638,7 +638,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
 
 internal fun youtubeEmbedUrl(videoId: String): String? {
     if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return null
-    return "https://www.youtube-nocookie.com/embed/$videoId?playsinline=1&rel=0"
+    return "https://www.youtube.com/embed/$videoId?playsinline=1&rel=0"
 }
 
 internal fun youtubeEmbedHeaders(): Map<String, String> = mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
