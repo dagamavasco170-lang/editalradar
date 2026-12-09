@@ -43,7 +43,7 @@ describe("study recovery quality", () => {
         topic: "Provas anteriores",
         discipline: "Direito",
         prompt:
-          "Assinale a alternativa correta sobre cubo e democracia.",
+          "Assinale a alternativa correta: cubo, democracia; norma propõe.",
         options: [
           ["A) transparência", "a"],
           ["B) acessibilidade", "b"],
