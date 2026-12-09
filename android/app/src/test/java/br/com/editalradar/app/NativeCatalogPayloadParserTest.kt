@@ -77,6 +77,20 @@ class NativeCatalogPayloadParserTest {
             .put("cargo", "Auditor")
             .put("sourceUrl", "https://evil.example/notice")
             .put("registrationUrl", "https://www.gov.br/inscricoes")
+            .put("registrationStatus", "open")
+            .put("registrationStartDate", "2026-12-01")
+            .put("registrationEndDate", "2026-12-20")
+            .put("registrationSourceUrl", "https://www.gov.br/concursos")
+            .put(
+                "timeline",
+                JSONArray().put(
+                    JSONObject()
+                        .put("date", "2026-12-10")
+                        .put("label", "Prova ou avaliação")
+                        .put("origin", "Observações da ficha")
+                        .put("context", "Data citada no texto oficial."),
+                ),
+            )
             .put(
                 "documents",
                 JSONArray()
@@ -89,6 +103,12 @@ class NativeCatalogPayloadParserTest {
         assertEquals("contest-1", result?.id)
         assertNull(result?.sourceUrl)
         assertEquals("https://www.gov.br/inscricoes", result?.registrationUrl)
+        assertEquals("open", result?.registrationStatus)
+        assertEquals("2026-12-01", result?.registrationStartDate)
+        assertEquals("2026-12-20", result?.registrationEndDate)
+        assertEquals("https://www.gov.br/concursos", result?.registrationSourceUrl)
+        assertEquals(1, result?.timeline?.size)
+        assertEquals("2026-12-10", result?.timeline?.first()?.date)
         assertEquals(1, result?.documents?.size)
         assertEquals("Edital", result?.documents?.first()?.title)
     }
