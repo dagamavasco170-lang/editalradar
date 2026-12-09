@@ -122,7 +122,8 @@ export const toNativeContestDetail = (item, options = {}) => {
       const url = getOfficialUrl(getDocumentUrl(document));
       if (!url) return null;
       return {
-        title: boundedText(getDocumentTitle(document), 100) || "Documento oficial",
+        title:
+          boundedText(getDocumentTitle(document), 100) || "Documento oficial",
         url,
       };
     })
@@ -266,7 +267,9 @@ export const buildNativeCatalogPage = ({
   const total = sorted.length;
   const pageCount = Math.max(1, Math.ceil(total / NATIVE_CATALOG_PAGE_SIZE));
   const numericPage = Number(page);
-  const requestedPage = Number.isFinite(numericPage) ? Math.floor(numericPage) : 1;
+  const requestedPage = Number.isFinite(numericPage)
+    ? Math.floor(numericPage)
+    : 1;
   const currentPage = Math.min(Math.max(1, requestedPage), pageCount);
   const start = (currentPage - 1) * NATIVE_CATALOG_PAGE_SIZE;
   const pageItems = sorted.slice(start, start + NATIVE_CATALOG_PAGE_SIZE);
