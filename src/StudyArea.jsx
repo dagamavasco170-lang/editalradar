@@ -1085,7 +1085,9 @@ export default function StudyArea({
         correct,
         explanation,
         generatedExplanation,
-        explanationUnavailable: Boolean(question.databaseId && !explanation.trim()),
+        explanationUnavailable: Boolean(
+          question.databaseId && !explanation.trim(),
+        ),
       });
       setChecked(true);
     } catch (error) {
@@ -2810,10 +2812,10 @@ export default function StudyArea({
                                     corretos; por isso, não valida semanticamente
                                     nem altera o domínio registrado.
                                   </p>
-                              </div>
-                            )}
-                          </div>
-                          <div className="adaptive-concept-diagnosis">
+                                </div>
+                              )}
+                            </div>
+                            <div className="adaptive-concept-diagnosis">
                             <strong>Diagnóstico da resposta</strong>
                             <p>
                               Você marcou:{" "}
