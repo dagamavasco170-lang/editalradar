@@ -143,12 +143,13 @@ test(
     ]
       .map(match => match[1])
       .join("\n");
-    assert.match(releasePathFilters, /android\/app\/src/);
-    assert.match(releasePathFilters, /android\/app\/build\.gradle/);
-    assert.match(releasePathFilters, /android\/gradle\.properties/);
-    assert.match(releasePathFilters, /scripts\/platform-resilience\.node-test\.mjs/);
-    assert.match(releasePathFilters, /scripts\/android-release-automation\.node-test\.mjs/);
-    assert.doesNotMatch(releasePathFilters, /android-emulator-smoke|android\/README/);
+    assert.ok(releasePathFilters.includes("android/app/src"));
+    assert.ok(releasePathFilters.includes("android/app/build.gradle"));
+    assert.ok(releasePathFilters.includes("android/gradle.properties"));
+    assert.ok(releasePathFilters.includes("scripts/platform-resilience.node-test.mjs"));
+    assert.ok(releasePathFilters.includes("scripts/android-release-automation.node-test.mjs"));
+    assert.ok(!releasePathFilters.includes("android-emulator-smoke"));
+    assert.ok(!releasePathFilters.includes("android/README"));
   },
 );
 
