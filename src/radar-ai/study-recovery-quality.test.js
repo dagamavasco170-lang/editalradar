@@ -59,29 +59,27 @@ describe("study recovery quality", () => {
     expect(diagnosis.clue).not.toContain("propõe");
   });
 
-  it(
-    "does not claim a specific misconception without supporting evidence",
-    () => {
-      const plan = buildTeacherRecoveryPlan({
-        question: {
-          topic: "Provas anteriores",
-          prompt: "Questão sobre democracia.",
-        },
-        selectedAnswer: "A) acessibilidade",
-      });
+  it("does not claim a specific misconception without supporting evidence", () => {
+    const plan = buildTeacherRecoveryPlan({
+      question: {
+        topic: "Provas anteriores",
+        prompt: "Questão sobre democracia.",
+      },
+      selectedAnswer: "A) acessibilidade",
+    });
 
-      expect(plan.errorType).toBe("causa não identificada");
-      expect(plan.diagnosis).toContain("não permitem determinar");
-      expect(plan.history).toContain("histórico ainda insuficiente");
-    },
-  );
+    expect(plan.errorType).toBe("causa não identificada");
+    expect(plan.diagnosis).toContain("não permitem determinar");
+    expect(plan.history).toContain("histórico ainda insuficiente");
+  });
 
   it("uses valid question explanation as the basis for recovery", () => {
     const plan = buildTeacherRecoveryPlan({
       question: {
         topic: "Acessibilidade",
         prompt: "Assinale a alternativa correta.",
-        explanation: "Acessibilidade remove barreiras ao exercício de direitos.",
+        explanation:
+          "Acessibilidade remove barreiras ao exercício de direitos.",
       },
       selectedAnswer: "A",
     });
