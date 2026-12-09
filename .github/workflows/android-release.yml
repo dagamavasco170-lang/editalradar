@@ -4,7 +4,7 @@ name: Build and publish EditalRadar Android release
 
 on:
   # Build an APK for every main update, including web/backend-only commits.
-  # Publishing a signed release remains restricted to unreleased Android changes.
+  # Every main push gets a unique Android version and a signed public release when signing is configured.
   push:
     branches: [main]
   pull_request:
@@ -34,8 +34,8 @@ permissions:
 
 concurrency:
   group: editalradar-android-release-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
-  # Pushes/PR updates supersede older runs; each manual dispatch has an isolated group.
-  cancel-in-progress: true
+  # Serialize every push so no version/release is skipped when commits arrive close together.
+  cancel-in-progress: false
 
 jobs:
   freshness:
@@ -66,7 +66,7 @@ jobs:
             target_sha="$GITHUB_SHA"
             eligible=true
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            target_sha="$main_sha"
+            target_sha="$GITHUB_SHA"
             if git merge-base --is-ancestor "$GITHUB_SHA" "$main_sha"; then
               eligible=true
             fi
@@ -165,27 +165,31 @@ jobs:
           if not match:
               raise SystemExit("Não foi possível ler versionName do Gradle.")
           current = tuple(map(int, match.group(1).split(".")))
-          if len(current) != 3 or current[1] > 999 or current[2] > 999:
-              raise SystemExit("versionName precisa seguir X.Y.Z, com minor e patch entre 0 e 999.")
+          if len(current) != 3:
+              raise SystemExit("versionName precisa seguir X.Y.Z.")
 
-          tags = subprocess.check_output(
-              ["git", "tag", "--list", "android-v*", "--sort=-v:refname"],
-              text=True,
-          ).splitlines()
-          latest = None
-          if tags:
-              latest_match = re.fullmatch(r"android-v(\d+)\.(\d+)\.(\d+)", tags[0])
-              if not latest_match:
-                  raise SystemExit(f"Tag Android inválida: {tags[0]}")
-              latest = tuple(map(int, latest_match.groups()))
+          event = os.environ.get("GITHUB_EVENT_NAME")
+          run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
+          if event == "pull_request":
+              version = current
+              code_match = re.search(r"(?m)^\s*versionCode\s+(\d+)", source)
+              code = int(code_match.group(1)) if code_match else 1
+          else:
+              tags = subprocess.check_output(
+                  ["git", "tag", "--list", "android-v*", "--sort=-v:refname"],
+                  text=True,
+              ).splitlines()
+              latest_patch = 0
+              if tags:
+                  latest_match = re.fullmatch(r"android-v(\d+)\.(\d+)\.(\d+)", tags[0])
+                  if not latest_match:
+                      raise SystemExit(f"Tag Android inválida: {tags[0]}")
+                  latest_patch = int(latest_match.group(3))
 
-          version = current
-          if latest is not None and version <= latest and os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
-              version = (latest[0], latest[1], latest[2] + 1)
-          if version[1] > 999 or version[2] > 999:
-              raise SystemExit("A versão minor/patch excedeu o limite de três dígitos.")
+              patch = max(run_number, latest_patch + 1, current[2] + 1)
+              version = (current[0], current[1], patch)
+              code = current[0] * 1_000_000 + 100_000 + run_number
 
-          code = version[0] * 1_000_000 + version[1] * 1_000 + version[2]
           if code <= 0 or code > 2_100_000_000:
               raise SystemExit(f"versionCode fora do limite do Google Play: {code}")
 
@@ -207,8 +211,6 @@ jobs:
               output.write(f"name={'.'.join(map(str, version))}\n")
               output.write(f"code={code}\n")
           print(f"Versão Android calculada: {'.'.join(map(str, version))} ({code})")
-          if latest is not None:
-              print(f"Última release publicada: {'.'.join(map(str, latest))}")
           PY
 
       - name: Validate Firebase Android configuration
@@ -446,8 +448,8 @@ jobs:
   android-smoke:
     name: Install and upgrade on Android 10 emulator
     needs: [android-build, freshness]
-    # Emulator upgrade smoke is required only when a new Android release is eligible.
-    if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request' && needs.android-build.outputs.release_required == 'true'
+    # Validate every main-push build in the emulator before publishing its release.
+    if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -512,7 +514,7 @@ jobs:
   publish-release:
     name: Publish signed Android release
     needs: [freshness, android-build, android-smoke]
-    if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-build.outputs.release_required == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
+    if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -535,14 +537,9 @@ jobs:
               branch: "main"
             });
             const currentMainSha = branch.data.commit.sha;
-            if (currentMainSha !== targetSha) {
-              throw new Error(
-                "Publicação bloqueada: main avançou durante o build. " +
-                "Build: " + targetSha + "; main atual: " + currentMainSha + ". " +
-                "Uma nova execução deve compilar o estado mais recente."
-              );
-            }
-            core.info("Origem confirmada: o artefato corresponde ao HEAD atual da main.");
+            core.info("Commit deste push: " + targetSha);
+            core.info("HEAD atual da main: " + currentMainSha);
+            core.info("A execução mantém sua própria versão mesmo que a main avance.");
 
       - name: Skip already published version
         id: tag_check
@@ -648,13 +645,8 @@ jobs:
               branch: "main"
             });
             const currentMainSha = branch.data.commit.sha;
-            if (currentMainSha !== targetSha) {
-              throw new Error(
-                "Publicação bloqueada: main avançou durante a preparação da release. " +
-                "Build: " + targetSha + "; main atual: " + currentMainSha + "."
-              );
-            }
-            core.info("Verificação final aprovada: artefato corresponde ao HEAD atual da main.");
+            core.info("Publicando a versão vinculada ao commit " + targetSha);
+            core.info("HEAD atual da main: " + currentMainSha);
 
       - name: Publish permanently signed GitHub Release
         if: steps.tag_check.outputs.exists != 'true'
