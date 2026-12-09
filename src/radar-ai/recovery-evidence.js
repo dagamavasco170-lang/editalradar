@@ -3,7 +3,7 @@ import { buildMisconceptionDiagnosis } from "../lib/tutor-intelligence.js";
 const normalize = (value) =>
   String(value ?? "")
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
 const commandTerms = new Set([
@@ -52,7 +52,8 @@ export function buildSafeMisconceptionDiagnosis(args = {}) {
   const diagnosis = buildMisconceptionDiagnosis(args);
   if (!diagnosis) return null;
 
-  const promptTerms = String(args.question?.prompt || "").match(/\\p{L}{4,}/gu) || [];
+  const promptTerms =
+    String(args.question?.prompt || "").match(/\p{L}{4,}/gu) || [];
   const clues = [...new Set(promptTerms)]
     .filter((term) => commandTerms.has(normalize(term)))
     .slice(0, 2);
@@ -60,7 +61,8 @@ export function buildSafeMisconceptionDiagnosis(args = {}) {
   return {
     ...diagnosis,
     clue: clues.length
-      ? "termo do comando: " + clues.map((term) => term.toLocaleLowerCase("pt-BR")).join(", ")
+      ? "termo do comando: " +
+        clues.map((term) => term.toLocaleLowerCase("pt-BR")).join(", ")
       : "a regra ou definição que conecta o enunciado ao conceito cobrado",
   };
 }
