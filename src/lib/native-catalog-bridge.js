@@ -63,18 +63,44 @@ export const toNativeCatalogItem = (item, options = {}) => {
 
 export const toNativeContestDetail = (item, options = {}) => {
   if (!item || item.id == null) return null;
-  const documents = (Array.isArray(item.documentos) ? item.documentos : [])
+  const rawDocuments = Array.isArray(item.documentos)
+    ? item.documentos
+    : Array.isArray(item.documents) ? item.documents : [];
+  const documents = rawDocuments
     .map((document) => {
-      if (!document || typeof document !== "object") return null;
-      const url = getOfficialUrl(document.url, document.href, document.sourceUrl);
+      const rawUrl = typeof document === "string"
+        ? document
+        : document?.url ?? document?.href ?? document?.sourceUrl;
+      const url = getOfficialUrl(rawUrl);
       if (!url) return null;
       return {
-        title: boundedText(document.title ?? document.titulo ?? document.label, 100) || "Documento oficial",
+        title: boundedText(typeof document === "string"
+          ? "Documento oficial"
+          : document.title ?? document.titulo ?? document.label, 100) || "Documento oficial",
         url
       };
     })
     .filter(Boolean)
     .slice(0, 8);
+  const timeline = (Array.isArray(options.timeline) ? options.timeline : [])
+    .map((event) => {
+      if (!event || typeof event !== "object") return null;
+      const date = event.date instanceof Date && Number.isFinite(event.date.getTime())
+        ? [event.date.getFullYear(), String(event.date.getMonth() + 1).padStart(2, "0"), String(event.date.getDate()).padStart(2, "0")].join("-")
+        : boundedText(event.date, 24);
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return null;
+      return {
+        date,
+        label: boundedText(event.label, 80) || "Data mencionada na ficha",
+        origin: boundedText(event.origin, 80),
+        context: boundedText(event.context, 220)
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 24);
+  const registrationDeadline = options.registrationDeadline && typeof options.registrationDeadline === "object"
+    ? options.registrationDeadline
+    : null;
 
   return {
     id: boundedText(item.id, 64),
@@ -98,7 +124,12 @@ export const toNativeContestDetail = (item, options = {}) => {
     preliminar: isPreliminaryContest(item),
     sourceUrl: getOfficialUrl(item.sourceUrl, item.url, options.defaultSourceUrl),
     registrationUrl: getOfficialUrl(item.inscricaoUrl),
-    salarySourceUrl: getOfficialUrl(item.remuneracao?.sourceUrl, item.salario?.sourceUrl),
+    salarySourceUrl: getOfficialUrl(options.salarySourceUrl, item.remuneracao?.sourceUrl, item.salario?.sourceUrl),
+    registrationStatus: boundedText(registrationDeadline?.state, 24),
+    registrationStartDate: boundedText(registrationDeadline?.startDate, 24),
+    registrationEndDate: boundedText(registrationDeadline?.endDate, 24),
+    registrationSourceUrl: getOfficialUrl(registrationDeadline?.sourceUrl),
+    timeline,
     documents
   };
 };
