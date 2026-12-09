@@ -102,7 +102,7 @@ skip = re.compile(
     r"excluir|remover|apagar|deletar|sair|logout|"
     r"comprar|pagar|assinar|inscrever|enviar|publicar|"
     r"baixar|download|instalar|atualizar|confirmar|"
-    r"abrir fonte|fonte oficial|compartilhar|share|consultar concursos|consultar favoritos|área de estudos|abrir área de estudos)"
+    r"abrir fonte|fonte oficial|compartilhar|share|consultar concursos|consultar favoritos|área de estudos|abrir área de estudos|estado da conexão|toque para tentar novamente|verificar atualizações|atualizações)"
 )
 seen = set()
 count = 0
