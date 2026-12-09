@@ -2625,7 +2625,11 @@ export default function StudyArea({
                       {!answerFeedback?.correct && (
                         {!recoveryExplanation && (
                           <p className="radar-tutor-notice" role="status">
-                            A correção foi preservada, mas a explicação pedagógica não foi validada. A mini-aula e o diagnóstico foram ocultados para evitar orientação incorreta. Histórico: {confusionPattern?.wrong || 0} erro(s) em {confusionPattern?.attempts || 0} tentativa(s). Consulte a fonte oficial antes de retomar o conceito.
+                            A correção foi preservada, mas a explicação pedagógica não foi validada.
+                            A mini-aula e o diagnóstico foram ocultados para evitar
+                            orientação incorreta. Histórico: {confusionPattern?.wrong || 0} erro(s)
+                            em {confusionPattern?.attempts || 0} tentativa(s). Consulte a
+                            fonte oficial antes de retomar o conceito.
                           </p>
                         )}
                         <div
