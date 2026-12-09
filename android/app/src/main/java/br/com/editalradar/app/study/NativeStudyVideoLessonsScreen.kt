@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -492,6 +493,8 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val webView =
         remember(lesson.videoId, lesson.title) {
             val createdWebView = WebView(context)
+            // YouTube's HTML5 video surface must stay on the hardware-accelerated path.
+            createdWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             createdWebView.getSettings().setAllowContentAccess(false)
             createdWebView
         }
@@ -499,6 +502,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(Color.BLACK)
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         configureYouTubeWebViewSettings(webView)
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
