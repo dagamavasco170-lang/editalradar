@@ -40,9 +40,7 @@ test(
         "Build verification APK when signing is not configured",
       ),
     );
-    assert.ok(
-      androidWorkflow.includes("Build permanently signed APK and AAB"),
-    );
+    assert.ok(androidWorkflow.includes("Build permanently signed APK and AAB"));
     assert.ok(androidWorkflow.includes("release_ready:"));
     assert.ok(
       androidWorkflow.includes(
@@ -53,9 +51,7 @@ test(
       androidWorkflow.includes("needs.android-smoke.result == 'success'"),
     );
     assert.ok(androidWorkflow.includes("github.event_name == 'push'"));
-    assert.ok(
-      androidWorkflow.includes("uses: softprops/action-gh-release@v3"),
-    );
+    assert.ok(androidWorkflow.includes("uses: softprops/action-gh-release@v3"));
     assert.ok(
       androidWorkflow.includes(
         "tag_name: android-v${{ needs.android-build.outputs.version_name }}",
