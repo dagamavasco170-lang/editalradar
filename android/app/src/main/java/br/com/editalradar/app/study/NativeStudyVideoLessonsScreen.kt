@@ -13,6 +13,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -663,6 +666,7 @@ internal fun youtubeEmbedUrl(videoId: String): String? {
 internal fun youtubeEmbedHeaders(): Map<String, String> = mapOf("Referer" to YOUTUBE_ANDROID_APP_REFERRER)
 
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
+    configureYouTubeMediaIntegrity(webView)
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
     webView.settings.mediaPlaybackRequiresUserGesture = false
@@ -673,4 +677,40 @@ internal fun configureYouTubeWebViewSettings(webView: WebView) {
     webView.settings.setSupportMultipleWindows(false)
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+}
+
+/**
+ * YouTube uses WebView Media Integrity to verify the embedding Android app.
+ * Keep the API enabled with app identity sharing; this is also AndroidX's
+ * documented default, but setting it explicitly prevents an app-level opt-out
+ * from silently disabling the signal YouTube expects.
+ */
+internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEBVIEW_MEDIA_INTEGRITY_API_STATUS)) {
+        Log.w(
+            YOUTUBE_WEBVIEW_LOG_TAG,
+            "WebView Media Integrity API status feature is not supported by this WebView",
+        )
+        return false
+    }
+
+    return runCatching {
+        val config =
+            WebViewMediaIntegrityApiStatusConfig.Builder(
+                WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED,
+            ).build()
+        WebSettingsCompat.setWebViewMediaIntegrityApiStatus(webView.settings, config)
+        val effectiveConfig = WebSettingsCompat.getWebViewMediaIntegrityApiStatus(webView.settings)
+        val enabledWithIdentity =
+            effectiveConfig.defaultStatus ==
+                WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_ENABLED
+        Log.i(
+            YOUTUBE_WEBVIEW_LOG_TAG,
+            "WebView Media Integrity API configured: enabledWithAppIdentity=$enabledWithIdentity",
+        )
+        enabledWithIdentity
+    }.getOrElse { error ->
+        Log.w(YOUTUBE_WEBVIEW_LOG_TAG, "Unable to configure WebView Media Integrity API", error)
+        false
+    }
 }
