@@ -642,27 +642,27 @@ internal fun youtubeEmbedHtml(
             .replace("&", "&amp;")
             .replace("\"", "&quot;")
             .replace("<", "&lt;")
-    return """
-        <!doctype html>
-        <html>
-          <head>
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <style>
-              html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }
-              iframe { border: 0; width: 100%; height: 100%; }
-            </style>
-          </head>
-          <body>
-            <iframe
-              src="https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0"
-              title="$safeTitle"
-              referrerpolicy="strict-origin-when-cross-origin"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowfullscreen>
-            </iframe>
-          </body>
-        </html>
-    """.trimIndent()
+    return buildString {
+        appendLine("<!doctype html>")
+        appendLine("<html>")
+        appendLine("  <head>")
+        appendLine("""    <meta name="viewport" content="width=device-width, initial-scale=1.0">""")
+        appendLine("    <style>")
+        appendLine("      html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }")
+        appendLine("      iframe { border: 0; width: 100%; height: 100%; }")
+        appendLine("    </style>")
+        appendLine("  </head>")
+        appendLine("  <body>")
+        appendLine("    <iframe")
+        appendLine("      src=\"https://www.youtube-nocookie.com/embed/$videoId?enablejsapi=1&amp;origin=https%3A%2F%2Fdagamavasco170-lang.github.io&amp;playsinline=1&amp;rel=0\"")
+        appendLine("""      title="$safeTitle"""")
+        appendLine("""      referrerpolicy="strict-origin-when-cross-origin"""")
+        appendLine("""      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"""")
+        appendLine("      allowfullscreen>")
+        appendLine("    </iframe>")
+        appendLine("  </body>")
+        appendLine("</html>")
+    }
 }
 
 internal fun configureYouTubeWebViewSettings(webView: WebView) {
