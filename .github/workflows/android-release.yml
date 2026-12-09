@@ -618,6 +618,7 @@ jobs:
           EOF
 
       - name: Final freshness check immediately before publishing
+        id: freshness
         if: steps.tag_check.outputs.exists != 'true'
         uses: actions/github-script@v8
         env:
@@ -632,8 +633,11 @@ jobs:
               branch: "main"
             });
             const currentMainSha = branch.data.commit.sha;
+            const isLatest = currentMainSha === targetSha;
+            core.setOutput("is_latest", String(isLatest));
             core.info("Publicando a versão vinculada ao commit " + targetSha);
             core.info("HEAD atual da main: " + currentMainSha);
+            core.info("Esta versão será marcada como latest: " + isLatest);
 
       - name: Publish permanently signed GitHub Release
         if: steps.tag_check.outputs.exists != 'true'
@@ -647,6 +651,6 @@ jobs:
           files: release-assets/*
           overwrite_files: true
           fail_on_unmatched_files: true
-          make_latest: true
+          make_latest: ${{ steps.freshness.outputs.is_latest }}
           draft: false
           prerelease: false
