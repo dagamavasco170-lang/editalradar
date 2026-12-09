@@ -520,7 +520,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                             )
                             playerError =
                                 "O YouTube solicitou uma verificação de segurança. " +
-                                    "Abra esta aula diretamente no YouTube para continuar."
+                                "Abra esta aula diretamente no YouTube para continuar."
                         }
                     }
                 }
