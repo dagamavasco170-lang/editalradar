@@ -88,7 +88,7 @@ export const toNativeContestDetail = (item, options = {}) => {
       const date = event.date instanceof Date && Number.isFinite(event.date.getTime())
         ? [event.date.getFullYear(), String(event.date.getMonth() + 1).padStart(2, "0"), String(event.date.getDate()).padStart(2, "0")].join("-")
         : boundedText(event.date, 24);
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
       return {
         date,
         label: boundedText(event.label, 80) || "Data mencionada na ficha",
