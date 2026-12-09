@@ -4,21 +4,42 @@ import java.net.URI
 
 internal object YouTubeEmbedNavigationPolicy {
     private val embedPath = Regex("^/embed/[A-Za-z0-9_-]{11}$")
+    private val allowedSubframeDomains =
+        setOf(
+            "youtube.com",
+            "youtube-nocookie.com",
+            "googlevideo.com",
+            "ytimg.com",
+            "google.com",
+            "gstatic.com",
+        )
 
     /**
-     * Keep the WebView's top-level document on YouTube's standard app embed URL.
-     * Do not filter nested-frame redirects: the official YouTube player uses
-     * provider/CDN hosts that can change independently of the embed endpoint.
+     * Keep the top-level document on the exact YouTube embed endpoint and
+     * nested frames on the YouTube/Google hosts required by the official player.
      */
     fun shouldOverrideUrlLoading(
         isForMainFrame: Boolean,
         rawUrl: String,
-    ): Boolean = isForMainFrame && !allowsFrameNavigation(rawUrl)
+    ): Boolean =
+        if (isForMainFrame) {
+            !allowsFrameNavigation(rawUrl)
+        } else {
+            !allowsSubframeNavigation(rawUrl)
+        }
 
     fun allowsFrameNavigation(rawUrl: String): Boolean {
         val uri = parseSecureHttpsUri(rawUrl) ?: return false
         return uri.host.equals("www.youtube.com", ignoreCase = true) &&
             embedPath.matches(uri.rawPath ?: "")
+    }
+
+    fun allowsSubframeNavigation(rawUrl: String): Boolean {
+        val uri = parseSecureHttpsUri(rawUrl) ?: return false
+        val host = uri.host.lowercase()
+        return allowedSubframeDomains.any { domain ->
+            host == domain || host.endsWith(".$domain")
+        }
     }
 
     private fun parseSecureHttpsUri(rawUrl: String): URI? {
