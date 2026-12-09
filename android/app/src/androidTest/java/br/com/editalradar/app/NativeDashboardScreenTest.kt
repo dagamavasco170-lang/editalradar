@@ -20,21 +20,21 @@ class NativeDashboardScreenTest {
         var openedStudy = false
         val summary =
             NativeDashboardSummary(
-            catalogCount = 24,
-            favoriteCount = 3,
-            completedTasks = 2,
-            totalTasks = 4,
-            milestones =
-                listOf(
-                NativeDashboardMilestone(
-                    id = "44|deadline|2026-12-20",
-                    label = "Fim das inscrições",
-                    title = "Analista",
-                    organization = "Tribunal",
-                    date = "20/12/2026",
-                ),
-            ),
-        )
+                catalogCount = 24,
+                favoriteCount = 3,
+                completedTasks = 2,
+                totalTasks = 4,
+                milestones =
+                    listOf(
+                        NativeDashboardMilestone(
+                            id = "44|deadline|2026-12-20",
+                            label = "Fim das inscrições",
+                            title = "Analista",
+                            organization = "Tribunal",
+                            date = "20/12/2026",
+                        ),
+                    ),
+            )
 
         composeRule.setContent {
             NativeDashboardScreen(
