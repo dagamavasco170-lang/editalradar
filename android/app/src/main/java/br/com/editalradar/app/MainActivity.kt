@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         private const val MAX_OAUTH_CODE_CHARS = 4096
         private const val NOTIFICATION_CHANNEL_ID = "editalradar_updates"
         private const val MAX_NATIVE_MESSAGE_CHARS = 2_048
-        private const val MAX_CATALOG_MESSAGE_CHARS = 8_192
+        private const val MAX_CATALOG_MESSAGE_CHARS = 32_768
         private const val MAX_STUDY_RESPONSE_CHARS = 32_768
         private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
         private const val UPDATE_PREFERENCES = "editalradar_app_updates"
@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
     private val nativeCatalogRefreshKey = mutableStateOf(0)
     private var pendingNativeCatalogPageRequestId: String? = null
     private var pendingNativeCatalogDetailRequestId: String? = null
+    private var pendingNativeCatalogPageTimeout: Runnable? = null
+    private var pendingNativeCatalogDetailTimeout: Runnable? = null
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private val nativeSelectedRoute = mutableStateOf("inicio")
     private val nativeDarkThemeEnabled = mutableStateOf(false)
@@ -1115,6 +1117,8 @@ class MainActivity : ComponentActivity() {
                     nativeCatalogPage.value = NativeCatalogPayloadParser.parsePage(message)
                         .copy(isLoading = false, error = "")
                     pendingNativeCatalogPageRequestId = null
+                    pendingNativeCatalogPageTimeout?.let(studyBridgeHandler::removeCallbacks)
+                    pendingNativeCatalogPageTimeout = null
                 }
             }
             "catalog_detail" -> {
@@ -1123,6 +1127,8 @@ class MainActivity : ComponentActivity() {
                     nativeContestDetail.value = NativeCatalogPayloadParser.parseDetail(message)
                     nativeCatalogDetailLoading.value = false
                     pendingNativeCatalogDetailRequestId = null
+                    pendingNativeCatalogDetailTimeout?.let(studyBridgeHandler::removeCallbacks)
+                    pendingNativeCatalogDetailTimeout = null
                     if (nativeContestDetail.value == null) {
                         Toast.makeText(this, "Não foi possível abrir os detalhes deste concurso.", Toast.LENGTH_LONG).show()
                     }
@@ -1191,6 +1197,9 @@ class MainActivity : ComponentActivity() {
         nativeSelectedRoute.value = destination.route
         nativeContestDetail.value = null
         nativeCatalogDetailLoading.value = false
+        pendingNativeCatalogDetailRequestId = null
+        pendingNativeCatalogDetailTimeout?.let(studyBridgeHandler::removeCallbacks)
+        pendingNativeCatalogDetailTimeout = null
         val targetHash = org.json.JSONObject.quote("#${destination.route}")
         when (destination) {
             NativeAppDestination.HOME -> showNativeDashboard()
@@ -1207,15 +1216,31 @@ class MainActivity : ComponentActivity() {
 
     private fun requestNativeCatalogPage(filters: NativeCatalogFilters, page: Int, favoritesOnly: Boolean) {
         if (!isTrustedWebPageReady()) {
+            pendingNativeCatalogPageRequestId = null
+            pendingNativeCatalogPageTimeout?.let(studyBridgeHandler::removeCallbacks)
+            pendingNativeCatalogPageTimeout = null
             nativeCatalogPage.value = nativeCatalogPage.value.copy(
                 isLoading = false,
                 error = "Não foi possível conectar ao catálogo. Verifique sua conexão e tente novamente."
             )
             return
         }
+        pendingNativeCatalogPageTimeout?.let(studyBridgeHandler::removeCallbacks)
         val requestId = UUID.randomUUID().toString()
         pendingNativeCatalogPageRequestId = requestId
         nativeCatalogPage.value = nativeCatalogPage.value.copy(isLoading = true, error = "")
+        val timeout = Runnable {
+            if (pendingNativeCatalogPageRequestId == requestId) {
+                pendingNativeCatalogPageRequestId = null
+                pendingNativeCatalogPageTimeout = null
+                nativeCatalogPage.value = nativeCatalogPage.value.copy(
+                    isLoading = false,
+                    error = "O catálogo demorou para responder. Tente novamente."
+                )
+            }
+        }
+        pendingNativeCatalogPageTimeout = timeout
+        studyBridgeHandler.postDelayed(timeout, 15_000L)
         val requestFilters = JSONObject()
             .put("query", filters.query.take(120))
             .put("nivel", filters.nivel.take(80))
@@ -1241,10 +1266,22 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Detalhes indisponíveis no momento.", Toast.LENGTH_SHORT).show()
             return
         }
+        pendingNativeCatalogDetailTimeout?.let(studyBridgeHandler::removeCallbacks)
         val requestId = UUID.randomUUID().toString()
         pendingNativeCatalogDetailRequestId = requestId
         nativeContestDetail.value = null
         nativeCatalogDetailLoading.value = true
+        val timeout = Runnable {
+            if (pendingNativeCatalogDetailRequestId == requestId) {
+                pendingNativeCatalogDetailRequestId = null
+                pendingNativeCatalogDetailTimeout = null
+                nativeCatalogDetailLoading.value = false
+                Toast.makeText(this, "Os detalhes não responderam a tempo. Tente novamente.", Toast.LENGTH_LONG).show()
+                updateWebViewBackNavigation(webView.canGoBack())
+            }
+        }
+        pendingNativeCatalogDetailTimeout = timeout
+        studyBridgeHandler.postDelayed(timeout, 15_000L)
         val detail = JSONObject().put("requestId", requestId).put("id", id)
         postToTrustedWebPage(
             "window.dispatchEvent(new CustomEvent('editalradar:native-catalog-detail-request',{detail:$detail}));"
@@ -1256,6 +1293,8 @@ class MainActivity : ComponentActivity() {
         nativeContestDetail.value = null
         nativeCatalogDetailLoading.value = false
         pendingNativeCatalogDetailRequestId = null
+        pendingNativeCatalogDetailTimeout?.let(studyBridgeHandler::removeCallbacks)
+        pendingNativeCatalogDetailTimeout = null
         updateWebViewBackNavigation(webView.canGoBack())
     }
 
@@ -1921,7 +1960,7 @@ class MainActivity : ComponentActivity() {
                 } else if (
                     ::nativeCatalogComposeView.isInitialized &&
                     nativeCatalogComposeView.visibility == View.VISIBLE &&
-                    nativeContestDetail.value != null
+                    (nativeContestDetail.value != null || nativeCatalogDetailLoading.value)
                 ) {
                     closeNativeContestDetail()
                 } else if (::webView.isInitialized && webView.canGoBack()) {
@@ -1943,7 +1982,7 @@ class MainActivity : ComponentActivity() {
                 (::nativeStudyComposeView.isInitialized && nativeStudyComposeView.visibility == View.VISIBLE) ||
                 (::nativeCatalogComposeView.isInitialized &&
                     nativeCatalogComposeView.visibility == View.VISIBLE &&
-                    nativeContestDetail.value != null)
+                    (nativeContestDetail.value != null || nativeCatalogDetailLoading.value))
         }
     }
 
@@ -1954,6 +1993,10 @@ class MainActivity : ComponentActivity() {
         fcmTokenRequestInFlight = false
         pendingNativeCatalogPageRequestId = null
         pendingNativeCatalogDetailRequestId = null
+        pendingNativeCatalogPageTimeout?.let(studyBridgeHandler::removeCallbacks)
+        pendingNativeCatalogDetailTimeout?.let(studyBridgeHandler::removeCallbacks)
+        pendingNativeCatalogPageTimeout = null
+        pendingNativeCatalogDetailTimeout = null
         pendingStudyBridgeTimeouts.values.forEach(studyBridgeHandler::removeCallbacks)
         pendingStudyBridgeTimeouts.clear()
         pendingStudyBridgeCallbacks.values.forEach { callback ->
