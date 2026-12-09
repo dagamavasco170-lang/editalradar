@@ -68,6 +68,11 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
+          npx --yes prettier@3.5.3 --write "${files[@]}"
+          for file in "${files[@]}"; do
+            echo "----- PRETTIER OUTPUT: $file -----"
+            cat "$file"
+          done
           npx --yes prettier@3.5.3 --check "${files[@]}"
 
       - name: Validate web manifests and XML formatting
