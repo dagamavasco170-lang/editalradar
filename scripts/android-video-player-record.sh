@@ -77,22 +77,22 @@ for _ in {1..70}; do
   fi
   ACTIVE_ACTIVITY="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
   if [[ "$ACTIVE_ACTIVITY" == *"br.com.editalradar.app/"* && "$ACTIVE_ACTIVITY" != *"br.com.editalradar.app.test/"* ]]; then
-    echo "Aguardando o IFrame do YouTube ficar pronto antes de interagir..."
+    echo "Aguardando o carregamento do documento do IFrame antes de interagir..."
     PLAYER_READY=0
     for _ in {1..30}; do
-      if adb logcat -d -v brief | grep -Fq "YouTube player ready: video="; then
+      if adb logcat -d -v brief | grep -Fq "YouTube embed page finished: video="; then
         PLAYER_READY=1
         break
       fi
-      if adb logcat -d -v brief | grep -Fq "YouTube player error:"; then
+      if adb logcat -d -v brief | grep -Fq "Resource load failed:"; then
         break
       fi
       sleep 1
     done
     if [[ "$PLAYER_READY" -eq 1 ]]; then
-      echo "IFrame pronto; captura e toque serão executados sobre o botão de reprodução."
+      echo "Documento do IFrame carregado; captura e toque serão executados no player."
     else
-      echo "::warning::O IFrame não ficou pronto em 30 segundos; a captura será mantida para diagnóstico."
+      echo "::warning::O documento do IFrame não terminou em 30 segundos; a captura será mantida para diagnóstico."
     fi
     echo "Capturando screenshot durante a tela nativa de videoaulas: $ACTIVE_ACTIVITY"
     if adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 &&
@@ -115,14 +115,9 @@ for _ in {1..70}; do
         echo "::warning::Não foi possível determinar a resolução do emulador; toque não executado."
       fi
       sleep 10
-      if adb logcat -d -v brief | grep -Fq "YouTube player state: 1"; then
-        echo "CONFIRMADO: o IFrame entrou no estado PLAYING após o toque."
-        echo "result=PLAYING" >>"$INTERACTION_LOG"
-      else
-        echo "::warning::O IFrame não registrou estado PLAYING após o toque."
-        adb logcat -d -v brief | grep -E "YouTube player (state|error)|play button tapped|autoplay blocked" | tail -30 >>"$INTERACTION_LOG" || true
-        echo "result=NOT_PLAYING" >>"$INTERACTION_LOG"
-      fi
+      echo "Toque enviado ao player; a reprodução será avaliada pela captura visual, pois o iframe direto não expõe eventos cross-origin."
+      adb logcat -d -v brief | grep -E "YouTube embed page finished|Resource load failed|Resource HTTP error|JavaScript console" | tail -30 >>"$INTERACTION_LOG" || true
+      echo "result=IFRAME_LOADED_TAP_SENT" >>"$INTERACTION_LOG"
       if adb shell screencap -p /sdcard/editalradar-video-player-after-tap.png >/dev/null 2>&1 &&
         adb pull /sdcard/editalradar-video-player-after-tap.png "$AFTER_TAP_SCREEN_OUTPUT" >/dev/null 2>&1 &&
         [[ -s "$AFTER_TAP_SCREEN_OUTPUT" ]]; then
