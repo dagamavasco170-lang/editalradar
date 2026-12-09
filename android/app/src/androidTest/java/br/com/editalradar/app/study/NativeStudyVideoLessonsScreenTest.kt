@@ -154,7 +154,9 @@ class NativeStudyVideoLessonsScreenTest {
 
         assertTrue(html.contains("https://www.youtube-nocookie.com/embed/jotiPMGFOqo"))
         assertTrue(html.contains("enablejsapi=1"))
-        assertTrue(html.contains("origin=https%3A%2F%2Fdagamavasco170-lang.github.io"))
+        assertTrue(html.contains("origin=https%3A%2F%2Fbr.com.editalradar.app"))
+        assertTrue(YOUTUBE_ANDROID_APP_REFERRER == "https://br.com.editalradar.app/")
+        assertFalse(html.contains("dagamavasco170-lang.github.io"))
         assertTrue(html.contains("playsinline=1"))
         assertTrue(html.contains("rel=0"))
         assertTrue(
