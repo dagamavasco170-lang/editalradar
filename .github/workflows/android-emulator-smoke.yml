@@ -11,6 +11,7 @@ on:
       - "android/gradle.properties"
       - "scripts/android-emulator-smoke.sh"
       - "scripts/android-video-player-record.sh"
+      - "scripts/android-full-app-navigation-record.sh"
       - "vite.config.js"
       - "index.html"
       - "src/**"
@@ -118,6 +119,7 @@ jobs:
             (cd "$GITHUB_WORKSPACE/android" && gradle connectedDebugAndroidTest --no-daemon --max-workers=2)
             bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
             bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh"
+            bash "$GITHUB_WORKSPACE/scripts/android-full-app-navigation-record.sh"
       - name: Upload APK debug para instalação manual
         if: success()
         uses: actions/upload-artifact@v7
@@ -139,6 +141,18 @@ jobs:
             android-video-player-final-screen.png
             android-video-player-after-tap.png
             android-video-player-interaction.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload complete Android app navigation recording and frames
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-full-app-navigation-recording
+          path: |
+            android-full-app-navigation-recording.mp4
+            android-full-app-navigation.log
+            android-full-app-navigation-frames/
           if-no-files-found: warn
           retention-days: 30
 
