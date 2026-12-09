@@ -149,22 +149,17 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
-    fun generatedYouTubeEmbedMatchesWebsiteIframeConfiguration() {
-        val html = youtubeEmbedHtml("jotiPMGFOqo", "Aula de teste")
+    fun buildsDirectYouTubeEmbedRequestWithApplicationReferer() {
+        val embedUrl = youtubeEmbedUrl("jotiPMGFOqo")
 
-        assertTrue(html.contains("https://www.youtube-nocookie.com/embed/jotiPMGFOqo"))
-        assertTrue(html.contains("enablejsapi=1"))
-        assertTrue(html.contains("origin=https%3A%2F%2Fbr.com.editalradar.app"))
-        assertTrue(YOUTUBE_ANDROID_APP_REFERRER == "https://br.com.editalradar.app/")
-        assertFalse(html.contains("dagamavasco170-lang.github.io"))
-        assertTrue(html.contains("playsinline=1"))
-        assertTrue(html.contains("rel=0"))
         assertTrue(
-            html.contains("referrerpolicy=" + '"' + "strict-origin-when-cross-origin" + '"'),
+            embedUrl ==
+                "https://www.youtube-nocookie.com/embed/jotiPMGFOqo?playsinline=1&rel=0",
         )
-        assertTrue(html.contains("allowfullscreen"))
-        assertFalse(html.contains("https://www.youtube.com/iframe_api"))
-        assertFalse(html.contains("new YT.Player"))
-        assertTrue(youtubeEmbedHtml("invalid", "Aula inválida").isEmpty())
+        assertTrue(youtubeEmbedHeaders()["Referer"] == "https://br.com.editalradar.app/")
+        assertTrue(YOUTUBE_ANDROID_APP_REFERRER == "https://br.com.editalradar.app/")
+        assertFalse(embedUrl.orEmpty().contains("origin="))
+        assertFalse(embedUrl.orEmpty().contains("enablejsapi="))
+        assertTrue(youtubeEmbedUrl("invalid") == null)
     }
 }
