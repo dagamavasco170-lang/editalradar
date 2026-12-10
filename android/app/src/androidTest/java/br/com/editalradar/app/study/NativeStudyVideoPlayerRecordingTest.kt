@@ -1,6 +1,6 @@
 package br.com.editalradar.app.study
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,7 +31,7 @@ class NativeStudyVideoPlayerRecordingTest {
         // This action exists only after selectedLessonId changes and the player
         // section is composed. A passing test must prove that the lesson actually
         // opened, not merely that the catalog screen rendered.
-        composeRule.onNodeWithText("Marcar aula como concluída").assertExists()
+        composeRule.onNodeWithText("Marcar aula como concluída").assertIsDisplayed()
 
         // WebView rendering runs outside Compose's idling clock. The recording
         // script waits for the WebViewClient onPageFinished log before tapping.
