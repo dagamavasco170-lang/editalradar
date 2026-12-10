@@ -57,6 +57,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect native Android changes for video-player recording
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_recording=true
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            git fetch origin "$GITHUB_BASE_REF" --depth=1
+            changed_paths="$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD")"
+            if ! grep -Eq "^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|scripts/android-video-player-record.sh$)" <<<"$changed_paths"; then
+              run_recording=false
+            fi
+          fi
+          echo "RUN_VIDEO_PLAYER_RECORDING=$run_recording" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -116,7 +132,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             (cd "$GITHUB_WORKSPACE/android" && gradle connectedDebugAndroidTest --no-daemon --max-workers=2)
-            bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
+            if [[ "$RUN_VIDEO_PLAYER_RECORDING" == "true" ]]; then
+              bash "$GITHUB_WORKSPACE/scripts/android-video-player-record.sh"
+            else
+              echo "Alterações sem impacto no player nativo; gravação diagnóstica do YouTube ignorada."
+            fi
             bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh"
       - name: Upload APK debug para instalação manual
         if: success()
