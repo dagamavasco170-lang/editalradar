@@ -1470,7 +1470,7 @@ function orderTopicsFairly(
         topics: bucket,
         attempts: history?.attempts || 0,
         lastActivity: Number.isFinite(history?.lastAttemptAt)
-          ? history?.lastAttemptAt ?? Number.NEGATIVE_INFINITY
+          ? (history?.lastAttemptAt ?? Number.NEGATIVE_INFINITY)
           : topicLastRun,
         rotationRank:
           (index - offset + names.length) % Math.max(1, names.length),
