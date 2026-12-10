@@ -14,14 +14,14 @@ describe("seleção estável de questões de estudo", () => {
     ).toBe(pinnedQuestion);
   });
 
-  it("retorna à posição da próxima questão após remover a questão respondida", () => {
+  it("avança para a primeira questão restante após remover a questão respondida", () => {
     const filtered = questions.slice(1);
     const nextIndex = getNextStudyQuestionIndex({
       filtered,
       currentQuestionId: "q1",
       index: 0,
     });
-    expect(filtered[nextIndex]).toEqual(questions[2]);
+    expect(filtered[nextIndex]).toEqual(questions[1]);
   });
 
   it("avança normalmente quando a questão atual permanece na coleção", () => {
