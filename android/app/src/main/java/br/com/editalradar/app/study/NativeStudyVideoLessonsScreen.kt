@@ -500,8 +500,9 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     val webView =
         remember(lesson.videoId, lesson.title) {
             val createdWebView = WebView(context)
-            // YouTube's HTML5 video surface must stay on the hardware-accelerated path.
-            createdWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // Keep WebView's default hardware-accelerated composition. Forcing a
+            // separate hardware layer on the WebView can flatten/occlude the
+            // HTML5 video surface on some Android/Compose combinations.
             createdWebView.getSettings().setAllowContentAccess(false)
             createdWebView
         }
@@ -509,7 +510,6 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
 
     DisposableEffect(webView, lesson.videoId, lesson.title) {
         webView.setBackgroundColor(Color.BLACK)
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         configureYouTubeWebViewSettings(webView)
         webView.getSettings().setAllowContentAccess(false)
         webView.webViewClient =
