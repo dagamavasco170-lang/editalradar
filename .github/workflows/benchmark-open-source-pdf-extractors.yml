@@ -30,7 +30,7 @@ concurrency:
 jobs:
   benchmark:
     name: "Benchmark ${{ matrix.engine }}"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -138,7 +138,7 @@ jobs:
   answer-key-benchmark:
     name: "Gabarito oficial — ${{ matrix.engine }}"
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -243,7 +243,7 @@ jobs:
     name: "Comparação cruzada de gabaritos"
     if: github.event_name == 'pull_request'
     needs: [answer-key-benchmark]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout
