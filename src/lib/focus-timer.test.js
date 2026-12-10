@@ -14,7 +14,7 @@ describe("cronômetro de foco", () => {
     expect(getFocusTimerRemainingSeconds(11_500, 10_500)).toBe(1);
   });
 
-  it("considera o tempo decorrido mesmo após longos intervalos sem atualizações", () => {
+  it("considera o tempo decorrido durante suspensão", () => {
     const deadline = createFocusTimerDeadline(60, 5_000);
     expect(getFocusTimerRemainingSeconds(deadline, 35_000)).toBe(30);
     expect(getFocusTimerRemainingSeconds(deadline, 65_000)).toBe(0);

@@ -8,7 +8,10 @@ import {
 import { buildQuestionBankView } from "./lib/question-bank-view.js";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
 import { buildPerformanceReport } from "./lib/performance-report.js";
-import { createFocusTimerDeadline, getFocusTimerRemainingSeconds } from "./lib/focus-timer.js";
+import {
+  createFocusTimerDeadline,
+  getFocusTimerRemainingSeconds,
+} from "./lib/focus-timer.js";
 import {
   buildTutorSignals,
   buildAdaptiveQuestionPlan,
