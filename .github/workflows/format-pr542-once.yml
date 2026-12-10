@@ -1,0 +1,60 @@
+name: Format PR 542 once
+
+on:
+  push:
+    branches:
+      - chore/stability-security-ux
+    paths:
+      - .github/workflows/code-quality.yml
+      - .github/workflows/format-pr542-once.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pr542-format-once
+  cancel-in-progress: false
+
+jobs:
+  format:
+    if: github.ref == 'refs/heads/chore/stability-security-ux'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/stability-security-ux
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Apply Prettier 3.5.3 to the ten failing files
+        run: |
+          npx --yes prettier@3.5.3 --write \
+            .github/workflows/codeql.yml \
+            index.html \
+            scripts/radar-ai-review-homologation.mjs \
+            src/PanelErrorBoundary.jsx \
+            src/PanelErrorBoundary.test.jsx \
+            src/StudyArea.jsx \
+            supabase/functions/_shared/request-body.test.js \
+            supabase/functions/question-factory/index.ts \
+            supabase/functions/radar-ai-training/index.ts \
+            supabase/functions/search-video-lessons/index.ts
+      - name: Commit formatting
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Formatting already applied."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- \
+            .github/workflows/codeql.yml index.html \
+            scripts/radar-ai-review-homologation.mjs \
+            src/PanelErrorBoundary.jsx src/PanelErrorBoundary.test.jsx \
+            src/StudyArea.jsx supabase/functions/_shared/request-body.test.js \
+            supabase/functions/question-factory/index.ts \
+            supabase/functions/radar-ai-training/index.ts \
+            supabase/functions/search-video-lessons/index.ts
+          git commit -m "style: apply verified Prettier formatting"
+          git push origin HEAD:chore/stability-security-ux
