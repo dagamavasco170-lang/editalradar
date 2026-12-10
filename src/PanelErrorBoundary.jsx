@@ -17,7 +17,11 @@ export default class PanelErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    console.error("Erro no painel " + (this.props.label || "desconhecido") + ":", error, info?.componentStack);
+    console.error(
+      "Erro no painel " + (this.props.label || "desconhecido") + ":",
+      error,
+      info?.componentStack,
+    );
   }
 
   handleRetry() {
@@ -28,15 +32,32 @@ export default class PanelErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <section className="panel panel-error-boundary" role="alert">
-          <strong>Não foi possível carregar {this.props.label || "esta seção"}.</strong>
-          <p className="muted">O restante do EditalRadar continua disponível. Tente novamente ou recarregue a página.</p>
+          <strong>
+            Não foi possível carregar {this.props.label || "esta seção"}.
+          </strong>
+          <p className="muted">
+            O restante do EditalRadar continua disponível. Tente novamente ou
+            recarregue a página.
+          </p>
           <div className="panel-error-actions">
-            <button type="button" className="primary-btn" onClick={this.handleRetry}>Tentar novamente</button>
-            <button type="button" onClick={() => window.location.reload()}>Recarregar página</button>
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={this.handleRetry}
+            >
+              Tentar novamente
+            </button>
+            <button type="button" onClick={() => window.location.reload()}>
+              Recarregar página
+            </button>
           </div>
         </section>
       );
     }
-    return <React.Fragment key={this.state.attempt}>{this.props.children}</React.Fragment>;
+    return (
+      <React.Fragment key={this.state.attempt}>
+        {this.props.children}
+      </React.Fragment>
+    );
   }
 }
