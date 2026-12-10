@@ -10,7 +10,11 @@ describe("seleção estável de questões de estudo", () => {
   it("mantém a questão em correção mesmo quando ela sai da coleção filtrada", () => {
     const pinnedQuestion = questions[0];
     expect(
-      resolveStudyQuestion({ filtered: questions.slice(1), index: 0, pinnedQuestion }),
+      resolveStudyQuestion({
+        filtered: questions.slice(1),
+        index: 0,
+        pinnedQuestion,
+      }),
     ).toBe(pinnedQuestion);
   });
 
@@ -26,7 +30,11 @@ describe("seleção estável de questões de estudo", () => {
 
   it("avança normalmente quando a questão atual permanece na coleção", () => {
     expect(
-      getNextStudyQuestionIndex({ filtered: questions, currentQuestionId: "q2", index: 1 }),
+      getNextStudyQuestionIndex({
+        filtered: questions,
+        currentQuestionId: "q2",
+        index: 1,
+      }),
     ).toBe(2);
   });
 
