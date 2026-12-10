@@ -150,7 +150,7 @@ async function curateQuestion(service: any, user: any, body: Record<string,any>)
   const split = csvSafeText(body.datasetSplit || "train", 20);
   const rightsBasis = csvSafeText(body.trainingRightsBasis, 40);
   let proofUrl = httpsUrl(body.trainingRightsProofUrl);
-  let rightsNote = csvSafeText(body.trainingRightsNote, 1000);
+  const rightsNote = csvSafeText(body.trainingRightsNote, 1000);
   const target = csvSafeText(body.target, 5000);
 
   if (!CONTEXTS.has(examContext)) throw new Error("Contexto de concurso inválido.");
@@ -332,7 +332,7 @@ function assignExamGroupSplits(imports: any[]) {
   };
 }
 
-async function curateOfficialCorpus(service: any, user: any) {
+async function _curateOfficialCorpus(service: any, user: any) {
   const { data: grants, error: grantError } = await service
     .from("radar_ai_training_authorizations")
     .select("id,authorization_key,source_context")
