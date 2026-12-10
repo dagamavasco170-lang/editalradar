@@ -16,6 +16,9 @@ RECORDER_PID=""
 TEST_PID=""
 SCREEN_CAPTURED=0
 TEST_EXIT=0
+PLAYER_READY=0
+PLAYER_TAP_SENT=0
+APP_ACTIVITY_SEEN=0
 
 finish_recording() {
   local exit_code=$?
@@ -77,9 +80,9 @@ for _ in {1..70}; do
   fi
   ACTIVE_ACTIVITY="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
   if [[ "$ACTIVE_ACTIVITY" == *"br.com.editalradar.app/"* && "$ACTIVE_ACTIVITY" != *"br.com.editalradar.app.test/"* ]]; then
+    APP_ACTIVITY_SEEN=1
     echo "Aguardando o carregamento do player incorporado antes de interagir..."
-    PLAYER_READY=0
-    for _ in {1..30}; do
+    for _ in {1..60}; do
       if adb logcat -d -v brief | grep -Fq "YouTube embed page finished: video="; then
         PLAYER_READY=1
         break
@@ -92,7 +95,14 @@ for _ in {1..70}; do
     if [[ "$PLAYER_READY" -eq 1 ]]; then
       echo "Player incorporado carregado; captura e toque serão executados no player."
     else
-      echo "::warning::O player incorporado não terminou de carregar em 30 segundos; a captura será mantida para diagnóstico."
+      echo "::error::A aula selecionada não carregou o embed do YouTube em 60 segundos."
+      echo "player_ready=0 activity=$ACTIVE_ACTIVITY" >>"$INTERACTION_LOG"
+      adb shell uiautomator dump /sdcard/editalradar-video-player-final.xml >/dev/null 2>&1 || true
+      adb pull /sdcard/editalradar-video-player-final.xml "$GITHUB_WORKSPACE/android-video-player-final.xml" >/dev/null 2>&1 || true
+      adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 || true
+      adb pull /sdcard/editalradar-video-player-final.png "$SCREEN_OUTPUT" >/dev/null 2>&1 || true
+      SCREEN_CAPTURED=1
+      exit 1
     fi
     echo "Capturando screenshot durante a tela nativa de videoaulas: $ACTIVE_ACTIVITY"
     if adb shell screencap -p /sdcard/editalradar-video-player-final.png >/dev/null 2>&1 &&
@@ -104,26 +114,29 @@ for _ in {1..70}; do
       DEVICE_WIDTH="${DEVICE_SIZE%x*}"
       DEVICE_HEIGHT="${DEVICE_SIZE#*x}"
       if [[ "$DEVICE_WIDTH" =~ ^[0-9]+$ && "$DEVICE_HEIGHT" =~ ^[0-9]+$ ]]; then
-        # The explicit HTML play button is centered inside the 16:9 player surface.
-        # Wait for IFrame readiness before sending the gesture so it cannot race onReady.
+        # The video surface follows the lesson header and progress summary.
+        # On the Pixel 2 / 1080x1920 CI viewport its center is at ~31% of screen height.
+        # Tap the actual center of the YouTube play overlay, not the upper edge of the iframe.
         TAP_X=$((DEVICE_WIDTH / 2))
-        TAP_Y=$((DEVICE_HEIGHT * 23 / 100))
+        TAP_Y=$((DEVICE_HEIGHT * 31 / 100))
         echo "Enviando toque no botão Reproduzir vídeo em ($TAP_X,$TAP_Y; tela $DEVICE_SIZE)..."
         adb shell input tap "$TAP_X" "$TAP_Y" >/dev/null 2>&1 || true
+        PLAYER_TAP_SENT=1
         printf 'tap=%s,%s screen=%s ready=%s\n' "$TAP_X" "$TAP_Y" "$DEVICE_SIZE" "$PLAYER_READY" >>"$INTERACTION_LOG"
       else
         echo "::warning::Não foi possível determinar a resolução do emulador; toque não executado."
       fi
       sleep 10
-      echo "Toque enviado ao player; a reprodução será avaliada pela captura visual do emulador."
-      adb logcat -d -v brief | grep -E "YouTube embed page finished|Resource load failed|Resource HTTP error|JavaScript console" | tail -30 >>"$INTERACTION_LOG" || true
-      echo "result=EMBED_PAGE_LOADED_TAP_SENT" >>"$INTERACTION_LOG"
+      echo "Toque de reprodução enviado ao player carregado; salvando evidências visuais."
+      adb logcat -d -v brief | grep -E "YouTube embed page finished|Resource load failed|Resource HTTP error|JavaScript console|YouTube entered fullscreen|YouTube exited fullscreen" | tail -40 >>"$INTERACTION_LOG" || true
+      echo "result=EMBED_PAGE_LOADED_PLAY_TAP_SENT" >>"$INTERACTION_LOG"
       if adb shell screencap -p /sdcard/editalradar-video-player-after-tap.png >/dev/null 2>&1 &&
         adb pull /sdcard/editalradar-video-player-after-tap.png "$AFTER_TAP_SCREEN_OUTPUT" >/dev/null 2>&1 &&
         [[ -s "$AFTER_TAP_SCREEN_OUTPUT" ]]; then
         echo "Screenshot após toque no player capturado."
       else
-        echo "::warning::Não foi possível capturar a tela após o toque no player."
+        echo "::error::Não foi possível capturar a tela após o toque de reprodução."
+        exit 1
       fi
     fi
     break
@@ -135,9 +148,19 @@ wait "$TEST_PID"
 TEST_EXIT=$?
 set -e
 
+if [[ "$APP_ACTIVITY_SEEN" -ne 1 ]]; then
+  echo "::error::A Activity do EditalRadar não foi confirmada em primeiro plano durante o teste do player."
+  exit 1
+fi
+
+if [[ "$PLAYER_READY" -ne 1 || "$PLAYER_TAP_SENT" -ne 1 ]]; then
+  echo "::error::O teste não comprovou embed carregado e toque de reprodução enviado ao player."
+  exit 1
+fi
+
 if [[ "$TEST_EXIT" -ne 0 ]]; then
   echo "::error::O teste instrumentado de gravação do player falhou (exit $TEST_EXIT)."
   exit "$TEST_EXIT"
 fi
 
-echo "Captura diagnóstica concluída; o MP4 e o logcat serão anexados. Reprodução real exige imagem de vídeo em movimento."
+echo "Embed carregado e interação de reprodução capturada. A confirmação de vídeo em movimento e fullscreen depende da revisão dos frames e dos eventos do WebChromeClient."
