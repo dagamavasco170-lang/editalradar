@@ -2,15 +2,6 @@ name: Supabase migration and pgTAP checks
 
 on:
   pull_request:
-    paths:
-      - "supabase/migrations/**"
-      - "supabase/tests/**"
-      - "supabase/functions/question-factory/**"
-      - "scripts/radar-ai-review-homologation.mjs"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/supabase-database-tests.yml"
-      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 permissions:
