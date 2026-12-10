@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { PayloadTooLargeError, readBoundedJsonBody } from "../_shared/request-body.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,7 +8,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const MAX_REQUEST_BODY_CHARS = 256_000;
+const MAX_REQUEST_BODY_BYTES = 256_000;
 const json = (body: unknown, status = 200, headers: Record<string,string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -612,18 +613,13 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
 
-  const declaredLength = Number(req.headers.get("content-length") || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_CHARS) {
-    return json({ error: "Solicitação excede o limite permitido." }, 413);
-  }
   let body: unknown;
   try {
-    const raw = await req.text();
-    if (raw.length > MAX_REQUEST_BODY_CHARS) {
+    body = await readBoundedJsonBody(req, MAX_REQUEST_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
       return json({ error: "Solicitação excede o limite permitido." }, 413);
     }
-    body = JSON.parse(raw);
-  } catch {
     return json({ error: "JSON inválido." }, 400);
   }
   if (!isObject(body)) return json({ error: "Corpo inválido." }, 400);
