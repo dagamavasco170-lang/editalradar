@@ -61,4 +61,6 @@ jobs:
             supabase/functions/radar-ai-training/index.ts \
             supabase/functions/search-video-lessons/index.ts
           git commit -m "style: apply verified Prettier formatting"
+          git fetch origin chore/stability-security-ux
+          git rebase origin/chore/stability-security-ux
           git push origin HEAD:chore/stability-security-ux
