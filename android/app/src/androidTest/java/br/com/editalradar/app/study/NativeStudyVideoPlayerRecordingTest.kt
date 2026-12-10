@@ -50,7 +50,7 @@ class NativeStudyVideoPlayerRecordingTest {
             assertTrue(controller.show(fullscreenView, callback))
             assertEquals(decor, fullscreenView.parent)
             assertTrue(
-                window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0,
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0,
             )
             assertTrue(
                 window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0,
@@ -84,9 +84,12 @@ class NativeStudyVideoPlayerRecordingTest {
             val controller = YouTubeFullscreenController(activity)
             val hiddenCallbacks = AtomicInteger()
             val fullscreenView = FrameLayout(activity)
-            val callback = object : WebChromeClient.CustomViewCallback {
-                override fun onCustomViewHidden() { hiddenCallbacks.incrementAndGet() }
-            }
+            val callback =
+                object : WebChromeClient.CustomViewCallback {
+                    override fun onCustomViewHidden() {
+                        hiddenCallbacks.incrementAndGet()
+                    }
+                }
 
             assertTrue(controller.show(fullscreenView, callback))
             assertNotNull(fullscreenView.parent)
@@ -95,7 +98,10 @@ class NativeStudyVideoPlayerRecordingTest {
             assertEquals(null, fullscreenView.parent)
             assertEquals(1, hiddenCallbacks.get())
             assertEquals(originalVisibility, window.decorView.systemUiVisibility)
-            assertEquals(hadFullscreenFlag, window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0)
+            assertEquals(
+                hadFullscreenFlag,
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0,
+            )
             controller.dispose()
             assertEquals(1, hiddenCallbacks.get())
         }
