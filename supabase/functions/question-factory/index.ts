@@ -52,6 +52,8 @@ const MAX_DAILY_SCHEDULED_RUNS = 8;
 const MAX_DAILY_MANUAL_RUNS = 3;
 const MAX_QUESTIONS_PER_RUN = 3;
 const MAX_DAILY_SPACING_REPAIR_CALLS = 12;
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 // Catálogo autônomo: materiais privados com licença aberta ou permissão explícita de reutilização, sem fontes governamentais.
 const wikiUrl = (title: string) =>
@@ -1076,7 +1078,7 @@ async function callStructuredModel(
         },
       );
     } catch (error) {
-      lastError = String(error?.message || error).slice(0, 300);
+      lastError = errorMessage(error).slice(0, 300);
       if (attempt < maxAttempts) {
         console.warn(
           "Gemini falha de rede em " +
@@ -1468,7 +1470,7 @@ function orderTopicsFairly(
         topics: bucket,
         attempts: history?.attempts || 0,
         lastActivity: Number.isFinite(history?.lastAttemptAt)
-          ? history.lastAttemptAt
+          ? history?.lastAttemptAt ?? Number.NEGATIVE_INFINITY
           : topicLastRun,
         rotationRank:
           (index - offset + names.length) % Math.max(1, names.length),
@@ -1624,7 +1626,7 @@ async function runTopic(
   const excerpt =
     configuredExcerpt ||
     workflowExcerpt ||
-    (await fetchOfficialSourceExcerpt(topic.source_url));
+    (await _fetchPrivateStudySourceExcerpt(topic.source_url));
   if (excerpt.length < 200 || excerpt.length > 12000) {
     return {
       topicId: topic.id,
@@ -2016,7 +2018,7 @@ async function runTopic(
       issues: reviewFailures,
     };
   } catch (error) {
-    const message = String(error?.message || error).slice(0, 1800);
+    const message = errorMessage(error).slice(0, 1800);
     await adminDb
       .from("study_question_automation_runs")
       .update({
@@ -2151,7 +2153,7 @@ async function runSpacingRepair(
       },
     };
   } catch (error) {
-    const message = String(error?.message || error).slice(0, 1200);
+    const message = errorMessage(error).slice(0, 1200);
     await adminDb
       .from("study_question_spacing_repair_runs")
       .update({
@@ -2217,7 +2219,7 @@ Deno.serve(async (req: Request) => {
       mode === "repair_spacing" ? "scheduled" : mode,
     );
   } catch (error) {
-    return json({ error: String(error?.message || error) }, 401);
+    return json({ error: errorMessage(error) }, 401);
   }
 
   let autonomousCatalog: { seeded: boolean; topics: number } | null = null;
@@ -2225,7 +2227,7 @@ Deno.serve(async (req: Request) => {
     try {
       autonomousCatalog = await ensureAutonomousTopics();
     } catch (error) {
-      return json({ error: String(error?.message || error), ok: false }, 500);
+      return json({ error: errorMessage(error), ok: false }, 500);
     }
     // GitHub calls this lightweight phase first to seed the catalog without
     // consuming a Gemini request; it then downloads official source text.
@@ -2239,14 +2241,14 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  let dailyBudget = { allowed: true, count: 0, limit: MAX_DAILY_SCHEDULED_RUNS };
   if (mode !== "repair_spacing") {
     const budgetMode: "manual" | "scheduled" =
       mode === "scheduled" ? "scheduled" : "manual";
-    let dailyBudget: { allowed: boolean; count: number; limit: number };
     try {
       dailyBudget = await dailyRunBudgetAvailable(budgetMode);
     } catch (error) {
-      return json({ error: String(error?.message || error) }, 500);
+      return json({ error: errorMessage(error) }, 500);
     }
     if (!dailyBudget.allowed) {
       const description =
@@ -2275,7 +2277,7 @@ Deno.serve(async (req: Request) => {
       return json(result.body, result.status);
     } catch (error) {
       return json(
-        { ok: false, error: String(error?.message || error).slice(0, 1200) },
+        { ok: false, error: errorMessage(error).slice(0, 1200) },
         502,
       );
     }
@@ -2311,7 +2313,7 @@ Deno.serve(async (req: Request) => {
       );
       return json({ ok: true, results: [result] });
     } catch (error) {
-      return json({ error: String(error?.message || error) }, 502);
+      return json({ error: errorMessage(error) }, 502);
     }
   }
 
@@ -2389,7 +2391,7 @@ Deno.serve(async (req: Request) => {
       );
       processed += 1;
     } catch (error) {
-      const reason = String(error?.message || error).slice(0, 500);
+      const reason = errorMessage(error).slice(0, 500);
       results.push({ topicId: topic.id, status: "failed", reason });
       processed += 1;
       if (isTransientGeminiAvailabilityFailure(error)) {
