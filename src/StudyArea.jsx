@@ -1292,7 +1292,9 @@ export default function StudyArea({
                       setTimerRunning(false);
                       setTimerDeadline(null);
                     } else {
-                      setTimerDeadline(createFocusTimerDeadline(timerRemaining));
+                      setTimerDeadline(
+                        createFocusTimerDeadline(timerRemaining),
+                      );
                       setTimerRunning(true);
                     }
                   }}
