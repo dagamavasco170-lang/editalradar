@@ -65,7 +65,9 @@ test("Android só compila e publica quando há mudanças nativas relevantes", ()
       "needs.freshness.outputs.release_required == 'true'",
     ),
   );
-  assert.ok(androidWorkflow.includes('git diff --name-only "$latest_tag" "$GITHUB_SHA"'));
+  assert.ok(
+    androidWorkflow.includes('git diff --name-only "$latest_tag" "$GITHUB_SHA"'),
+  );
   assert.ok(androidWorkflow.includes("android/app/src/"));
   assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
   assert.ok(androidWorkflow.includes("id: freshness"));
