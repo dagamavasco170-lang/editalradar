@@ -30,7 +30,6 @@ jobs:
       - name: Apply Prettier 3.5.3 to the ten failing files
         run: |
           npx --yes prettier@3.5.3 --write \
-            .github/workflows/codeql.yml \
             index.html \
             scripts/radar-ai-review-homologation.mjs \
             src/PanelErrorBoundary.jsx \
@@ -40,6 +39,12 @@ jobs:
             supabase/functions/question-factory/index.ts \
             supabase/functions/radar-ai-training/index.ts \
             supabase/functions/search-video-lessons/index.ts
+      - name: Upload formatted CodeQL workflow for API update
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr542-formatted-codeql
+          path: .github/workflows/codeql.yml
+          retention-days: 1
       - name: Commit formatting
         run: |
           if [ -z "$(git status --porcelain)" ]; then
@@ -49,7 +54,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- \
-            .github/workflows/codeql.yml index.html \
+            index.html \
             scripts/radar-ai-review-homologation.mjs \
             src/PanelErrorBoundary.jsx src/PanelErrorBoundary.test.jsx \
             src/StudyArea.jsx supabase/functions/_shared/request-body.test.js \
