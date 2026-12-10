@@ -117,8 +117,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "surya-ocr==0.24.0"
 
-
-
       - name: Run same pages through selected extractors
         env:
           HF_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.HF_TOKEN || '' }}
