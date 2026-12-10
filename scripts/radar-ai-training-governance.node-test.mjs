@@ -16,7 +16,7 @@ test("direct bulk curation requests fail closed while official rights scope is u
     /case "curate_official_corpus":\s*\{([\s\S]*?)\n\s{6}\}/
   );
   assert.ok(route, "bulk curation route must remain explicit");
-  assert.match(route[1], /return json\([\s\S]*?},\s*409\)/);
+  assert.match(route[1], /return json\([\s\S]*?},\s*409,?\s*\)/);
   assert.match(route[1], /curadoria em lote do corpus oficial está suspensa/i);
   assert.doesNotMatch(route[1], /curateOfficialCorpus\s*\(/);
 });

@@ -23,6 +23,7 @@ jobs:
       contents: write
       pull-requests: write
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout da branch principal
         uses: actions/checkout@v7

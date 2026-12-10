@@ -4883,3 +4883,9 @@ html[data-theme="dark"] .video-lessons-filters select,html[data-theme="dark"] .v
 /* Android: the Compose bottom bar replaces the legacy web sidebar. */
 .app-shell[data-native-shell="true"] .sidebar{display:none!important}
 .app-shell[data-native-shell="true"] .main{width:100%;min-width:0}
+
+/* Falha isolada de um painel (PanelErrorBoundary) */
+.panel-error-boundary{display:grid;gap:8px;padding:18px;border:1px solid #e6c9c4;border-radius:12px;background:#fff7f6;color:#173447}
+.panel-error-boundary p{margin:0}
+.panel-error-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+:root[data-theme="dark"] .panel-error-boundary{background:#2a1f1f;border-color:#5a3a37;color:#e5edf8}

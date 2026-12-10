@@ -9,9 +9,14 @@ on:
       - ".github/workflows/client-diagnostics-summary.yml"
 permissions:
   issues: write
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   summary:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Buscar erros recentes e publicar somente métricas agregadas
         env:
