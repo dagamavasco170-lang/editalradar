@@ -1,8 +1,10 @@
 package br.com.editalradar.app.study
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import br.com.editalradar.app.MainActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -11,7 +13,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NativeStudyVideoPlayerRecordingTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun capturesSelectedVideoLessonPlayerForDiagnostics() {
@@ -22,13 +24,17 @@ class NativeStudyVideoPlayerRecordingTest {
             )
         }
 
-        // Confirma apenas a navegação Compose até a aula. A WebView do YouTube
-        // possui uma árvore de acessibilidade própria e variável no emulador;
-        // a presença do fallback é validada pela captura visual separada.
+        // Use the real app Activity so the recording process can verify that the
+        // EditalRadar stays foreground while the selected lesson is displayed.
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
-        // A WebView de vídeo mantém trabalho de renderização fora do clock do
-        // Compose; waitForIdle() pode nunca estabilizar e encerra a instrumentação
-        // antes de o player carregar. O script externo aguarda onPageFinished.
+
+        // This action exists only after selectedLessonId changes and the player
+        // section is composed. A passing test must prove that the lesson actually
+        // opened, not merely that the catalog screen rendered.
+        composeRule.onNodeWithText("Marcar aula como concluída").assertExists()
+
+        // WebView rendering runs outside Compose's idling clock. The recording
+        // script waits for the WebViewClient onPageFinished log before tapping.
         Thread.sleep(45_000)
     }
 }
