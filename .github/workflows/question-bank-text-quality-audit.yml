@@ -26,7 +26,7 @@ concurrency:
 jobs:
   audit:
     name: Comparar banco com PDFs oficiais (somente leitura)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - name: Baixar repositório
