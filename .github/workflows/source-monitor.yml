@@ -37,7 +37,7 @@ concurrency:
 jobs:
   monitor:
     name: Verificar páginas de referência
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v7
