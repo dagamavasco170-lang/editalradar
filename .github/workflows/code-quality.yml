@@ -73,6 +73,32 @@ jobs:
             supabase/functions/radar-ai-training/index.ts \
             supabase/functions/search-video-lessons/index.ts
 
+      - name: Export exact Prettier patch
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 542
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --binary -- \
+            .github/workflows/codeql.yml \
+            index.html \
+            scripts/radar-ai-review-homologation.mjs \
+            src/PanelErrorBoundary.jsx \
+            src/PanelErrorBoundary.test.jsx \
+            src/StudyArea.jsx \
+            supabase/functions/_shared/request-body.test.js \
+            supabase/functions/question-factory/index.ts \
+            supabase/functions/radar-ai-training/index.ts \
+            supabase/functions/search-video-lessons/index.ts \
+            > "$RUNNER_TEMP/pr542-prettier.patch"
+
+      - name: Upload exact Prettier patch
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 542
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr542-prettier-patch
+          path: ${{ runner.temp }}/pr542-prettier.patch
+          retention-days: 2
+
       - name: Upload formatted PR 542 files
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 542
         uses: actions/upload-artifact@v4
