@@ -26,7 +26,9 @@ class NativeStudyVideoPlayerRecordingTest {
         // possui uma árvore de acessibilidade própria e variável no emulador;
         // a presença do fallback é validada pela captura visual separada.
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
-        composeRule.waitForIdle()
+        // A WebView de vídeo mantém trabalho de renderização fora do clock do
+        // Compose; waitForIdle() pode nunca estabilizar e encerra a instrumentação
+        // antes de o player carregar. O script externo aguarda onPageFinished.
         Thread.sleep(45_000)
     }
 }
