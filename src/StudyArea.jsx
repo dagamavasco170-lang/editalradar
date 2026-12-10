@@ -8,6 +8,7 @@ import {
 import { buildQuestionBankView } from "./lib/question-bank-view.js";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
 import { buildPerformanceReport } from "./lib/performance-report.js";
+import { createFocusTimerDeadline, getFocusTimerRemainingSeconds } from "./lib/focus-timer.js";
 import {
   buildTutorSignals,
   buildAdaptiveQuestionPlan,
@@ -243,6 +244,7 @@ export default function StudyArea({
   const [timerMinutes, setTimerMinutes] = useState(25);
   const [timerRemaining, setTimerRemaining] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [timerDeadline, setTimerDeadline] = useState(null);
   const [focusSessions, setFocusSessions] = useState(() =>
     loadFocusSessions(activeUserId),
   );
@@ -270,21 +272,24 @@ export default function StudyArea({
     setAnswerFeedback(null);
     setAdaptiveFeedback(null);
     setTimerRunning(false);
+    setTimerDeadline(null);
     setTimerRemaining(timerMinutes * 60);
     setFocusSessions(loadFocusSessions(activeUserId));
     setTimerNotice("");
   }, [activeUserId]);
   useEffect(() => {
-    if (!timerRunning) return undefined;
-    const interval = window.setInterval(
-      () => setTimerRemaining((value) => Math.max(0, value - 1)),
-      1000,
-    );
+    if (!timerRunning || timerDeadline === null) return undefined;
+    const updateRemaining = () => {
+      setTimerRemaining(getFocusTimerRemainingSeconds(timerDeadline));
+    };
+    updateRemaining();
+    const interval = window.setInterval(updateRemaining, 1000);
     return () => window.clearInterval(interval);
-  }, [timerRunning]);
+  }, [timerRunning, timerDeadline]);
   useEffect(() => {
     if (!timerRunning || timerRemaining !== 0) return;
     setTimerRunning(false);
+    setTimerDeadline(null);
     const nextCount = focusSessions + 1;
     setFocusSessions(nextCount);
     try {
@@ -989,10 +994,12 @@ export default function StudyArea({
     setTimerMinutes(minutes);
     setTimerRemaining(minutes * 60);
     setTimerRunning(false);
+    setTimerDeadline(null);
     setTimerNotice("");
   };
   const resetTimer = () => {
     setTimerRunning(false);
+    setTimerDeadline(null);
     setTimerRemaining(timerMinutes * 60);
     setTimerNotice("");
   };
@@ -1275,7 +1282,16 @@ export default function StudyArea({
                   className="primary-btn"
                   onClick={() => {
                     setTimerNotice("");
-                    setTimerRunning((value) => !value);
+                    if (timerRunning) {
+                      setTimerRemaining(
+                        getFocusTimerRemainingSeconds(timerDeadline),
+                      );
+                      setTimerRunning(false);
+                      setTimerDeadline(null);
+                    } else {
+                      setTimerDeadline(createFocusTimerDeadline(timerRemaining));
+                      setTimerRunning(true);
+                    }
                   }}
                 >
                   {timerRunning ? "Pausar sessão" : "Iniciar foco"}
