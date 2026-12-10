@@ -22,7 +22,7 @@ concurrency:
 jobs:
   dry-run:
     if: inputs.mode == 'dry-run'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -47,7 +47,7 @@ jobs:
     if: inputs.mode == 'apply'
     # Configure this GitHub Environment with required reviewers before enabling real writes.
     environment: official-exam-image-backfill-production
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
