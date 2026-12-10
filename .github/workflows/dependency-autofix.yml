@@ -22,7 +22,7 @@ concurrency:
 jobs:
   patch:
     name: Aplicar patches npm e validar
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
