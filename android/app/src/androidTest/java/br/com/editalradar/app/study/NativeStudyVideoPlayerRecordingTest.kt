@@ -1,5 +1,6 @@
 package br.com.editalradar.app.study
 
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -17,20 +18,24 @@ class NativeStudyVideoPlayerRecordingTest {
 
     @Test
     fun capturesSelectedVideoLessonPlayerForDiagnostics() {
-        composeRule.setContent {
-            NativeStudyVideoLessonsScreen(
-                userId = "video-lessons-recording-test-user",
-                onBack = {},
+        // MainActivity installs its own native/Compose content during onCreate.
+        // Replace the content root explicitly instead of calling the test rule's
+        // setContent(), which fails when the Activity has already set content.
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContentView(
+                ComposeView(composeRule.activity).apply {
+                    setContent {
+                        NativeStudyVideoLessonsScreen(
+                            userId = "video-lessons-recording-test-user",
+                            onBack = {},
+                        )
+                    }
+                },
             )
         }
+        composeRule.waitForIdle()
 
-        // Use the real app Activity so the recording process can verify that the
-        // EditalRadar stays foreground while the selected lesson is displayed.
         composeRule.onNodeWithText("Classes de palavras para concursos").performClick()
-
-        // This action exists only after selectedLessonId changes and the player
-        // section is composed. A passing test must prove that the lesson actually
-        // opened, not merely that the catalog screen rendered.
         composeRule.onNodeWithText("Marcar aula como concluída").assertIsDisplayed()
 
         // WebView rendering runs outside Compose's idling clock. The recording
