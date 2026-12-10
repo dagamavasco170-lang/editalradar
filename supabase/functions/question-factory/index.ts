@@ -2241,7 +2241,11 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  let dailyBudget = { allowed: true, count: 0, limit: MAX_DAILY_SCHEDULED_RUNS };
+  let dailyBudget = {
+    allowed: true,
+    count: 0,
+    limit: MAX_DAILY_SCHEDULED_RUNS,
+  };
   if (mode !== "repair_spacing") {
     const budgetMode: "manual" | "scheduled" =
       mode === "scheduled" ? "scheduled" : "manual";
