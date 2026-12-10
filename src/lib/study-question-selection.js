@@ -1,6 +1,8 @@
-export function resolveStudyQuestion(
-  { filtered = [], index = 0, pinnedQuestion = null } = {},
-) {
+export function resolveStudyQuestion({
+  filtered = [],
+  index = 0,
+  pinnedQuestion = null,
+} = {}) {
   if (pinnedQuestion) return pinnedQuestion;
   if (!filtered.length) return null;
   const safeIndex = Number.isInteger(index) ? index : 0;
@@ -9,9 +11,11 @@ export function resolveStudyQuestion(
   ];
 }
 
-export function getNextStudyQuestionIndex(
-  { filtered = [], currentQuestionId, index = 0 } = {},
-) {
+export function getNextStudyQuestionIndex({
+  filtered = [],
+  currentQuestionId,
+  index = 0,
+} = {}) {
   const currentIndex = filtered.findIndex(
     (question) => String(question.id) === String(currentQuestionId),
   );
