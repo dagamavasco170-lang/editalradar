@@ -993,6 +993,7 @@ export default function StudyArea({
   };
   const resetQuestionSelection = () => {
     setIndex(0);
+    setPinnedQuestion(null);
     setAnswer("");
     setChecked(false);
     setAnswerFeedback(null);
