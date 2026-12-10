@@ -14,3 +14,9 @@ updates:
       day: monday
     versioning-strategy: increase-if-necessary
     open-pull-requests-limit: 5
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5

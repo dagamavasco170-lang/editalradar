@@ -64,6 +64,7 @@ async function callFunction(identity, name, body) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
   });
   const payload = await response.json().catch(() => ({}));
   return { status: response.status, payload };

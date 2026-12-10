@@ -7,6 +7,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+const MAX_REQUEST_BODY_CHARS = 256_000;
 const json = (body: unknown, status = 200, headers: Record<string,string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -611,9 +612,17 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
 
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_CHARS) {
+    return json({ error: "Solicitação excede o limite permitido." }, 413);
+  }
   let body: unknown;
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > MAX_REQUEST_BODY_CHARS) {
+      return json({ error: "Solicitação excede o limite permitido." }, 413);
+    }
+    body = JSON.parse(raw);
   } catch {
     return json({ error: "JSON inválido." }, 400);
   }

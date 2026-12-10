@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const MAX_REQUEST_BODY_CHARS = 4_000;
 const allowedOrigins = new Set([
   "https://dagamavasco170-lang.github.io",
   "http://localhost:5173",
@@ -71,9 +72,17 @@ Deno.serve(async (req: Request) => {
     return json({ error: "unauthorized" }, 401, origin);
   }
 
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_CHARS) {
+    return json({ error: "payload_too_large" }, 413, origin);
+  }
   let body: { query?: unknown; subject?: unknown; board?: unknown };
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > MAX_REQUEST_BODY_CHARS) {
+      return json({ error: "payload_too_large" }, 413, origin);
+    }
+    body = JSON.parse(raw);
   } catch {
     return json({ error: "invalid_json" }, 400, origin);
   }
