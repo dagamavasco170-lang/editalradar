@@ -89,9 +89,11 @@ jobs:
             release_required=true
           fi
 
-          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
-          echo "release_required=$release_required" >> "$GITHUB_OUTPUT"
-          echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "eligible=$eligible"
+            echo "release_required=$release_required"
+            echo "target_sha=$target_sha"
+          } >> "$GITHUB_OUTPUT"
           echo "Event SHA: $GITHUB_SHA"
           echo "Current main SHA: $main_sha"
           echo "Build target SHA: $target_sha"
