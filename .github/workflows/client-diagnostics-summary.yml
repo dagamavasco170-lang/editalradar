@@ -12,6 +12,7 @@ permissions:
 jobs:
   summary:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Buscar erros recentes e publicar somente métricas agregadas
         env:
