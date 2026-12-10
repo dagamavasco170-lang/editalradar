@@ -43,7 +43,7 @@ concurrency:
 jobs:
   benchmark:
     name: "Gabarito oficial — ${{ inputs.engine || 'docling' }}"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       SURYA_INFERENCE_URL: ${{ vars.SURYA_INFERENCE_URL }}
