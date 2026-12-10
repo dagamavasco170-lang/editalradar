@@ -14,6 +14,20 @@ mkdir -p "$CAPTURE_DIR"
 : >"$MANIFEST"
 RECORDER_PID=""
 
+wait_for_adb_device() {
+  local attempt state
+  for attempt in $(seq 1 8); do
+    state="$(adb get-state 2>/dev/null || true)"
+    if [[ "$state" == "device" ]]; then return 0; fi
+    adb start-server >/dev/null 2>&1 || true
+    timeout 10 adb wait-for-device >/dev/null 2>&1 || true
+    sleep 2
+  done
+  echo "::warning::ADB não estabilizou após 8 tentativas."
+  adb devices -l || true
+  return 1
+}
+
 finish_recording() {
   local exit_code=$?
   if [[ -n "${LOGCAT_PID:-}" ]]; then
@@ -21,14 +35,26 @@ finish_recording() {
     wait "$LOGCAT_PID" 2>/dev/null || true
   fi
   if [[ -n "$RECORDER_PID" ]]; then
-    adb shell "pid=\$(pidof screenrecord 2>/dev/null || true); if [[ -n \"\$pid\" ]]; then kill -2 \$pid; fi" >/dev/null 2>&1 || true
+    # O screenrecord precisa receber SIGINT no dispositivo para finalizar o
+    # contêiner MP4; aguarda-se o encerramento antes de transferir o arquivo.
+    if wait_for_adb_device; then
+      adb shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [ -n "$pid" ]; then kill -2 "$pid"; fi' >/dev/null 2>&1 || true
+    fi
     wait "$RECORDER_PID" || true
   fi
+  wait_for_adb_device || true
   adb shell dumpsys activity activities >"$CAPTURE_DIR/final-activity-state.txt" 2>&1 || true
   adb shell pidof "$APP_ID" >"$CAPTURE_DIR/final-app-pid.txt" 2>&1 || true
-  adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 || true
+  local pull_attempt
+  for pull_attempt in $(seq 1 5); do
+    if wait_for_adb_device && adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 && [[ -s "$OUTPUT_VIDEO" ]]; then
+      break
+    fi
+    echo "Tentativa $pull_attempt/5 de recuperar a gravação MP4 falhou; reconectando ADB..."
+    sleep 2
+  done
   if [[ ! -s "$OUTPUT_VIDEO" ]]; then
-    echo "::error::A gravação integral do aplicativo não foi gerada."
+    echo "::error::A gravação integral do aplicativo não foi recuperada após 5 tentativas."
     return 1
   fi
   if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -69,17 +95,51 @@ trap finish_recording EXIT
 
 capture_state() {
   local label="$1"
-  local safe_name index remote_png remote_xml
+  local safe_name index remote_xml xml_tmp png_tmp attempt
   safe_name=$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g; s/--*/-/g')
   index=$(printf '%03d' "$(find "$CAPTURE_DIR" -maxdepth 1 -name '*.png' | wc -l)")
-  remote_png="/sdcard/editalradar-state.png"
   remote_xml="/sdcard/editalradar-state.xml"
-  # Aguarda a árvore de acessibilidade estabilizar antes de capturar a imagem.
-  adb shell uiautomator dump "$remote_xml" >/dev/null 2>&1
-  adb shell cat "$remote_xml" >"$CAPTURE_DIR/$index-$safe_name.xml"
+  xml_tmp="$CAPTURE_DIR/$index-$safe_name.xml.tmp"
+  png_tmp="$CAPTURE_DIR/$index-$safe_name.png.tmp"
+
+  # ADB pode alternar brevemente para offline durante capturas pesadas no
+  # Android 15. Repete dump e leitura antes de abortar toda a navegação.
+  for attempt in $(seq 1 5); do
+    if wait_for_adb_device &&
+      adb shell rm -f "$remote_xml" >/dev/null 2>&1 &&
+      adb shell uiautomator dump "$remote_xml" >/dev/null 2>&1 &&
+      adb shell cat "$remote_xml" >"$xml_tmp" 2>/dev/null &&
+      grep -q '<hierarchy' "$xml_tmp"; then
+      mv "$xml_tmp" "$CAPTURE_DIR/$index-$safe_name.xml"
+      break
+    fi
+    echo "Captura XML $label: tentativa $attempt/5 falhou." | tee -a "$TRANSITION_LOG"
+    sleep 2
+  done
+  if [[ ! -s "$CAPTURE_DIR/$index-$safe_name.xml" ]]; then
+    echo "::error::Não foi possível obter a árvore XML do estado $label."
+    return 1
+  fi
+
   sleep 1
-  adb shell screencap -p "$remote_png" >/dev/null
-  adb pull "$remote_png" "$CAPTURE_DIR/$index-$safe_name.png" >/dev/null
+  # Usa exec-out para transmitir PNG diretamente ao runner, evitando uma
+  # segunda operação pull no mesmo arquivo remoto após cada UIAutomator dump.
+  for attempt in $(seq 1 5); do
+    if wait_for_adb_device &&
+      adb exec-out screencap -p >"$png_tmp" 2>/dev/null &&
+      [[ -s "$png_tmp" ]] &&
+      file "$png_tmp" | grep -q 'PNG image data'; then
+      mv "$png_tmp" "$CAPTURE_DIR/$index-$safe_name.png"
+      break
+    fi
+    rm -f "$png_tmp"
+    echo "Captura PNG $label: tentativa $attempt/5 falhou." | tee -a "$TRANSITION_LOG"
+    sleep 2
+  done
+  if [[ ! -s "$CAPTURE_DIR/$index-$safe_name.png" ]]; then
+    echo "::error::Não foi possível salvar o screenshot do estado $label."
+    return 1
+  fi
   echo "[$(date -u +%FT%TZ)] captured=$label" | tee -a "$TRANSITION_LOG"
 }
 
