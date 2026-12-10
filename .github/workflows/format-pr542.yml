@@ -1,0 +1,51 @@
+name: Temporary Prettier formatting for PR 542
+
+on:
+  push:
+    branches:
+      - chore/stability-security-ux
+    paths:
+      - .github/workflows/format-pr542.yml
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/stability-security-ux
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Format only files reported by the PR check
+        run: |
+          npx --yes prettier@3.5.3 --write \
+            .github/workflows/codeql.yml \
+            index.html \
+            scripts/radar-ai-review-homologation.mjs \
+            src/PanelErrorBoundary.jsx \
+            src/PanelErrorBoundary.test.jsx \
+            src/StudyArea.jsx \
+            supabase/functions/_shared/request-body.test.js \
+            supabase/functions/question-factory/index.ts \
+            supabase/functions/radar-ai-training/index.ts \
+            supabase/functions/search-video-lessons/index.ts
+      - name: Upload formatted files for a single reviewed commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr542-prettier-formatted-files
+          path: |
+            .github/workflows/codeql.yml
+            index.html
+            scripts/radar-ai-review-homologation.mjs
+            src/PanelErrorBoundary.jsx
+            src/PanelErrorBoundary.test.jsx
+            src/StudyArea.jsx
+            supabase/functions/_shared/request-body.test.js
+            supabase/functions/question-factory/index.ts
+            supabase/functions/radar-ai-training/index.ts
+            supabase/functions/search-video-lessons/index.ts
+          retention-days: 2
