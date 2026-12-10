@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("mantém a questão original após responder na coleção de não respondidas", async ({ page }) => {
+test("mantém questão estável em Não respondidas", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: /Área de estudos/ }).click();
   await page
