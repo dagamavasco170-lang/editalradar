@@ -31,7 +31,7 @@ test("Android gera uma versão única e crescente em cada push na main", () => {
   assert.ok(androidWorkflow.includes("versionName"));
   assert.ok(androidWorkflow.includes("versionCode"));
 });
-test("Android gera APK/AAB em cada push e publica release com assinatura pronta", () => {
+test("Android só compila e publica quando há mudanças nativas relevantes", () => {
   assert.ok(androidWorkflow.includes("Upload build artifacts"));
   assert.ok(
     androidWorkflow.includes(
@@ -56,10 +56,17 @@ test("Android gera APK/AAB em cada push e publica release com assinatura pronta"
     ),
   );
   assert.ok(
-    !androidWorkflow.includes(
-      "needs.android-build.outputs.release_required == 'true'",
+    androidWorkflow.includes(
+      "release_required: ${{ steps.source.outputs.release_required }}",
     ),
   );
+  assert.ok(
+    androidWorkflow.includes(
+      "needs.freshness.outputs.release_required == 'true'",
+    ),
+  );
+  assert.ok(androidWorkflow.includes('git diff --name-only "$latest_tag" "$GITHUB_SHA"'));
+  assert.ok(androidWorkflow.includes("android/app/src/"));
   assert.ok(androidWorkflow.includes("github.event_name != 'pull_request'"));
   assert.ok(androidWorkflow.includes("id: freshness"));
   assert.ok(
