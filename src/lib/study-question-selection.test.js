@@ -38,6 +38,17 @@ describe("seleção estável de questões de estudo", () => {
     ).toBe(2);
   });
 
+  it("usa a nova questão filtrada depois que a seleção fixada é limpa", () => {
+    const nextFiltered = [questions[2]];
+    expect(
+      resolveStudyQuestion({
+        filtered: nextFiltered,
+        index: 0,
+        pinnedQuestion: null,
+      }),
+    ).toBe(questions[2]);
+  });
+
   it("retorna null quando não há questão selecionável", () => {
     expect(resolveStudyQuestion()).toBeNull();
   });
