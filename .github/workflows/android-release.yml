@@ -46,7 +46,6 @@ jobs:
     outputs:
       eligible: ${{ steps.source.outputs.eligible }}
       target_sha: ${{ steps.source.outputs.target_sha }}
-      release_required: ${{ steps.source.outputs.release_required }}
     steps:
       - name: Checkout repository history
         uses: actions/checkout@v7
@@ -61,44 +60,27 @@ jobs:
           git fetch origin main --no-tags
           main_sha="$(git rev-parse refs/remotes/origin/main)"
           eligible=false
-          release_required=false
           target_sha=""
 
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             target_sha="$GITHUB_SHA"
             eligible=true
-            release_required=true
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
             target_sha="$GITHUB_SHA"
             if git merge-base --is-ancestor "$GITHUB_SHA" "$main_sha"; then
               eligible=true
-              git fetch origin --tags --force
-              latest_tag="$(git tag --list 'android-v*' --sort=-v:refname | head -n 1)"
-              if [ -z "$latest_tag" ]; then
-                release_required=true
-              else
-                changed_files="$(git diff --name-only "$latest_tag" "$GITHUB_SHA")"
-                if printf '%s\n' "$changed_files" | grep -Eq '^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|android/gradle/|android/gradlew(\.bat)?$)'; then
-                  release_required=true
-                fi
-              fi
             fi
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_SHA" = "$main_sha" ]; then
             target_sha="$main_sha"
             eligible=true
-            release_required=true
           fi
 
-          {
-            echo "eligible=$eligible"
-            echo "release_required=$release_required"
-            echo "target_sha=$target_sha"
-          } >> "$GITHUB_OUTPUT"
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
           echo "Event SHA: $GITHUB_SHA"
           echo "Current main SHA: $main_sha"
           echo "Build target SHA: $target_sha"
           echo "Release source eligible: $eligible"
-          echo "Android release required: $release_required"
           if [ "$eligible" != "true" ]; then
             echo "::warning::Execução obsoleta ou fora da main; build e publicação Android serão ignorados."
           fi
@@ -109,7 +91,7 @@ jobs:
 
   android-build:
     needs: [code-quality, freshness]
-    if: needs.freshness.outputs.eligible == 'true' && needs.freshness.outputs.release_required == 'true'
+    if: needs.freshness.outputs.eligible == 'true'
     name: Build Android app
     permissions:
       contents: read
@@ -117,6 +99,7 @@ jobs:
       release_ready: ${{ steps.signing.outputs.ready }}
       version_name: ${{ steps.version.outputs.name }}
       version_code: ${{ steps.version.outputs.code }}
+      release_required: ${{ steps.changes.outputs.required }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -125,6 +108,29 @@ jobs:
         with:
           ref: ${{ needs.freshness.outputs.target_sha }}
           fetch-depth: 0
+
+      - name: Detect unreleased Android changes since last release tag
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=false
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            required=true
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            git fetch --tags --force
+            latest_tag="$(git tag --list 'android-v*' --sort=-v:refname | head -n 1)"
+            if [ -z "$latest_tag" ]; then
+              required=true
+            else
+              changed_files="$(git diff --name-only "$latest_tag" HEAD)"
+              if printf '%s\n' "$changed_files" | grep -Eq '^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|android/gradle/|android/gradlew(\.bat)?$)'; then
+                required=true
+              fi
+            fi
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "Unreleased Android changes since last release: $required"
 
       - name: Test Android security and offline safeguards
         run: node --test scripts/platform-resilience.node-test.mjs
@@ -430,7 +436,7 @@ jobs:
     name: Install and upgrade on Android 10 emulator
     needs: [android-build, freshness]
     # Validate every main-push build in the emulator before publishing its release.
-    if: needs.freshness.outputs.eligible == 'true' && needs.freshness.outputs.release_required == 'true' && github.event_name != 'pull_request'
+    if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -495,7 +501,7 @@ jobs:
   publish-release:
     name: Publish signed Android release
     needs: [freshness, android-build, android-smoke]
-    if: needs.freshness.outputs.eligible == 'true' && needs.freshness.outputs.release_required == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
+    if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
