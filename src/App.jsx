@@ -2935,3 +2935,4 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
     </div>
   );
 }
+// Temporary CI trigger for PR 542 formatting capture.
