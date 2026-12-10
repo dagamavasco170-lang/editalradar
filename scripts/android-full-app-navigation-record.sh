@@ -38,6 +38,8 @@ finish_recording() {
     # O screenrecord precisa receber SIGINT no dispositivo para finalizar o
     # contêiner MP4; aguarda-se o encerramento antes de transferir o arquivo.
     if wait_for_adb_device; then
+      # The variables and commands must expand on the Android shell, not this runner.
+      # shellcheck disable=SC2016
       adb shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [ -n "$pid" ]; then kill -2 "$pid"; fi' >/dev/null 2>&1 || true
     fi
     wait "$RECORDER_PID" || true
