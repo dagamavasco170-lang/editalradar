@@ -93,7 +93,7 @@ test("automação de questões agendada exige credencial service_role", () => {
   assert.match(questionFactory, /study_question_automation_topics\?select=id&limit=0/);
   assert.match(questionFactory, /const maxAttempts = 2/);
   assert.match(questionFactory, /transientStatuses = new Set\(\[500, 502, 503, 504\]\)/);
-  assert.match(questionFactory, /Gemini HTTP .* repetindo uma única vez após espera curta/);
+  assert.match(questionFactory, /Gemini HTTP [\s\S]*?repetindo uma única vez após espera curta/);
   assert.match(questionFactory, /retry-after/);
   assert.match(questionFactory, /function isTransientGeminiAvailabilityFailure/);
   assert.match(questionFactory, /isTransientGeminiAvailabilityFailure\(error\)/);
