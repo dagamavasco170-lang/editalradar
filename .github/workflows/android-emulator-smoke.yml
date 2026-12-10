@@ -54,7 +54,7 @@ jobs:
   smoke:
     needs: code-quality
     name: Install and launch on Android 15 emulator
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Checkout
