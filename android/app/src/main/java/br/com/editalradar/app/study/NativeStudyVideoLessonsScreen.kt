@@ -637,6 +637,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     fullscreenController.hide()
                     Log.i(YOUTUBE_WEBVIEW_LOG_TAG, "YouTube exited fullscreen")
                 }
+
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                     Log.w(
                         YOUTUBE_WEBVIEW_LOG_TAG,
@@ -683,13 +684,18 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     }
 }
 
-internal class YouTubeFullscreenController(private val activity: Activity?) {
+internal class YouTubeFullscreenController(
+    private val activity: Activity?,
+) {
     private var fullscreenView: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var previousSystemUiVisibility: Int? = null
     private var previousWindowFullscreenFlag: Boolean? = null
 
-    fun show(view: View, callback: WebChromeClient.CustomViewCallback): Boolean {
+    fun show(
+        view: View,
+        callback: WebChromeClient.CustomViewCallback,
+    ): Boolean {
         val window = activity?.window
         val decor = window?.decorView as? ViewGroup
         if (decor == null || fullscreenView != null) {
@@ -701,11 +707,22 @@ internal class YouTubeFullscreenController(private val activity: Activity?) {
         previousWindowFullscreenFlag =
             window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
         view.setBackgroundColor(Color.BLACK)
-        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        decor.addView(
+            view,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
         decor.systemUiVisibility =
-            (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+            (
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         fullscreenView = view
         fullscreenCallback = callback
@@ -727,15 +744,21 @@ internal class YouTubeFullscreenController(private val activity: Activity?) {
 
     private fun restoreWindowState() {
         val window = activity?.window
-        previousSystemUiVisibility?.let { visibility -> window?.decorView?.systemUiVisibility = visibility }
+        previousSystemUiVisibility?.let { visibility ->
+            window?.decorView?.systemUiVisibility = visibility
+        }
         previousSystemUiVisibility = null
         previousWindowFullscreenFlag?.let { wasFullscreen ->
-            if (wasFullscreen) window?.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            else window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            if (wasFullscreen) {
+                window?.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            } else {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            }
         }
         previousWindowFullscreenFlag = null
     }
 }
+
 internal fun isYouTubeBotVerificationRequired(evaluatedResult: String?): Boolean = evaluatedResult == "true"
 
 internal fun youtubeEmbedUrl(videoId: String): String? {
