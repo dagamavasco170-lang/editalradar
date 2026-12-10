@@ -9,6 +9,10 @@ import { buildQuestionBankView } from "./lib/question-bank-view.js";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
 import { buildPerformanceReport } from "./lib/performance-report.js";
 import {
+  createFocusTimerDeadline,
+  getFocusTimerRemainingSeconds,
+} from "./lib/focus-timer.js";
+import {
   buildTutorSignals,
   buildAdaptiveQuestionPlan,
   buildAdaptiveTutorFeedback,
@@ -18,7 +22,6 @@ import { buildAdaptiveQuestionQueue } from "./lib/adaptive-question-queue.js";
 import {
   buildConfusionPatterns,
   buildPersonalizedRecoveryAdvice,
-  buildMisconceptionDiagnosis,
 } from "./lib/tutor-intelligence.js";
 import {
   buildGeneratedPractice,
@@ -35,7 +38,11 @@ import {
   buildRadarLearningInsights,
   selectQuestionWithLearningProfile,
 } from "./radar-ai/question-tutor-integration.js";
-import { buildTeacherRecoveryPlan } from "./radar-ai/teacher-recovery-plan.js";
+import {
+  buildMisconceptionDiagnosis,
+  buildTeacherRecoveryPlan,
+  resolveTeacherRecoveryExplanation,
+} from "./radar-ai/study-recovery-quality.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
 import { getStudyAnswerCheckErrorMessage } from "./lib/study-answer-check-error.js";
@@ -240,6 +247,7 @@ export default function StudyArea({
   const [timerMinutes, setTimerMinutes] = useState(25);
   const [timerRemaining, setTimerRemaining] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [timerDeadline, setTimerDeadline] = useState(null);
   const [focusSessions, setFocusSessions] = useState(() =>
     loadFocusSessions(activeUserId),
   );
@@ -267,21 +275,24 @@ export default function StudyArea({
     setAnswerFeedback(null);
     setAdaptiveFeedback(null);
     setTimerRunning(false);
+    setTimerDeadline(null);
     setTimerRemaining(timerMinutes * 60);
     setFocusSessions(loadFocusSessions(activeUserId));
     setTimerNotice("");
   }, [activeUserId]);
   useEffect(() => {
-    if (!timerRunning) return undefined;
-    const interval = window.setInterval(
-      () => setTimerRemaining((value) => Math.max(0, value - 1)),
-      1000,
-    );
+    if (!timerRunning || timerDeadline === null) return undefined;
+    const updateRemaining = () => {
+      setTimerRemaining(getFocusTimerRemainingSeconds(timerDeadline));
+    };
+    updateRemaining();
+    const interval = window.setInterval(updateRemaining, 1000);
     return () => window.clearInterval(interval);
-  }, [timerRunning]);
+  }, [timerRunning, timerDeadline]);
   useEffect(() => {
     if (!timerRunning || timerRemaining !== 0) return;
     setTimerRunning(false);
+    setTimerDeadline(null);
     const nextCount = focusSessions + 1;
     setFocusSessions(nextCount);
     try {
@@ -683,6 +694,10 @@ export default function StudyArea({
   const adaptiveCurrent = question
     ? adaptiveQuestionPlan.find((item) => item.id === question.id)
     : null;
+  const recoveryExplanation = resolveTeacherRecoveryExplanation({
+    question,
+    answerFeedback,
+  });
   const confusionPattern = useMemo(
     () =>
       question
@@ -699,30 +714,30 @@ export default function StudyArea({
     () =>
       buildPersonalizedRecoveryAdvice({
         pattern: confusionPattern || {},
-        explanation: answerFeedback?.explanation || "",
+        explanation: recoveryExplanation,
       }),
-    [confusionPattern, answerFeedback],
+    [confusionPattern, recoveryExplanation],
   );
   const misconceptionDiagnosis = useMemo(
     () =>
-      !answerFeedback?.correct && question
+      !answerFeedback?.correct && question && recoveryExplanation
         ? buildMisconceptionDiagnosis({
             question,
             selectedAnswer: answer,
-            explanation: answerFeedback?.explanation || "",
+            explanation: recoveryExplanation,
           })
         : null,
-    [question, answer, answerFeedback],
+    [question, answer, answerFeedback, recoveryExplanation],
   );
   const teacherRecoveryPlan = useMemo(
     () =>
-      checked && !answerFeedback?.correct && question
+      checked && !answerFeedback?.correct && question && recoveryExplanation
         ? buildTeacherRecoveryPlan({
             question,
             selectedAnswer:
               question.options?.find((option) => option[1] === answer)?.[0] ||
               answer,
-            explanation: answerFeedback?.explanation || "",
+            explanation: recoveryExplanation,
             diagnosis: misconceptionDiagnosis,
             confusionPattern,
           })
@@ -734,6 +749,7 @@ export default function StudyArea({
       answer,
       misconceptionDiagnosis,
       confusionPattern,
+      recoveryExplanation,
     ],
   );
   const recoveryScope = recoveryTopic || question;
@@ -981,10 +997,12 @@ export default function StudyArea({
     setTimerMinutes(minutes);
     setTimerRemaining(minutes * 60);
     setTimerRunning(false);
+    setTimerDeadline(null);
     setTimerNotice("");
   };
   const resetTimer = () => {
     setTimerRunning(false);
+    setTimerDeadline(null);
     setTimerRemaining(timerMinutes * 60);
     setTimerNotice("");
   };
@@ -1018,7 +1036,8 @@ export default function StudyArea({
     setAnswerFeedback(null);
     try {
       let correct = false,
-        explanation = "";
+        explanation = "",
+        explanationError = "";
       let generatedExplanation = false;
       if (question.databaseId) {
         if (!activeUserId)
@@ -1040,7 +1059,9 @@ export default function StudyArea({
           explanation = formatStudyQuestionExplanation(generated);
           generatedExplanation = true;
         } catch {
-          explanation =
+          // Keep service failures separate from educational source material.
+          // Recovery guidance must never treat an error message as an explanation.
+          explanationError =
             "O Professor IA não conseguiu gerar uma explicação segura agora. Tente novamente mais tarde; o resultado da correção permanece válido.";
         } finally {
           setGeneratingExplanation(false);
@@ -1080,6 +1101,7 @@ export default function StudyArea({
       setAnswerFeedback({
         correct,
         explanation,
+        explanationError,
         generatedExplanation,
       });
       setChecked(true);
@@ -1263,7 +1285,18 @@ export default function StudyArea({
                   className="primary-btn"
                   onClick={() => {
                     setTimerNotice("");
-                    setTimerRunning((value) => !value);
+                    if (timerRunning) {
+                      setTimerRemaining(
+                        getFocusTimerRemainingSeconds(timerDeadline),
+                      );
+                      setTimerRunning(false);
+                      setTimerDeadline(null);
+                    } else {
+                      setTimerDeadline(
+                        createFocusTimerDeadline(timerRemaining),
+                      );
+                      setTimerRunning(true);
+                    }
                   }}
                 >
                   {timerRunning ? "Pausar sessão" : "Iniciar foco"}
@@ -2527,7 +2560,8 @@ export default function StudyArea({
                       <p style={{ whiteSpace: "pre-line" }}>
                         {generatingExplanation
                           ? "O Professor IA está preparando a explicação desta questão…"
-                          : answerFeedback?.explanation ||
+                          : answerFeedback?.explanationError ||
+                            answerFeedback?.explanation ||
                             "Esta questão ainda não possui uma explicação detalhada cadastrada. Revise o conceito do assunto e consulte seu material de referência."}
                       </p>
                       <div className="question-review-tip">
@@ -2615,7 +2649,7 @@ export default function StudyArea({
                             inventará justificativas.
                           </p>
                         ))}
-                      {!answerFeedback?.correct && (
+                      {!answerFeedback?.correct && recoveryExplanation && (
                         <div className="adaptive-recovery-card">
                           <strong>
                             Mini-aula de recuperação ·{" "}
@@ -2629,7 +2663,7 @@ export default function StudyArea({
                             <p>
                               <b>Erro provável:</b>{" "}
                               {teacherRecoveryPlan?.errorType ||
-                                "lacuna de compreensão"}{" "}
+                                "causa não identificada"}{" "}
                               · <b>Histórico:</b> {teacherRecoveryPlan?.history}
                             </p>
                             {teacherRecoveryPlan?.steps.map((step, i) => (
@@ -2897,6 +2931,12 @@ export default function StudyArea({
                             Praticar outra questão do mesmo tema
                           </button>
                         </div>
+                      )}
+                      {!answerFeedback?.correct && !recoveryExplanation && (
+                        <p className="radar-tutor-notice" role="status">
+                          Explicação indisponível; a correção permanece válida.
+                          Consulte a fonte oficial antes de continuar.
+                        </p>
                       )}
                     </section>
                   </>
