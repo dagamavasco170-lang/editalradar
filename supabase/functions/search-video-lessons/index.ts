@@ -1,6 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PayloadTooLargeError, readBoundedJsonBody } from "../_shared/request-body.ts";
+import {
+  PayloadTooLargeError,
+  readBoundedJsonBody,
+} from "../_shared/request-body.ts";
 
 const MAX_REQUEST_BODY_BYTES = 4_000;
 const allowedOrigins = new Set([
@@ -75,10 +78,11 @@ Deno.serve(async (req: Request) => {
 
   let body: { query?: unknown; subject?: unknown; board?: unknown };
   try {
-    body = await readBoundedJsonBody(
-      req,
-      MAX_REQUEST_BODY_BYTES,
-    ) as { query?: unknown; subject?: unknown; board?: unknown };
+    body = (await readBoundedJsonBody(req, MAX_REQUEST_BODY_BYTES)) as {
+      query?: unknown;
+      subject?: unknown;
+      board?: unknown;
+    };
   } catch (error) {
     if (error instanceof PayloadTooLargeError) {
       return json({ error: "payload_too_large" }, 413, origin);

@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  PayloadTooLargeError,
-  readBoundedJsonBody,
-} from "./request-body.ts";
+import { PayloadTooLargeError, readBoundedJsonBody } from "./request-body.ts";
 
 describe("readBoundedJsonBody", () => {
   afterEach(() => {
@@ -26,9 +23,7 @@ describe("readBoundedJsonBody", () => {
     const body = new ReadableStream({
       start(controller) {
         controller.enqueue(
-          new TextEncoder().encode(
-            JSON.stringify({ data: "x".repeat(200) }),
-          ),
+          new TextEncoder().encode(JSON.stringify({ data: "x".repeat(200) })),
         );
       },
       cancel() {
@@ -57,9 +52,9 @@ describe("readBoundedJsonBody", () => {
       body: JSON.stringify("é"),
     });
 
-    await expect(readBoundedJsonBody(requestTooSmall, 3)).rejects.toBeInstanceOf(
-      PayloadTooLargeError,
-    );
+    await expect(
+      readBoundedJsonBody(requestTooSmall, 3),
+    ).rejects.toBeInstanceOf(PayloadTooLargeError);
     await expect(readBoundedJsonBody(requestExact, 4)).resolves.toBe("é");
   });
 
@@ -83,8 +78,6 @@ describe("readBoundedJsonBody", () => {
       body: "{",
     });
 
-    await expect(readBoundedJsonBody(request, 10)).rejects.toThrow(
-      SyntaxError,
-    );
+    await expect(readBoundedJsonBody(request, 10)).rejects.toThrow(SyntaxError);
   });
 });

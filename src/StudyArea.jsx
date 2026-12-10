@@ -1231,7 +1231,9 @@ export default function StudyArea({
                 </section>
               }
             >
-              <PanelErrorBoundary label="as videoaulas"><VideoLessonsPanel userId={activeUserId} /></PanelErrorBoundary>
+              <PanelErrorBoundary label="as videoaulas">
+                <VideoLessonsPanel userId={activeUserId} />
+              </PanelErrorBoundary>
             </React.Suspense>
           ))}
 
@@ -1477,7 +1479,9 @@ export default function StudyArea({
                 </section>
               }
             >
-              <PanelErrorBoundary label="as provas oficiais"><ExamSourcesPanel authClient={authClient} /></PanelErrorBoundary>
+              <PanelErrorBoundary label="as provas oficiais">
+                <ExamSourcesPanel authClient={authClient} />
+              </PanelErrorBoundary>
             </React.Suspense>
           </div>
         )}
