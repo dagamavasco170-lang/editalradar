@@ -35,19 +35,26 @@ class NativeStudyVideoPlayerRecordingTest {
             val originalVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             window.decorView.systemUiVisibility = originalVisibility
             val hadFullscreenFlag =
-                window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0
             val controller = YouTubeFullscreenController(activity)
             val hiddenCallbacks = AtomicInteger()
             val fullscreenView = FrameLayout(activity)
             val duplicateView = FrameLayout(activity)
-            val callback = object : WebChromeClient.CustomViewCallback {
-                override fun onCustomViewHidden() { hiddenCallbacks.incrementAndGet() }
-            }
+            val callback =
+                object : WebChromeClient.CustomViewCallback {
+                    override fun onCustomViewHidden() {
+                        hiddenCallbacks.incrementAndGet()
+                    }
+                }
 
             assertTrue(controller.show(fullscreenView, callback))
             assertEquals(decor, fullscreenView.parent)
-            assertTrue(window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0)
-            assertTrue(window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0)
+            assertTrue(
+                window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0,
+            )
+            assertTrue(
+                window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0,
+            )
 
             assertFalse(controller.show(duplicateView, callback))
             assertEquals(1, hiddenCallbacks.get())
@@ -57,7 +64,10 @@ class NativeStudyVideoPlayerRecordingTest {
             assertEquals(null, fullscreenView.parent)
             assertEquals(2, hiddenCallbacks.get())
             assertEquals(originalVisibility, window.decorView.systemUiVisibility)
-            assertEquals(hadFullscreenFlag, window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0)
+            assertEquals(
+                hadFullscreenFlag,
+                window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0,
+            )
             controller.hide()
             assertEquals(2, hiddenCallbacks.get())
         }
@@ -90,6 +100,7 @@ class NativeStudyVideoPlayerRecordingTest {
             assertEquals(1, hiddenCallbacks.get())
         }
     }
+
     @Test
     fun capturesSelectedVideoLessonPlayerForDiagnostics() {
         // MainActivity installs its own native/Compose content during onCreate.
