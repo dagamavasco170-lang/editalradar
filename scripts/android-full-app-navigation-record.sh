@@ -16,14 +16,18 @@ RECORDER_PID=""
 
 wait_for_adb_device() {
   local attempt state
-  for attempt in $(seq 1 8); do
-    state="$(adb get-state 2>/dev/null || true)"
-    if [[ "$state" == "device" ]]; then return 0; fi
-    adb start-server >/dev/null 2>&1 || true
-    timeout 10 adb wait-for-device >/dev/null 2>&1 || true
-    sleep 2
+  # Each recovery attempt has a hard budget. A disconnected emulator must not
+  # hold a single screenshot for several minutes or consume the whole job.
+  for attempt in $(seq 1 2); do
+    state="$(timeout 3 adb get-state 2>/dev/null || true)"
+    if [[ "$state" == "device" ]]; then
+      return 0
+    fi
+    timeout 2 adb start-server >/dev/null 2>&1 || true
+    timeout 3 adb wait-for-device >/dev/null 2>&1 || true
+    sleep 1
   done
-  echo "::warning::ADB não estabilizou após 8 tentativas."
+  echo "::warning::ADB não estabilizou após 2 tentativas com orçamento máximo de 18 segundos."
   adb devices -l || true
   return 1
 }
@@ -48,11 +52,11 @@ finish_recording() {
   adb shell dumpsys activity activities >"$CAPTURE_DIR/final-activity-state.txt" 2>&1 || true
   adb shell pidof "$APP_ID" >"$CAPTURE_DIR/final-app-pid.txt" 2>&1 || true
   local pull_attempt
-  for pull_attempt in $(seq 1 5); do
+  for pull_attempt in $(seq 1 3); do
     if wait_for_adb_device && adb pull "$REMOTE_VIDEO" "$OUTPUT_VIDEO" >/dev/null 2>&1 && [[ -s "$OUTPUT_VIDEO" ]]; then
       break
     fi
-    echo "Tentativa $pull_attempt/5 de recuperar a gravação MP4 falhou; reconectando ADB..."
+    echo "Tentativa $pull_attempt/3 de recuperar a gravação MP4 falhou; reconectando ADB..."
     sleep 2
   done
   if [[ ! -s "$OUTPUT_VIDEO" ]]; then
@@ -106,16 +110,16 @@ capture_state() {
 
   # ADB pode alternar brevemente para offline durante capturas pesadas no
   # Android 15. Repete dump e leitura antes de abortar toda a navegação.
-  for attempt in $(seq 1 5); do
+  for attempt in $(seq 1 2); do
     if wait_for_adb_device &&
-      adb shell rm -f "$remote_xml" >/dev/null 2>&1 &&
-      adb shell uiautomator dump "$remote_xml" >/dev/null 2>&1 &&
-      adb shell cat "$remote_xml" >"$xml_tmp" 2>/dev/null &&
+      timeout 3 adb shell rm -f "$remote_xml" >/dev/null 2>&1 &&
+      timeout 10 adb shell uiautomator dump "$remote_xml" >/dev/null 2>&1 &&
+      timeout 4 adb shell cat "$remote_xml" >"$xml_tmp" 2>/dev/null &&
       grep -q '<hierarchy' "$xml_tmp"; then
       mv "$xml_tmp" "$CAPTURE_DIR/$index-$safe_name.xml"
       break
     fi
-    echo "Captura XML $label: tentativa $attempt/5 falhou." | tee -a "$TRANSITION_LOG"
+    echo "Captura XML $label: tentativa $attempt/2 falhou." | tee -a "$TRANSITION_LOG"
     sleep 2
   done
   if [[ ! -s "$CAPTURE_DIR/$index-$safe_name.xml" ]]; then
@@ -126,16 +130,16 @@ capture_state() {
   sleep 1
   # Usa exec-out para transmitir PNG diretamente ao runner, evitando uma
   # segunda operação pull no mesmo arquivo remoto após cada UIAutomator dump.
-  for attempt in $(seq 1 5); do
+  for attempt in $(seq 1 2); do
     if wait_for_adb_device &&
-      adb exec-out screencap -p >"$png_tmp" 2>/dev/null &&
+      timeout 10 adb exec-out screencap -p >"$png_tmp" 2>/dev/null &&
       [[ -s "$png_tmp" ]] &&
       file "$png_tmp" | grep -q 'PNG image data'; then
       mv "$png_tmp" "$CAPTURE_DIR/$index-$safe_name.png"
       break
     fi
     rm -f "$png_tmp"
-    echo "Captura PNG $label: tentativa $attempt/5 falhou." | tee -a "$TRANSITION_LOG"
+    echo "Captura PNG $label: tentativa $attempt/2 falhou." | tee -a "$TRANSITION_LOG"
     sleep 2
   done
   if [[ ! -s "$CAPTURE_DIR/$index-$safe_name.png" ]]; then
