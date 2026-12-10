@@ -40,6 +40,6 @@ class NativeStudyVideoPlayerRecordingTest {
 
         // WebView rendering runs outside Compose's idling clock. The recording
         // script waits for the WebViewClient onPageFinished log before tapping.
-        Thread.sleep(45_000)
+        Thread.sleep(70_000)
     }
 }
