@@ -10,7 +10,7 @@ permissions:
 jobs:
   quality:
     name: Formatting, lint and syntax checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Checkout full history for changed-file detection
