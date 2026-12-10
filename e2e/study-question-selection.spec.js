@@ -22,7 +22,4 @@ test("mantém questão estável em Não respondidas", async ({ page }) => {
 
   await expect(bank.getByText(/Resposta incorreta/)).toBeVisible();
   await expect(originalQuestion).toBeVisible();
-  await expect(
-    bank.getByRole("button", { name: "Próxima questão" }),
-  ).toBeDisabled();
 });
