@@ -620,21 +620,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     }
                 }
             }
-        var fullscreenView: View? = null
-        var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
-        var previousSystemUiVisibility: Int? = null
-
-        fun exitFullscreen() {
-            val activeView = fullscreenView ?: return
-            (activeView.parent as? ViewGroup)?.removeView(activeView)
-            fullscreenView = null
-            fullscreenCallback?.onCustomViewHidden()
-            fullscreenCallback = null
-            previousSystemUiVisibility?.let { visibility ->
-                activity?.window?.decorView?.systemUiVisibility = visibility
-            }
-            previousSystemUiVisibility = null
-        }
+        val fullscreenController = YouTubeFullscreenController(activity)
 
         webView.webChromeClient =
             object : WebChromeClient() {
@@ -642,43 +628,15 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
                     view: View,
                     callback: CustomViewCallback,
                 ) {
-                    val hostActivity = activity
-                    val decor = hostActivity?.window?.decorView as? ViewGroup
-                    if (decor == null || fullscreenView != null) {
-                        callback.onCustomViewHidden()
-                        return
+                    if (fullscreenController.show(view, callback)) {
+                        Log.i(YOUTUBE_WEBVIEW_LOG_TAG, "YouTube entered fullscreen")
                     }
-                    (view.parent as? ViewGroup)?.removeView(view)
-                    previousSystemUiVisibility = decor.systemUiVisibility
-                    view.setBackgroundColor(Color.BLACK)
-                    decor.addView(
-                        view,
-                        ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        ),
-                    )
-                    decor.systemUiVisibility =
-                        (
-                            View.SYSTEM_UI_FLAG_FULLSCREEN or
-                                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        )
-                    hostActivity.window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-                    fullscreenView = view
-                    fullscreenCallback = callback
-                    Log.i(YOUTUBE_WEBVIEW_LOG_TAG, "YouTube entered fullscreen")
                 }
 
                 override fun onHideCustomView() {
-                    exitFullscreen()
-                    activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    fullscreenController.hide()
                     Log.i(YOUTUBE_WEBVIEW_LOG_TAG, "YouTube exited fullscreen")
                 }
-
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                     Log.w(
                         YOUTUBE_WEBVIEW_LOG_TAG,
@@ -696,13 +654,7 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
         }
 
         onDispose {
-            val decor = activity?.window?.decorView as? ViewGroup
-            fullscreenView?.let { (it.parent as? ViewGroup)?.removeView(it) }
-            fullscreenCallback?.onCustomViewHidden()
-            previousSystemUiVisibility?.let { visibility ->
-                decor?.systemUiVisibility = visibility
-            }
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            fullscreenController.dispose()
             webView.webChromeClient = null
             webView.stopLoading()
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -731,6 +683,59 @@ private fun NativeYouTubePlayer(lesson: NativeStudyVideoLesson) {
     }
 }
 
+internal class YouTubeFullscreenController(private val activity: Activity?) {
+    private var fullscreenView: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var previousSystemUiVisibility: Int? = null
+    private var previousWindowFullscreenFlag: Boolean? = null
+
+    fun show(view: View, callback: WebChromeClient.CustomViewCallback): Boolean {
+        val window = activity?.window
+        val decor = window?.decorView as? ViewGroup
+        if (decor == null || fullscreenView != null) {
+            callback.onCustomViewHidden()
+            return false
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        previousSystemUiVisibility = decor.systemUiVisibility
+        previousWindowFullscreenFlag =
+            window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
+        view.setBackgroundColor(Color.BLACK)
+        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        decor.systemUiVisibility =
+            (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        fullscreenView = view
+        fullscreenCallback = callback
+        return true
+    }
+
+    fun hide() {
+        val activeView = fullscreenView ?: return
+        (activeView.parent as? ViewGroup)?.removeView(activeView)
+        fullscreenView = null
+        fullscreenCallback?.onCustomViewHidden()
+        fullscreenCallback = null
+        restoreWindowState()
+    }
+
+    fun dispose() {
+        if (fullscreenView != null) hide() else restoreWindowState()
+    }
+
+    private fun restoreWindowState() {
+        val window = activity?.window
+        previousSystemUiVisibility?.let { visibility -> window?.decorView?.systemUiVisibility = visibility }
+        previousSystemUiVisibility = null
+        previousWindowFullscreenFlag?.let { wasFullscreen ->
+            if (wasFullscreen) window?.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            else window?.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        previousWindowFullscreenFlag = null
+    }
+}
 internal fun isYouTubeBotVerificationRequired(evaluatedResult: String?): Boolean = evaluatedResult == "true"
 
 internal fun youtubeEmbedUrl(videoId: String): String? {
