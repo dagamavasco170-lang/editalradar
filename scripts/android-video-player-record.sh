@@ -82,7 +82,7 @@ for _ in {1..70}; do
   if [[ "$ACTIVE_ACTIVITY" == *"br.com.editalradar.app/"* && "$ACTIVE_ACTIVITY" != *"br.com.editalradar.app.test/"* ]]; then
     APP_ACTIVITY_SEEN=1
     echo "Aguardando o carregamento do player incorporado antes de interagir..."
-    for _ in {1..30}; do
+    for _ in {1..60}; do
       if adb logcat -d -v brief | grep -Fq "YouTube embed page finished: video="; then
         PLAYER_READY=1
         break
@@ -95,7 +95,7 @@ for _ in {1..70}; do
     if [[ "$PLAYER_READY" -eq 1 ]]; then
       echo "Player incorporado carregado; captura e toque serão executados no player."
     else
-      echo "::error::A aula selecionada não carregou o embed do YouTube em 30 segundos."
+      echo "::error::A aula selecionada não carregou o embed do YouTube em 60 segundos."
       echo "player_ready=0 activity=$ACTIVE_ACTIVITY" >>"$INTERACTION_LOG"
       adb shell uiautomator dump /sdcard/editalradar-video-player-final.xml >/dev/null 2>&1 || true
       adb pull /sdcard/editalradar-video-player-final.xml "$GITHUB_WORKSPACE/android-video-player-final.xml" >/dev/null 2>&1 || true
