@@ -104,10 +104,11 @@ for _ in {1..70}; do
       DEVICE_WIDTH="${DEVICE_SIZE%x*}"
       DEVICE_HEIGHT="${DEVICE_SIZE#*x}"
       if [[ "$DEVICE_WIDTH" =~ ^[0-9]+$ && "$DEVICE_HEIGHT" =~ ^[0-9]+$ ]]; then
-        # The explicit HTML play button is centered inside the 16:9 player surface.
-        # Wait for IFrame readiness before sending the gesture so it cannot race onReady.
+        # The video surface follows the lesson header and progress summary.
+        # On the Pixel 2 / 1080x1920 CI viewport its center is at ~31% of screen height.
+        # Tap the actual center of the YouTube play overlay, not the upper edge of the iframe.
         TAP_X=$((DEVICE_WIDTH / 2))
-        TAP_Y=$((DEVICE_HEIGHT * 23 / 100))
+        TAP_Y=$((DEVICE_HEIGHT * 31 / 100))
         echo "Enviando toque no botão Reproduzir vídeo em ($TAP_X,$TAP_Y; tela $DEVICE_SIZE)..."
         adb shell input tap "$TAP_X" "$TAP_Y" >/dev/null 2>&1 || true
         printf 'tap=%s,%s screen=%s ready=%s\n' "$TAP_X" "$TAP_Y" "$DEVICE_SIZE" "$PLAYER_READY" >>"$INTERACTION_LOG"
