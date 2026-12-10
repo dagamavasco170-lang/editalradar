@@ -65,7 +65,7 @@ concurrency:
 jobs:
   ingest:
     name: Descobrir, extrair e validar provas oficiais
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       # Cron e push nunca publicam por padrão. Publicação só é habilitada em dispatch manual com modo publish.
@@ -185,7 +185,7 @@ jobs:
     name: Finalizar registro se a ingestão foi interrompida
     if: ${{ always() && github.event_name != 'pull_request' }}
     needs: [ingest]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Baixar repositório
