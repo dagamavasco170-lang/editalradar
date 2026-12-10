@@ -752,7 +752,6 @@ internal class YouTubeFullscreenController(
     }
 }
 
-
 internal fun isYouTubeBotVerificationRequired(evaluatedResult: String?): Boolean = evaluatedResult == "true"
 
 internal fun youtubeEmbedUrl(videoId: String): String? {
@@ -812,10 +811,10 @@ internal fun configureYouTubeMediaIntegrity(webView: WebView): Boolean {
         false
     }
 }
+
 private tailrec fun Context.findActivity(): Activity? =
     when (this) {
         is Activity -> this
         is android.content.ContextWrapper -> baseContext.findActivity()
         else -> null
     }
-
