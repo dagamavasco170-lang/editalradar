@@ -6,6 +6,7 @@ import {
   questionProgressStorageKey,
 } from "./lib/question-bank.js";
 import { buildQuestionBankView } from "./lib/question-bank-view.js";
+import PanelErrorBoundary from "./PanelErrorBoundary.jsx";
 import { buildQuestionProgressMetrics } from "./lib/question-progress-metrics.js";
 import { buildPerformanceReport } from "./lib/performance-report.js";
 import {
@@ -1220,7 +1221,7 @@ export default function StudyArea({
                 </section>
               }
             >
-              <VideoLessonsPanel userId={activeUserId} />
+              <PanelErrorBoundary label="as videoaulas"><VideoLessonsPanel userId={activeUserId} /></PanelErrorBoundary>
             </React.Suspense>
           ))}
 
@@ -1431,14 +1432,16 @@ export default function StudyArea({
                 </section>
               }
             >
-              <SimulatorPanel
-                key={activeUserId || "visitor"}
-                userId={activeUserId}
-                authClient={authClient}
-                questionBank={simulatorQuestions}
-                history={questionProgress.simulations}
-                onComplete={completeSimulation}
-              />
+              <PanelErrorBoundary label="o simulado">
+                <SimulatorPanel
+                  key={activeUserId || "visitor"}
+                  userId={activeUserId}
+                  authClient={authClient}
+                  questionBank={simulatorQuestions}
+                  history={questionProgress.simulations}
+                  onComplete={completeSimulation}
+                />
+              </PanelErrorBoundary>
             </React.Suspense>
           </div>
         )}
@@ -1453,7 +1456,7 @@ export default function StudyArea({
                 </section>
               }
             >
-              <ExamSourcesPanel authClient={authClient} />
+              <PanelErrorBoundary label="as provas oficiais"><ExamSourcesPanel authClient={authClient} /></PanelErrorBoundary>
             </React.Suspense>
           </div>
         )}
@@ -2602,14 +2605,16 @@ export default function StudyArea({
                                 </section>
                               }
                             >
-                              <TutorPanel
-                                key={question.databaseId}
-                                authClient={authClient}
-                                userId={activeUserId}
-                                question={question}
-                                hasAttempt={Boolean(questionAttempt)}
-                                autoExplain
-                              />
+                              <PanelErrorBoundary label="o Professor IA">
+                                <TutorPanel
+                                  key={question.databaseId}
+                                  authClient={authClient}
+                                  userId={activeUserId}
+                                  question={question}
+                                  hasAttempt={Boolean(questionAttempt)}
+                                  autoExplain
+                                />
+                              </PanelErrorBoundary>
                             </React.Suspense>
                           ) : (
                             <p className="radar-tutor-notice" role="status">
@@ -2976,12 +2981,14 @@ export default function StudyArea({
               </section>
             }
           >
-            <TutorPanel
-              authClient={authClient}
-              userId={activeUserId}
-              question={question}
-              hasAttempt={Boolean(questionAttempt)}
-            />
+            <PanelErrorBoundary label="o Professor IA">
+              <TutorPanel
+                authClient={authClient}
+                userId={activeUserId}
+                question={question}
+                hasAttempt={Boolean(questionAttempt)}
+              />
+            </PanelErrorBoundary>
           </React.Suspense>
         )}
 

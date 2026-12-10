@@ -27,6 +27,7 @@ import {
 import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopic, discoveryKindLabel, discoveryPriorityLabel, discoveryTopicLabel, discoveryStatusLabel, filterDiscoveries, sortDiscoveriesByPriority, countDiscoveriesByStatus } from "./lib/discovery-filters.js";
 import { buildDiscoveryCursorFilter, loadCompleteDiscoveryQueue } from "./lib/discovery-queue.js";
 import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
+import PanelErrorBoundary from "./PanelErrorBoundary.jsx";
 const StudyArea = React.lazy(() => import("./StudyArea.jsx"));
 const StudyQuestionAdmin = React.lazy(() => import("./StudyQuestionAdmin.jsx"));
 const PushHealthPanel = React.lazy(() => import("./PushHealthPanel.jsx"));
@@ -2272,9 +2273,11 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
           </section>
         ) : page === "estudos" ? (
           <React.Suspense fallback={<section className="content study-page"><div className="eyebrow">SUA ROTINA, SEU RITMO</div><h1>Carregando área de estudos…</h1></section>}>
-            <StudyArea selected={selected} tasks={tasks} progress={progress} onToggleTask={toggleTask}
-              onBackDetails={() => setPage("detalhes")} onClearFocus={() => setSelected(null)}
-              userId={authUser?.id || null} authClient={authClient}/>
+            <PanelErrorBoundary label="a área de estudos">
+              <StudyArea selected={selected} tasks={tasks} progress={progress} onToggleTask={toggleTask}
+                onBackDetails={() => setPage("detalhes")} onClearFocus={() => setSelected(null)}
+                userId={authUser?.id || null} authClient={authClient}/>
+            </PanelErrorBoundary>
           </React.Suspense>
         ) : page === "admin" && isAdmin ? (
           <section className="content admin-page">
@@ -2282,7 +2285,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
             <h1>Administração</h1>
             <p className="subhead">Cadastre, revise e remova oportunidades. As alterações são exibidas para todos os usuários.</p>
             <React.Suspense fallback={<div className="panel admin-panel"><p className="muted">Carregando saúde das notificações…</p></div>}>
-              <PushHealthPanel authClient={authClient} />
+              <PanelErrorBoundary label="a saúde das notificações"><PushHealthPanel authClient={authClient} /></PanelErrorBoundary>
             </React.Suspense>
             <div className="panel admin-panel">
               <div className="admin-panel-heading">
@@ -2440,7 +2443,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               {adminMessage && <p className={`auth-message ${adminMessageType}`} role="status">{adminMessage}</p>}
             </div>
             <React.Suspense fallback={<div className="panel admin-panel"><p className="muted">Carregando gestão do banco de questões…</p></div>}>
-              <StudyQuestionAdmin authClient={authClient} userId={authUser?.id || null}/>
+              <PanelErrorBoundary label="a gestão de questões"><StudyQuestionAdmin authClient={authClient} userId={authUser?.id || null}/></PanelErrorBoundary>
             </React.Suspense>
             <p className="disclaimer">Confira sempre o edital e a página oficial do órgão ou banca antes de alterar a situação de uma oportunidade.</p>
           </section>
