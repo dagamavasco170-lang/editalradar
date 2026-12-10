@@ -46,6 +46,10 @@ import {
 } from "./radar-ai/study-recovery-quality.js";
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
+import {
+  getNextStudyQuestionIndex,
+  resolveStudyQuestion,
+} from "./lib/study-question-selection.js";
 import { getStudyAnswerCheckErrorMessage } from "./lib/study-answer-check-error.js";
 import { isAndroidApp, sendNativeMessage } from "./lib/android-bridge.js";
 import {
@@ -199,6 +203,7 @@ export default function StudyArea({
   const [licensedQuestionStatus, setLicensedQuestionStatus] =
     useState("loading");
   const [index, setIndex] = useState(0);
+  const [pinnedQuestion, setPinnedQuestion] = useState(null);
   const [answer, setAnswer] = useState("");
   const [checked, setChecked] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -271,6 +276,7 @@ export default function StudyArea({
     setQuestionSearch("");
     setOriginFilter("Todas");
     setIndex(0);
+    setPinnedQuestion(null);
     setAnswer("");
     setChecked(false);
     setAnswerFeedback(null);
@@ -631,7 +637,13 @@ export default function StudyArea({
   const questionBase = questionBankView.base;
   const collectionCounts = questionBankView.counts;
   const filtered = questionBankView.filtered;
-  const question = filtered.length ? filtered[index % filtered.length] : null;
+  const question = resolveStudyQuestion({ filtered, index, pinnedQuestion });
+  const nextQuestionIndex = getNextStudyQuestionIndex({
+    filtered,
+    currentQuestionId: question?.id,
+    index,
+  });
+  const hasNextQuestion = nextQuestionIndex < filtered.length;
   const questionQuality = question?.quality || null;
   useEffect(() => {
     setGeneratedReasoning({ concept: "", application: "", justification: "" });
@@ -982,6 +994,7 @@ export default function StudyArea({
   };
   const resetQuestionSelection = () => {
     setIndex(0);
+    setPinnedQuestion(null);
     setAnswer("");
     setChecked(false);
     setAnswerFeedback(null);
@@ -1033,6 +1046,7 @@ export default function StudyArea({
       });
       return;
     }
+    setPinnedQuestion(question);
     setChecking(true);
     setAnswerFeedback(null);
     try {
@@ -1116,8 +1130,9 @@ export default function StudyArea({
     }
   };
   const next = () => {
-    if (index >= filtered.length - 1) return;
-    setIndex((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
+    if (!hasNextQuestion) return;
+    setIndex(nextQuestionIndex);
+    setPinnedQuestion(null);
     setAnswer("");
     setChecked(false);
     setAnswerFeedback(null);
@@ -1136,6 +1151,7 @@ export default function StudyArea({
       } while (choiceIndex >= choices.length);
     }
     setIndex(choices[choiceIndex]);
+    setPinnedQuestion(null);
     setAnswer("");
     setChecked(false);
     setAnswerFeedback(null);
@@ -2512,12 +2528,10 @@ export default function StudyArea({
                   <button
                     className="detail-btn"
                     type="button"
-                    disabled={index >= filtered.length - 1}
+                    disabled={!hasNextQuestion}
                     onClick={next}
                   >
-                    {index >= filtered.length - 1
-                      ? "Última questão"
-                      : "Próxima questão"}
+                    {!hasNextQuestion ? "Última questão" : "Próxima questão"}
                   </button>
                   <button
                     className="detail-btn"
