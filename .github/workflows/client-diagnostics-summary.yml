@@ -11,7 +11,7 @@ permissions:
   issues: write
 jobs:
   summary:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Buscar erros recentes e publicar somente métricas agregadas
         env:
