@@ -2523,9 +2523,7 @@ export default function StudyArea({
                     disabled={!hasNextQuestion}
                     onClick={next}
                   >
-                    {!hasNextQuestion
-                      ? "Última questão"
-                      : "Próxima questão"}
+                    {!hasNextQuestion ? "Última questão" : "Próxima questão"}
                   </button>
                   <button
                     className="detail-btn"
