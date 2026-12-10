@@ -6,6 +6,7 @@ import { repairSpacingCandidates, validateSpacingRepairRequest } from "./spacing
 import { extractReadableSourceText } from "./source-utils.ts";
 import { buildRadarOperationReview } from "./operation-learning.js";
 import { isQuestionFactoryModeAllowed } from "./generation-policy.ts";
+import { PayloadTooLargeError, readBoundedJsonBody } from "../_shared/request-body.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,7 +14,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const MAX_REQUEST_BODY_CHARS = 64_000;
+const MAX_REQUEST_BODY_BYTES = 64_000;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -1059,18 +1060,13 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
   if (!supabaseUrl || !serviceKey) return json({ error: "Configuração do Supabase incompleta." }, 500);
 
-  const declaredLength = Number(req.headers.get("content-length") || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_CHARS) {
-    return json({ error: "Solicitação excede o limite permitido." }, 413);
-  }
   let body: any;
   try {
-    const raw = await req.text();
-    if (raw.length > MAX_REQUEST_BODY_CHARS) {
+    body = await readBoundedJsonBody(req, MAX_REQUEST_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
       return json({ error: "Solicitação excede o limite permitido." }, 413);
     }
-    body = JSON.parse(raw);
-  } catch {
     return json({ error: "JSON inválido." }, 400);
   }
 
