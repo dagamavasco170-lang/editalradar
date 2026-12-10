@@ -74,7 +74,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
-
       - name: Instalar leitores de PDF e OCR em português
         run: |
           sudo apt-get update
@@ -185,7 +184,7 @@ jobs:
               owner, repo, issue_number: existing.number, body
             });
             core.info("Issue #" + existing.number + " atualizada; fingerprint " + fingerprint + ".");
-            
+
       - name: Encerrar automaticamente alerta quando a triagem se recuperar
         if: always() && steps.monitor.outcome == 'success' && steps.monitor.outputs.source_status == 'NO_CHANGE' && steps.monitor.outputs.changed_count == '0' && steps.monitor.outputs.failed_count == '0' && steps.monitor.outputs.restricted_count == '0' && steps.monitor.outputs.web_search_failed_count == '0' && steps.publish_discoveries.outcome != 'failure' && steps.resolve.outcome == 'success' && steps.resolve.outputs.pending_count == '0' && steps.resolve.outputs.pending_total_count == '0' && steps.resolve.outputs.error_count == '0'
         uses: actions/github-script@v8
