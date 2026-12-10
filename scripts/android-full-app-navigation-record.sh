@@ -39,10 +39,11 @@ finish_recording() {
   # screenrecord pode produzir PTS duplicados; normaliza a linha temporal sem
   # descartar frames para garantir a extração integral, sem amostragem.
   ffmpeg -hide_banner -loglevel error -i "$OUTPUT_VIDEO" -map 0:v:0 \
-    -vf "setpts=N/(30*TB),format=yuvj420p" -fps_mode passthrough -q:v 4 -start_number 1 \
-    "$CAPTURE_DIR/video-frames/frame-%06d.jpg"
+    -vf "setpts=N/(30*TB)" -fps_mode passthrough -c:v png -pix_fmt rgb24 \
+    -compression_level 1 -start_number 1 \
+    "$CAPTURE_DIR/video-frames/frame-%06d.png"
   local frame_count decoded_frame_count
-  frame_count=$(find "$CAPTURE_DIR/video-frames" -maxdepth 1 -name 'frame-*.jpg' | wc -l)
+  frame_count=$(find "$CAPTURE_DIR/video-frames" -maxdepth 1 -name 'frame-*.png' | wc -l)
   decoded_frame_count=$(ffprobe -v error -select_streams v:0 -count_frames \
     -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 "$OUTPUT_VIDEO")
   if [[ "$frame_count" -ne "$decoded_frame_count" ]]; then
@@ -73,10 +74,12 @@ capture_state() {
   index=$(printf '%03d' "$(find "$CAPTURE_DIR" -maxdepth 1 -name '*.png' | wc -l)")
   remote_png="/sdcard/editalradar-state.png"
   remote_xml="/sdcard/editalradar-state.xml"
-  adb shell screencap -p "$remote_png" >/dev/null
-  adb pull "$remote_png" "$CAPTURE_DIR/$index-$safe_name.png" >/dev/null
+  # Aguarda a árvore de acessibilidade estabilizar antes de capturar a imagem.
   adb shell uiautomator dump "$remote_xml" >/dev/null 2>&1
   adb shell cat "$remote_xml" >"$CAPTURE_DIR/$index-$safe_name.xml"
+  sleep 1
+  adb shell screencap -p "$remote_png" >/dev/null
+  adb pull "$remote_png" "$CAPTURE_DIR/$index-$safe_name.png" >/dev/null
   echo "[$(date -u +%FT%TZ)] captured=$label" | tee -a "$TRANSITION_LOG"
 }
 
