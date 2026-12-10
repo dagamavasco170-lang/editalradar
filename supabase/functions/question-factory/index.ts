@@ -269,7 +269,7 @@ const reviewSchema = {
   }
 };
 
-function extractMessage(payload: any): string {
+function _extractMessage(payload: any): string {
   const message = payload?.choices?.[0]?.message;
   if (message?.refusal) throw new Error("O modelo recusou a solicitação de geração/revisão.");
   if (typeof message?.content !== "string") throw new Error("O modelo não retornou conteúdo estruturado.");
@@ -495,7 +495,7 @@ async function authenticate(req: Request, mode: string) {
   return { userId: data.user.id, scheduled: false };
 }
 
-async function fetchPrivateStudySourceExcerpt(sourceUrl: string): Promise<string> {
+async function _fetchPrivateStudySourceExcerpt(sourceUrl: string): Promise<string> {
   let currentUrl = sourceUrl;
   let response: Response | null = null;
   const redirectStatuses = new Set([301, 302, 303, 307, 308]);
