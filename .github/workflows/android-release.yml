@@ -40,7 +40,7 @@ concurrency:
 jobs:
   freshness:
     name: Verify Android release source is current
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -100,7 +100,7 @@ jobs:
       version_name: ${{ steps.version.outputs.name }}
       version_code: ${{ steps.version.outputs.code }}
       release_required: ${{ steps.changes.outputs.required }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Checkout current release source
@@ -437,7 +437,7 @@ jobs:
     needs: [android-build, freshness]
     # Validate every main-push build in the emulator before publishing its release.
     if: needs.freshness.outputs.eligible == 'true' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Checkout trusted main for release smoke
@@ -502,7 +502,7 @@ jobs:
     name: Publish signed Android release
     needs: [freshness, android-build, android-smoke]
     if: needs.freshness.outputs.eligible == 'true' && github.ref == 'refs/heads/main' && needs.android-build.outputs.release_ready == 'true' && needs.android-smoke.result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
