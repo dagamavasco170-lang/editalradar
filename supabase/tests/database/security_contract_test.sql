@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(90);
+select plan(120);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -1053,7 +1053,12 @@ select ok(
 reset role;
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{},"user_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'user_metadata role claim cannot grant admin visibility'
+);
 select throws_ok(
   $$select public.remediate_study_exam_question_import(
     999999,
@@ -1109,6 +1114,77 @@ select throws_ok(
   'authenticated non-admin cannot record an approval event'
 );
 
+reset role;
+
+-- Exercise the actual SQL boundary, not only catalog grants, for every
+-- operational table. These statements run under client roles and remain
+-- inside this transaction, which is rolled back at the end.
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select throws_ok($$select * from public.app_diagnostics limit 0$$, '42501', 'permission denied for table app_diagnostics', 'anon cannot read app_diagnostics directly');
+select throws_ok($$insert into public.app_diagnostics default values$$, '42501', 'permission denied for table app_diagnostics', 'anon cannot insert into app_diagnostics');
+select throws_ok($$delete from public.app_diagnostics where false$$, '42501', 'permission denied for table app_diagnostics', 'anon cannot delete from app_diagnostics');
+select throws_ok($$select * from public.push_devices limit 0$$, '42501', 'permission denied for table push_devices', 'anon cannot read push_devices directly');
+select throws_ok($$insert into public.push_devices default values$$, '42501', 'permission denied for table push_devices', 'anon cannot insert into push_devices');
+select throws_ok($$delete from public.push_devices where false$$, '42501', 'permission denied for table push_devices', 'anon cannot delete from push_devices');
+select throws_ok($$select * from public.push_delivery_failures limit 0$$, '42501', 'permission denied for table push_delivery_failures', 'anon cannot read push_delivery_failures directly');
+select throws_ok($$insert into public.push_delivery_failures default values$$, '42501', 'permission denied for table push_delivery_failures', 'anon cannot insert into push_delivery_failures');
+select throws_ok($$delete from public.push_delivery_failures where false$$, '42501', 'permission denied for table push_delivery_failures', 'anon cannot delete from push_delivery_failures');
+select throws_ok($$select * from private.push_worker_runs limit 0$$, '42501', 'permission denied for schema private', 'anon cannot read private.push_worker_runs directly');
+select throws_ok($$insert into private.push_worker_runs default values$$, '42501', 'permission denied for schema private', 'anon cannot insert into private.push_worker_runs');
+select throws_ok($$delete from private.push_worker_runs where false$$, '42501', 'permission denied for schema private', 'anon cannot delete from private.push_worker_runs');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"role":"authenticated"}';
+select throws_ok($$select * from public.app_diagnostics limit 0$$, '42501', 'permission denied for table app_diagnostics', 'authenticated cannot read app_diagnostics directly');
+select throws_ok($$insert into public.app_diagnostics default values$$, '42501', 'permission denied for table app_diagnostics', 'authenticated cannot insert into app_diagnostics');
+select throws_ok($$delete from public.app_diagnostics where false$$, '42501', 'permission denied for table app_diagnostics', 'authenticated cannot delete from app_diagnostics');
+select throws_ok($$select * from public.push_devices limit 0$$, '42501', 'permission denied for table push_devices', 'authenticated cannot read push_devices directly');
+select throws_ok($$insert into public.push_devices default values$$, '42501', 'permission denied for table push_devices', 'authenticated cannot insert into push_devices');
+select throws_ok($$delete from public.push_devices where false$$, '42501', 'permission denied for table push_devices', 'authenticated cannot delete from push_devices');
+select throws_ok($$select * from public.push_delivery_failures limit 0$$, '42501', 'permission denied for table push_delivery_failures', 'authenticated cannot read push_delivery_failures directly');
+select throws_ok($$insert into public.push_delivery_failures default values$$, '42501', 'permission denied for table push_delivery_failures', 'authenticated cannot insert into push_delivery_failures');
+select throws_ok($$delete from public.push_delivery_failures where false$$, '42501', 'permission denied for table push_delivery_failures', 'authenticated cannot delete from push_delivery_failures');
+select throws_ok($$select * from private.push_worker_runs limit 0$$, '42501', 'permission denied for table push_worker_runs', 'authenticated cannot read private.push_worker_runs directly');
+select throws_ok($$insert into private.push_worker_runs default values$$, '42501', 'permission denied for table push_worker_runs', 'authenticated cannot insert into private.push_worker_runs');
+select throws_ok($$delete from private.push_worker_runs where false$$, '42501', 'permission denied for table push_worker_runs', 'authenticated cannot delete from private.push_worker_runs');
+reset role;
+
+
+-- Session and malformed-claim boundaries: privileges must follow the current
+-- authenticated JWT, not a previous admin context or user-controlled metadata.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated","app_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  5::bigint,
+  'admin claim sees all security fixtures'
+);
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{},"user_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'switching the JWT to an ordinary user immediately removes admin visibility'
+);
+set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  5::bigint,
+  'switching to a second admin claim restores admin visibility from the current JWT'
+);
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{"role":"Admin"},"user_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'non-canonical app_metadata role casing and user_metadata cannot grant admin visibility'
+);
+set local request.jwt.claims = '{"role":"authenticated","app_metadata":{"role":"admin"}}';
+select throws_ok(
+  'select public.review_radar_ai_tutor_claim(''00000000-0000-0000-0000-000000000001''::uuid, 0, ''insufficient_evidence'', ''Sem sessão autenticada não deve revisar afirmações.'')',
+  '42501',
+  'Apenas administradores podem revisar afirmações do Professor IA.',
+  'admin app_metadata without an authenticated subject cannot call the tutor review RPC'
+);
 reset role;
 
 select * from finish();
