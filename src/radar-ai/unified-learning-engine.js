@@ -26,12 +26,14 @@ const normalizeTopicImportance = (value) => {
 
   return Object.fromEntries(
     Object.entries(source).map(([topicKey, rawValue]) => {
-      const parsed =
-        typeof rawValue === "number"
-          ? rawValue
-          : typeof rawValue === "string" && rawValue.trim()
-            ? Number(rawValue)
-            : Number.NaN;
+      let parsed = Number.NaN;
+
+      if (typeof rawValue === "number") {
+        parsed = rawValue;
+      } else if (typeof rawValue === "string" && rawValue.trim()) {
+        parsed = Number(rawValue);
+      }
+
       const importance = Number.isFinite(parsed) ? parsed : 1;
 
       return [topicKey, Math.max(0.5, Math.min(2, importance))];
