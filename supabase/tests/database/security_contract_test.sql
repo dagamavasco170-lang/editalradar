@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(90);
+select plan(91);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -1053,9 +1053,14 @@ select ok(
 reset role;
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{}}';
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{},"user_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'user_metadata role claim cannot grant admin visibility'
+);
 select throws_ok(
-  $$select public.remediate_study_exam_question_import(
+  $select public.remediate_study_exam_question_import(
     999999,
     'Prompt fixture com mais de vinte caracteres',
     '[{"id":"a","text":"Alternativa A"},{"id":"b","text":"Alternativa B"}]'::jsonb,
