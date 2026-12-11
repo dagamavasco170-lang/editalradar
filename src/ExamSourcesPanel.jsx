@@ -11,7 +11,17 @@ const fallbackSources=[
 {id:"vunesp-pmes-2026",board:"Vunesp",exam_name:"Polícia Militar de São Paulo — Aluno-Soldado",exam_year:2026,discipline:"Diversas disciplinas",role_name:"Aluno-Soldado PM do Quadro de Praças",source_url:"https://www.vunesp.com.br/PMES2601",notes:"Página oficial informa a publicação do caderno e do gabarito; consulte a seção de documentos."},
 {id:"cebraspe-pgeal-2008",board:"Cebraspe",exam_name:"Procuradoria-Geral do Estado de Alagoas — Procurador",exam_year:2008,discipline:"Direito",role_name:"Procurador do Estado",source_url:"https://cdn.cebraspe.org.br/concursos/PGE_AL2008/",notes:"Página oficial arquivada com cadernos e acesso ao gabarito/folha de respostas."}
 ];
-const secureUrl=url=>isTrustedOfficialUrl(url);
+const secureUrl = (url) => isTrustedOfficialUrl(url);
+
+export function getExamSourceLinks(item) {
+  const sourceUrl = secureUrl(item?.source_url) ? item.source_url : null;
+  return {
+    examUrl: secureUrl(item?.exam_url) ? item.exam_url : sourceUrl,
+    answerKeyUrl: secureUrl(item?.answer_key_url) ? item.answer_key_url : null,
+    sourceUrl,
+    hasDirectExamUrl: secureUrl(item?.exam_url),
+  };
+}
 
 export default function ExamSourcesPanel({authClient}){
  const [sources,setSources]=useState(fallbackSources);
@@ -50,7 +60,7 @@ export default function ExamSourcesPanel({authClient}){
    <a href="https://www.pciconcursos.com.br/provas/" target="_blank" rel="noopener noreferrer" aria-label="Abrir banco de provas do PCI Concursos">Pesquisar provas ↗</a>
   </aside>
   <div className="official-exams-toolbar"><label>Buscar prova<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Órgão, cargo, ano ou disciplina" aria-label="Buscar provas oficiais"/></label><label>Banca<select value={board} onChange={e=>setBoard(e.target.value)} aria-label="Filtrar provas oficiais por banca"><option>Todas</option>{[...new Set(sources.map(item=>item.board))].sort().map(item=><option key={item}>{item}</option>)}</select></label></div>
-  {filtered.length?<div className="official-exam-list">{filtered.map(item=><article className="official-exam-card" key={item.id}><div className="official-exam-meta"><span>{item.board}</span><span>{item.exam_year}</span><span>{item.discipline||"Diversas disciplinas"}</span></div><h3>{item.exam_name}</h3>{item.role_name&&<p>{item.role_name}</p>}{item.notes&&<small>{item.notes}</small>}<div className="official-exam-actions">{secureUrl(item.exam_url)?<a href={item.exam_url} target="_blank" rel="noopener noreferrer">Abrir caderno de prova ↗</a>:<a href={item.source_url} target="_blank" rel="noopener noreferrer">Localizar prova oficial ↗</a>}{secureUrl(item.answer_key_url)&&<a href={item.answer_key_url} target="_blank" rel="noopener noreferrer">Abrir gabarito ↗</a>}{secureUrl(item.source_url)&&<a className="official-source-secondary" href={item.source_url} target="_blank" rel="noopener noreferrer">Página da banca ↗</a>}</div></article>)}</div>:<div className="question-empty"><strong>Nenhuma prova encontrada.</strong><p>Altere o texto ou a banca selecionada.</p></div>}
+  {filtered.length?<div className="official-exam-list">{filtered.map(item=>{const links=getExamSourceLinks(item);return <article className="official-exam-card" key={item.id}><div className="official-exam-meta"><span>{item.board}</span><span>{item.exam_year}</span><span>{item.discipline||"Diversas disciplinas"}</span></div><h3>{item.exam_name}</h3>{item.role_name&&<p>{item.role_name}</p>}{item.notes&&<small>{item.notes}</small>}<div className="official-exam-actions">{links.examUrl?<a href={links.examUrl} target="_blank" rel="noopener noreferrer">{links.hasDirectExamUrl?"Abrir caderno de prova ↗":"Localizar prova oficial ↗"}</a>:<span className="official-source-unavailable">Link oficial não disponível ou não verificado.</span>}{links.answerKeyUrl&&<a href={links.answerKeyUrl} target="_blank" rel="noopener noreferrer">Abrir gabarito ↗</a>}{links.sourceUrl&&<a className="official-source-secondary" href={links.sourceUrl} target="_blank" rel="noopener noreferrer">Página da banca ↗</a>}</div></article>})}</div>:<div className="question-empty"><strong>Nenhuma prova encontrada.</strong><p>Altere o texto ou a banca selecionada.</p></div>}
   <p className="study-disclaimer">Arquivos abrem nos domínios oficiais das bancas. A disponibilidade e a versão do gabarito podem mudar; confira retificações e anulações na página de origem. {status==="fallback"?"Catálogo local de fontes oficiais.":"Catálogo atualizado pelo banco do EditalRadar."}</p>
  </section>;
 }
