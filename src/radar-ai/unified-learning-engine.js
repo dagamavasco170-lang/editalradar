@@ -21,10 +21,10 @@ const isValidQuestion = (question) =>
   question.answerIndex < question.options.length;
 
 const normalizeTopicImportance = (value) => {
-  const source =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? value
-      : {};
+  let source = {};
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    source = value;
+  }
 
   return Object.fromEntries(
     Object.entries(source).map(([topicKey, rawValue]) => {
