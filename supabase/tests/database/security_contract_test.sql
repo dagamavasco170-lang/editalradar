@@ -1180,12 +1180,7 @@ select is(
 );
 set local request.jwt.claims = '{"role":"authenticated","app_metadata":{"role":"admin"}}';
 select throws_ok(
-  $select public.review_radar_ai_tutor_claim(
-      '00000000-0000-0000-0000-000000000001'::uuid,
-      0,
-      'insufficient_evidence',
-      'Sem sessão autenticada não deve revisar afirmações.'
-    )$,
+  'select public.review_radar_ai_tutor_claim(''00000000-0000-0000-0000-000000000001''::uuid, 0, ''insufficient_evidence'', ''Sem sessão autenticada não deve revisar afirmações.'')',
   '42501',
   'Apenas administradores podem revisar afirmações do Professor IA.',
   'admin app_metadata without an authenticated subject cannot call the tutor review RPC'
