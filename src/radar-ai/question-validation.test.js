@@ -21,6 +21,37 @@ describe("Radar AI question validator", () => {
     expect(validateGeneratedQuestion({ ...validQuestion, references: [] }).valid).toBe(false);
   });
 
+  it("rejects references that are not secure, credential-free HTTPS URLs", () => {
+    for (const url of [
+      "http://example.gov.br/",
+      "javascript:alert(1)",
+      "not-a-url",
+      "https://user:password@example.gov.br/",
+      "",
+    ]) {
+      const result = validateGeneratedQuestion({
+        ...validQuestion,
+        references: [{ title: "Fonte", url }],
+      });
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toContain(
+        "Each reference must include a non-empty title and a valid HTTPS URL without embedded credentials.",
+      );
+    }
+  });
+
+  it("rejects references without a non-empty title", () => {
+    const result = validateGeneratedQuestion({
+      ...validQuestion,
+      references: [{ title: "  ", url: "https://example.gov.br/" }],
+    });
+
+    expect(result.errors).toContain(
+      "Each reference must include a non-empty title and a valid HTTPS URL without embedded credentials.",
+    );
+  });
+
   it("rejects duplicate alternatives", () => {
     const duplicateOptions = [...validQuestion.options];
     duplicateOptions[4] = duplicateOptions[0];
