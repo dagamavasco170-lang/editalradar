@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import { isTrustedOfficialUrl } from "./lib/official-sources.js";
 
+// prettier-ignore
 const fallbackSources=[
 {id:"cebraspe-trego-2008",board:"Cebraspe",exam_name:"TRE/GO — Analista Judiciário — Caderno A",exam_year:2008,discipline:"Diversas disciplinas",role_name:"Analista Judiciário — Área Administrativa",source_url:"https://cdn.cebraspe.org.br/concursos/TRE_GO2008/",exam_url:"https://cdn.cebraspe.org.br/concursos/TRE_GO2008/arquivos/TREGO_CARGO_01_CADERNO_A.pdf",answer_key_url:"https://cdn.cebraspe.org.br/concursos/TRE_GO2008/arquivos/TREGO08_Gab_Definitivo_001_1.PDF",notes:"Caderno e gabarito definitivo publicados no arquivo oficial do Cebraspe."},
 {id:"cebraspe-trego-omega-2008",board:"Cebraspe",exam_name:"TRE/GO — Caderno OMEGA",exam_year:2008,discipline:"Diversas disciplinas",role_name:"Analista/Técnico Judiciário",source_url:"https://cdn.cebraspe.org.br/concursos/TRE_GO2008/",answer_key_url:"https://cdn.cebraspe.org.br/concursos/TRE_GO2008/arquivos/TREGO08_Gab_Definitivo_012_16.PDF",notes:"Página oficial disponibiliza vários cadernos e gabaritos definitivos."},
@@ -23,6 +24,7 @@ export function getExamSourceLinks(item) {
   };
 }
 
+// prettier-ignore
 export default function ExamSourcesPanel({authClient}){
  const [sources,setSources]=useState(fallbackSources);
  const [search,setSearch]=useState("");
