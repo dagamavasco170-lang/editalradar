@@ -2,9 +2,27 @@ import { describe, expect, it } from "vitest";
 import { buildUnifiedLearningEngine } from "./unified-learning-engine.js";
 
 const questions = [
-  { id: "q1", subject: "Direito", topicKey: "legalidade", options: ["A", "B"], answerIndex: 0 },
-  { id: "q2", subject: "Direito", topicKey: "legalidade", options: ["A", "B"], answerIndex: 1 },
-  { id: "q3", subject: "Português", topicKey: "crase", options: ["A", "B"], answerIndex: 0 },
+  {
+    id: "q1",
+    subject: "Direito",
+    topicKey: "legalidade",
+    options: ["A", "B"],
+    answerIndex: 0,
+  },
+  {
+    id: "q2",
+    subject: "Direito",
+    topicKey: "legalidade",
+    options: ["A", "B"],
+    answerIndex: 1,
+  },
+  {
+    id: "q3",
+    subject: "Português",
+    topicKey: "crase",
+    options: ["A", "B"],
+    answerIndex: 0,
+  },
 ];
 const attempts = Array.from({ length: 5 }, (_, index) => ({
   questionId: "past-" + index,
@@ -16,28 +34,53 @@ const attempts = Array.from({ length: 5 }, (_, index) => ({
 
 describe("unified learning engine", () => {
   it("uses one learner profile to expose mastery and actionable recommendations", () => {
-    const result = buildUnifiedLearningEngine({ questions, attempts, now: new Date("2026-01-10T00:00:00Z") });
-    expect(result.topics.find((topic) => topic.topicKey === "legalidade").mastery).toBe("needs-review");
-    expect(result.recommendations.find((item) => item.topicKey === "legalidade").action).toBe("targeted-review");
-    expect(result.recommendations.find((item) => item.topicKey === "legalidade").actionable).toBe(true);
+    const result = buildUnifiedLearningEngine({
+      questions,
+      attempts,
+      now: new Date("2026-01-10T00:00:00Z"),
+    });
+
+    expect(
+      result.topics.find((topic) => topic.topicKey === "legalidade").mastery,
+    ).toBe("needs-review");
+    expect(
+      result.recommendations.find((item) => item.topicKey === "legalidade")
+        .action,
+    ).toBe("targeted-review");
+    expect(
+      result.recommendations.find((item) => item.topicKey === "legalidade")
+        .actionable,
+    ).toBe(true);
     expect(result.nextQuestion?.topicKey).toBe("legalidade");
   });
 
   it("keeps sparse evidence explicitly insufficient and rejects malformed attempts", () => {
     const result = buildUnifiedLearningEngine({
       questions,
-      attempts: [{ topicKey: "crase", subject: "Português", correct: true, timestamp: "bad-date" }],
+      attempts: [
+        {
+          topicKey: "crase",
+          subject: "Português",
+          correct: true,
+          timestamp: "bad-date",
+        },
+      ],
       now: new Date("2026-01-10T00:00:00Z"),
     });
+
     expect(result.topics).toHaveLength(2);
     expect(result.rejectedAttempts).toHaveLength(1);
-    expect(result.topics.find((topic) => topic.topicKey === "crase")).toMatchObject({
+    expect(
+      result.topics.find((topic) => topic.topicKey === "crase"),
+    ).toMatchObject({
       totalAttempts: 0,
       weightedAccuracy: null,
       mastery: "insufficient-data",
       confidence: "low",
     });
-    expect(result.recommendations.find((item) => item.topicKey === "crase")).toMatchObject({
+    expect(
+      result.recommendations.find((item) => item.topicKey === "crase"),
+    ).toMatchObject({
       action: "diagnostic-practice",
       coldStart: true,
       actionable: true,
@@ -47,10 +90,19 @@ describe("unified learning engine", () => {
 
   it("ranks unattempted catalog topics as diagnostic practice without inventing accuracy", () => {
     const result = buildUnifiedLearningEngine({
-      questions: [{ id: "new-topic", subject: "Português", topicKey: "crase", options: ["A", "B"], answerIndex: 0 }],
+      questions: [
+        {
+          id: "new-topic",
+          subject: "Português",
+          topicKey: "crase",
+          options: ["A", "B"],
+          answerIndex: 0,
+        },
+      ],
       attempts: [],
       now: new Date("2026-01-10T00:00:00Z"),
     });
+
     expect(result.topics).toHaveLength(1);
     expect(result.topics[0]).toMatchObject({
       topicKey: "crase",
@@ -71,16 +123,31 @@ describe("unified learning engine", () => {
   it("does not claim actionable practice when a topic has no available questions", () => {
     const result = buildUnifiedLearningEngine({
       questions: [],
-      attempts: [{ topicKey: "empty", subject: "Direito", correct: false, timestamp: "2026-01-01T00:00:00Z" }],
+      attempts: [
+        {
+          topicKey: "empty",
+          subject: "Direito",
+          correct: false,
+          timestamp: "2026-01-01T00:00:00Z",
+        },
+      ],
       now: new Date("2026-01-10T00:00:00Z"),
     });
+
     expect(result.recommendations[0].actionable).toBe(false);
     expect(result.nextQuestion).toBeNull();
   });
 
   it("returns deterministic output for equivalent inputs", () => {
-    const input = { questions, attempts, now: new Date("2026-01-10T00:00:00Z") };
-    expect(buildUnifiedLearningEngine(input)).toEqual(buildUnifiedLearningEngine(input));
+    const input = {
+      questions,
+      attempts,
+      now: new Date("2026-01-10T00:00:00Z"),
+    };
+
+    expect(buildUnifiedLearningEngine(input)).toEqual(
+      buildUnifiedLearningEngine(input),
+    );
   });
 
   it("keeps priorities finite when topic importance contains invalid values", () => {
@@ -88,13 +155,27 @@ describe("unified learning engine", () => {
       questions,
       attempts,
       now: new Date("2026-01-10T00:00:00Z"),
-      topicImportance: { legalidade: Number.NaN, crase: "not-a-number", ignored: Infinity },
+      topicImportance: {
+        legalidade: Number.NaN,
+        crase: "not-a-number",
+        ignored: Infinity,
+      },
     });
 
-    expect(result.recommendations.every((item) => Number.isFinite(item.priority))).toBe(true);
-    expect(result.recommendations.find((item) => item.topicKey === "legalidade").priority).toBe(1.1667);
-    expect(result.recommendations.find((item) => item.topicKey === "crase").priority).toBe(1.25);
-    expect(result.recommendations.map((item) => item.topicKey)).toEqual(["crase", "legalidade"]);
+    expect(
+      result.recommendations.every((item) => Number.isFinite(item.priority)),
+    ).toBe(true);
+    expect(
+      result.recommendations.find((item) => item.topicKey === "legalidade")
+        .priority,
+    ).toBe(1.1667);
+    expect(
+      result.recommendations.find((item) => item.topicKey === "crase").priority,
+    ).toBe(1.25);
+    expect(result.recommendations.map((item) => item.topicKey)).toEqual([
+      "crase",
+      "legalidade",
+    ]);
   });
 
   it("accepts missing or non-object importance configuration safely", () => {
@@ -105,7 +186,10 @@ describe("unified learning engine", () => {
         now: new Date("2026-01-10T00:00:00Z"),
         topicImportance,
       });
-      expect(result.recommendations.every((item) => Number.isFinite(item.priority))).toBe(true);
+
+      expect(
+        result.recommendations.every((item) => Number.isFinite(item.priority)),
+      ).toBe(true);
     }
   });
 });
