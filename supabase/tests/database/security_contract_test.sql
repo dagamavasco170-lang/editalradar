@@ -2,7 +2,7 @@
 -- Catalog-only assertions: no production data is read or modified.
 begin;
 
-select plan(115);
+select plan(120);
 
 select ok(
   not has_schema_privilege('anon', 'pgmq', 'USAGE'),
@@ -1148,6 +1148,43 @@ select throws_ok($$delete from public.push_delivery_failures where false$$, '425
 select throws_ok($$select * from private.push_worker_runs limit 0$$, '42501', 'permission denied for table push_worker_runs', 'authenticated cannot read private.push_worker_runs directly');
 select throws_ok($$insert into private.push_worker_runs default values$$, '42501', 'permission denied for table push_worker_runs', 'authenticated cannot insert into private.push_worker_runs');
 select throws_ok($$delete from private.push_worker_runs where false$$, '42501', 'permission denied for table push_worker_runs', 'authenticated cannot delete from private.push_worker_runs');
+reset role;
+
+
+-- Session and malformed-claim boundaries: privileges must follow the current
+-- authenticated JWT, not a previous admin context or user-controlled metadata.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated","app_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  5::bigint,
+  'admin claim sees all security fixtures'
+);
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{},"user_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'switching the JWT to an ordinary user immediately removes admin visibility'
+);
+set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  5::bigint,
+  'switching to a second admin claim restores admin visibility from the current JWT'
+);
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{"role":"Admin"},"user_metadata":{"role":"admin"}}';
+select is(
+  (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
+  2::bigint,
+  'non-canonical app_metadata role casing and user_metadata cannot grant admin visibility'
+);
+set local request.jwt.claims = '{"role":"authenticated","app_metadata":{"role":"admin"}}';
+select throws_ok(
+  'select public.review_radar_ai_tutor_claim(''00000000-0000-0000-0000-000000000001''::uuid, 0, ''insufficient_evidence'', ''Sem sessão autenticada não deve revisar afirmações.'')',
+  '42501',
+  'Apenas administradores podem revisar afirmações do Professor IA.',
+  'admin app_metadata without an authenticated subject cannot call the tutor review RPC'
+);
 reset role;
 
 select * from finish();
