@@ -1158,19 +1158,19 @@ set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","r
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
   5::bigint,
-  'first admin session sees all security fixtures'
+  'admin claim sees all security fixtures'
 );
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{},"user_metadata":{"role":"admin"}}';
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
   2::bigint,
-  'switching from admin to ordinary user immediately removes admin visibility'
+  'switching the JWT to an ordinary user immediately removes admin visibility'
 );
 set local request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated","app_metadata":{"role":"admin"}}';
 select is(
   (select count(*) from public.study_questions where exam_name like 'ER SECURITY TEST%'),
   5::bigint,
-  'a second admin session receives only its own authenticated admin context'
+  'switching to a second admin claim restores admin visibility from the current JWT'
 );
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","app_metadata":{"role":"Admin"},"user_metadata":{"role":"admin"}}';
 select is(
