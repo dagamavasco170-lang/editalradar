@@ -3,7 +3,10 @@
  * recommendations and adaptive question selection.
  * Inputs are normalized question records and privacy-minimal attempts.
  */
-import { buildLearningProfile } from "./learning-profile.js";
+import {
+  buildLearningProfile,
+  validateLearningAttempt,
+} from "./learning-profile.js";
 import {
   buildAdaptiveTutorState,
   selectAdaptiveQuestion,
@@ -51,16 +54,8 @@ export function buildUnifiedLearningEngine({
 } = {}) {
   const normalizedTopicImportance = normalizeTopicImportance(topicImportance);
   const validQuestions = questions.filter(isValidQuestion);
-  const validAttempts = attempts.filter(
-    (attempt) =>
-      attempt &&
-      typeof attempt.topicKey === "string" &&
-      typeof attempt.correct === "boolean" &&
-      attempt.timestamp &&
-      Number.isFinite(Date.parse(attempt.timestamp)),
-  );
-  // Keep malformed records in the canonical validator so they are reported,
-  // rather than silently dropping them before rejectedAttempts is calculated.
+  // Normalize legacy subject aliases once, then apply the same canonical
+  // validation before an attempt can influence either learning engine.
   const profileInput = attempts.map((attempt) => {
     if (!attempt || typeof attempt !== "object") return attempt;
 
@@ -71,6 +66,9 @@ export function buildUnifiedLearningEngine({
         "Não classificada",
     };
   });
+  const validAttempts = profileInput.filter(
+    (attempt) => validateLearningAttempt(attempt).valid,
+  );
   const profile = buildLearningProfile(profileInput, {
     now: new Date(now),
     topicImportance: normalizedTopicImportance,
