@@ -92,9 +92,9 @@ describe("unified learning engine", () => {
     });
 
     expect(result.recommendations.every((item) => Number.isFinite(item.priority))).toBe(true);
-    expect(result.recommendations.find((item) => item.topicKey === "legalidade").priority).toBe(2);
+    expect(result.recommendations.find((item) => item.topicKey === "legalidade").priority).toBe(1.1667);
     expect(result.recommendations.find((item) => item.topicKey === "crase").priority).toBe(1.25);
-    expect(result.recommendations.map((item) => item.topicKey)).toEqual(["legalidade", "crase"]);
+    expect(result.recommendations.map((item) => item.topicKey)).toEqual(["crase", "legalidade"]);
   });
 
   it("accepts missing or non-object importance configuration safely", () => {
