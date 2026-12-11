@@ -1,5 +1,15 @@
 const ALLOWED_DIFFICULTIES = new Set(["easy", "medium", "hard", "very-hard"]);
 
+const isSafeHttpsUrl = (value) => {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
+
 /** Deterministic structural validation; this does not replace fact-checking or human review. */
 export function validateGeneratedQuestion(question) {
   const errors = [];
@@ -31,8 +41,13 @@ export function validateGeneratedQuestion(question) {
 
   if (!Array.isArray(question.references) || question.references.length === 0) {
     errors.push("At least one supporting reference is required.");
-  } else if (question.references.some((reference) => !reference || typeof reference.title !== "string" || typeof reference.url !== "string")) {
-    errors.push("Each reference must include a title and URL.");
+  } else if (question.references.some((reference) =>
+    !reference ||
+    typeof reference.title !== "string" ||
+    !reference.title.trim() ||
+    !isSafeHttpsUrl(reference.url)
+  )) {
+    errors.push("Each reference must include a non-empty title and a valid HTTPS URL without embedded credentials.");
   }
 
   if (question.examBoardStyle && typeof question.examBoardStyle !== "string") {
