@@ -15,12 +15,26 @@ const isValidQuestion = (question) =>
   && Array.isArray(question.options) && Number.isInteger(question.answerIndex)
   && question.answerIndex >= 0 && question.answerIndex < question.options.length;
 
+const normalizeTopicImportance = (value) => {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return Object.fromEntries(Object.entries(source).map(([topicKey, rawValue]) => {
+    const parsed = typeof rawValue === "number"
+      ? rawValue
+      : typeof rawValue === "string" && rawValue.trim()
+        ? Number(rawValue)
+        : Number.NaN;
+    const importance = Number.isFinite(parsed) ? parsed : 1;
+    return [topicKey, Math.max(0.5, Math.min(2, importance))];
+  }));
+};
+
 export function buildUnifiedLearningEngine({
   questions = [],
   attempts = [],
   now = new Date(),
   topicImportance = {},
 } = {}) {
+  const normalizedTopicImportance = normalizeTopicImportance(topicImportance);
   const validQuestions = questions.filter(isValidQuestion);
   const validAttempts = attempts.filter((attempt) =>
     attempt && typeof attempt.topicKey === "string"
@@ -38,13 +52,13 @@ export function buildUnifiedLearningEngine({
   });
   const profile = buildLearningProfile(profileInput, {
     now: new Date(now),
-    topicImportance,
+    topicImportance: normalizedTopicImportance,
   });
   const tutorState = buildAdaptiveTutorState({
     questions: validQuestions,
     attempts: validAttempts,
     now,
-    topicWeights: topicImportance,
+    topicWeights: normalizedTopicImportance,
     learningProfile: profile,
   });
   const questionCountByTopic = new Map();
@@ -63,7 +77,7 @@ export function buildUnifiedLearningEngine({
   for (const [topicKey, availableQuestions] of questionCountByTopic) {
     if (profileTopicByKey.has(topicKey)) continue;
     const subject = subjectByTopic.get(topicKey) ?? "Não classificada";
-    const importance = Math.max(0.5, Math.min(2, Number(topicImportance[topicKey] ?? 1)));
+    const importance = normalizedTopicImportance[topicKey] ?? 1;
     profileTopicByKey.set(topicKey, {
       topicKey,
       subject,

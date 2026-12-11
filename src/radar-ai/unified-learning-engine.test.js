@@ -82,4 +82,30 @@ describe("unified learning engine", () => {
     const input = { questions, attempts, now: new Date("2026-01-10T00:00:00Z") };
     expect(buildUnifiedLearningEngine(input)).toEqual(buildUnifiedLearningEngine(input));
   });
+
+  it("keeps priorities finite when topic importance contains invalid values", () => {
+    const result = buildUnifiedLearningEngine({
+      questions,
+      attempts,
+      now: new Date("2026-01-10T00:00:00Z"),
+      topicImportance: { legalidade: Number.NaN, crase: "not-a-number", ignored: Infinity },
+    });
+
+    expect(result.recommendations.every((item) => Number.isFinite(item.priority))).toBe(true);
+    expect(result.recommendations.find((item) => item.topicKey === "legalidade").priority).toBe(2);
+    expect(result.recommendations.find((item) => item.topicKey === "crase").priority).toBe(1.25);
+    expect(result.recommendations.map((item) => item.topicKey)).toEqual(["legalidade", "crase"]);
+  });
+
+  it("accepts missing or non-object importance configuration safely", () => {
+    for (const topicImportance of [null, [], "invalid"]) {
+      const result = buildUnifiedLearningEngine({
+        questions,
+        attempts: [],
+        now: new Date("2026-01-10T00:00:00Z"),
+        topicImportance,
+      });
+      expect(result.recommendations.every((item) => Number.isFinite(item.priority))).toBe(true);
+    }
+  });
 });
