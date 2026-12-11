@@ -152,8 +152,7 @@ export function buildUnifiedLearningEngine({
       actionable: (questionCountByTopic.get(recommendation.topicKey) ?? 0) > 0,
     }))
     .sort(
-      (a, b) =>
-        b.priority - a.priority || a.topicKey.localeCompare(b.topicKey),
+      (a, b) => b.priority - a.priority || a.topicKey.localeCompare(b.topicKey),
     );
 
   return {
