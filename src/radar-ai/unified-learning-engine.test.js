@@ -54,6 +54,44 @@ describe("unified learning engine", () => {
     expect(result.nextQuestion?.topicKey).toBe("legalidade");
   });
 
+  it("excludes attempts rejected by the canonical validator from adaptive signals", () => {
+    const malformedAttempts = [
+      {
+        topicKey: "legalidade",
+        subject: "Direito",
+        correct: true,
+        timestamp: "2026-01-09T00:00:00.000Z",
+        responseTimeMs: -1,
+      },
+      {
+        topicKey: "   ",
+        subject: "Direito",
+        correct: true,
+        timestamp: "2026-01-09T00:00:00.000Z",
+      },
+    ];
+
+    const result = buildUnifiedLearningEngine({
+      questions,
+      attempts: malformedAttempts,
+      now: new Date("2026-01-10T00:00:00Z"),
+    });
+    const cleanResult = buildUnifiedLearningEngine({
+      questions,
+      attempts: [],
+      now: new Date("2026-01-10T00:00:00Z"),
+    });
+
+    expect(result.rejectedAttempts).toHaveLength(2);
+    expect(
+      result.topics.find((topic) => topic.topicKey === "legalidade"),
+    ).toMatchObject({
+      totalAttempts: 0,
+      mastery: "insufficient-data",
+    });
+    expect(result.nextStep).toEqual(cleanResult.nextStep);
+  });
+
   it("keeps sparse evidence explicitly insufficient and rejects malformed attempts", () => {
     const result = buildUnifiedLearningEngine({
       questions,
