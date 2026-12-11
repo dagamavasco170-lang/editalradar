@@ -47,7 +47,9 @@ describe("official question context", () => {
     expect(result.totalSelected).toBe(1);
     expect(result.items[0].statement).toBe(verifiedQuestion.prompt);
     expect(result.items[0].options).toEqual(verifiedQuestion.options);
-    expect(result.items[0].provenance.sourceUrl).toBe(verifiedQuestion.sourceUrl);
+    expect(result.items[0].provenance.sourceUrl).toBe(
+      verifiedQuestion.sourceUrl,
+    );
     expect(result.rejected).toEqual([]);
   });
 
