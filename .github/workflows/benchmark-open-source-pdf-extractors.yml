@@ -257,27 +257,27 @@ jobs:
           python-version: "3.11"
 
       - name: Download anchored engine reports
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: answer-key-benchmark-camelot-${{ github.run_id }}
           path: .cache/engine-reports/camelot
       - name: Download OpenDataLoader report
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: answer-key-benchmark-opendataloader-${{ github.run_id }}
           path: .cache/engine-reports/opendataloader
       - name: Download PaddleOCR report
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: answer-key-benchmark-paddleocr-${{ github.run_id }}
           path: .cache/engine-reports/paddleocr
       - name: Download Docling report
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: answer-key-benchmark-docling-${{ github.run_id }}
           path: .cache/engine-reports/docling
       - name: Download Tesseract report
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: answer-key-benchmark-tesseract-${{ github.run_id }}
           path: .cache/engine-reports/tesseract
