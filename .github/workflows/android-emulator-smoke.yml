@@ -20,21 +20,6 @@ on:
       - ".github/workflows/android-emulator-smoke.yml"
   pull_request:
     branches: [main]
-    paths:
-      - "android/app/src/**"
-      - "android/app/build.gradle"
-      - "android/build.gradle"
-      - "android/settings.gradle"
-      - "android/gradle.properties"
-      - "scripts/android-emulator-smoke.sh"
-      - "scripts/android-video-player-record.sh"
-      - "vite.config.js"
-      - "index.html"
-      - "src/**"
-      - "public/**"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/android-emulator-smoke.yml"
   workflow_dispatch:
 
 permissions:
