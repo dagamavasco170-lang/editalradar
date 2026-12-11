@@ -246,17 +246,17 @@ capture_window_xml() {
   [[ -n "$WINDOW_XML" ]]
 }
 
-# O emulador pode exibir o diálogo de ANR do Pixel Launcher depois dos testes
-# instrumentados. Isso não é uma falha do EditalRadar; aguarde o launcher e volte
-# a consultar a janela do app, sem fechar o processo testado.
-wait_for_launcher_if_unresponsive() {
+# O Pixel Launcher pode entrar em ANR após os testes instrumentados e deixar
+# um diálogo de sistema sobreposto à Activity. "Aguardar" apenas repete o alerta
+# indefinidamente; feche somente o launcher travado e traga o app testado de volta.
+recover_unresponsive_launcher() {
   local xml="$1"
   if ! printf '%s' "$xml" | grep -Fq "Pixel Launcher isn't responding"; then
     return 1
   fi
 
-  local wait_bounds
-  wait_bounds="$(
+  local close_bounds
+  close_bounds="$(
     python3 - "$xml" <<'PY'
 import re
 import sys
@@ -268,7 +268,7 @@ except ET.ParseError:
     raise SystemExit(1)
 
 for node in root.iter("node"):
-    if node.attrib.get("resource-id") != "android:id/aerr_wait":
+    if node.attrib.get("resource-id") != "android:id/aerr_close":
         continue
     match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
     if match is None:
@@ -279,12 +279,20 @@ for node in root.iter("node"):
 
 raise SystemExit(1)
 PY
-  )" || return 1
+  )" || {
+    echo "Alerta de ANR detectado, mas o botão para fechar não foi localizado."
+    return 1
+  }
 
-  read -r wait_x wait_y <<<"$wait_bounds"
-  echo "Diálogo de ANR do Pixel Launcher detectado; aguardando em ($wait_x, $wait_y)..."
-  adb shell input tap "$wait_x" "$wait_y"
-  sleep 5
+  read -r close_x close_y <<<"$close_bounds"
+  echo "Pixel Launcher travado; encerrando apenas o launcher em ($close_x, $close_y)..."
+  adb shell input tap "$close_x" "$close_y"
+  sleep 3
+
+  # O Android reinicia o launcher sob demanda. Reabrir a Activity garante que
+  # a checagem seguinte observe o EditalRadar, não a tela inicial do sistema.
+  adb shell am start -W -n "$APP_ID/.MainActivity" >/dev/null
+  sleep 3
   return 0
 }
 
@@ -297,7 +305,7 @@ for attempt in $(seq 1 20); do
       NATIVE_UI_READY=true
       break
     fi
-    wait_for_launcher_if_unresponsive "$WINDOW_XML" || true
+    recover_unresponsive_launcher "$WINDOW_XML" || true
   fi
   sleep 2
 done
