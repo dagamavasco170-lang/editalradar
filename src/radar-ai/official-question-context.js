@@ -8,6 +8,16 @@ const eligibleOrigin = value => ["exam_import", "official_exam", "official"].inc
 const DEFAULT_LIMIT = 8;
 const MAX_CONTEXT_CHARS = 16000;
 
+function isSafeHttpsUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export function isEligibleOfficialQuestion(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) return false;
   const page = record.sourcePage ?? record.source_page;
@@ -17,7 +27,7 @@ export function isEligibleOfficialQuestion(record) {
     && record.questionVerified === true
     && record.provenanceVerified === true
     && record.rightsReviewed === true
-    && /^https:\/\//.test(clean(record.sourceUrl || record.source_url))
+    && isSafeHttpsUrl(record.sourceUrl || record.source_url)
     && /^[a-f0-9]{64}$/i.test(hash)
     && Number.isInteger(page) && page > 0
     && Number.isInteger(number) && number > 0;
