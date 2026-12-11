@@ -145,7 +145,8 @@ export function buildUnifiedLearningEngine({
   const recommendations = [...recommendationByKey.values()]
     .map((recommendation) => ({
       ...recommendation,
-      availableQuestions: questionCountByTopic.get(recommendation.topicKey) ?? 0,
+      availableQuestions:
+        questionCountByTopic.get(recommendation.topicKey) ?? 0,
       actionable: (questionCountByTopic.get(recommendation.topicKey) ?? 0) > 0,
     }))
     .sort(
