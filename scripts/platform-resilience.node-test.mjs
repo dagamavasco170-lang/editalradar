@@ -574,15 +574,19 @@ test("smoke test Android confirma o conteúdo principal, não apenas a Activity"
   assert.ok(androidSmokeScript.includes("Conteúdo principal do catálogo Compose confirmado."));
 });
 
-test("smoke test Android tolera falhas transitórias do UIAutomator e ANR do launcher sem aceitar XML antigo", () => {
+test("smoke test Android recupera ANR do launcher sem aceitar XML antigo", () => {
   assert.ok(androidSmokeScript.includes("capture_window_xml()"));
   assert.ok(androidSmokeScript.includes('adb shell rm -f "$WINDOW_XML_PATH"'));
   assert.ok(androidSmokeScript.includes('if ! adb shell uiautomator dump "$WINDOW_XML_PATH"'));
   assert.ok(androidSmokeScript.includes('adb shell cat "$WINDOW_XML_PATH" 2>/dev/null || true'));
   assert.ok(androidSmokeScript.includes("NATIVE_UI_READY"));
-  assert.ok(androidSmokeScript.includes("for attempt in $(seq 1 24)"));
-  assert.ok(androidSmokeScript.includes("wait_for_launcher_if_unresponsive()"));
+  assert.ok(androidSmokeScript.includes("for attempt in $(seq 1 20)"));
+  assert.ok(androidSmokeScript.includes("recover_unresponsive_launcher()"));
+  assert.ok(androidSmokeScript.includes("recover_unresponsive_launcher \"$WINDOW_XML\" || true"));
   assert.ok(androidSmokeScript.includes("Pixel Launcher isn't responding"));
+  assert.ok(androidSmokeScript.includes('node.attrib.get("resource-id") != "android:id/aerr_close"'));
+  assert.ok(androidSmokeScript.includes('adb shell input tap "$close_x" "$close_y"'));
+  assert.ok(androidSmokeScript.includes('adb shell am start -W -n "$APP_ID/.MainActivity"'));
   assert.ok(androidSmokeScript.includes("catalog_content_ready"));
 });
 
