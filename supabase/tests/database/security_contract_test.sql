@@ -1060,7 +1060,7 @@ select is(
   'user_metadata role claim cannot grant admin visibility'
 );
 select throws_ok(
-  $select public.remediate_study_exam_question_import(
+  $$select public.remediate_study_exam_question_import(
     999999,
     'Prompt fixture com mais de vinte caracteres',
     '[{"id":"a","text":"Alternativa A"},{"id":"b","text":"Alternativa B"}]'::jsonb,
