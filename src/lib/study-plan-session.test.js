@@ -7,8 +7,13 @@ import {
 
 describe("study plan account isolation", () => {
   it("loads the active account plan instead of reusing the previous account state", () => {
-    const loadPlan = vi.fn((userId) => ({ hours: userId === "user-b" ? 15 : 10 }));
-    const previousState = { userId: "user-a", data: { hours: 5, days: ["Seg"] } };
+    const loadPlan = vi.fn((userId) => ({
+      hours: userId === "user-b" ? 15 : 10,
+    }));
+    const previousState = {
+      userId: "user-a",
+      data: { hours: 5, days: ["Seg"] },
+    };
     const resolved = resolveStudyPlanState(previousState, "user-b", loadPlan);
 
     expect(resolved).toEqual({ userId: "user-b", data: { hours: 15 } });
@@ -24,12 +29,21 @@ describe("study plan account isolation", () => {
   });
 
   it("updates the active account plan without carrying over the previous account data", () => {
-    const loadPlan = vi.fn(() => ({ hours: 15, days: ["Seg", "Qua"], done: [] }));
+    const loadPlan = vi.fn(() => ({
+      hours: 15,
+      days: ["Seg", "Qua"],
+      done: [],
+    }));
     const previousState = {
       userId: "user-a",
       data: { hours: 5, days: ["Dom"], done: ["Dom-1"] },
     };
-    const updated = updateStudyPlanState(previousState, "user-b", { hours: 20 }, loadPlan);
+    const updated = updateStudyPlanState(
+      previousState,
+      "user-b",
+      { hours: 20 },
+      loadPlan,
+    );
 
     expect(updated).toEqual({
       userId: "user-b",
@@ -41,9 +55,14 @@ describe("study plan account isolation", () => {
 
   it("preserves the active account state when updating its own plan", () => {
     const loadPlan = vi.fn();
-    const currentState = { userId: "user-a", data: { hours: 10, days: ["Seg"], done: [] } };
+    const currentState = {
+      userId: "user-a",
+      data: { hours: 10, days: ["Seg"], done: [] },
+    };
 
-    expect(updateStudyPlanState(currentState, "user-a", { hours: 8 }, loadPlan)).toEqual({
+    expect(
+      updateStudyPlanState(currentState, "user-a", { hours: 8 }, loadPlan),
+    ).toEqual({
       userId: "user-a",
       data: { hours: 8, days: ["Seg"], done: [] },
     });
