@@ -1,4 +1,5 @@
 import { buildUnifiedLearningEngine } from "./unified-learning-engine.js";
+import { normalizeTopicIdentity } from "../lib/topic-identity.js";
 import {
   buildTopicMastery,
   buildWeeklyStudyProgress,
@@ -8,7 +9,6 @@ import {
   buildDailyAdaptiveGoals,
 } from "../lib/adaptive-study-plan.js";
 
-const normalizeTopic = (value) => String(value ?? "Geral").trim();
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 /**
@@ -30,14 +30,13 @@ export function toRadarLearningAttempts({
       return [];
     const question = questionById.get(String(attempt.questionId));
     if (!question) return [];
-    const topic = normalizeTopic(question.topic || question.discipline);
-    const subject = normalizeTopic(question.discipline || "Outras");
+    const identity = normalizeTopicIdentity(question);
     const timestamp = attempt.at || attempt.timestamp;
     return [
       {
         questionId: String(attempt.questionId),
-        topicKey: subject + "::" + topic,
-        subject,
+        topicKey: identity.key,
+        subject: identity.discipline,
         correct: attempt.correct,
         timestamp,
         errorType: attempt.correct ? undefined : "unknown",
@@ -53,10 +52,7 @@ export function toRadarLearningAttempts({
 export function deriveTopicImportance(questions = []) {
   const counts = new Map();
   for (const question of questions) {
-    const key =
-      (question.discipline || "Outras") +
-      "::" +
-      normalizeTopic(question.topic || question.discipline);
+    const { key } = normalizeTopicIdentity(question);
     counts.set(key, (counts.get(key) || 0) + 1);
   }
   const max = Math.max(1, ...counts.values());
@@ -87,15 +83,14 @@ export function buildRadarLearningInsights({
       (option) => Array.isArray(option) && option[1] === question.answer,
     );
     if (answerIndex < 0) return [];
-    const subject = normalizeTopic(question.discipline || "Outras");
-    const topic = normalizeTopic(question.topic || question.discipline);
+    const identity = normalizeTopicIdentity(question);
     return [
       {
         id: String(question.id),
-        topicKey: subject + "::" + topic,
+        topicKey: identity.key,
         options: question.options,
         answerIndex,
-        subject,
+        subject: identity.discipline,
       },
     ];
   });
@@ -180,14 +175,8 @@ export function selectQuestionWithLearningProfile({
     candidatePlan.sort((a, b) => {
       const topicA = byId.get(String(a.id));
       const topicB = byId.get(String(b.id));
-      const keyA =
-        (topicA?.discipline || "Outras") +
-        "::" +
-        normalizeTopic(topicA?.topic || topicA?.discipline);
-      const keyB =
-        (topicB?.discipline || "Outras") +
-        "::" +
-        normalizeTopic(topicB?.topic || topicB?.discipline);
+      const keyA = normalizeTopicIdentity(topicA).key;
+      const keyB = normalizeTopicIdentity(topicB).key;
       return (
         (topicPriority.get(keyB) || 0) - (topicPriority.get(keyA) || 0) ||
         (Number(b.score) || 0) - (Number(a.score) || 0)
