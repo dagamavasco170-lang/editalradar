@@ -12,7 +12,8 @@ describe("study plan account isolation", () => {
     const resolved = resolveStudyPlanState(previousState, "user-b", loadPlan);
 
     expect(resolved).toEqual({ userId: "user-b", data: { hours: 15 } });
-    expect(loadPlan).toHaveBeenCalledExactlyOnceWith("user-b");
+    expect(loadPlan).toHaveBeenCalledTimes(1);
+    expect(loadPlan).toHaveBeenCalledWith("user-b");
     expect(isStudyPlanStateOwnedByUser(previousState, "user-b")).toBe(false);
   });
 
