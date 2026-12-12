@@ -47,6 +47,11 @@ import {
 import QuestionIssueReportForm from "./QuestionIssueReportForm.jsx";
 import { checkDatabaseStudyQuestionAnswer } from "./lib/check-study-question-answer.js";
 import {
+  resolveStudyPlanState,
+  updateStudyPlanState,
+  isStudyPlanStateOwnedByUser,
+} from "./lib/study-plan-session.js";
+import {
   getNextStudyQuestionIndex,
   resolveStudyQuestion,
 } from "./lib/study-question-selection.js";
@@ -134,7 +139,11 @@ export default function StudyArea({
   authClient,
 }) {
   const activeUserId = userId || null;
-  const [plan, setPlan] = useState(() => loadPlan(activeUserId));
+  const [planState, setPlanState] = useState(() => ({
+    userId: activeUserId,
+    data: loadPlan(activeUserId),
+  }));
+  const plan = resolveStudyPlanState(planState, activeUserId, loadPlan).data;
   const [activeStudySection, setActiveStudySection] = useState("visao-geral");
   const studyPageRef = useRef(null);
   const studyTabRefs = useRef([]);
@@ -259,7 +268,9 @@ export default function StudyArea({
   );
   const [timerNotice, setTimerNotice] = useState("");
 
-  useEffect(() => setPlan(loadPlan(activeUserId)), [activeUserId]);
+  useEffect(() => {
+    setPlanState({ userId: activeUserId, data: loadPlan(activeUserId) });
+  }, [activeUserId]);
   useEffect(() => {
     setQuestionProgressState({
       userId: activeUserId,
@@ -308,10 +319,14 @@ export default function StudyArea({
     setTimerNotice("Sessão concluída! Faça uma pausa e volte com energia.");
   }, [timerRunning, timerRemaining, activeUserId]);
   useEffect(() => {
+    if (!isStudyPlanStateOwnedByUser(planState, activeUserId)) return;
     try {
-      localStorage.setItem(storageKey(activeUserId), JSON.stringify(plan));
+      localStorage.setItem(
+        storageKey(activeUserId),
+        JSON.stringify(planState.data),
+      );
     } catch {}
-  }, [plan, activeUserId]);
+  }, [planState, activeUserId]);
   useEffect(() => {
     setConceptMasteryState({
       userId: activeUserId,
@@ -880,7 +895,10 @@ export default function StudyArea({
   };
   const sessions = radarLearningProfile.studySessions;
   const dailyGoals = radarLearningProfile.dailyGoals;
-  const update = (patch) => setPlan((current) => ({ ...current, ...patch }));
+  const update = (patch) =>
+    setPlanState((current) =>
+      updateStudyPlanState(current, activeUserId, patch, loadPlan),
+    );
   const updateQuestionProgress = (updater) => {
     setQuestionProgressState((current) => {
       const base =
