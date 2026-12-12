@@ -1,8 +1,7 @@
-export async function fetchCompleteAdminInventory(fetchPage, {
-  pageSize = 500,
-  maxRows,
-  overflowMessage,
-}) {
+export async function fetchCompleteAdminInventory(
+  fetchPage,
+  { pageSize = 500, maxRows, overflowMessage },
+) {
   if (typeof fetchPage !== "function") {
     throw new TypeError("A função de leitura da página é obrigatória.");
   }
@@ -10,7 +9,9 @@ export async function fetchCompleteAdminInventory(fetchPage, {
     throw new RangeError("O tamanho da página deve ser um inteiro positivo.");
   }
   if (!Number.isSafeInteger(maxRows) || maxRows < 1) {
-    throw new RangeError("O limite do inventário deve ser um inteiro positivo.");
+    throw new RangeError(
+      "O limite do inventário deve ser um inteiro positivo.",
+    );
   }
 
   const rows = [];
