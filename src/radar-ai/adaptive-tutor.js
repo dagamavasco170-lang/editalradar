@@ -2,18 +2,33 @@
  * Integrated, deterministic adaptive tutor core for Radar AI.
  * Consumes normalized question records and privacy-minimal learning attempts.
  */
-import { buildLearningProfile } from "./learning-profile.js";
+import { buildLearningProfile, validateLearningAttempt } from "./learning-profile.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const keyOf = (value) => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const validQuestion = (q) => q && typeof q === "object" && q.id && q.topicKey && Array.isArray(q.options) && Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < q.options.length;
 
 export function buildAdaptiveTutorState({ questions = [], attempts = [], now = new Date(), topicWeights = {}, learningProfile: suppliedLearningProfile = null } = {}) {
   const validQuestions = questions.filter(validQuestion);
-  const normalizedAttempts = attempts.filter((a) => a && typeof a.topicKey === "string" && typeof a.correct === "boolean" && a.timestamp && Number.isFinite(new Date(a.timestamp).getTime()));
+  // Normalize legacy subject aliases before applying the canonical validator.
+  // Invalid attempts must not affect mastery or exclude questions from practice.
+  const profileInput = attempts.map((attempt) => {
+    if (!attempt || typeof attempt !== "object") return attempt;
+
+    return {
+      ...attempt,
+      subject:
+        String(attempt.subject ?? attempt.discipline ?? "").trim() ||
+        "Não classificada",
+    };
+  });
+  const normalizedAttempts = profileInput.filter(
+    (attempt) => validateLearningAttempt(attempt).valid,
+  );
   // One canonical learner model supplies mastery, confidence and error patterns.
-  // The adaptive selector keeps its legacy field names for backwards compatibility.
+  // Keep invalid records visible to the profile's rejectedAttempts diagnostics,
+  // while only validated attempts enter the adaptive selector state.
   const learningProfile = suppliedLearningProfile ?? buildLearningProfile(
-    normalizedAttempts.map((attempt) => ({ ...attempt, subject: String(attempt.subject ?? attempt.discipline ?? "").trim() || "Não classificada" })),
+    profileInput,
     { now: new Date(now), topicImportance: topicWeights },
   );
   const topics = learningProfile.topics.map((topic) => ({
