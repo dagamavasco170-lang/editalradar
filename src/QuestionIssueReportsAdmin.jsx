@@ -93,7 +93,9 @@ export default function QuestionIssueReportsAdmin({ authClient, userId }) {
             Relatos dos estudantes aguardando análise administrativa
           </small>
         </div>
-        <span className="discovery-status-pill">{rows.length} pendente(s)</span>
+        <span className="discovery-status-pill">
+          {rows.length} pendente(s)
+        </span>
       </div>
       <div className="question-issue-reports-toolbar">
         <button
@@ -165,7 +167,7 @@ export default function QuestionIssueReportsAdmin({ authClient, userId }) {
                 </a>
               </p>
             )}
-            <div className="question-ai-review-actions">
+            <div className="question-issue-reports-actions">
               <button
                 type="button"
                 className="primary-btn"
