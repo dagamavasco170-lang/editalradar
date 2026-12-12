@@ -3,7 +3,9 @@ import { normalizeTopicIdentity } from "./topic-identity.js";
 
 describe("normalizeTopicIdentity", () => {
   it("trims discipline and topic before building the shared key", () => {
-    expect(normalizeTopicIdentity({ discipline: " Português ", topic: " Crase " })).toEqual({
+    expect(
+      normalizeTopicIdentity({ discipline: " Português ", topic: " Crase " }),
+    ).toEqual({
       discipline: "Português",
       topic: "Crase",
       key: "Português::Crase",
