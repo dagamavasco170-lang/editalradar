@@ -1,9 +1,8 @@
-import React,{useEffect,useRef,useState} from "react";
+import React,{useEffect,useState} from "react";
 import { isTrustedOfficialUrl, isTrustedPrivateStudySourceUrl, parseHttpsUrl } from "./lib/official-sources.js";
 import OfficialExamImportAdmin from "./OfficialExamImportAdmin.jsx";
 import QuestionIssueReportsAdmin from "./QuestionIssueReportsAdmin.jsx";
 import RadarAiClaimReviewAdmin from "./RadarAiClaimReviewAdmin.jsx";
-import { createLatestRequestGuard } from "./lib/latest-request.js";
 
 const blank=()=>({exam_name:"",exam_year:String(new Date().getFullYear()),board:"Cebraspe",discipline:"Língua Portuguesa",topic:"",difficulty:"Intermediária",prompt:"",options:["","","","",""],answer:"a",explanation:"",source_url:"",rights_holder:"",license_status:"permission_granted",license_proof_url:""});
 const blankTopic=()=>({discipline:"Direito Constitucional",topic:"Princípios da Administração Pública",difficulty:"Intermediária",source_url:"",source_excerpt:"",questions_per_run:3,cadence_days:1,active:true});
@@ -36,21 +35,12 @@ export default function StudyQuestionAdmin({authClient,userId}){
   trainingRightsNote:"",
   confirmed:false
  });
- const automationRequestGuard=useRef(null);
- const trainingRequestGuard=useRef(null);
- if(!automationRequestGuard.current)automationRequestGuard.current=createLatestRequestGuard();
- if(!trainingRequestGuard.current)trainingRequestGuard.current=createLatestRequestGuard();
 
  const update=(key,value)=>setForm(old=>({...old,[key]:value}));
  const updateTopic=(key,value)=>setTopicForm(old=>({...old,[key]:value}));
 
  const refreshAutomation=async()=>{
-  const requestId=automationRequestGuard.current.begin();
-  if(!authClient||!userId){
-   setTopics([]);setRuns([]);setPending([]);setReviews({});
-   setLoading(false);
-   return;
-  }
+  if(!authClient||!userId)return;
   setLoading(true);
   try{
    const [topicRows,runRows,questionRows]=await Promise.all([
@@ -68,28 +58,12 @@ export default function StudyQuestionAdmin({authClient,userId}){
     if(reviewRows.error)throw reviewRows.error;
     reviewMap=Object.fromEntries((reviewRows.data||[]).map(item=>[String(item.question_id),item]));
    }
-   if(!automationRequestGuard.current.isCurrent(requestId))return;
    setTopics(topicRows.data||[]);setRuns(runRows.data||[]);setPending(questionRows.data||[]);setReviews(reviewMap);
-  }catch(error){
-   if(!automationRequestGuard.current.isCurrent(requestId))return;
-   setAutomationMessage(error?.message||"Não foi possível carregar os dados da automação.");setAutomationKind("error");
-  }finally{
-   if(automationRequestGuard.current.isCurrent(requestId))setLoading(false);
-  }
+  }catch(error){setAutomationMessage(error?.message||"Não foi possível carregar os dados da automação.");setAutomationKind("error");}
+  finally{setLoading(false);}
  };
 
- useEffect(()=>{
-  setTopics([]);setRuns([]);setPending([]);setReviews({});
-  setLoading(Boolean(authClient&&userId));
-  setAutomationMessage("");
-  setTrainingCandidates([]);setTrainingCandidatesBusy(false);
-  setSelectedTrainingQuestion("");setTrainingMessage("");
-  if(authClient&&userId)void refreshAutomation();
-  return ()=>{
-   automationRequestGuard.current.invalidate();
-   trainingRequestGuard.current.invalidate();
-  };
- },[authClient,userId]);
+ useEffect(()=>{void refreshAutomation();},[authClient,userId]);
 
 
  const invokeTraining=async body=>{
@@ -104,23 +78,15 @@ export default function StudyQuestionAdmin({authClient,userId}){
  };
 
  const refreshTrainingCandidates=async()=>{
-  const requestId=trainingRequestGuard.current.begin();
-  if(!authClient||!userId){
-   setTrainingCandidates([]);setTrainingMessage("Entre com uma conta administrativa.");setTrainingKind("error");return;
-  }
+  if(!authClient||!userId){setTrainingMessage("Entre com uma conta administrativa.");setTrainingKind("error");return;}
   setTrainingCandidatesBusy(true);setTrainingMessage("");
   try{
    const data=await invokeTraining({mode:"list_candidates"});
-   if(!trainingRequestGuard.current.isCurrent(requestId))return;
    setTrainingCandidates(data.candidates||[]);
    setTrainingMessage((data.candidate_count||0)+" questões disponíveis para curadoria. Itens já incluídos aparecem identificados.");
    setTrainingKind("success");
-  }catch(error){
-   if(!trainingRequestGuard.current.isCurrent(requestId))return;
-   setTrainingMessage(error?.message||"Não foi possível carregar as questões.");setTrainingKind("error");
-  }finally{
-   if(trainingRequestGuard.current.isCurrent(requestId))setTrainingCandidatesBusy(false);
-  }
+  }catch(error){setTrainingMessage(error?.message||"Não foi possível carregar as questões.");setTrainingKind("error");}
+  finally{setTrainingCandidatesBusy(false);}
  };
 
  const chooseTrainingQuestion=id=>{
