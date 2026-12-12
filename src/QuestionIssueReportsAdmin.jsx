@@ -93,9 +93,7 @@ export default function QuestionIssueReportsAdmin({ authClient, userId }) {
             Relatos dos estudantes aguardando análise administrativa
           </small>
         </div>
-        <span className="discovery-status-pill">
-          {rows.length} pendente(s)
-        </span>
+        <span className="discovery-status-pill">{rows.length} pendente(s)</span>
       </div>
       <div className="question-issue-reports-toolbar">
         <button
@@ -174,9 +172,7 @@ export default function QuestionIssueReportsAdmin({ authClient, userId }) {
                 disabled={busyId !== null}
                 onClick={() => void review(row, "resolved")}
               >
-                {busyId === row.id
-                  ? "Salvando…"
-                  : "Marcar como analisada"}
+                {busyId === row.id ? "Salvando…" : "Marcar como analisada"}
               </button>
               <button
                 type="button"
