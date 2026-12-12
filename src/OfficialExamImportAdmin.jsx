@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { isTrustedOfficialUrl } from "./lib/official-sources.js";
+import { fetchCompleteAdminInventory } from "./lib/complete-admin-inventory.js";
 import {
   buildOrphanedQuestionReviewRows,
   buildQuestionManifestDriftRows,
@@ -240,38 +241,53 @@ export default function OfficialExamImportAdmin({ authClient, userId }) {
       // Read-only review of official questions that have no matching import manifest.
       // A candidate by page/metadata is never treated as proof of identity.
       try {
-        const [questionResult, importResult] = await Promise.all([
-          authClient
-            .from("study_questions")
-            .select(
-              "id,board,exam_name,exam_year,published,review_status,discipline,topic,source_url,source_document_sha256,source_page,source_question_number,source_fingerprint,prompt,options,updated_at",
-            )
-            .eq("origin", "exam_import")
-            .eq("review_status", "manual_review")
-            .eq("published", false)
-            .order("id", { ascending: true })
-            .limit(2000),
-          authClient
-            .from("study_exam_question_imports")
-            .select(
-              "id,board,exam_name,exam_year,source_document_sha256,source_page,source_question_number,fingerprint,status,published_question_id,prompt,options,exam_pdf_url,source_page_image_path,updated_at",
-            )
-            .order("id", { ascending: true })
-            .limit(5000),
+        const [officialQuestions, allImportRows] = await Promise.all([
+          fetchCompleteAdminInventory(
+            async (cursor, limit) => {
+              let query = authClient
+                .from("study_questions")
+                .select(
+                  "id,board,exam_name,exam_year,published,review_status,discipline,topic,source_url,source_document_sha256,source_page,source_question_number,source_fingerprint,prompt,options,updated_at",
+                )
+                .eq("origin", "exam_import")
+                .eq("review_status", "manual_review")
+                .eq("published", false)
+                .order("id", { ascending: true })
+                .limit(limit);
+              if (cursor !== null) query = query.gt("id", cursor);
+              const { data, error } = await query;
+              if (error) throw error;
+              return data || [];
+            },
+            {
+              pageSize: 500,
+              maxRows: 2000,
+              overflowMessage:
+                "O inventário de questões órfãs excedeu o limite de segurança; a fila não será apresentada parcialmente.",
+            },
+          ),
+          fetchCompleteAdminInventory(
+            async (cursor, limit) => {
+              let query = authClient
+                .from("study_exam_question_imports")
+                .select(
+                  "id,board,exam_name,exam_year,source_document_sha256,source_page,source_question_number,fingerprint,status,published_question_id,prompt,options,exam_pdf_url,source_page_image_path,updated_at",
+                )
+                .order("id", { ascending: true })
+                .limit(limit);
+              if (cursor !== null) query = query.gt("id", cursor);
+              const { data, error } = await query;
+              if (error) throw error;
+              return data || [];
+            },
+            {
+              pageSize: 500,
+              maxRows: 5000,
+              overflowMessage:
+                "O inventário de manifestos excedeu o limite de segurança; a fila não será apresentada parcialmente.",
+            },
+          ),
         ]);
-        if (questionResult.error) throw questionResult.error;
-        if (importResult.error) throw importResult.error;
-        const officialQuestions = Array.isArray(questionResult.data)
-          ? questionResult.data
-          : [];
-        const allImportRows = Array.isArray(importResult.data)
-          ? importResult.data
-          : [];
-        if (officialQuestions.length >= 2000 || allImportRows.length >= 5000) {
-          throw new Error(
-            "O inventário de questões órfãs excedeu o limite de segurança; a fila não será apresentada parcialmente.",
-          );
-        }
 
         const driftRows = buildQuestionManifestDriftRows(
           officialQuestions,
