@@ -22,25 +22,33 @@ const createAuthClient = (sourceUrl) => {
       exam_name: "Concurso de teste",
       exam_year: 2026,
       prompt: "Enunciado de teste",
-      source_url: sourceUrl
-    }
+      source_url: sourceUrl,
+    },
   };
   const query = {
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
     order: vi.fn(() => query),
-    limit: vi.fn().mockResolvedValue({ data: [row], error: null })
+    limit: vi.fn().mockResolvedValue({ data: [row], error: null }),
   };
   return { from: vi.fn(() => query) };
 };
 
 describe("QuestionIssueReportsAdmin", () => {
   it("keeps a trusted official source link available", async () => {
-    const authClient = createAuthClient("https://www.gov.br/concursos/edital.pdf");
-    render(<QuestionIssueReportsAdmin authClient={authClient} userId="admin-1" />);
+    const authClient = createAuthClient(
+      "https://www.gov.br/concursos/edital.pdf",
+    );
+    render(
+      <QuestionIssueReportsAdmin authClient={authClient} userId="admin-1" />,
+    );
 
-    const link = await screen.findByRole("link", { name: /consultar fonte da questão/i });
-    expect(link.getAttribute("href")).toBe("https://www.gov.br/concursos/edital.pdf");
+    const link = await screen.findByRole("link", {
+      name: /consultar fonte da questão/i,
+    });
+    expect(link.getAttribute("href")).toBe(
+      "https://www.gov.br/concursos/edital.pdf",
+    );
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
@@ -50,20 +58,35 @@ describe("QuestionIssueReportsAdmin", () => {
     ["HTTP", "http://www.gov.br/concursos"],
     ["domínio parecido", "https://www.gov.br.evil.example/concursos"],
     ["credenciais", "https://usuario:senha@www.gov.br/concursos"],
-    ["URL inválida", "not-a-url"]
-  ])("does not render a link for an untrusted %s source", async (_label, sourceUrl) => {
-    const authClient = createAuthClient(sourceUrl);
-    render(<QuestionIssueReportsAdmin authClient={authClient} userId="admin-1" />);
+    ["URL inválida", "not-a-url"],
+  ])(
+    "does not render a link for an untrusted %s source",
+    async (_label, sourceUrl) => {
+      const authClient = createAuthClient(sourceUrl);
+      render(
+        <QuestionIssueReportsAdmin authClient={authClient} userId="admin-1" />,
+      );
 
-    expect(await screen.findByText("Enunciado de teste")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /consultar fonte da questão/i })).toBeNull();
-  });
+      expect(await screen.findByText("Enunciado de teste")).toBeTruthy();
+      expect(
+        screen.queryByRole("link", {
+          name: /consultar fonte da questão/i,
+        }),
+      ).toBeNull();
+    },
+  );
 
   it("does not render a source link when the source is missing", async () => {
     const authClient = createAuthClient(null);
-    render(<QuestionIssueReportsAdmin authClient={authClient} userId="admin-1" />);
+    render(
+      <QuestionIssueReportsAdmin authClient={authClient} userId="admin-1" />,
+    );
 
     expect(await screen.findByText("Enunciado de teste")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /consultar fonte da questão/i })).toBeNull();
+    expect(
+      screen.queryByRole("link", {
+        name: /consultar fonte da questão/i,
+      }),
+    ).toBeNull();
   });
 });
