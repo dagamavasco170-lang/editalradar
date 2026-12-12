@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { isTrustedOfficialUrl } from "./lib/official-sources.js";
 
 const ISSUE_LABELS = {
   incorrect_answer: "Gabarito incorreto",
@@ -80,6 +81,9 @@ export default function QuestionIssueReportsAdmin({ authClient, userId }) {
       {!loading && !rows.length && !error && <p className="muted">Nenhuma sinalização aguardando revisão.</p>}
       {rows.map(row => {
         const question = row.study_questions || {};
+        const sourceUrl = isTrustedOfficialUrl(question.source_url)
+          ? question.source_url
+          : null;
         return (
           <article className="question-ai-review-item" key={row.id}>
             <div className="question-ai-review-head">
@@ -92,7 +96,7 @@ export default function QuestionIssueReportsAdmin({ authClient, userId }) {
             <label>Observação administrativa (opcional)
               <textarea rows={2} maxLength={1000} value={notes[String(row.id)] || ""} onChange={event => setNotes(current => ({ ...current, [String(row.id)]: event.target.value }))} disabled={busyId === row.id} />
             </label>
-            {question.source_url && <p><a href={question.source_url} target="_blank" rel="noopener noreferrer">Consultar fonte da questão ↗</a></p>}
+            {sourceUrl && <p><a href={sourceUrl} target="_blank" rel="noopener noreferrer">Consultar fonte da questão ↗</a></p>}
             <div className="question-ai-review-actions">
               <button type="button" className="primary-btn" disabled={busyId !== null} onClick={() => void review(row, "resolved")}>{busyId === row.id ? "Salvando…" : "Marcar como analisada"}</button>
               <button type="button" className="detail-btn" disabled={busyId !== null} onClick={() => void review(row, "invalid")}>Descartar sinalização</button>
