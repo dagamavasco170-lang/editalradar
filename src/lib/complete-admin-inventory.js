@@ -1,7 +1,8 @@
-export async function fetchCompleteAdminInventory(
-  fetchPage,
-  { pageSize = 500, maxRows, overflowMessage },
-) {
+export async function fetchCompleteAdminInventory(fetchPage, {
+  pageSize = 500,
+  maxRows,
+  overflowMessage,
+}) {
   if (typeof fetchPage !== "function") {
     throw new TypeError("A função de leitura da página é obrigatória.");
   }
