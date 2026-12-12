@@ -1,3 +1,5 @@
+import { normalizeTopicIdentity } from "./topic-identity.js";
+
 const DAY_MS=24*60*60*1000;
 
 function toTimestamp(value) {
@@ -6,7 +8,6 @@ function toTimestamp(value) {
 }
 
 export function buildTopicMastery({questions=[],attempts=[],now=Date.now()}={}) {
-  const questionById=new Map(questions.map(question=>[String(question.id),question]));
   const latest=new Map();
   for(const attempt of attempts) {
     if(!attempt?.questionId) continue;
@@ -17,9 +18,7 @@ export function buildTopicMastery({questions=[],attempts=[],now=Date.now()}={}) 
   }
   const topics=new Map();
   const rowFor=question=>{
-    const discipline=question.discipline||"Outras";
-    const topic=String(question.topic||discipline).trim()||discipline;
-    const key=discipline+"::"+topic;
+    const {discipline,topic,key}=normalizeTopicIdentity(question);
     if(!topics.has(key)) topics.set(key,{discipline,topic,attempts:0,correct:0,wrong:0,unanswered:0,lastActivity:null,questionCount:0,questionIds:[]});
     return topics.get(key);
   };

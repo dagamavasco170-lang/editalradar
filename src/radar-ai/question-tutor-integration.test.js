@@ -78,6 +78,36 @@ describe("Radar AI question/tutor integration", () => {
     ).toHaveLength(3);
   });
 
+  it("uses the same trimmed topic identity for history, importance and mastery", () => {
+    const paddedQuestions = [
+      { ...questions[0], discipline: " Português ", topic: " Crase " },
+      { ...questions[1], discipline: "Português", topic: "Crase" },
+    ];
+    const paddedAttempts = [
+      { questionId: "q1", correct: true, at: "2026-11-01T12:00:00Z" },
+      { questionId: "q2", correct: false, at: "2026-11-02T12:00:00Z" },
+    ];
+
+    expect(
+      toRadarLearningAttempts({ attempts: paddedAttempts, questions: paddedQuestions }).map(
+        (attempt) => attempt.topicKey,
+      ),
+    ).toEqual(["Português::Crase", "Português::Crase"]);
+    expect(deriveTopicImportance(paddedQuestions)).toHaveProperty("Português::Crase", 2);
+
+    const insights = buildRadarLearningInsights({
+      attempts: paddedAttempts,
+      questions: paddedQuestions,
+      now: new Date("2026-11-03T12:00:00Z"),
+    });
+    expect(insights.topicMastery).toHaveLength(1);
+    expect(insights.topicMastery[0]).toMatchObject({
+      discipline: "Português",
+      topic: "Crase",
+      learningEvidenceCount: 2,
+    });
+  });
+
   it("ranks topics by frequency with bounded importance", () => {
     const importance = deriveTopicImportance(questions);
     expect(importance["Português::Crase"]).toBeGreaterThan(

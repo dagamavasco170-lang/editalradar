@@ -16,6 +16,14 @@ describe("domínio por assunto e revisão espaçada",()=>{
   expect(result.find(row=>row.topic==="Crase")).toMatchObject({attempts:2,accuracy:50,mastery:"developing",intervalDays:1,due:true});
   expect(result.find(row=>row.topic==="Princípios")).toMatchObject({mastery:"starting",unanswered:1,due:true});
  });
+ it("agrupa assuntos com espaços inconsistentes na mesma identidade",()=>{
+  const result=buildTopicMastery({questions:[
+   {id:"a",discipline:" Português ",topic:" Crase "},
+   {id:"b",discipline:"Português",topic:"Crase"}
+  ],attempts:[]});
+  expect(result).toHaveLength(1);
+  expect(result[0]).toMatchObject({discipline:"Português",topic:"Crase",questionCount:2,unanswered:2});
+ });
  it("usa a tentativa mais recente por questão",()=>{
   const result=buildTopicMastery({questions:questions.slice(0,1),now:Date.parse("2026-11-26T12:00:00Z"),attempts:[
    {questionId:"a",correct:false,at:"2026-11-20T12:00:00Z"},
