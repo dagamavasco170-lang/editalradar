@@ -28,6 +28,29 @@ describe("Radar AI adaptive tutor core",()=>{
   expect(result.feedback.correctOption).toBe("Certo");
   expect(state.attempts).toHaveLength(1);
  });
+ it("does not let invalid attempts exclude questions from adaptive practice",()=>{
+  const invalidAttempts=[
+   {questionId:"q1",topicKey:"legalidade",subject:"Direito Administrativo",correct:true,timestamp:"2026-01-09T00:00:00.000Z",responseTimeMs:-1},
+   {questionId:"q2",topicKey:"   ",subject:"Direito Administrativo",correct:true,timestamp:"2026-01-09T00:00:00.000Z"},
+  ];
+  const state=buildAdaptiveTutorState({questions:[questions[0]],attempts:invalidAttempts,now:new Date("2026-01-10T00:00:00Z")});
+
+  expect(state.attempts).toEqual([]);
+  expect(state.learningProfile.rejectedAttempts).toHaveLength(2);
+  expect(selectAdaptiveQuestion(state)?.id).toBe("q1");
+ });
+
+ it("normalizes legacy discipline aliases before canonical validation",()=>{
+  const state=buildAdaptiveTutorState({
+   questions,
+   attempts:[{questionId:"legacy",topicKey:"legalidade",discipline:"Direito Administrativo",correct:true,timestamp:"2026-01-09T00:00:00.000Z"}],
+  });
+
+  expect(state.attempts).toHaveLength(1);
+  expect(state.attempts[0].subject).toBe("Direito Administrativo");
+  expect(state.learningProfile.topics[0].subject).toBe("Direito Administrativo");
+ });
+
  it("reuses the canonical learner profile supplied by the unified engine",()=>{
   const profile={topics:[{topicKey:"legalidade",totalAttempts:5,weightedAccuracy:0.2,mastery:"needs-review",confidence:"high",daysSinceLastAttempt:0,errorCounts:{}}]};
   const state=buildAdaptiveTutorState({questions,attempts,learningProfile:profile});
