@@ -35,7 +35,8 @@ describe("study plan account isolation", () => {
       userId: "user-b",
       data: { hours: 20, days: ["Seg", "Qua"], done: [] },
     });
-    expect(loadPlan).toHaveBeenCalledExactlyOnceWith("user-b");
+    expect(loadPlan).toHaveBeenCalledTimes(1);
+    expect(loadPlan).toHaveBeenCalledWith("user-b");
   });
 
   it("preserves the active account state when updating its own plan", () => {
