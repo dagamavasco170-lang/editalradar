@@ -28,6 +28,7 @@ import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopi
 import { buildDiscoveryCursorFilter, loadCompleteDiscoveryQueue } from "./lib/discovery-queue.js";
 import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
 import PanelErrorBoundary from "./PanelErrorBoundary.jsx";
+import { getAccountSessionKey } from "./lib/account-session-key.js";
 const StudyArea = React.lazy(() => import("./StudyArea.jsx"));
 const StudyQuestionAdmin = React.lazy(() => import("./StudyQuestionAdmin.jsx"));
 const PushHealthPanel = React.lazy(() => import("./PushHealthPanel.jsx"));
@@ -2443,7 +2444,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
               {adminMessage && <p className={`auth-message ${adminMessageType}`} role="status">{adminMessage}</p>}
             </div>
             <React.Suspense fallback={<div className="panel admin-panel"><p className="muted">Carregando gestão do banco de questões…</p></div>}>
-              <PanelErrorBoundary label="a gestão de questões"><StudyQuestionAdmin authClient={authClient} userId={authUser?.id || null}/></PanelErrorBoundary>
+              <PanelErrorBoundary label="a gestão de questões"><StudyQuestionAdmin key={getAccountSessionKey(authUser?.id)} authClient={authClient} userId={authUser?.id || null}/></PanelErrorBoundary>
             </React.Suspense>
             <p className="disclaimer">Confira sempre o edital e a página oficial do órgão ou banca antes de alterar a situação de uma oportunidade.</p>
           </section>
