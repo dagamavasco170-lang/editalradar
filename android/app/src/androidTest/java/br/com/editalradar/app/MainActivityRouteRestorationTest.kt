@@ -46,20 +46,66 @@ class MainActivityRouteRestorationTest {
                 assertEquals(NativeAppDestination.ACCOUNT.route, selectedRoute.value)
                 assertEquals(View.VISIBLE, accountView.visibility)
 
-                val handleBridgeMessage =
-                    MainActivity::class.java.getDeclaredMethod(
-                        "handleNativeBridgeMessage",
-                        String::class.java,
-                    )
-                handleBridgeMessage.isAccessible = true
-                handleBridgeMessage.invoke(
-                    activity,
-                    """{"action":"navigation_state","page":"concursos"}""",
-                )
+                dispatchNavigationState(activity, "concursos")
 
                 assertEquals(NativeAppDestination.ACCOUNT.route, selectedRoute.value)
                 assertEquals(View.VISIBLE, accountView.visibility)
             }
         }
+    }
+
+    @Test
+    fun unmappedWebNavigationDoesNotHideNativeCatalogOrChangeItsState() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val routeField =
+                    MainActivity::class.java.getDeclaredField("nativeSelectedRoute").apply {
+                        isAccessible = true
+                    }
+                val catalogField =
+                    MainActivity::class.java.getDeclaredField("nativeCatalogComposeView").apply {
+                        isAccessible = true
+                    }
+                val summaryField =
+                    MainActivity::class.java.getDeclaredField("nativeDashboardSummary").apply {
+                        isAccessible = true
+                    }
+
+                @Suppress("UNCHECKED_CAST")
+                val selectedRoute = routeField.get(activity) as MutableState<String>
+                val catalogView = catalogField.get(activity) as View
+                val dashboardSummary = summaryField.get(activity) as MutableState<*>
+
+                selectedRoute.value = NativeAppDestination.CONTESTS.route
+                MainActivity::class.java.getDeclaredMethod("showNativeCatalog").apply {
+                    isAccessible = true
+                    invoke(activity)
+                }
+
+                assertEquals(View.VISIBLE, catalogView.visibility)
+                val summaryBeforeNavigation = dashboardSummary.value
+
+                listOf("avisos", "admin", "unknown", "").forEach { page ->
+                    dispatchNavigationState(activity, page)
+
+                    assertEquals(NativeAppDestination.CONTESTS.route, selectedRoute.value)
+                    assertEquals(View.VISIBLE, catalogView.visibility)
+                    assertEquals(summaryBeforeNavigation, dashboardSummary.value)
+                }
+            }
+        }
+    }
+
+    private fun dispatchNavigationState(activity: MainActivity, page: String) {
+        val handleBridgeMessage =
+            MainActivity::class.java.getDeclaredMethod(
+                "handleNativeBridgeMessage",
+                String::class.java,
+            )
+        handleBridgeMessage.isAccessible = true
+        handleBridgeMessage.invoke(
+            activity,
+            """{"action":"navigation_state","page":"$page","dashboard":{"catalogCount":999}}""",
+        )
     }
 }

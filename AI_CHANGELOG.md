@@ -1,3 +1,4 @@
+- [2026-12-19] [Android/estabilidade Compose] android/app/src/main/java/br/com/editalradar/app/MainActivity.kt, android/app/src/androidTest/java/br/com/editalradar/app/MainActivityRouteRestorationTest.kt - ignora mensagens WebView sem destino nativo e testa no emulador que páginas desconhecidas não ocultam o catálogo Compose nem alteram seu estado.
 - [2026-12-19] [Python/robustez] scripts/verify_answer_key_geometry.py, scripts/test_verify_answer_key_geometry.py - rejeita índices de linha/coluna booleanos ou fracionários em metadados geométricos, sem coerção silenciosa.
 - [2026-12-19] [Python/qualidade] scripts/test_verify_answer_key_geometry.py - aplica as duas quebras exatas exigidas pelo Ruff 0.11.8 após o teste de robustez.
 - [2026-12-19] [Python/robustez] scripts/verify_answer_key_geometry.py, scripts/test_verify_answer_key_geometry.py - valida envelopes JSON malformados e rejeita identidades fracionárias/booleanas sem exceções nem coerção silenciosa.
