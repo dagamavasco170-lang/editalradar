@@ -49,8 +49,8 @@ test("pushes web na main publicam automaticamente e o dispatch manual permanece 
   const triggers = workflow.slice(0, workflow.indexOf("\npermissions:"));
   assert.ok(triggers.includes("push:"));
   assert.ok(triggers.includes("branches: [main]"));
-  assert.ok(triggers.includes("'src/**'"));
-  assert.ok(triggers.includes("'public/**'"));
+  assert.ok(triggers.includes('"src/**"'));
+  assert.ok(triggers.includes('"public/**"'));
   assert.ok(triggers.includes("workflow_dispatch:"));
   assert.ok(triggers.includes("confirm_production:"));
   assert.ok(triggers.includes("default: no"));
