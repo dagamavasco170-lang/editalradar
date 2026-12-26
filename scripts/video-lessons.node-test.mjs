@@ -24,7 +24,7 @@ test("catálogos de videoaulas web e Compose permanecem sincronizados", () => {
     ...nativeScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g),
   ].map((match) => match[1]);
 
-  assert.equal(webVideoIds.length, 6);
+  assert.equal(webVideoIds.length, 7);
   assert.deepEqual(nativeVideoIds, webVideoIds);
 });
 

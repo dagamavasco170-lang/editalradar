@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VideoLessonsPanel from "./VideoLessonsPanel.jsx";
+import { videoLessons } from "./lib/video-lessons.js";
 
 describe("VideoLessonsPanel", () => {
   beforeEach(() => {
@@ -27,6 +28,25 @@ describe("VideoLessonsPanel", () => {
     );
     expect(player.getAttribute("src")).toContain(
       "https://www.youtube-nocookie.com/embed/jotiPMGFOqo",
+    );
+  });
+
+  it("lets visitors play the published Focus lesson from the local fallback", () => {
+    const lesson = videoLessons.find(
+      (item) => item.id === "administrativo-principios-2026",
+    );
+    expect(lesson).toBeTruthy();
+
+    render(<VideoLessonsPanel userId={null} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assistir " + lesson.title }),
+    );
+
+    expect(screen.getByTitle("Videoaula: " + lesson.title)).toHaveAttribute(
+      "src",
+      expect.stringContaining(
+        "https://www.youtube-nocookie.com/embed/9-W-v3V0Iz8",
+      ),
     );
   });
 
@@ -90,7 +110,7 @@ describe("VideoLessonsPanel", () => {
     );
 
     expect(
-      screen.getByText(/1 de 6 aulas no catálogo concluídas/),
+      screen.getByText(/1 de 7 aulas no catálogo concluídas/),
     ).toBeTruthy();
     expect(
       window.localStorage.getItem("er-video-lessons:student-3:v1"),

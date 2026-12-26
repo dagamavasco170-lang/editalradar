@@ -5,9 +5,31 @@ import {
   loadVideoLessonProgress,
   saveVideoLessonProgress,
   videoProgressStorageKey,
+  videoLessons,
 } from "./video-lessons.js";
 
 describe("YouTube video lesson helpers", () => {
+  it("includes the verified Focus lesson in the visitor fallback without duplicates", () => {
+    const lesson = videoLessons.find(
+      (item) => item.id === "administrativo-principios-2026",
+    );
+    const title =
+      "Direito Administrativo para Concursos | Princípios da Administração " +
+      "Pública - Teoria Completa";
+
+    expect(lesson).toMatchObject({
+      title,
+      subject: "Direito Administrativo",
+      topic: "Princípios da Administração Pública",
+      channel: "Focus Concursos",
+      videoId: "9-W-v3V0Iz8",
+      sourceUrl: "https://www.youtube.com/watch?v=9-W-v3V0Iz8",
+    });
+    expect(
+      videoLessons.filter((item) => item.videoId === "9-W-v3V0Iz8"),
+    ).toHaveLength(1);
+  });
+
   it("extracts video IDs only from supported YouTube URL formats", () => {
     expect(
       getYouTubeVideoId("https://www.youtube.com/watch?v=jotiPMGFOqo"),

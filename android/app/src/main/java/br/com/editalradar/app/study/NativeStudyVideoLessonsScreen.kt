@@ -127,6 +127,14 @@ private val nativeStudyVideoLessons =
             channel = "Gran Cursos Online",
             videoId = "9JWecADMoe0",
         ),
+        NativeStudyVideoLesson(
+            id = "administrativo-principios-2026",
+            title = "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa",
+            subject = "Direito Administrativo",
+            topic = "Princípios da Administração Pública",
+            channel = "Focus Concursos",
+            videoId = "9-W-v3V0Iz8",
+        ),
     )
 
 @Suppress("ktlint:standard:function-naming")
