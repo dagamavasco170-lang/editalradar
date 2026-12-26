@@ -508,6 +508,24 @@ export async function auditVideoLessons({
   };
 }
 
+function escapeMarkdownTableCell(value) {
+  return String(value ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)")
+    .replace(/\*/g, "\\*")
+    .replace(/_/g, "\\_")
+    .replace(/`/g, "\\`")
+    .trim();
+}
+
 export function renderVideoAuditMarkdown(report) {
   const lines = [
     "# Auditoria automática das videoaulas",
@@ -516,9 +534,10 @@ export function renderVideoAuditMarkdown(report) {
       (report.status === "healthy" ? "saudável" : "requer revisão"),
     "**Verificado em:** " + report.verifiedAt,
     "**Catálogo web:** " + report.summary.webLessons,
-    "**Catálogo publicado:** " + report.summary.publishedLessons == null
-      ? "não consultado"
-      : report.summary.publishedLessons,
+    "**Catálogo publicado:** " +
+      (report.summary.publishedLessons == null
+        ? "não consultado"
+        : report.summary.publishedLessons),
     "**Metadados YouTube:** " +
       report.summary.youtubeMetadataVerified +
       " confirmados; " +
@@ -532,11 +551,10 @@ export function renderVideoAuditMarkdown(report) {
   ];
 
   for (const lesson of report.lessons) {
-    const title = String(lesson.actualTitle || lesson.lessonId).replace(
-      /\|/g,
-      "\\|",
+    const title = escapeMarkdownTableCell(
+      lesson.actualTitle || lesson.lessonId,
     );
-    const channel = String(lesson.actualChannel || "—").replace(/\|/g, "\\|");
+    const channel = escapeMarkdownTableCell(lesson.actualChannel || "—");
     lines.push(
       "| " +
         title +
