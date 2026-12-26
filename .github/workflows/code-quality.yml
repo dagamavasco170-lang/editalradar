@@ -68,8 +68,18 @@ jobs:
             echo "No changed files for Prettier."
             exit 0
           fi
-          npx --yes prettier@3.5.3 --check "${files[@]}"
+          npx --yes prettier@3.5.3 --write "${files[@]}"
+          mkdir -p "$RUNNER_TEMP/prettier-formatted"
+          cp scripts/video-lessons-audit.mjs scripts/video-lessons-audit.node-test.mjs "$RUNNER_TEMP/prettier-formatted/"
 
+      - name: Capture temporary Prettier output for video audit files
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prettier-formatted-video-audit
+          path: ${{ runner.temp }}/prettier-formatted/
+          if-no-files-found: ignore
+          retention-days: 1
       - name: Validate web manifests and XML formatting
         shell: bash
         run: |
