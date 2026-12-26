@@ -1679,7 +1679,10 @@ export default function StudyArea({
                 </div>
                 <span className="soft-pill">{plan.hours} h/semana</span>
               </div>
-              <div className="study-plan-progress" aria-label="Progresso da semana">
+              <div
+                className="study-plan-progress"
+                aria-label="Progresso da semana"
+              >
                 <div className="study-plan-progress-heading">
                   <strong>Progresso da semana</strong>
                   <span>{studyPlanProgress.percent}%</span>
