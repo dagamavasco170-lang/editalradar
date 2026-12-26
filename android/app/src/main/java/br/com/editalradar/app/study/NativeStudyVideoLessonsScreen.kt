@@ -134,7 +134,7 @@ private val nativeStudyVideoLessons =
             topic = "Princípios da Administração Pública",
             channel = "Focus Concursos",
             videoId = "9-W-v3V0Iz8",
-        )
+        ),
     )
 
 @Suppress("ktlint:standard:function-naming")
