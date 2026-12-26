@@ -206,6 +206,15 @@ test("secrets ficam restritos e o token OIDC é isolado dos testes de navegador"
       "Autenticar Vercel CLI novamente via GitHub OIDC para promoção",
     ).includes("vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a"),
   );
+  const cliInstallIndex = deploy.indexOf(
+    "run: npm install --global vercel@latest",
+  );
+  const firstOidcIndex = deploy.indexOf(
+    "Autenticar Vercel CLI para deployment staged via GitHub OIDC",
+  );
+  assert.ok(cliInstallIndex >= 0);
+  assert.ok(firstOidcIndex > cliInstallIndex);
+
   const clearToken = getStep(
     deploy,
     "Remover token OIDC antes da suíte Playwright",
