@@ -269,8 +269,7 @@ test("escapes untrusted YouTube metadata before rendering GitHub Markdown", () =
     lessons: [
       {
         lessonId: "lesson-one",
-        actualTitle:
-          "Título\n| [link](https://evil.test) **bold** <img src=x>",
+        actualTitle: "Título\n| [link](https://evil.test) **bold** <img src=x>",
         actualChannel: "Canal\n<script>alert(1)</script>",
         status: "verified",
         sourceUrl: lessons[0].sourceUrl,
