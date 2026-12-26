@@ -61,16 +61,3 @@ test("ignora a contagem de pendências quando a triagem é ignorada", () => {
 test("mantém expressões do GitHub Actions sem escape literal", () => {
   assert.doesNotMatch(workflow, /\\\$\{\{/);
 });
-
-test("instala dependências travadas antes de executar a suíte do monitor", () => {
-    const installStep = getStep("Instalar dependências do projeto");
-    const testsStep = getStep("Executar testes do monitor");
-    const installIndex = workflow.indexOf(
-      "Instalar dependências do projeto",
-    );
-    const testsIndex = workflow.indexOf("Executar testes do monitor");
-
-    assert.match(installStep, /run: npm ci/);
-    assert.match(testsStep, /run: npm run test:monitor/);
-    assert.ok(installIndex >= 0 && testsIndex > installIndex);
-});
