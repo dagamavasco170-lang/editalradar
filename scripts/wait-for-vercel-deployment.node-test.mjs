@@ -178,7 +178,7 @@ test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
       expectedCommit: EXPECTED_COMMIT,
       launchBrowser,
     }),
-    /HTTPS .vercel.app/,
+    /HTTPS .*\\.vercel\\.app/,
   );
 
   await assert.rejects(
@@ -187,7 +187,7 @@ test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
       expectedCommit: EXPECTED_COMMIT,
       launchBrowser,
     }),
-    /HTTPS .vercel.app/,
+    /HTTPS .*\\.vercel\\.app/,
   );
 
   await assert.rejects(
@@ -196,7 +196,7 @@ test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
       expectedCommit: "not-a-git-sha",
       launchBrowser,
     }),
-    /SHA Git de 40 caracteres/,
+    /SHA Git hexadecimal de 40 caracteres/,
   );
 
   assert.equal(launches, 0);
