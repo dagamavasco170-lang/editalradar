@@ -248,19 +248,7 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}
           EXPECTED_APP_COMMIT: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 30); do
-            if html="$(curl --fail --location --silent --show-error --max-time 5 "$PLAYWRIGHT_BASE_URL" 2>/dev/null)" &&
-              grep -Fq "data-app-commit=\"$EXPECTED_APP_COMMIT\"" <<< "$html"; then
-              echo "PASS · deployment staged responde com o commit esperado."
-              exit 0
-            fi
-            if (( attempt < 30 )); then sleep 5; fi
-          done
-          echo "::error::O deployment staged não ficou pronto com o commit esperado em até 5 minutos."
-          exit 1
+        run: node scripts/wait-for-vercel-deployment.mjs
       - name: Executar suíte Playwright completa no deployment staged
         env:
           PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}

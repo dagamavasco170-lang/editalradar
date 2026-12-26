@@ -233,7 +233,7 @@ test("a CI normal não aguarda mais um deploy Git automático da Vercel", () => 
   assert.ok(!buildWorkflow.includes("vercel-production-gate:"));
 });
 
-test("o upload staged não bloqueia e a prontidão valida HTTP e SHA antes do Playwright", () => {
+test("o upload staged não bloqueia e a prontidão confere o SHA no DOM via Chromium", () => {
   const stage = getStep(
     getJob(workflow, "deploy"),
     "Criar deployment staged sem trocar os domínios de produção",
@@ -254,20 +254,20 @@ test("o upload staged não bloqueia e a prontidão valida HTTP e SHA antes do Pl
   );
   const testIndex = browserTests.indexOf("run: npm run test:e2e");
 
-  assert.ok(readiness.includes("curl --fail --location --silent"));
   assert.ok(
-    readiness.includes(
-      'grep -Fq "data-app-commit=\\\"$EXPECTED_APP_COMMIT\\\""',
-    ),
+    readiness.includes("run: node scripts/wait-for-vercel-deployment.mjs"),
   );
-  assert.ok(readiness.includes("--max-time 5"));
-  assert.ok(readiness.includes("seq 1 30"));
+  assert.doesNotMatch(readiness, /curl|grep/);
   assert.ok(readinessIndex >= 0);
   assert.ok(testIndex > readinessIndex);
   assert.ok(
     readiness.includes("PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}"),
   );
   assert.ok(readiness.includes("EXPECTED_APP_COMMIT: ${{ github.sha }}"));
+  assert.doesNotMatch(
+    browserTests,
+    /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID|--token=/,
+  );
 });
 
 test("execuções de commits distintos não bloqueiam a promoção mais recente", () => {
