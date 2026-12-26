@@ -104,4 +104,31 @@ describe("study plan account isolation", () => {
       percent: 0,
     });
   });
+
+  it("handles malformed input and zero-minute sessions without invalid percentages", () => {
+    expect(
+      buildStudyPlanProgress({
+        sessions: [{ minutes: 0 }, { id: "completed", minutes: -10 }, null],
+        completedSessionIds: ["completed", "", 99],
+      }),
+    ).toEqual({
+      completedSessions: 1,
+      totalSessions: 3,
+      completedMinutes: 0,
+      plannedMinutes: 0,
+      percent: 33,
+    });
+    expect(
+      buildStudyPlanProgress({
+        sessions: null,
+        completedSessionIds: null,
+      }),
+    ).toEqual({
+      completedSessions: 0,
+      totalSessions: 0,
+      completedMinutes: 0,
+      plannedMinutes: 0,
+      percent: 0,
+    });
+  });
 });
