@@ -126,7 +126,7 @@ private val nativeStudyVideoLessons =
             topic = "Sistemas, Office, internet e segurança",
             channel = "Gran Cursos Online",
             videoId = "9JWecADMoe0",
-        ),,
+        ),
         NativeStudyVideoLesson(
             id = "administrativo-principios-2026",
             title = "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa",
