@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { waitForDeploymentCommit } from "./wait-for-vercel-deployment.mjs";
 
-const DEPLOYMENT_URL =
-  "https://editalradar-preview-dagamavasco170.vercel.app/";
+const DEPLOYMENT_URL = "https://editalradar-preview-dagamavasco170.vercel.app/";
 const EXPECTED_COMMIT = "b2437d87293678ec09e815aa4543d2327c3d611a";
 
 function createHarness({

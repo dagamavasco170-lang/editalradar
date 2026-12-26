@@ -56,18 +56,6 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changed-files.txt"
 
-      - name: Temporary diagnostic for Vercel DOM readiness formatting
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          npx --yes prettier@3.5.3 --write scripts/wait-for-vercel-deployment.mjs scripts/wait-for-vercel-deployment.node-test.mjs
-          printf '%s\\n' '--- formatted helper ---'
-          cat scripts/wait-for-vercel-deployment.mjs
-          printf '%s\\n' '--- formatted helper tests ---'
-          cat scripts/wait-for-vercel-deployment.node-test.mjs
-          exit 1
-
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
         shell: bash
         run: |

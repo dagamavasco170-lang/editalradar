@@ -132,8 +132,7 @@ export async function waitForDeploymentCommit({
           if (domBudget <= 0) break;
 
           await page.waitForFunction(
-            (commit) =>
-              document.documentElement?.dataset?.appCommit === commit,
+            (commit) => document.documentElement?.dataset?.appCommit === commit,
             expectedCommit,
             { timeout: Math.min(domTimeoutMs, domBudget) },
           );
@@ -193,9 +192,7 @@ const isDirectExecution =
 if (isDirectExecution) {
   try {
     const result = await waitForDeploymentCommit();
-    console.log(
-      `PASS · SHA staged confirmado; HTTP ${result.httpStatus}.`,
-    );
+    console.log(`PASS · SHA staged confirmado; HTTP ${result.httpStatus}.`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`::error::${message}`);
