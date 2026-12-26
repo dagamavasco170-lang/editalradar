@@ -33,7 +33,7 @@ function parseDeploymentUrl(value) {
     (url.pathname !== "/" && url.pathname !== "")
   ) {
     throw new Error(
-      "Use uma URL HTTPS .vercel.app na raiz, sem credenciais, query ou fragmento.",
+      "Use HTTPS na raiz de um subdomínio .vercel.app, sem credenciais ou parâmetros.",
     );
   }
 

@@ -22,6 +22,7 @@ function createHarness({
       assert.equal(url, DEPLOYMENT_URL);
       assert.equal(options.waitUntil, "domcontentloaded");
       gotoCalls += 1;
+
       const navigationError = navigationErrors[gotoCalls - 1];
       if (navigationError) throw navigationError;
 
@@ -126,82 +127,80 @@ test("repete a navegação após resposta HTTP transitória", async () => {
 });
 
 test("rejeita SHA antigo após esgotar as tentativas", async () => {
-    const harness = createHarness({
-      commits: ["0".repeat(40)],
-    });
+  const harness = createHarness({
+    commits: ["0".repeat(40)],
+  });
 
-    await assert.rejects(
-      waitForDeploymentCommit({
-        url: DEPLOYMENT_URL,
-        expectedCommit: EXPECTED_COMMIT,
-        maxAttempts: 2,
-        pollIntervalMs: 0,
-        launchBrowser: harness.launchBrowser,
-        now: harness.now,
-        sleep: harness.sleep,
-      }),
-      /SHA encontrado no DOM: 0000000000000000000000000000000000000000/,
-    );
-    assert.equal(harness.stats.gotoCalls, 2);
-    assert.equal(harness.stats.closeCalls, 1);
-  },
-);
+  await assert.rejects(
+    waitForDeploymentCommit({
+      url: DEPLOYMENT_URL,
+      expectedCommit: EXPECTED_COMMIT,
+      maxAttempts: 2,
+      pollIntervalMs: 0,
+      launchBrowser: harness.launchBrowser,
+      now: harness.now,
+      sleep: harness.sleep,
+    }),
+    /SHA encontrado no DOM: 0000000000000000000000000000000000000000/,
+  );
+  assert.equal(harness.stats.gotoCalls, 2);
+  assert.equal(harness.stats.closeCalls, 1);
+});
 
 test("diagnostica falha de navegação e fecha o browser", async () => {
-    const harness = createHarness({
-      navigationErrors: [new Error("net::ERR_CONNECTION_REFUSED")],
-    });
+  const harness = createHarness({
+    navigationErrors: [new Error("net::ERR_CONNECTION_REFUSED")],
+  });
 
-    await assert.rejects(
-      waitForDeploymentCommit({
-        url: DEPLOYMENT_URL,
-        expectedCommit: EXPECTED_COMMIT,
-        maxAttempts: 1,
-        launchBrowser: harness.launchBrowser,
-        now: harness.now,
-        sleep: harness.sleep,
-      }),
-      /ERR_CONNECTION_REFUSED/,
-    );
-    assert.equal(harness.stats.closeCalls, 1);
-  },
-);
+  await assert.rejects(
+    waitForDeploymentCommit({
+      url: DEPLOYMENT_URL,
+      expectedCommit: EXPECTED_COMMIT,
+      maxAttempts: 1,
+      launchBrowser: harness.launchBrowser,
+      now: harness.now,
+      sleep: harness.sleep,
+    }),
+    /ERR_CONNECTION_REFUSED/,
+  );
+  assert.equal(harness.stats.closeCalls, 1);
+});
 
 test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
-    let launches = 0;
-    const launchBrowser = async () => {
-      launches += 1;
-      throw new Error("Não deveria abrir o Chromium.");
-    };
+  let launches = 0;
+  const launchBrowser = async () => {
+    launches += 1;
+    throw new Error("Não deveria abrir o Chromium.");
+  };
 
-    await assert.rejects(
-      waitForDeploymentCommit({
-        url: "http://editalradar.vercel.app/",
-        expectedCommit: EXPECTED_COMMIT,
-        launchBrowser,
-      }),
-      /HTTPS .vercel.app/,
-    );
+  await assert.rejects(
+    waitForDeploymentCommit({
+      url: "http://editalradar.vercel.app/",
+      expectedCommit: EXPECTED_COMMIT,
+      launchBrowser,
+    }),
+    /HTTPS .vercel.app/,
+  );
 
-    await assert.rejects(
-      waitForDeploymentCommit({
-        url: "https://example.com/",
-        expectedCommit: EXPECTED_COMMIT,
-        launchBrowser,
-      }),
-      /HTTPS .vercel.app/,
-    );
+  await assert.rejects(
+    waitForDeploymentCommit({
+      url: "https://example.com/",
+      expectedCommit: EXPECTED_COMMIT,
+      launchBrowser,
+    }),
+    /HTTPS .vercel.app/,
+  );
 
-    await assert.rejects(
-      waitForDeploymentCommit({
-        url: DEPLOYMENT_URL,
-        expectedCommit: "not-a-git-sha",
-        launchBrowser,
-      }),
-      /SHA Git de 40 caracteres/,
-    );
+  await assert.rejects(
+    waitForDeploymentCommit({
+      url: DEPLOYMENT_URL,
+      expectedCommit: "not-a-git-sha",
+      launchBrowser,
+    }),
+    /SHA Git de 40 caracteres/,
+  );
 
-    assert.equal(launches, 0);
+  assert.equal(launches, 0);
 });
 
 test("valida limites de tempo e número de tentativas", async () => {
