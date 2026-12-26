@@ -255,7 +255,11 @@ test("o upload staged não bloqueia e a prontidão valida HTTP e SHA antes do Pl
   const testIndex = browserTests.indexOf("run: npm run test:e2e");
 
   assert.ok(readiness.includes("curl --fail --location --silent"));
-  assert.ok(readiness.includes('grep -Fq "data-app-commit=\\\"$EXPECTED_APP_COMMIT\\\""'));
+  assert.ok(
+    readiness.includes(
+      'grep -Fq "data-app-commit=\\\"$EXPECTED_APP_COMMIT\\\""',
+    ),
+  );
   assert.ok(readiness.includes("seq 1 60"));
   assert.ok(readinessIndex >= 0);
   assert.ok(testIndex > readinessIndex);
