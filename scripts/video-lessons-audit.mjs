@@ -69,7 +69,9 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
         issues.push(
           createIssue(
             "missing_metadata",
-            "O campo obrigatório " + field + " está vazio.",
+            "O campo obrigatório " +
+            field +
+            " está vazio.",
             id,
           ),
         );
@@ -229,7 +231,8 @@ export async function fetchPublishedVideoCatalog({
 }) {
   if (!supabaseUrl || !publishableKey) {
     throw new Error(
-      "Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY para validar o catálogo publicado.",
+      "Configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY " +
+        "para validar o catálogo publicado.",
     );
   }
 
@@ -438,7 +441,8 @@ export async function auditVideoLessons({
       issues.push(
         createIssue(
           "youtube_metadata_unavailable",
-          result.error || "Não foi possível obter metadados públicos do YouTube.",
+          result.error ||
+            "Não foi possível obter metadados públicos do YouTube.",
           result.lessonId,
         ),
       );
@@ -502,10 +506,10 @@ export async function auditVideoLessons({
     lessons: metadataResults,
     limitations: [
       "HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram " +
-        "disponibilizados, não que o player consiga reproduzir o vídeo em todos " +
+        "disponibilizados, não que o player consiga reproduzir o vídeo " +
         "os dispositivos ou regiões.",
       "As regras do proprietário, restrições de idade, região, login e " +
-        "incorporação podem impedir a reprodução; a abertura direta no YouTube " +
+        "incorporação podem impedir a reprodução; a abertura direta " +
         "continua sendo o fallback.",
       "O monitor é somente leitura: não altera, exclui, despublica ou " +
         "substitui aulas automaticamente.",
