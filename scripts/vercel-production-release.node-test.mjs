@@ -130,9 +130,7 @@ test("o deployment staged passa por Playwright sem OIDC antes da promoção", ()
   const shaCheckIndex = promotion.indexOf(
     '[[ "$current_sha" != "$TARGET_SHA" ]]',
   );
-  const promoteIndex = promotion.indexOf(
-    'vercel promote "$DEPLOYMENT_URL"',
-  );
+  const promoteIndex = promotion.indexOf('vercel promote "$DEPLOYMENT_URL"');
   assert.ok(stageIndex >= 0);
   assert.ok(testIndex >= 0);
   assert.ok(promotion.includes("needs: [deploy, deploy-e2e]"));
@@ -142,18 +140,17 @@ test("o deployment staged passa por Playwright sem OIDC antes da promoção", ()
   assert.ok(promotion.includes("GH_TOKEN: ${{ github.token }}"));
   assert.ok(stage.includes('VITE_BASE_PATH: "/"'));
   assert.ok(stage.includes("GITHUB_SHA: ${{ github.sha }}"));
-  assert.ok(
-    stage.includes("url: ${{ steps.stage.outputs.url }}"),
-  );
+  assert.ok(stage.includes("url: ${{ steps.stage.outputs.url }}"));
   assert.ok(
     browserTests.includes(
       "PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}",
     ),
   );
-  assert.ok(
-    browserTests.includes("EXPECTED_APP_COMMIT: ${{ github.sha }}"),
+  assert.ok(browserTests.includes("EXPECTED_APP_COMMIT: ${{ github.sha }}"));
+  assert.doesNotMatch(
+    browserTests,
+    /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID/,
   );
-  assert.doesNotMatch(browserTests, /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID/);
 });
 
 test("stage e promoção autenticam via OIDC com IDs fixos do projeto", () => {
@@ -210,7 +207,9 @@ test("o token OIDC da Vercel nunca é entregue ao job Playwright", () => {
     /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID|--token=/,
   );
   assert.ok(
-    browserTests.includes("PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}"),
+    browserTests.includes(
+      "PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}",
+    ),
   );
   assert.ok(getJob(workflow, "deploy").includes("id-token: write"));
   assert.ok(getJob(workflow, "promote").includes("id-token: write"));
