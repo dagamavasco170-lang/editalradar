@@ -71,8 +71,8 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
           createIssue(
             "missing_metadata",
             "O campo obrigatório " +
-            field +
-            " está vazio.",
+              field +
+              " está vazio.",
             id,
           ),
         );
