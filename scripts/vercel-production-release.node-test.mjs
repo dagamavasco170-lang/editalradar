@@ -149,16 +149,29 @@ test("o deployment staged é testado antes da promoção", () => {
   );
 });
 
-test("as credenciais Vercel vêm do ambiente protegido", () => {
+test("a Vercel autentica com OIDC curto e IDs públicos fixos do projeto", () => {
   const deploy = getJob(workflow, "deploy");
-  assert.ok(deploy.includes("secrets.VERCEL_TOKEN"));
-  assert.ok(deploy.includes("vars.VERCEL_ORG_ID"));
-  assert.ok(deploy.includes("vars.VERCEL_PROJECT_ID"));
-  assert.ok(deploy.includes("Configure VERCEL_TOKEN"));
+  assert.ok(deploy.includes("id-token: write"));
+  assert.ok(
+    deploy.includes(
+      "uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a",
+    ),
+  );
+  assert.ok(deploy.includes("team: team_9ASbHCL5Ry0pA0MsCySdjRWI"));
+  assert.ok(
+    deploy.includes("VERCEL_PROJECT_ID: prj_zL9jS7T8Ohal0SMglycjbLAlpoMl"),
+  );
+  assert.ok(deploy.includes('test -n "$VERCEL_TOKEN"'));
+  assert.ok(deploy.includes('test "$VERCEL_ORG_ID" ='));
+  assert.doesNotMatch(
+    deploy,
+    /secrets\.VERCEL_TOKEN|vars\.VERCEL_ORG_ID|vars\.VERCEL_PROJECT_ID/,
+  );
+  assert.doesNotMatch(deploy, /--token=/);
   assert.ok(deploy.includes("timeout-minutes: 30"));
 });
 
-test("secrets ficam restritos aos steps necessários", () => {
+test("secrets ficam restritos e o token OIDC é isolado dos testes de navegador", () => {
   const preflight = getJob(workflow, "supabase-preflight");
   assert.doesNotMatch(preflight, /\n    env:\n      SUPABASE_ACCESS_TOKEN:/);
   for (const stepName of [
@@ -176,20 +189,28 @@ test("secrets ficam restritos aos steps necessários", () => {
   );
 
   const deploy = getJob(workflow, "deploy");
-  assert.doesNotMatch(deploy, /\n    env:\n      VERCEL_TOKEN:/);
-  for (const stepName of [
-    "Validar credenciais da Vercel",
-    "Obter configurações e variáveis de produção",
-    "Gerar build Vercel para a raiz do domínio",
-    "Criar deployment staged sem trocar os domínios de produção",
-    "Revalidar main e promover deployment aprovado",
-  ]) {
-    assert.ok(getStep(deploy, stepName).includes("secrets.VERCEL_TOKEN"));
-  }
   assert.doesNotMatch(
-    getStep(deploy, "Instalar dependências"),
-    /VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID/,
+    deploy,
+    /secrets\.VERCEL_TOKEN|vars\.VERCEL_ORG_ID|vars\.VERCEL_PROJECT_ID/,
   );
+  assert.doesNotMatch(deploy, /--token=/);
+  assert.ok(
+    getStep(
+      deploy,
+      "Autenticar Vercel CLI para deployment staged via GitHub OIDC",
+    ).includes("vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a"),
+  );
+  assert.ok(
+    getStep(
+      deploy,
+      "Autenticar Vercel CLI novamente via GitHub OIDC para promoção",
+    ).includes("vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a"),
+  );
+  const clearToken = getStep(
+    deploy,
+    "Remover token OIDC antes da suíte Playwright",
+  );
+  assert.ok(clearToken.includes('echo "VERCEL_TOKEN=" >> "$GITHUB_ENV"'));
   assert.doesNotMatch(
     getStep(deploy, "Executar suíte Playwright completa no deployment staged"),
     /VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID/,
@@ -197,9 +218,19 @@ test("secrets ficam restritos aos steps necessários", () => {
 
   const buildIndex = deploy.indexOf("run: vercel build");
   const cleanupIndex = deploy.indexOf("rm -f .vercel/.env*.local");
+  const stageIndex = deploy.indexOf("vercel deploy --prebuilt --prod --skip-domain");
+  const clearIndex = deploy.indexOf('echo "VERCEL_TOKEN="');
   const testIndex = deploy.indexOf("run: npm run test:e2e");
+  const refreshIndex = deploy.indexOf(
+    "Autenticar Vercel CLI novamente via GitHub OIDC para promoção",
+  );
+  const promoteIndex = deploy.indexOf('vercel promote "$DEPLOYMENT_URL"');
   assert.ok(cleanupIndex > buildIndex);
-  assert.ok(testIndex > cleanupIndex);
+  assert.ok(stageIndex > cleanupIndex);
+  assert.ok(clearIndex > stageIndex);
+  assert.ok(testIndex > clearIndex);
+  assert.ok(refreshIndex > testIndex);
+  assert.ok(promoteIndex > refreshIndex);
 });
 
 test("a CI normal não aguarda mais um deploy Git automático da Vercel", () => {
