@@ -1000,7 +1000,7 @@ export default function StudyArea({
     sessions,
     completedSessionIds: plan.done,
   });
-  const progressUsesSessionCount = studyPlanProgress.plannedMinutes === 0;
+  const progressUsesSessionCount = studyPlanProgress.metric === "sessions";
   const progressValue = progressUsesSessionCount
     ? studyPlanProgress.completedSessions
     : studyPlanProgress.completedMinutes;
@@ -1706,7 +1706,11 @@ export default function StudyArea({
                 <div
                   className="study-plan-progress-track"
                   role="progressbar"
-                  aria-label="Minutos do plano semanal concluídos"
+                  aria-label={
+                    progressUsesSessionCount
+                      ? "Sessões do plano semanal concluídas"
+                      : "Minutos do plano semanal concluídos"
+                  }
                   aria-valuemin={0}
                   aria-valuemax={Math.max(1, progressMaximum)}
                   aria-valuenow={progressValue}

@@ -87,6 +87,7 @@ describe("study plan account isolation", () => {
       completedMinutes: 60,
       plannedMinutes: 135,
       percent: 44,
+      metric: "minutes",
     });
   });
 
@@ -102,6 +103,7 @@ describe("study plan account isolation", () => {
       completedMinutes: 0,
       plannedMinutes: 0,
       percent: 0,
+      metric: "sessions",
     });
   });
 
@@ -117,6 +119,7 @@ describe("study plan account isolation", () => {
       completedMinutes: 0,
       plannedMinutes: 0,
       percent: 33,
+      metric: "sessions",
     });
     expect(
       buildStudyPlanProgress({
@@ -129,6 +132,7 @@ describe("study plan account isolation", () => {
       completedMinutes: 0,
       plannedMinutes: 0,
       percent: 0,
+      metric: "sessions",
     });
   });
 });

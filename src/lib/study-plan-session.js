@@ -50,11 +50,13 @@ export function buildStudyPlanProgress({
     }
   }
 
-  const percent = plannedMinutes
-    ? Math.round((completedMinutes / plannedMinutes) * 100)
-    : validSessions.length
-      ? Math.round((completedSessions / validSessions.length) * 100)
-      : 0;
+  const metric = plannedMinutes > 0 ? "minutes" : "sessions";
+  const percent =
+    metric === "minutes"
+      ? Math.round((completedMinutes / plannedMinutes) * 100)
+      : validSessions.length
+        ? Math.round((completedSessions / validSessions.length) * 100)
+        : 0;
 
   return {
     completedSessions,
@@ -62,5 +64,6 @@ export function buildStudyPlanProgress({
     completedMinutes,
     plannedMinutes,
     percent,
+    metric,
   };
 }
