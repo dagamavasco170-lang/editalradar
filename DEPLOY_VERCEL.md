@@ -61,11 +61,36 @@ A branch `main` não inicia deploy Git direto na Vercel. Isso é intencional: pu
 
 No GitHub, mantenha o ambiente `vercel-production` restrito à branch `main`. Para que as publicações ocorram sem intervenção, não configure **Required reviewers** nesse ambiente: uma aprovação obrigatória pausa o job antes de acessar as credenciais e impede a atualização automática. O controle de segurança da publicação permanece nos gates do workflow, na branch protegida e na validação de atualidade do commit antes da promoção.
 
-### Configurar as credenciais
+### Autenticação Vercel via GitHub OIDC
 
-Cadastre `VERCEL_TOKEN` como secret do ambiente `vercel-production`. Use um token com acesso ao projeto EditalRadar.
+O workflow usa a Action oficial `vercel/authenticate-cli-action`, fixada no commit `1d60c0e74a487523ecfe0345df7d8045e187d70a`. Ela troca o token OIDC emitido pelo GitHub por um token Vercel de curta duração. Não é necessário armazenar `VERCEL_TOKEN`, `VERCEL_ORG_ID` ou `VERCEL_PROJECT_ID` nos secrets/variables do GitHub: a equipe e o projeto são identificados no workflow, e a Action injeta o token temporário e o ID da equipe.
 
-Cadastre também `VERCEL_ORG_ID` como variável do ambiente com o valor `team_9ASbHCL5Ry0pA0MsCySdjRWI`, e `VERCEL_PROJECT_ID` com o valor `prj_zL9jS7T8Ohal0SMglycjbLAlpoMl`.
+**Configuração única na equipe Vercel:** crie uma política Vercel CLI OIDC em [Settings → Build and Deployment → OIDC Policies](https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fsettings%2Fbuild-and-deployment%23oidc-cli-policies&title=OIDC+Policies). Restrinja a política a:
+- Emissor: `https://token.actions.githubusercontent.com`.
+- Audience: `https://github.com/dagamavasco170-lang` (audience padrão do GitHub Actions para esta organização).
+- Repositório: `dagamavasco170-lang/editalradar`.
+- Branch: `refs/heads/main`.
+- Workflow: `dagamavasco170-lang/editalradar/.github/workflows/vercel-production-release.yml@refs/heads/main`.
+- Projeto: somente `prj_zL9jS7T8Ohal0SMglycjbLAlpoMl` (`editalradar`).
+- Comandos: `env pull (production)`, `deploy` e `promote`.
+- Validade do token: até 1 hora. O workflow renova o token antes da promoção e o remove antes dos testes Playwright.
+
+Também é possível criar a política em um terminal já autenticado na equipe Vercel:
+
+```bash
+vercel oidc-policies create --app vercel-cli --name editalradar-main-production \
+  --issuer https://token.actions.githubusercontent.com \
+  --claim aud=https://github.com/dagamavasco170-lang \
+  --claim repository=dagamavasco170-lang/editalradar \
+  --claim ref=refs/heads/main \
+  --claim workflow_ref=dagamavasco170-lang/editalradar/.github/workflows/vercel-production-release.yml@refs/heads/main \
+  --command "env pull (production)" --command deploy --command promote \
+  --project prj_zL9jS7T8Ohal0SMglycjbLAlpoMl
+```
+
+O comando cria a política no time Vercel selecionado no CLI. A duração do token deve ser ajustada na tela da política; o comando CLI não configura esse campo. A política precisa estar criada antes da publicação automática: sem uma correspondência exata de issuer/claims/projeto/comandos, o job falha antes de criar um deployment.
+
+Se mais de uma política da equipe puder corresponder ao mesmo token, a Action pode receber o ID da política específica pelo input opcional `policy` nos dois passos de autenticação.
 
 Mantenha `SUPABASE_ACCESS_TOKEN` e `SUPABASE_DB_PASSWORD` como secrets do repositório. O preflight do Supabase usa essas credenciais somente para leitura.
 
@@ -83,7 +108,7 @@ Quando os gates passam, a Vercel cria primeiro um deployment de produção sem a
 
 Somente após o teste passar e a branch `main` continuar no mesmo commit, o workflow promove o deployment validado para os domínios de produção. Assim, uma falha de validação ou uma execução obsoleta não substitui a versão atualmente publicada.
 
-Sem o secret `VERCEL_TOKEN` ou as variáveis de identificação do projeto, o job falha antes de iniciar o deploy. Se o ambiente `vercel-production` tiver aprovação obrigatória configurada, o GitHub aguardará essa aprovação antes do job; ela deve permanecer desativada para o fluxo totalmente automático.
+Sem uma política OIDC Vercel que corresponda ao repositório, workflow, branch `main` e projeto, a autenticação falha antes de iniciar o deploy. Se o ambiente `vercel-production` tiver aprovação obrigatória configurada, o GitHub aguardará essa aprovação antes do job; ela deve permanecer desativada para o fluxo totalmente automático.
 
 ## 6. Plano gratuito
 
