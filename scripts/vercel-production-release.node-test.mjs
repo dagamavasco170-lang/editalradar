@@ -260,7 +260,7 @@ test("o upload staged não bloqueia e a prontidão valida HTTP e SHA antes do Pl
       'grep -Fq "data-app-commit=\\\"$EXPECTED_APP_COMMIT\\\""',
     ),
   );
-  assert.ok(readiness.includes("seq 1 60"));
+  assert.ok(readiness.includes("--max-time 5"));\n  assert.ok(readiness.includes("seq 1 30"));
   assert.ok(readinessIndex >= 0);
   assert.ok(testIndex > readinessIndex);
   assert.ok(
