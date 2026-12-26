@@ -55,13 +55,16 @@ export const videoLessons = [
   },
   {
     id: "raciocinio-diagramas-logicos-2025",
-    title: "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+    title:
+      "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+      "Diagramas Lógicos",
     subject: "Raciocínio lógico",
     topic: "Diagramas lógicos",
     channel: "Gran Cursos Online",
     videoId: "ZV-9m2jVP5M",
     description:
-      "Aula com o professor Diego Ribeiro sobre diagramas lógicos e resolução de questões para o concurso da Polícia Federal.",
+      "Aula com o professor Diego Ribeiro sobre diagramas lógicos e " +
+      "resolução de questões para o concurso da Polícia Federal.",
     sourceUrl: "https://www.youtube.com/watch?v=ZV-9m2jVP5M",
   },
   {
@@ -72,7 +75,9 @@ export const videoLessons = [
     channel: "Gran Cursos Online",
     videoId: "A6FUDaVeyXE",
     description:
-      "Aula de direcionamento para o concurso de Agente Administrativo da Polícia Federal sobre lógica proposicional, argumentação e análise combinatória.",
+      "Aula de direcionamento para o concurso de Agente Administrativo " +
+      "da Polícia Federal sobre lógica proposicional, argumentação e " +
+      "análise combinatória.",
     sourceUrl: "https://www.youtube.com/watch?v=A6FUDaVeyXE",
   },
   {
@@ -93,7 +98,9 @@ export const videoLessons = [
     channel: "Gran Cursos Online",
     videoId: "QEINLqgIILE",
     description:
-      "Aula com o professor Jósis Alves sobre gestão de segurança da informação, com foco no perfil de cobrança do concurso ALEGO para Tecnologia.",
+      "Aula com o professor Jósis Alves sobre gestão de segurança da " +
+      "informação, com foco no perfil de cobrança do concurso ALEGO para " +
+      "Tecnologia.",
     sourceUrl: "https://www.youtube.com/watch?v=QEINLqgIILE",
   },
   {
@@ -119,8 +126,9 @@ export const videoLessons = [
     channel: "Gran Cursos Online",
     videoId: "xRiLMknWCnc",
     description:
-      "Revisão por questões de concurso sobre atos administrativos e seus atributos, " +
-      "poderes da Administração, controle administrativo e responsabilidade civil do Estado.",
+      "Revisão por questões de concurso sobre atos administrativos e " +
+      "seus atributos, poderes da Administração, controle administrativo " +
+      "e responsabilidade civil do Estado.",
     sourceUrl: "https://www.youtube.com/watch?v=xRiLMknWCnc",
   },
 ];
