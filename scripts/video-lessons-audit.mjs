@@ -33,22 +33,34 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
   const videoIds = new Set();
 
   if (!Array.isArray(lessons) || lessons.length === 0) {
-    issues.push(createIssue("empty_catalog", "O catálogo web não contém videoaulas."));
+    issues.push(
+      createIssue("empty_catalog", "O catálogo web não contém videoaulas."),
+    );
     return issues;
   }
 
   for (const lesson of lessons) {
     const id = String(lesson?.id || "").trim();
     const videoId = String(lesson?.videoId || "").trim();
-    const requiredFields = ["title", "subject", "topic", "channel", "sourceUrl"];
+    const requiredFields = [
+      "title",
+      "subject",
+      "topic",
+      "channel",
+      "sourceUrl",
+    ];
 
     if (!id) {
-      issues.push(createIssue("missing_lesson_id", "Aula sem identificador estável."));
+      issues.push(
+        createIssue("missing_lesson_id", "Aula sem identificador estável."),
+      );
       continue;
     }
 
     if (ids.has(id)) {
-      issues.push(createIssue("duplicate_lesson_id", "ID de aula duplicado.", id));
+      issues.push(
+        createIssue("duplicate_lesson_id", "ID de aula duplicado.", id),
+      );
     }
     ids.add(id);
 
@@ -74,7 +86,11 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
       );
     } else if (videoIds.has(videoId)) {
       issues.push(
-        createIssue("duplicate_video_id", "O ID do YouTube está associado a mais de uma aula.", id),
+        createIssue(
+          "duplicate_video_id",
+          "O ID do YouTube está associado a mais de uma aula.",
+          id,
+        ),
       );
     }
     if (videoId) videoIds.add(videoId);
@@ -132,11 +148,15 @@ export function comparePublishedCatalog(webLessons = [], remoteRows = []) {
   for (const row of remoteRows) {
     const id = String(row?.id || "").trim();
     if (!id) {
-      issues.push(createIssue("remote_missing_id", "Há um registro publicado sem ID."));
+      issues.push(
+        createIssue("remote_missing_id", "Há um registro publicado sem ID."),
+      );
       continue;
     }
     if (remoteById.has(id)) {
-      issues.push(createIssue("remote_duplicate_id", "ID duplicado no catálogo publicado.", id));
+      issues.push(
+        createIssue("remote_duplicate_id", "ID duplicado no catálogo publicado.", id),
+      );
       continue;
     }
     remoteById.set(id, row);
@@ -146,7 +166,11 @@ export function comparePublishedCatalog(webLessons = [], remoteRows = []) {
     const remote = remoteById.get(id);
     if (!remote) {
       issues.push(
-        createIssue("remote_lesson_missing", "A aula não está no catálogo publicado do Supabase.", id),
+        createIssue(
+          "remote_lesson_missing",
+          "A aula não está no catálogo publicado do Supabase.",
+          id,
+        ),
       );
       continue;
     }
@@ -161,7 +185,10 @@ export function comparePublishedCatalog(webLessons = [], remoteRows = []) {
     ];
 
     for (const [localField, remoteField] of fields) {
-      if (String(lesson?.[localField] ?? "") !== String(remote?.[remoteField] ?? "")) {
+      if (
+        String(lesson?.[localField] ?? "") !==
+        String(remote?.[remoteField] ?? "")
+      ) {
         issues.push(
           createIssue(
             "remote_metadata_mismatch",
@@ -258,8 +285,12 @@ async function fetchYouTubeMetadata(lesson, options) {
       });
 
       if (!response.ok) {
-        const message = "YouTube oEmbed respondeu HTTP " + response.status + ".";
-        if (RETRYABLE_HTTP_STATUSES.has(response.status) && attempt < maxAttempts) {
+        const message =
+          "YouTube oEmbed respondeu HTTP " + response.status + ".";
+        if (
+          RETRYABLE_HTTP_STATUSES.has(response.status) &&
+          attempt < maxAttempts
+        ) {
           await sleepImpl(retryDelayMs * attempt);
           continue;
         }
@@ -276,10 +307,15 @@ async function fetchYouTubeMetadata(lesson, options) {
       const metadata = await response.json();
       const mismatches = [];
       if (metadata?.type !== "video") mismatches.push("type");
-      if (normalizeMetadata(metadata?.title) !== normalizeMetadata(lesson.title)) {
+      if (
+        normalizeMetadata(metadata?.title) !== normalizeMetadata(lesson.title)
+      ) {
         mismatches.push("title");
       }
-      if (normalizeMetadata(metadata?.author_name) !== normalizeMetadata(lesson.channel)) {
+      if (
+        normalizeMetadata(metadata?.author_name) !==
+        normalizeMetadata(lesson.channel)
+      ) {
         mismatches.push("channel");
       }
 
@@ -360,7 +396,9 @@ export async function auditVideoLessons({
   }
 
   const metadataResults = await mapWithConcurrency(
-    lessons.filter((lesson) => /^[A-Za-z0-9_-]{11}$/.test(String(lesson?.videoId || ""))),
+    lessons.filter((lesson) =>
+      /^[A-Za-z0-9_-]{11}$/.test(String(lesson?.videoId || "")),
+    ),
     concurrency,
     (lesson) =>
       fetchYouTubeMetadata(lesson, {
@@ -394,11 +432,21 @@ export async function auditVideoLessons({
 
   const summary = {
     webLessons: lessons.length,
-    publishedLessons: Array.isArray(remoteCatalog) ? remoteCatalog.length : null,
-    youtubeMetadataVerified: metadataResults.filter((item) => item.status === "verified").length,
-    youtubeMetadataMismatch: metadataResults.filter((item) => item.status === "metadata_mismatch").length,
-    youtubeMetadataUnavailable: metadataResults.filter((item) => item.status === "unavailable").length,
-    catalogIssues: issues.filter((item) => !item.code.startsWith("youtube_")).length,
+    publishedLessons: Array.isArray(remoteCatalog)
+      ? remoteCatalog.length
+      : null,
+    youtubeMetadataVerified: metadataResults.filter(
+      (item) => item.status === "verified",
+    ).length,
+    youtubeMetadataMismatch: metadataResults.filter(
+      (item) => item.status === "metadata_mismatch",
+    ).length,
+    youtubeMetadataUnavailable: metadataResults.filter(
+      (item) => item.status === "unavailable",
+    ).length,
+    catalogIssues: issues.filter(
+      (item) => !item.code.startsWith("youtube_"),
+    ).length,
   };
   const status = issues.length ? "attention_required" : "healthy";
   const verifiedAt = now().toISOString();
@@ -439,11 +487,14 @@ export function renderVideoAuditMarkdown(report) {
   const lines = [
     "# Auditoria automática das videoaulas",
     "",
-    "**Resultado:** " + (report.status === "healthy" ? "saudável" : "requer revisão"),
+    "**Resultado:** " +
+      (report.status === "healthy" ? "saudável" : "requer revisão"),
     "**Verificado em:** " + report.verifiedAt,
     "**Catálogo web:** " + report.summary.webLessons,
     "**Catálogo publicado:** " +
-      (report.summary.publishedLessons == null ? "não consultado" : report.summary.publishedLessons),
+      report.summary.publishedLessons == null
+        ? "não consultado"
+        : report.summary.publishedLessons,
     "**Metadados YouTube:** " +
       report.summary.youtubeMetadataVerified +
       " confirmados; " +
@@ -457,8 +508,14 @@ export function renderVideoAuditMarkdown(report) {
   ];
 
   for (const lesson of report.lessons) {
-    const title = String(lesson.actualTitle || lesson.lessonId).replace(/\|/g, "\\|");
-    const channel = String(lesson.actualChannel || "—").replace(/\|/g, "\\|");
+    const title = String(lesson.actualTitle || lesson.lessonId).replace(
+      /\|/g,
+      "\\|",
+    );
+    const channel = String(lesson.actualChannel || "—").replace(
+      /\|/g,
+      "\\|",
+    );
     lines.push(
       "| " +
         title +
@@ -474,7 +531,10 @@ export function renderVideoAuditMarkdown(report) {
 
   lines.push("", "## Pendências");
   if (report.issues.length === 0) {
-    lines.push("", "Nenhuma divergência de catálogo ou metadados foi encontrada.");
+    lines.push(
+      "",
+      "Nenhuma divergência de catálogo ou metadados foi encontrada.",
+    );
   } else {
     for (const issue of report.issues) {
       lines.push(
@@ -547,9 +607,15 @@ async function main() {
   if (report.status !== "healthy") process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
   main().catch((error) => {
-    console.error("Falha ao executar a auditoria de videoaulas:", safeErrorMessage(error));
+    console.error(
+      "Falha ao executar a auditoria de videoaulas:",
+      safeErrorMessage(error),
+    );
     process.exitCode = 1;
   });
 }
