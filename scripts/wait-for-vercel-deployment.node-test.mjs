@@ -10,6 +10,7 @@ function createHarness({
   responses = [{ status: 200, ok: true }],
   commits = [EXPECTED_COMMIT],
   domErrors = [],
+  navigationErrors = [],
 } = {}) {
   let nowMs = 0;
   let gotoCalls = 0;
@@ -22,6 +23,9 @@ function createHarness({
       assert.equal(url, DEPLOYMENT_URL);
       assert.equal(options.waitUntil, "domcontentloaded");
       gotoCalls += 1;
+      const navigationError = navigationErrors[gotoCalls - 1];
+      if (navigationError) throw navigationError;
+
       const response = responses[Math.min(gotoCalls - 1, responses.length - 1)];
       return {
         status: () => response.status,
@@ -125,7 +129,9 @@ test("repete a navegação após resposta HTTP transitória", async () => {
   assert.equal(harness.stats.closeCalls, 1);
 });
 
-test("não aceita um SHA antigo e fecha o navegador ao esgotar tentativas", async () => {
+test(
+  "não aceita um SHA antigo e fecha o navegador ao esgotar tentativas",
+  async () => {
   const harness = createHarness({
     commits: ["0".repeat(40)],
   });
@@ -146,10 +152,12 @@ test("não aceita um SHA antigo e fecha o navegador ao esgotar tentativas", asyn
   assert.equal(harness.stats.closeCalls, 1);
 });
 
-test("falha de navegação é diagnosticada e o navegador é fechado", async () => {
-  const harness = createHarness({
-    domErrors: [new Error("net::ERR_CONNECTION_REFUSED")],
-  });
+test(
+  "falha de navegação é diagnosticada e o navegador é fechado",
+  async () => {
+    const harness = createHarness({
+      navigationErrors: [new Error("net::ERR_CONNECTION_REFUSED")],
+    });
 
   await assert.rejects(
     waitForDeploymentCommit({
@@ -165,7 +173,9 @@ test("falha de navegação é diagnosticada e o navegador é fechado", async () 
   assert.equal(harness.stats.closeCalls, 1);
 });
 
-test("rejeita URL insegura ou fora do domínio Vercel antes de abrir Chromium", async () => {
+test(
+  "rejeita URL insegura ou fora do domínio Vercel antes de abrir Chromium",
+  async () => {
   let launches = 0;
   const launchBrowser = async () => {
     launches += 1;

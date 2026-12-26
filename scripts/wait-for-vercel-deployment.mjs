@@ -11,7 +11,9 @@ const GIT_SHA_PATTERN = /^[a-f0-9]{40}$/i;
 
 function parseDeploymentUrl(value) {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error("PLAYWRIGHT_BASE_URL é obrigatório para validar o deployment staged.");
+    throw new Error(
+      "PLAYWRIGHT_BASE_URL é obrigatório para validar o deployment staged.",
+    );
   }
 
   let url;
@@ -67,7 +69,9 @@ function validateOptions({
     !Number.isInteger(maxAttempts) ||
     maxAttempts < 1
   ) {
-    throw new Error("Os limites de tempo e tentativas da validação staged são inválidos.");
+    throw new Error(
+      "Os limites de tempo e tentativas da validação staged são inválidos.",
+    );
   }
 }
 

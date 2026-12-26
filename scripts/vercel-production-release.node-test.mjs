@@ -269,6 +269,7 @@ test("o upload staged não bloqueia e a prontidão confere o SHA no DOM via Chro
     /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID|--token=/,
   );
 });
+
 test("execuções de commits distintos não bloqueiam a promoção mais recente", () => {
   assert.ok(
     workflow.includes(
