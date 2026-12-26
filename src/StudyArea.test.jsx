@@ -341,6 +341,8 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
           .getAttribute("aria-valuenow"),
       ),
     ).toBeGreaterThan(0);
-    expect(screen.getByText(/1 de \d+ sessões concluídas/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 de \d+ sessões concluídas/),
+    ).toBeInTheDocument();
   });
 });
