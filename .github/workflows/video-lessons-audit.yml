@@ -92,7 +92,7 @@ jobs:
             const runUrl = context.serverUrl + "/" + owner + "/" + repo
               + "/actions/runs/" + context.runId;
 
-            if (report && report.status === "healthy") {
+            if (report && report.status === "healthy" && process.env.AUDIT_OUTCOME === "success") {
               if (!existing) {
                 core.info("Catálogo saudável; nenhum alerta precisa ser encerrado.");
                 return;
@@ -116,7 +116,7 @@ jobs:
               return;
             }
 
-            const fingerprint = report?.fingerprint || "unavailable-" + context.runId;
+            const fingerprint = report?.fingerprint || "unavailable";
             const body = [
               "## Auditoria do catálogo de videoaulas",
               "",
