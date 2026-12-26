@@ -238,7 +238,9 @@ test(
     assert.equal(report.status, "attention_required");
     assert.equal(report.summary.youtubeMetadataVerified, 1);
     assert.ok(
-      report.issues.some((issue) => issue.code === "remote_catalog_unavailable"),
+      report.issues.some(
+        (issue) => issue.code === "remote_catalog_unavailable",
+      ),
     );
   },
 );
