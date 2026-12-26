@@ -168,6 +168,9 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      id-token: write
+    env:
+      VERCEL_PROJECT_ID: prj_zL9jS7T8Ohal0SMglycjbLAlpoMl
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -179,45 +182,34 @@ jobs:
           node-version: 22
       - name: Instalar dependências
         run: npm ci --no-audit --no-fund
-      - name: Validar credenciais da Vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      - name: Autenticar Vercel CLI para deployment staged via GitHub OIDC
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_9ASbHCL5Ry0pA0MsCySdjRWI
+      - name: Validar identidade OIDC da Vercel
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$VERCEL_TOKEN" || { echo "::error::Configure VERCEL_TOKEN como secret do ambiente vercel-production."; exit 1; }
-          test -n "$VERCEL_ORG_ID" || { echo "::error::Configure VERCEL_ORG_ID como variável do ambiente vercel-production."; exit 1; }
-          test -n "$VERCEL_PROJECT_ID" || { echo "::error::Configure VERCEL_PROJECT_ID como variável do ambiente vercel-production."; exit 1; }
+          test -n "$VERCEL_TOKEN" || { echo "::error::A política OIDC da Vercel não autorizou este workflow."; exit 1; }
+          test "$VERCEL_ORG_ID" = "team_9ASbHCL5Ry0pA0MsCySdjRWI" || { echo "::error::A autenticação OIDC retornou uma equipe Vercel inesperada."; exit 1; }
+          test "$VERCEL_PROJECT_ID" = "prj_zL9jS7T8Ohal0SMglycjbLAlpoMl" || { echo "::error::O projeto Vercel configurado no workflow é inesperado."; exit 1; }
       - name: Instalar Vercel CLI
         run: npm install --global vercel@latest
       - name: Obter configurações e variáveis de produção
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+        run: vercel pull --yes --environment=production
       - name: Gerar build Vercel para a raiz do domínio
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
           VITE_BASE_PATH: "/"
           GITHUB_SHA: ${{ github.sha }}
-        run: vercel build --prod --token="$VERCEL_TOKEN"
+        run: vercel build --prod
       - name: Remover variáveis locais de produção antes dos testes
         run: rm -f .vercel/.env*.local
       - name: Criar deployment staged sem trocar os domínios de produção
         id: stage
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         shell: bash
         run: |
           set -euo pipefail
-          deployment_output="$(vercel deploy --prebuilt --prod --skip-domain --yes --token="$VERCEL_TOKEN")"
+          deployment_output="$(vercel deploy --prebuilt --prod --skip-domain --yes)"
           printf '%s\n' "$deployment_output"
           deployment_url="$(printf '%s\n' "$deployment_output" | grep -Eo 'https://[[:alnum:].-]+\.vercel\.app' | tail -n 1)"
           if [[ -z "$deployment_url" ]]; then
@@ -225,6 +217,9 @@ jobs:
             exit 1
           fi
           echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
+      - name: Remover token OIDC antes da suíte Playwright
+        shell: bash
+        run: echo "VERCEL_TOKEN=" >> "$GITHUB_ENV"
       - name: Instalar Chromium para validar o deployment staged
         run: npx playwright install --with-deps chromium
       - name: Executar suíte Playwright completa no deployment staged
@@ -232,13 +227,14 @@ jobs:
           PLAYWRIGHT_BASE_URL: ${{ steps.stage.outputs.url }}
           EXPECTED_APP_COMMIT: ${{ github.sha }}
         run: npm run test:e2e
+      - name: Autenticar Vercel CLI novamente via GitHub OIDC para promoção
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_9ASbHCL5Ry0pA0MsCySdjRWI
       - name: Revalidar main e promover deployment aprovado
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ github.sha }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
           DEPLOYMENT_URL: ${{ steps.stage.outputs.url }}
         shell: bash
         run: |
@@ -249,4 +245,4 @@ jobs:
             exit 1
           fi
           echo "main continua no commit validado $TARGET_SHA."
-          vercel promote "$DEPLOYMENT_URL" --yes --timeout=5m --token="$VERCEL_TOKEN"
+          vercel promote "$DEPLOYMENT_URL" --yes --timeout=5m
