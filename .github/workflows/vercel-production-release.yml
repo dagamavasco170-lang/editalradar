@@ -148,7 +148,7 @@ jobs:
           echo "PASS · banco remoto atualizado; nenhuma alteração foi executada."
 
   deploy:
-    name: Testar e promover deployment Vercel
+    name: Criar deployment staged Vercel
     if: >-
       github.ref == 'refs/heads/main' &&
       (
@@ -163,9 +163,72 @@ jobs:
       name: vercel-production
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    concurrency:
-      group: editalradar-vercel-production-promotion
-      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERCEL_PROJECT_ID: prj_zL9jS7T8Ohal0SMglycjbLAlpoMl
+    outputs:
+      url: ${{ steps.stage.outputs.url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+      - name: Instalar Vercel CLI
+        run: npm install --global vercel@latest
+      - name: Autenticar Vercel CLI para deployment staged via GitHub OIDC
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_9ASbHCL5Ry0pA0MsCySdjRWI
+      - name: Validar identidade OIDC da Vercel
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERCEL_TOKEN" || { echo "::error::A política OIDC da Vercel não autorizou este workflow."; exit 1; }
+          test "$VERCEL_ORG_ID" = "team_9ASbHCL5Ry0pA0MsCySdjRWI" || { echo "::error::A autenticação OIDC retornou uma equipe Vercel inesperada."; exit 1; }
+          test "$VERCEL_PROJECT_ID" = "prj_zL9jS7T8Ohal0SMglycjbLAlpoMl" || { echo "::error::O projeto Vercel configurado no workflow é inesperado."; exit 1; }
+      - name: Obter configurações e variáveis de produção
+        run: vercel pull --yes --environment=production
+      - name: Gerar build Vercel para a raiz do domínio
+        env:
+          VITE_BASE_PATH: "/"
+          GITHUB_SHA: ${{ github.sha }}
+        run: vercel build --prod
+      - name: Remover variáveis locais de produção antes do deployment
+        run: rm -f .vercel/.env*.local
+      - name: Criar deployment staged sem trocar os domínios de produção
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          deployment_output="$(vercel deploy --prebuilt --prod --skip-domain --yes)"
+          printf '%s\n' "$deployment_output"
+          deployment_url="$(printf '%s\n' "$deployment_output" | grep -Eo 'https://[[:alnum:].-]+\.vercel\.app' | tail -n 1)"
+          if [[ -z "$deployment_url" ]]; then
+            echo "::error::A Vercel não retornou uma URL válida para o deployment staged."
+            exit 1
+          fi
+          echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
+
+  deploy-e2e:
+    name: Validar deployment staged com Playwright
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_production == 'deploy')
+      ) &&
+      needs.deploy.result == 'success'
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -179,67 +242,61 @@ jobs:
           node-version: 22
       - name: Instalar dependências
         run: npm ci --no-audit --no-fund
-      - name: Validar credenciais da Vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$VERCEL_TOKEN" || { echo "::error::Configure VERCEL_TOKEN como secret do ambiente vercel-production."; exit 1; }
-          test -n "$VERCEL_ORG_ID" || { echo "::error::Configure VERCEL_ORG_ID como variável do ambiente vercel-production."; exit 1; }
-          test -n "$VERCEL_PROJECT_ID" || { echo "::error::Configure VERCEL_PROJECT_ID como variável do ambiente vercel-production."; exit 1; }
-      - name: Instalar Vercel CLI
-        run: npm install --global vercel@latest
-      - name: Obter configurações e variáveis de produção
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-      - name: Gerar build Vercel para a raiz do domínio
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VITE_BASE_PATH: "/"
-          GITHUB_SHA: ${{ github.sha }}
-        run: vercel build --prod --token="$VERCEL_TOKEN"
-      - name: Remover variáveis locais de produção antes dos testes
-        run: rm -f .vercel/.env*.local
-      - name: Criar deployment staged sem trocar os domínios de produção
-        id: stage
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          deployment_output="$(vercel deploy --prebuilt --prod --skip-domain --yes --token="$VERCEL_TOKEN")"
-          printf '%s\n' "$deployment_output"
-          deployment_url="$(printf '%s\n' "$deployment_output" | grep -Eo 'https://[[:alnum:].-]+\.vercel\.app' | tail -n 1)"
-          if [[ -z "$deployment_url" ]]; then
-            echo "::error::A Vercel não retornou uma URL válida para o deployment staged."
-            exit 1
-          fi
-          echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
       - name: Instalar Chromium para validar o deployment staged
         run: npx playwright install --with-deps chromium
       - name: Executar suíte Playwright completa no deployment staged
         env:
-          PLAYWRIGHT_BASE_URL: ${{ steps.stage.outputs.url }}
+          PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}
           EXPECTED_APP_COMMIT: ${{ github.sha }}
         run: npm run test:e2e
+
+  promote:
+    name: Promover deployment Vercel validado
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_production == 'deploy')
+      ) &&
+      needs.deploy.result == 'success' &&
+      needs.deploy-e2e.result == 'success'
+    needs: [deploy, deploy-e2e]
+    environment:
+      name: vercel-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERCEL_PROJECT_ID: prj_zL9jS7T8Ohal0SMglycjbLAlpoMl
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar Vercel CLI
+        run: npm install --global vercel@latest
+      - name: Autenticar Vercel CLI novamente via GitHub OIDC para promoção
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_9ASbHCL5Ry0pA0MsCySdjRWI
+      - name: Validar identidade OIDC da Vercel antes da promoção
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VERCEL_TOKEN" || { echo "::error::A política OIDC da Vercel não autorizou a promoção."; exit 1; }
+          test "$VERCEL_ORG_ID" = "team_9ASbHCL5Ry0pA0MsCySdjRWI" || { echo "::error::A autenticação OIDC retornou uma equipe Vercel inesperada."; exit 1; }
+          test "$VERCEL_PROJECT_ID" = "prj_zL9jS7T8Ohal0SMglycjbLAlpoMl" || { echo "::error::O projeto Vercel configurado no workflow é inesperado."; exit 1; }
       - name: Revalidar main e promover deployment aprovado
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ github.sha }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          DEPLOYMENT_URL: ${{ steps.stage.outputs.url }}
+          DEPLOYMENT_URL: ${{ needs.deploy.outputs.url }}
         shell: bash
         run: |
           set -euo pipefail
@@ -249,4 +306,4 @@ jobs:
             exit 1
           fi
           echo "main continua no commit validado $TARGET_SHA."
-          vercel promote "$DEPLOYMENT_URL" --yes --timeout=5m --token="$VERCEL_TOKEN"
+          vercel promote "$DEPLOYMENT_URL" --yes --timeout=5m

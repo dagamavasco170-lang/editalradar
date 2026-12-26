@@ -59,12 +59,14 @@ test("pushes web na main publicam automaticamente e o dispatch manual permanece 
   assert.doesNotMatch(triggers, /^\s+pull_request:/m);
 });
 
-test("todos os jobs exigem main e aceitam push ou dispatch explicitamente confirmado", () => {
+test("todos os jobs da publicação exigem main e aceitam push ou dispatch confirmado", () => {
   for (const jobName of [
     "checks",
     "code-quality",
     "supabase-preflight",
     "deploy",
+    "deploy-e2e",
+    "promote",
   ]) {
     const job = getJob(workflow, jobName);
     assert.ok(job.includes("github.ref == 'refs/heads/main'"));
@@ -74,8 +76,9 @@ test("todos os jobs exigem main e aceitam push ou dispatch explicitamente confir
   }
   const deploy = getJob(workflow, "deploy");
   assert.match(deploy, /needs:\s*\[checks, code-quality, supabase-preflight\]/);
-  assert.ok(deploy.includes("environment:"));
   assert.ok(deploy.includes("name: vercel-production"));
+  assert.match(getJob(workflow, "deploy-e2e"), /needs:\s*\[deploy\]/);
+  assert.match(getJob(workflow, "promote"), /needs:\s*\[deploy, deploy-e2e\]/);
 });
 
 test("o preflight Supabase bloqueia migrations pendentes", () => {
@@ -113,52 +116,88 @@ test("Vercel usa base raiz por variável própria", () => {
   assert.doesNotMatch(buildStep, /GITHUB_ACTIONS:/);
 });
 
-test("o deployment staged é testado antes da promoção", () => {
-  const deploy = getJob(workflow, "deploy");
-  const stageIndex = deploy.indexOf(
+test("o deployment staged passa por Playwright sem OIDC antes da promoção", () => {
+  const stage = getJob(workflow, "deploy");
+  const browserTests = getJob(workflow, "deploy-e2e");
+  const promotion = getJob(workflow, "promote");
+  const stageIndex = stage.indexOf(
     "vercel deploy --prebuilt --prod --skip-domain",
   );
-  const testIndex = deploy.indexOf("run: npm run test:e2e");
-  const promotionStep = getStep(
-    deploy,
-    "Revalidar main e promover deployment aprovado",
-  );
-  const freshnessIndex = promotionStep.indexOf(
+  const testIndex = browserTests.indexOf("run: npm run test:e2e");
+  const freshnessIndex = promotion.indexOf(
     'gh api "repos/${GITHUB_REPOSITORY}/branches/main"',
   );
-  const shaCheckIndex = promotionStep.indexOf(
+  const shaCheckIndex = promotion.indexOf(
     '[[ "$current_sha" != "$TARGET_SHA" ]]',
   );
-  const promoteIndex = promotionStep.indexOf(
-    'vercel promote "$DEPLOYMENT_URL"',
-  );
+  const promoteIndex = promotion.indexOf('vercel promote "$DEPLOYMENT_URL"');
   assert.ok(stageIndex >= 0);
-  assert.ok(testIndex > stageIndex);
-  assert.ok(
-    deploy.indexOf("Revalidar main e promover deployment aprovado") > testIndex,
-  );
+  assert.ok(testIndex >= 0);
+  assert.ok(promotion.includes("needs: [deploy, deploy-e2e]"));
   assert.ok(freshnessIndex >= 0);
   assert.ok(shaCheckIndex > freshnessIndex);
   assert.ok(promoteIndex > shaCheckIndex);
-  assert.ok(promotionStep.includes("GH_TOKEN: ${{ github.token }}"));
-  assert.ok(deploy.includes('VITE_BASE_PATH: "/"'));
-  assert.ok(deploy.includes("GITHUB_SHA: ${{ github.sha }}"));
-  assert.ok(deploy.includes("run: npm run test:e2e"));
+  assert.ok(promotion.includes("GH_TOKEN: ${{ github.token }}"));
+  assert.ok(stage.includes('VITE_BASE_PATH: "/"'));
+  assert.ok(stage.includes("GITHUB_SHA: ${{ github.sha }}"));
+  assert.ok(stage.includes("url: ${{ steps.stage.outputs.url }}"));
   assert.ok(
-    deploy.includes("PLAYWRIGHT_BASE_URL: ${{ steps.stage.outputs.url }}"),
+    browserTests.includes(
+      "PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}",
+    ),
+  );
+  assert.ok(browserTests.includes("EXPECTED_APP_COMMIT: ${{ github.sha }}"));
+  assert.doesNotMatch(
+    browserTests,
+    /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID/,
   );
 });
 
-test("as credenciais Vercel vêm do ambiente protegido", () => {
-  const deploy = getJob(workflow, "deploy");
-  assert.ok(deploy.includes("secrets.VERCEL_TOKEN"));
-  assert.ok(deploy.includes("vars.VERCEL_ORG_ID"));
-  assert.ok(deploy.includes("vars.VERCEL_PROJECT_ID"));
-  assert.ok(deploy.includes("Configure VERCEL_TOKEN"));
-  assert.ok(deploy.includes("timeout-minutes: 30"));
+test("a URL do deployment staged usa escapes corretos de shell e regex", () => {
+  const stage = getStep(
+    getJob(workflow, "deploy"),
+    "Criar deployment staged sem trocar os domínios de produção",
+  );
+  assert.ok(stage.includes("printf '%s\\n' \"$deployment_output\""));
+  assert.ok(stage.includes("grep -Eo 'https://[[:alnum:].-]+\\.vercel\\.app'"));
+  assert.ok(!stage.includes("printf '%s\\\\n' \"$deployment_output\""));
+  assert.ok(
+    !stage.includes("grep -Eo 'https://[[:alnum:].-]+\\\\.vercel\\\\.app'"),
+  );
 });
 
-test("secrets ficam restritos aos steps necessários", () => {
+test("stage e promoção autenticam via OIDC com IDs fixos do projeto", () => {
+  for (const jobName of ["deploy", "promote"]) {
+    const job = getJob(workflow, jobName);
+    assert.ok(job.includes("id-token: write"));
+    assert.ok(
+      job.includes(
+        "uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a",
+      ),
+    );
+    assert.ok(job.includes("team: team_9ASbHCL5Ry0pA0MsCySdjRWI"));
+    assert.ok(
+      job.includes("VERCEL_PROJECT_ID: prj_zL9jS7T8Ohal0SMglycjbLAlpoMl"),
+    );
+    assert.ok(job.includes('test -n "$VERCEL_TOKEN"'));
+    assert.ok(job.includes('test "$VERCEL_ORG_ID" ='));
+    assert.doesNotMatch(
+      job,
+      /secrets\.VERCEL_TOKEN|vars\.VERCEL_ORG_ID|vars\.VERCEL_PROJECT_ID/,
+    );
+    assert.doesNotMatch(job, /--token=/);
+    const cliInstallIndex = job.indexOf(
+      "run: npm install --global vercel@latest",
+    );
+    const authIndex = job.indexOf("Autenticar Vercel CLI");
+    assert.ok(cliInstallIndex >= 0);
+    assert.ok(authIndex > cliInstallIndex);
+  }
+  assert.doesNotMatch(getJob(workflow, "deploy-e2e"), /id-token:\s*write/);
+  assert.ok(getJob(workflow, "deploy").includes("timeout-minutes: 30"));
+});
+
+test("o token OIDC da Vercel nunca é entregue ao job Playwright", () => {
   const preflight = getJob(workflow, "supabase-preflight");
   assert.doesNotMatch(preflight, /\n    env:\n      SUPABASE_ACCESS_TOKEN:/);
   for (const stepName of [
@@ -175,31 +214,18 @@ test("secrets ficam restritos aos steps necessários", () => {
     /SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD/,
   );
 
-  const deploy = getJob(workflow, "deploy");
-  assert.doesNotMatch(deploy, /\n    env:\n      VERCEL_TOKEN:/);
-  for (const stepName of [
-    "Validar credenciais da Vercel",
-    "Obter configurações e variáveis de produção",
-    "Gerar build Vercel para a raiz do domínio",
-    "Criar deployment staged sem trocar os domínios de produção",
-    "Revalidar main e promover deployment aprovado",
-  ]) {
-    assert.ok(getStep(deploy, stepName).includes("secrets.VERCEL_TOKEN"));
-  }
+  const browserTests = getJob(workflow, "deploy-e2e");
   assert.doesNotMatch(
-    getStep(deploy, "Instalar dependências"),
-    /VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID/,
+    browserTests,
+    /id-token:\s*write|VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID|--token=/,
   );
-  assert.doesNotMatch(
-    getStep(deploy, "Executar suíte Playwright completa no deployment staged"),
-    /VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID/,
+  assert.ok(
+    browserTests.includes(
+      "PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}",
+    ),
   );
-
-  const buildIndex = deploy.indexOf("run: vercel build");
-  const cleanupIndex = deploy.indexOf("rm -f .vercel/.env*.local");
-  const testIndex = deploy.indexOf("run: npm run test:e2e");
-  assert.ok(cleanupIndex > buildIndex);
-  assert.ok(testIndex > cleanupIndex);
+  assert.ok(getJob(workflow, "deploy").includes("id-token: write"));
+  assert.ok(getJob(workflow, "promote").includes("id-token: write"));
 });
 
 test("a CI normal não aguarda mais um deploy Git automático da Vercel", () => {
