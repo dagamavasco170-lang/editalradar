@@ -71,9 +71,7 @@ describe("VideoLessonsPanel", () => {
     );
 
     expect(
-      screen.getByTitle(
-        "Videoaula: " + GRAN_LOGICAL_DIAGRAMS_TITLE,
-      ),
+      screen.getByTitle("Videoaula: " + GRAN_LOGICAL_DIAGRAMS_TITLE),
     ).toHaveAttribute(
       "src",
       expect.stringContaining(
