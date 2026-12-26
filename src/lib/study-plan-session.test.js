@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildStudyPlanProgress,
   isStudyPlanStateOwnedByUser,
   resolveStudyPlanState,
   updateStudyPlanState,
@@ -67,5 +68,40 @@ describe("study plan account isolation", () => {
       data: { hours: 8, days: ["Seg"], done: [] },
     });
     expect(loadPlan).not.toHaveBeenCalled();
+  });
+
+  it("summarizes completed sessions and minutes while ignoring stale IDs", () => {
+    expect(
+      buildStudyPlanProgress({
+        sessions: [
+          { id: "seg-portugues", minutes: 60 },
+          { id: "qua-direito", minutes: 30 },
+          { id: "sab-revisao", minutes: 45 },
+          { id: "sessao-invalida", minutes: "indefinido" },
+        ],
+        completedSessionIds: ["seg-portugues", "sessao-antiga"],
+      }),
+    ).toEqual({
+      completedSessions: 1,
+      totalSessions: 4,
+      completedMinutes: 60,
+      plannedMinutes: 135,
+      percent: 44,
+    });
+  });
+
+  it("returns a safe zero state when no valid weekly duration exists", () => {
+    expect(
+      buildStudyPlanProgress({
+        sessions: [],
+        completedSessionIds: ["sessao-antiga"],
+      }),
+    ).toEqual({
+      completedSessions: 0,
+      totalSessions: 0,
+      completedMinutes: 0,
+      plannedMinutes: 0,
+      percent: 0,
+    });
   });
 });
