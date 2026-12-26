@@ -61,6 +61,7 @@ import {
   resolveStudyPlanState,
   updateStudyPlanState,
   isStudyPlanStateOwnedByUser,
+  buildStudyPlanProgress,
 } from "./lib/study-plan-session.js";
 import {
   getNextStudyQuestionIndex,
@@ -995,6 +996,10 @@ export default function StudyArea({
   };
   const sessions = radarLearningProfile.studySessions;
   const dailyGoals = radarLearningProfile.dailyGoals;
+  const studyPlanProgress = buildStudyPlanProgress({
+    sessions,
+    completedSessionIds: plan.done,
+  });
   const update = (patch) =>
     setPlanState((current) =>
       updateStudyPlanState(current, activeUserId, patch, loadPlan),
@@ -1673,6 +1678,34 @@ export default function StudyArea({
                   <h2>Monte sua rotina</h2>
                 </div>
                 <span className="soft-pill">{plan.hours} h/semana</span>
+              </div>
+              <div className="study-plan-progress" aria-label="Progresso da semana">
+                <div className="study-plan-progress-heading">
+                  <strong>Progresso da semana</strong>
+                  <span>{studyPlanProgress.percent}%</span>
+                </div>
+                <div
+                  className="study-plan-progress-track"
+                  role="progressbar"
+                  aria-label="Minutos do plano semanal concluídos"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.max(1, studyPlanProgress.plannedMinutes)}
+                  aria-valuenow={studyPlanProgress.completedMinutes}
+                  aria-valuetext={
+                    studyPlanProgress.completedMinutes +
+                    " de " +
+                    studyPlanProgress.plannedMinutes +
+                    " minutos concluídos"
+                  }
+                >
+                  <span style={{ width: studyPlanProgress.percent + "%" }} />
+                </div>
+                <p>
+                  {studyPlanProgress.completedSessions} de{" "}
+                  {studyPlanProgress.totalSessions} sessões concluídas ·{" "}
+                  {studyPlanProgress.completedMinutes} de{" "}
+                  {studyPlanProgress.plannedMinutes} min
+                </p>
               </div>
               <label className="study-field">
                 Carga horária semanal
