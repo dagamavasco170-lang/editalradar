@@ -257,7 +257,7 @@ jobs:
               echo "PASS · deployment staged responde com o commit esperado."
               exit 0
             fi
-            if (( attempt < 60 )); then sleep 5; fi
+            if (( attempt < 30 )); then sleep 5; fi
           done
           echo "::error::O deployment staged não ficou pronto com o commit esperado em até 5 minutos."
           exit 1
