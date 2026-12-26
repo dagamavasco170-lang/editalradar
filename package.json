@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "monitor:sources": "node scripts/monitor-sources.mjs",
     "test:monitor": "node --test scripts/*.node-test.mjs",
+    "audit:video-lessons": "node scripts/video-lessons-audit.mjs",
     "publish:discoveries": "node scripts/publish-discoveries.mjs",
     "auto:resolve": "node scripts/auto-resolve-discoveries.mjs",
     "import:official-exam-pdf": "node scripts/import-official-exam-pdf.mjs",
