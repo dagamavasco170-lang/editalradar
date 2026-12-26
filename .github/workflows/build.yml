@@ -55,10 +55,6 @@ jobs:
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           fi
           npm ci --no-audit --no-fund
-      - name: Diagnosticar formatação dos testes de videoaulas
-        run: |
-          npx --yes prettier@3.5.3 --write src/VideoLessonsPanel.test.jsx src/lib/video-lessons.test.js
-          git diff -- src/VideoLessonsPanel.test.jsx src/lib/video-lessons.test.js
       - name: Executar testes
         run: npm test
       - name: Configurar Deno para testes reais da Edge Function
