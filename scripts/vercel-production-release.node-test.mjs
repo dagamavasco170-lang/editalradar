@@ -268,3 +268,16 @@ test("o upload staged não bloqueia e a prontidão valida HTTP e SHA antes do Pl
   );
   assert.ok(readiness.includes("EXPECTED_APP_COMMIT: ${{ github.sha }}"));
 });
+
+test("execuções de commits distintos não bloqueiam a promoção mais recente", () => {
+  assert.ok(
+    workflow.includes(
+      "group: editalradar-vercel-production-release-${{ github.sha }}",
+    ),
+  );
+  assert.ok(workflow.includes("cancel-in-progress: false"));
+
+  const promotion = getJob(workflow, "promote");
+  assert.ok(promotion.includes('[[ "$current_sha" != "$TARGET_SHA" ]]'));
+  assert.ok(promotion.includes("TARGET_SHA: ${{ github.sha }}"));
+});
