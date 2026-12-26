@@ -122,8 +122,8 @@ private val nativeStudyVideoLessons =
         NativeStudyVideoLesson(
             id = "raciocinio-diagramas-logicos-2025",
             title =
-                    "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
-                        "Diagramas Lógicos",
+                "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+                    "Diagramas Lógicos",
             subject = "Raciocínio lógico",
             topic = "Diagramas lógicos",
             channel = "Gran Cursos Online",
@@ -166,8 +166,8 @@ private val nativeStudyVideoLessons =
             title = "Revisando por Questões | Direito Administrativo",
             subject = "Direito Administrativo",
             topic =
-                    "Atos administrativos, poderes da Administração, " +
-                        "controle administrativo e responsabilidade civil do Estado",
+                "Atos administrativos, poderes da Administração, " +
+                    "controle administrativo e responsabilidade civil do Estado",
             channel = "Gran Cursos Online",
             videoId = "xRiLMknWCnc",
         ),
