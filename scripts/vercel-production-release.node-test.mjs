@@ -153,6 +153,21 @@ test("o deployment staged passa por Playwright sem OIDC antes da promoção", ()
   );
 });
 
+test("a URL do deployment staged usa escapes corretos de shell e regex", () => {
+  const stage = getStep(
+    getJob(workflow, "deploy"),
+    "Criar deployment staged sem trocar os domínios de produção",
+  );
+  assert.ok(stage.includes("printf '%s\\n' \"$deployment_output\""));
+  assert.ok(
+    stage.includes("grep -Eo 'https://[[:alnum:].-]+\\.vercel\\.app'"),
+  );
+  assert.ok(!stage.includes("printf '%s\\\\n' \"$deployment_output\""));
+  assert.ok(
+    !stage.includes("grep -Eo 'https://[[:alnum:].-]+\\\\.vercel\\\\.app'"),
+  );
+});
+
 test("stage e promoção autenticam via OIDC com IDs fixos do projeto", () => {
   for (const jobName of ["deploy", "promote"]) {
     const job = getJob(workflow, jobName);
