@@ -232,3 +232,53 @@ test("a CI normal não aguarda mais um deploy Git automático da Vercel", () => 
   assert.ok(!buildWorkflow.includes("vercel-production-test:"));
   assert.ok(!buildWorkflow.includes("vercel-production-gate:"));
 });
+
+test("o upload staged não bloqueia e a prontidão valida HTTP e SHA antes do Playwright", () => {
+  const stage = getStep(
+    getJob(workflow, "deploy"),
+    "Criar deployment staged sem trocar os domínios de produção",
+  );
+  assert.ok(
+    stage.includes(
+      "vercel deploy --prebuilt --prod --skip-domain --yes --no-wait",
+    ),
+  );
+
+  const browserTests = getJob(workflow, "deploy-e2e");
+  const readiness = getStep(
+    browserTests,
+    "Aguardar deployment staged servir o commit esperado",
+  );
+  const readinessIndex = browserTests.indexOf(
+    "Aguardar deployment staged servir o commit esperado",
+  );
+  const testIndex = browserTests.indexOf("run: npm run test:e2e");
+
+  assert.ok(readiness.includes("curl --fail --location --silent"));
+  assert.ok(
+    readiness.includes(
+      'grep -Fq "data-app-commit=\\\"$EXPECTED_APP_COMMIT\\\""',
+    ),
+  );
+  assert.ok(readiness.includes("--max-time 5"));
+  assert.ok(readiness.includes("seq 1 30"));
+  assert.ok(readinessIndex >= 0);
+  assert.ok(testIndex > readinessIndex);
+  assert.ok(
+    readiness.includes("PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}"),
+  );
+  assert.ok(readiness.includes("EXPECTED_APP_COMMIT: ${{ github.sha }}"));
+});
+
+test("execuções de commits distintos não bloqueiam a promoção mais recente", () => {
+  assert.ok(
+    workflow.includes(
+      "group: editalradar-vercel-production-release-${{ github.sha }}",
+    ),
+  );
+  assert.ok(workflow.includes("cancel-in-progress: false"));
+
+  const promotion = getJob(workflow, "promote");
+  assert.ok(promotion.includes('[[ "$current_sha" != "$TARGET_SHA" ]]'));
+  assert.ok(promotion.includes("TARGET_SHA: ${{ github.sha }}"));
+});

@@ -105,9 +105,9 @@ Como contingência para repetir uma publicação, abra **Actions → Automatic V
 
 ### Promoção segura
 
-Quando os gates passam, a Vercel cria primeiro um deployment de produção sem associar os domínios (`--skip-domain`). A suíte Playwright completa valida o SHA, as rotas, os assets e o comportamento do aplicativo nesse deployment isolado. O build injeta explicitamente o SHA do GitHub para que a verificação de versão seja determinística.
+Quando os gates passam, a Vercel cria primeiro um deployment de produção sem associar os domínios (`--skip-domain`). O upload usa `--no-wait` para devolver imediatamente a URL staged, sem deixar o job do GitHub preso à espera interna do CLI. O job seguinte aguarda a URL responder HTTP 200 e confirma no HTML o atributo `data-app-commit` correspondente ao SHA esperado antes de iniciar a suíte Playwright completa. A suíte valida então o SHA, as rotas, os assets e o comportamento do aplicativo nesse deployment isolado. O build injeta explicitamente o SHA do GitHub para que a verificação de versão seja determinística.
 
-Somente após o teste passar e a branch `main` continuar no mesmo commit, o workflow promove o deployment validado para os domínios de produção. Assim, uma falha de validação ou uma execução obsoleta não substitui a versão atualmente publicada.
+Somente após o teste passar e a branch `main` continuar no mesmo commit, o workflow promove o deployment validado para os domínios de produção. Execuções de commits distintos usam grupos de concorrência separados para que um upload antigo travado não bloqueie a versão nova; a revalidação do SHA de `main` impede que uma execução obsoleta promova seu deployment. Assim, uma falha de validação ou uma execução obsoleta não substitui a versão atualmente publicada.
 
 Sem uma política OIDC Vercel que corresponda ao repositório, workflow, branch `main` e projeto, a autenticação falha antes de iniciar o deploy. Se o ambiente `vercel-production` tiver aprovação obrigatória configurada, o GitHub aguardará essa aprovação antes do job; ela deve permanecer desativada para o fluxo totalmente automático.
 
