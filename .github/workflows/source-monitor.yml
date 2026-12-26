@@ -56,6 +56,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Instalar dependências do projeto
+        run: npm ci
+
       - name: Restaurar histórico de fingerprints
         uses: actions/cache/restore@v6
         with:
