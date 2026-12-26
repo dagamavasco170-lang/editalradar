@@ -208,7 +208,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          deployment_output="$(vercel deploy --prebuilt --prod --skip-domain --yes)"
+          deployment_output="$(vercel deploy --prebuilt --prod --skip-domain --yes --no-wait)"
           printf '%s\n' "$deployment_output"
           deployment_url="$(printf '%s\n' "$deployment_output" | grep -Eo 'https://[[:alnum:].-]+\.vercel\.app' | tail -n 1)"
           if [[ -z "$deployment_url" ]]; then
@@ -244,6 +244,23 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Instalar Chromium para validar o deployment staged
         run: npx playwright install --with-deps chromium
+      - name: Aguardar deployment staged servir o commit esperado
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}
+          EXPECTED_APP_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if html="$(curl --fail --location --silent --show-error --max-time 15 "$PLAYWRIGHT_BASE_URL" 2>/dev/null)" &&
+              grep -Fq "data-app-commit=\"$EXPECTED_APP_COMMIT\"" <<< "$html"; then
+              echo "PASS · deployment staged responde com o commit esperado."
+              exit 0
+            fi
+            if (( attempt < 60 )); then sleep 5; fi
+          done
+          echo "::error::O deployment staged não ficou pronto com o commit esperado em até 5 minutos."
+          exit 1
       - name: Executar suíte Playwright completa no deployment staged
         env:
           PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}
