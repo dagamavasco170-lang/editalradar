@@ -84,6 +84,7 @@ Quando os gates passam, a Vercel cria primeiro um deployment de produção sem a
 Somente após o teste passar e a branch `main` continuar no mesmo commit, o workflow promove o deployment validado para os domínios de produção. Assim, uma falha de validação ou uma execução obsoleta não substitui a versão atualmente publicada.
 
 Sem o secret `VERCEL_TOKEN` ou as variáveis de identificação do projeto, o job falha antes de iniciar o deploy. Se o ambiente `vercel-production` tiver aprovação obrigatória configurada, o GitHub aguardará essa aprovação antes do job; ela deve permanecer desativada para o fluxo totalmente automático.
+
 ## 6. Plano gratuito
 
 A Vercel Hobby é gratuita para projetos pessoais e não comerciais e tem limites mensais de uso. Confira as condições atuais antes de usar o serviço para uma atividade comercial: https://vercel.com/docs/plans/hobby
