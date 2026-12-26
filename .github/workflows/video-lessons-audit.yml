@@ -143,7 +143,7 @@ jobs:
             }
 
             const previousFingerprint = existing.body?.match(
-              /<!-- video-lessons-audit-fingerprint:([a-f0-9-]+) -->/
+              /<!-- video-lessons-audit-fingerprint:([a-z0-9-]+) -->/
             )?.[1];
 
             if (previousFingerprint === fingerprint) {
