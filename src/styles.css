@@ -4940,3 +4940,48 @@ html[data-theme="dark"] .video-lessons-filters select,html[data-theme="dark"] .v
     width:100%;
   }
 }
+
+.study-plan-progress {
+  margin: 14px 0 18px;
+  padding: 14px 15px;
+  border: 1px solid var(--er-border, #dce6f0);
+  border-radius: 14px;
+  background: var(--er-bg, #f8fbff);
+}
+.study-plan-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--er-ink, #12263a);
+  font-size: 13px;
+}
+.study-plan-progress-heading span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.study-plan-progress-track {
+  height: 8px;
+  margin: 10px 0 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--er-border, #dce6f0);
+}
+.study-plan-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--er-primary, #2563eb);
+  transition: width 0.2s ease;
+}
+.study-plan-progress p {
+  margin: 0;
+  color: var(--er-muted, #64758a);
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-plan-progress-track span {
+    transition: none;
+  }
+}
