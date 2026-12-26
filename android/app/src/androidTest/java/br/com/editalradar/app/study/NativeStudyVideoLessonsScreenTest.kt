@@ -1,8 +1,5 @@
 package br.com.editalradar.app.study
 
-private const val FOCUS_CONCURSOS_VIDEO_TITLE =
-    "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa"
-
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
@@ -25,6 +22,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val FOCUS_CONCURSOS_VIDEO_TITLE =
+    "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa"
 
 @RunWith(AndroidJUnit4::class)
 class NativeStudyVideoLessonsScreenTest {
