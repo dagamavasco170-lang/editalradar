@@ -65,25 +65,26 @@ const youtubeFetch = async (url) => {
 test(
   "validates unique IDs, mandatory metadata, source URLs and native parity",
   () => {
-  assert.deepEqual(validateVideoCatalog(lessons, nativeSource), []);
-  assert.ok(
-    validateVideoCatalog(
-      [{ ...lessons[0], sourceUrl: "https://youtu.be/Abcdef12345" }],
-      nativeSource,
-    ).some((issue) => issue.code === "source_url_mismatch"),
-  );
-  assert.ok(
-    validateVideoCatalog(
-      [lessons[0], { ...lessons[1], videoId: lessons[0].videoId }],
-      nativeSource,
-    ).some((issue) => issue.code === "duplicate_video_id"),
-  );
-  assert.ok(
-    validateVideoCatalog(lessons, 'videoId = "Abcdef12345"').some(
-      (issue) => issue.code === "native_catalog_mismatch",
-    ),
-  );
-});
+    assert.deepEqual(validateVideoCatalog(lessons, nativeSource), []);
+    assert.ok(
+      validateVideoCatalog(
+        [{ ...lessons[0], sourceUrl: "https://youtu.be/Abcdef12345" }],
+        nativeSource,
+      ).some((issue) => issue.code === "source_url_mismatch"),
+    );
+    assert.ok(
+      validateVideoCatalog(
+        [lessons[0], { ...lessons[1], videoId: lessons[0].videoId }],
+        nativeSource,
+      ).some((issue) => issue.code === "duplicate_video_id"),
+    );
+    assert.ok(
+      validateVideoCatalog(lessons, 'videoId = "Abcdef12345"').some(
+        (issue) => issue.code === "native_catalog_mismatch",
+      ),
+    );
+  },
+);
 
 test("compares the published Supabase catalog with the web fallback", () => {
   assert.deepEqual(comparePublishedCatalog(lessons, remoteCatalog), []);
@@ -109,131 +110,138 @@ test("compares the published Supabase catalog with the web fallback", () => {
 test(
   "reads only published Supabase lessons with the publishable key",
   async () => {
-  let request;
-  const rows = await fetchPublishedVideoCatalog({
-    supabaseUrl: "https://project.supabase.co",
-    publishableKey: "sb_publishable_test_key",
-    fetchImpl: async (url, options) => {
-      request = { url: new URL(url), options };
-      return okResponse(remoteCatalog);
-    },
-  });
-
-  assert.deepEqual(rows, remoteCatalog);
-  assert.equal(request.url.pathname, "/rest/v1/video_lessons");
-  assert.equal(request.url.searchParams.get("published"), "eq.true");
-  assert.equal(
-    request.url.searchParams.get("select"),
-    "id,title,subject,topic,channel,video_id,source_url",
-  );
-  assert.equal(request.options.method, "GET");
-  assert.equal(request.options.redirect, "error");
-  assert.equal(request.options.headers.apikey, "sb_publishable_test_key");
-  assert.equal("Authorization" in request.options.headers, false);
-
-  await assert.rejects(
-    fetchPublishedVideoCatalog({
-      supabaseUrl: "http://project.supabase.co",
-      publishableKey: "key",
-      fetchImpl: async () => okResponse([]),
-    }),
-    /HTTPS/,
-  );
-});
+    let request;
+    const rows = await fetchPublishedVideoCatalog({
+      supabaseUrl: "https://project.supabase.co",
+      publishableKey: "sb_publishable_test_key",
+      fetchImpl: async (url, options) => {
+        request = { url: new URL(url), options };
+        return okResponse(remoteCatalog);
+      },
+    });
+  
+    assert.deepEqual(rows, remoteCatalog);
+    assert.equal(request.url.pathname, "/rest/v1/video_lessons");
+    assert.equal(request.url.searchParams.get("published"), "eq.true");
+    assert.equal(
+      request.url.searchParams.get("select"),
+      "id,title,subject,topic,channel,video_id,source_url",
+    );
+    assert.equal(request.options.method, "GET");
+    assert.equal(request.options.redirect, "error");
+    assert.equal(request.options.headers.apikey, "sb_publishable_test_key");
+    assert.equal("Authorization" in request.options.headers, false);
+  
+    await assert.rejects(
+      fetchPublishedVideoCatalog({
+        supabaseUrl: "http://project.supabase.co",
+        publishableKey: "key",
+        fetchImpl: async () => okResponse([]),
+      }),
+      /HTTPS/,
+    );
+  },
+);
 
 test(
   "marks metadata as verified without claiming player playback",
   async () => {
-  const report = await auditVideoLessons({
-    lessons,
-    nativeSource,
-    remoteCatalog,
-    fetchImpl: youtubeFetch,
-    sleepImpl: async () => {},
-    now: () => new Date("2026-12-26T23:00:00.000Z"),
-  });
-
-  assert.equal(report.status, "healthy");
-  assert.equal(report.playbackStatus, "not_tested");
-  assert.equal(report.summary.webLessons, 2);
-  assert.equal(report.summary.publishedLessons, 2);
-  assert.equal(report.summary.youtubeMetadataVerified, 2);
-  assert.equal(report.summary.youtubeMetadataUnavailable, 0);
-  assert.equal(report.verifiedAt, "2026-12-26T23:00:00.000Z");
-});
+    const report = await auditVideoLessons({
+      lessons,
+      nativeSource,
+      remoteCatalog,
+      fetchImpl: youtubeFetch,
+      sleepImpl: async () => {},
+      now: () => new Date("2026-12-26T23:00:00.000Z"),
+    });
+  
+    assert.equal(report.status, "healthy");
+    assert.equal(report.playbackStatus, "not_tested");
+    assert.equal(report.summary.webLessons, 2);
+    assert.equal(report.summary.publishedLessons, 2);
+    assert.equal(report.summary.youtubeMetadataVerified, 2);
+    assert.equal(report.summary.youtubeMetadataUnavailable, 0);
+    assert.equal(report.verifiedAt, "2026-12-26T23:00:00.000Z");
+  },
+);
 
 test(
   "reports title and channel changes without rewriting the catalog",
   async () => {
-  const report = await auditVideoLessons({
-    lessons,
-    nativeSource,
-    remoteCatalog,
-    fetchImpl: async (url) => {
-      const videoUrl = new URL(url).searchParams.get("url");
-      const videoId = new URL(videoUrl).searchParams.get("v");
-      const lesson = lessons.find((item) => item.videoId === videoId);
-      return okResponse({
-        type: "video",
-        title:
-          videoId === lessons[0].videoId
-            ? "Título atualizado no YouTube"
-            : lesson.title,
-        author_name: lesson.channel,
-      });
-    },
-    sleepImpl: async () => {},
-  });
-
-  assert.equal(report.status, "attention_required");
-  assert.equal(report.summary.youtubeMetadataMismatch, 1);
-  assert.ok(
-    report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"),
-  );
-  assert.equal(lessons[0].title, "Aula de Direito Administrativo");
-});
+    const report = await auditVideoLessons({
+      lessons,
+      nativeSource,
+      remoteCatalog,
+      fetchImpl: async (url) => {
+        const videoUrl = new URL(url).searchParams.get("url");
+        const videoId = new URL(videoUrl).searchParams.get("v");
+        const lesson = lessons.find((item) => item.videoId === videoId);
+        return okResponse({
+          type: "video",
+          title:
+            videoId === lessons[0].videoId
+              ? "Título atualizado no YouTube"
+              : lesson.title,
+          author_name: lesson.channel,
+        });
+      },
+      sleepImpl: async () => {},
+    });
+  
+    assert.equal(report.status, "attention_required");
+    assert.equal(report.summary.youtubeMetadataMismatch, 1);
+    assert.ok(
+      report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"),
+    );
+    assert.equal(lessons[0].title, "Aula de Direito Administrativo");
+  },
+);
 
 test(
   "retries temporary YouTube failures and reports persistent unavailability",
   async () => {
-  let attempts = 0;
-  const report = await auditVideoLessons({
-    lessons: [lessons[0]],
-    nativeSource: nativeSource.split("\n")[0],
-    remoteCatalog: [remoteCatalog[0]],
-    fetchImpl: async () => {
-      attempts += 1;
-      return okResponse({}, 503);
-    },
-    maxAttempts: 2,
-    sleepImpl: async () => {},
-  });
-
-  assert.equal(attempts, 2);
-  assert.equal(report.status, "attention_required");
-  assert.equal(report.summary.youtubeMetadataUnavailable, 1);
-  assert.ok(
-    report.issues.some((issue) => issue.code === "youtube_metadata_unavailable"),
-  );
-});
+    let attempts = 0;
+    const report = await auditVideoLessons({
+      lessons: [lessons[0]],
+      nativeSource: nativeSource.split("\n")[0],
+      remoteCatalog: [remoteCatalog[0]],
+      fetchImpl: async () => {
+        attempts += 1;
+        return okResponse({}, 503);
+      },
+      maxAttempts: 2,
+      sleepImpl: async () => {},
+    });
+  
+    assert.equal(attempts, 2);
+    assert.equal(report.status, "attention_required");
+    assert.equal(report.summary.youtubeMetadataUnavailable, 1);
+    assert.ok(
+      report.issues.some(
+      (issue) => issue.code === "youtube_metadata_unavailable",
+    ),
+    );
+  },
+);
 
 test(
   "keeps Supabase outage visible and still checks YouTube metadata",
   async () => {
-  const report = await auditVideoLessons({
-    lessons: [lessons[0]],
-    nativeSource: nativeSource.split("\n")[0],
-    remoteError: new Error("Supabase sem resposta"),
-    fetchImpl: youtubeFetch,
-    sleepImpl: async () => {},
-  });
-
-  assert.equal(report.status, "attention_required");
-  assert.equal(report.summary.youtubeMetadataVerified, 1);
-  assert.ok(
-    report.issues.some((issue) => issue.code === "remote_catalog_unavailable"),
-  );
-});
+    const report = await auditVideoLessons({
+      lessons: [lessons[0]],
+      nativeSource: nativeSource.split("\n")[0],
+      remoteError: new Error("Supabase sem resposta"),
+      fetchImpl: youtubeFetch,
+      sleepImpl: async () => {},
+    });
+  
+    assert.equal(report.status, "attention_required");
+    assert.equal(report.summary.youtubeMetadataVerified, 1);
+    assert.ok(
+      report.issues.some((issue) => issue.code === "remote_catalog_unavailable"),
+    );
+  },
+);
 
 test("renders an explicit limitation for embedding and playback", () => {
   const markdown = renderVideoAuditMarkdown({
