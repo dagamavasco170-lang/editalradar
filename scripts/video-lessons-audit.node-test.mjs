@@ -119,7 +119,7 @@ test(
         return okResponse(remoteCatalog);
       },
     });
-  
+
     assert.deepEqual(rows, remoteCatalog);
     assert.equal(request.url.pathname, "/rest/v1/video_lessons");
     assert.equal(request.url.searchParams.get("published"), "eq.true");
@@ -131,7 +131,7 @@ test(
     assert.equal(request.options.redirect, "error");
     assert.equal(request.options.headers.apikey, "sb_publishable_test_key");
     assert.equal("Authorization" in request.options.headers, false);
-  
+
     await assert.rejects(
       fetchPublishedVideoCatalog({
         supabaseUrl: "http://project.supabase.co",
@@ -154,7 +154,7 @@ test(
       sleepImpl: async () => {},
       now: () => new Date("2026-12-26T23:00:00.000Z"),
     });
-  
+
     assert.equal(report.status, "healthy");
     assert.equal(report.playbackStatus, "not_tested");
     assert.equal(report.summary.webLessons, 2);
@@ -187,7 +187,7 @@ test(
       },
       sleepImpl: async () => {},
     });
-  
+
     assert.equal(report.status, "attention_required");
     assert.equal(report.summary.youtubeMetadataMismatch, 1);
     assert.ok(
@@ -212,13 +212,13 @@ test(
       maxAttempts: 2,
       sleepImpl: async () => {},
     });
-  
+
     assert.equal(attempts, 2);
     assert.equal(report.status, "attention_required");
     assert.equal(report.summary.youtubeMetadataUnavailable, 1);
     assert.ok(
       report.issues.some(
-      (issue) => issue.code === "youtube_metadata_unavailable",
+        (issue) => issue.code === "youtube_metadata_unavailable",
     ),
     );
   },
@@ -234,7 +234,7 @@ test(
       fetchImpl: youtubeFetch,
       sleepImpl: async () => {},
     });
-  
+
     assert.equal(report.status, "attention_required");
     assert.equal(report.summary.youtubeMetadataVerified, 1);
     assert.ok(
