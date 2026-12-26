@@ -45,17 +45,21 @@ test("main não inicia deploy Git e os previews continuam ativos", () => {
   assert.notEqual(vercelConfig.git.deploymentEnabled, false);
 });
 
-test("a publicação exige acionamento manual e confirmação explícita", () => {
+test("pushes web na main publicam automaticamente e o dispatch manual permanece como fallback", () => {
   const triggers = workflow.slice(0, workflow.indexOf("\npermissions:"));
+  assert.ok(triggers.includes("push:"));
+  assert.ok(triggers.includes("branches: [main]"));
+  assert.ok(triggers.includes('"src/**"'));
+  assert.ok(triggers.includes('"public/**"'));
   assert.ok(triggers.includes("workflow_dispatch:"));
   assert.ok(triggers.includes("confirm_production:"));
   assert.ok(triggers.includes("default: no"));
   assert.ok(triggers.includes("- no"));
   assert.ok(triggers.includes("- deploy"));
-  assert.doesNotMatch(triggers, /^\s+(push|pull_request):/m);
+  assert.doesNotMatch(triggers, /^\s+pull_request:/m);
 });
 
-test("os jobs de publicação exigem main e a opção deploy", () => {
+test("todos os jobs exigem main e aceitam push ou dispatch explicitamente confirmado", () => {
   for (const jobName of [
     "checks",
     "code-quality",
@@ -64,6 +68,8 @@ test("os jobs de publicação exigem main e a opção deploy", () => {
   ]) {
     const job = getJob(workflow, jobName);
     assert.ok(job.includes("github.ref == 'refs/heads/main'"));
+    assert.ok(job.includes("github.event_name == 'push'"));
+    assert.ok(job.includes("github.event_name == 'workflow_dispatch'"));
     assert.ok(job.includes("inputs.confirm_production == 'deploy'"));
   }
   const deploy = getJob(workflow, "deploy");

@@ -1,6 +1,22 @@
-name: Manual Vercel production release
+name: Automatic Vercel production release
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - "postcss.config.*"
+      - "tailwind.config.*"
+      - "vercel.json"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/vercel-production-release.yml"
+      - "scripts/github-pages-path.mjs"
+      - "scripts/vercel-production-release.node-test.mjs"
   workflow_dispatch:
     inputs:
       confirm_production:
@@ -22,7 +38,12 @@ concurrency:
 jobs:
   checks:
     name: Validar código antes da publicação
-    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'deploy'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_production == 'deploy')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -58,12 +79,22 @@ jobs:
 
   code-quality:
     name: Validar formatação, lint e workflows
-    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'deploy'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_production == 'deploy')
+      )
     uses: ./.github/workflows/code-quality.yml
 
   supabase-preflight:
     name: Confirmar que o Supabase não tem migrations pendentes
-    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'deploy'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_production == 'deploy')
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -120,7 +151,10 @@ jobs:
     name: Testar e promover deployment Vercel
     if: >-
       github.ref == 'refs/heads/main' &&
-      inputs.confirm_production == 'deploy' &&
+      (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.confirm_production == 'deploy')
+      ) &&
       needs.checks.result == 'success' &&
       needs.code-quality.result == 'success' &&
       needs.supabase-preflight.result == 'success'
