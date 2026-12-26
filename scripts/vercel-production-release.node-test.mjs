@@ -159,9 +159,7 @@ test("a URL do deployment staged usa escapes corretos de shell e regex", () => {
     "Criar deployment staged sem trocar os domínios de produção",
   );
   assert.ok(stage.includes("printf '%s\\n' \"$deployment_output\""));
-  assert.ok(
-    stage.includes("grep -Eo 'https://[[:alnum:].-]+\\.vercel\\.app'"),
-  );
+  assert.ok(stage.includes("grep -Eo 'https://[[:alnum:].-]+\\.vercel\\.app'"));
   assert.ok(!stage.includes("printf '%s\\\\n' \"$deployment_output\""));
   assert.ok(
     !stage.includes("grep -Eo 'https://[[:alnum:].-]+\\\\.vercel\\\\.app'"),
