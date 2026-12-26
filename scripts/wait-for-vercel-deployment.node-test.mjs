@@ -178,7 +178,7 @@ test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
       expectedCommit: EXPECTED_COMMIT,
       launchBrowser,
     }),
-    /HTTPS .*\\.vercel\\.app/,
+    /Use HTTPS/,
   );
 
   await assert.rejects(
@@ -187,7 +187,7 @@ test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
       expectedCommit: EXPECTED_COMMIT,
       launchBrowser,
     }),
-    /HTTPS .*\\.vercel\\.app/,
+    /Use HTTPS/,
   );
 
   await assert.rejects(
