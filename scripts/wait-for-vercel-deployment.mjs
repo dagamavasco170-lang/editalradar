@@ -33,7 +33,7 @@ function parseDeploymentUrl(value) {
     (url.pathname !== "/" && url.pathname !== "")
   ) {
     throw new Error(
-      "O deployment staged precisa usar uma URL HTTPS .vercel.app na raiz, sem credenciais, query ou fragmento.",
+      "Use uma URL HTTPS .vercel.app na raiz, sem credenciais, query ou fragmento.",
     );
   }
 
@@ -53,7 +53,7 @@ function validateOptions({
     !GIT_SHA_PATTERN.test(expectedCommit)
   ) {
     throw new Error(
-      "EXPECTED_APP_COMMIT precisa conter um SHA Git de 40 caracteres hexadecimais.",
+      "EXPECTED_APP_COMMIT deve ser um SHA Git hexadecimal de 40 caracteres.",
     );
   }
 
@@ -125,7 +125,8 @@ export async function waitForDeploymentCommit({
 
         if (!response || typeof response.ok !== "function" || !response.ok()) {
           lastCommit = null;
-          lastError = "A URL staged ainda não retornou uma resposta HTTP de sucesso.";
+          lastError =
+            "A URL staged ainda não retornou uma resposta HTTP de sucesso.";
         } else {
           const domBudget = deadline - now();
           if (domBudget <= 0) break;
@@ -193,7 +194,7 @@ if (isDirectExecution) {
   try {
     const result = await waitForDeploymentCommit();
     console.log(
-      `PASS · deployment staged serve o commit esperado após ${result.attempts} tentativa(s); HTTP ${result.httpStatus}.`,
+      `PASS · SHA staged confirmado; HTTP ${result.httpStatus}.`,
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

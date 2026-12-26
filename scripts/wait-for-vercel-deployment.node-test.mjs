@@ -9,7 +9,6 @@ const EXPECTED_COMMIT = "b2437d87293678ec09e815aa4543d2327c3d611a";
 function createHarness({
   responses = [{ status: 200, ok: true }],
   commits = [EXPECTED_COMMIT],
-  domErrors = [],
   navigationErrors = [],
 } = {}) {
   let nowMs = 0;
@@ -26,7 +25,8 @@ function createHarness({
       const navigationError = navigationErrors[gotoCalls - 1];
       if (navigationError) throw navigationError;
 
-      const response = responses[Math.min(gotoCalls - 1, responses.length - 1)];
+      const responseIndex = Math.min(gotoCalls - 1, responses.length - 1);
+      const response = responses[responseIndex];
       return {
         status: () => response.status,
         ok: () => response.ok,
@@ -37,9 +37,6 @@ function createHarness({
       assert.match(predicate.toString(), /document\.documentElement/);
       assert.equal(expectedCommit, EXPECTED_COMMIT);
       assert.ok(options.timeout > 0);
-
-      const domError = domErrors[waitCalls - 1];
-      if (domError) throw domError;
 
       currentCommit =
         commits[Math.min(waitCalls - 1, commits.length - 1)] ?? null;
@@ -82,7 +79,7 @@ function createHarness({
   };
 }
 
-test("aceita o SHA quando o JavaScript define o atributo no DOM", async () => {
+test("aceita o SHA inserido pelo JavaScript no DOM", async () => {
   const harness = createHarness();
 
   const result = await waitForDeploymentCommit({
@@ -128,9 +125,7 @@ test("repete a navegação após resposta HTTP transitória", async () => {
   assert.equal(harness.stats.closeCalls, 1);
 });
 
-test(
-  "não aceita um SHA antigo e fecha o navegador ao esgotar tentativas",
-  async () => {
+test("rejeita SHA antigo após esgotar as tentativas", async () => {
     const harness = createHarness({
       commits: ["0".repeat(40)],
     });
@@ -152,9 +147,7 @@ test(
   },
 );
 
-test(
-  "falha de navegação é diagnosticada e o navegador é fechado",
-  async () => {
+test("diagnostica falha de navegação e fecha o browser", async () => {
     const harness = createHarness({
       navigationErrors: [new Error("net::ERR_CONNECTION_REFUSED")],
     });
@@ -174,9 +167,7 @@ test(
   },
 );
 
-test(
-  "rejeita URL insegura ou fora do domínio Vercel antes de abrir Chromium",
-  async () => {
+test("rejeita URL fora da Vercel ou sem HTTPS", async () => {
     let launches = 0;
     const launchBrowser = async () => {
       launches += 1;
@@ -211,8 +202,7 @@ test(
     );
 
     assert.equal(launches, 0);
-  },
-);
+});
 
 test("valida limites de tempo e número de tentativas", async () => {
   const harness = createHarness();
