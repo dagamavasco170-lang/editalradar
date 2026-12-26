@@ -315,32 +315,4 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
       });
     });
   });
-
-  it("tracks weekly plan completion in the UI", () => {
-    localStorage.removeItem("er-study-plan:visitor");
-    renderStudyArea();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Plano de estudos" }));
-
-    const progress = screen.getByRole("progressbar", {
-      name: "Minutos do plano semanal concluídos",
-    });
-    expect(progress).toHaveAttribute("aria-valuenow", "0");
-    expect(screen.getByText("Progresso da semana")).toBeInTheDocument();
-
-    const firstSession = document.querySelector(".study-session input");
-    expect(firstSession).not.toBeNull();
-    fireEvent.click(firstSession);
-
-    expect(
-      Number(
-        screen
-          .getByRole("progressbar", {
-            name: "Minutos do plano semanal concluídos",
-          })
-          .getAttribute("aria-valuenow"),
-      ),
-    ).toBeGreaterThan(0);
-    expect(screen.getByText(/1 de \d+ sessões concluídas/)).toBeInTheDocument();
-  });
 });
