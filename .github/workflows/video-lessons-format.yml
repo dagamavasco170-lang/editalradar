@@ -1,0 +1,48 @@
+name: Formatar auditoria temporária de videoaulas
+
+on:
+  push:
+    branches:
+      - feat/video-lessons-metadata-audit
+    paths:
+      - scripts/video-lessons-audit.mjs
+      - scripts/video-lessons-audit.node-test.mjs
+      - .github/workflows/video-lessons-format.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: format-video-lessons-audit
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout da branch de trabalho
+        uses: actions/checkout@v7
+        with:
+          ref: feat/video-lessons-metadata-audit
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Aplicar Prettier oficial
+        run: npx --yes prettier@3.5.3 --write scripts/video-lessons-audit.mjs scripts/video-lessons-audit.node-test.mjs
+
+      - name: Registrar somente arquivos formatados
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- scripts/video-lessons-audit.mjs scripts/video-lessons-audit.node-test.mjs; then
+            echo "Os dois scripts já estão formatados."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/video-lessons-audit.mjs scripts/video-lessons-audit.node-test.mjs
+          git commit -m "style(video): apply canonical CI Prettier formatting"
+          git push origin HEAD:feat/video-lessons-metadata-audit
