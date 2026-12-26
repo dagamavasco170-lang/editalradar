@@ -182,6 +182,8 @@ jobs:
           node-version: 22
       - name: Instalar dependências
         run: npm ci --no-audit --no-fund
+      - name: Instalar Vercel CLI
+        run: npm install --global vercel@latest
       - name: Autenticar Vercel CLI para deployment staged via GitHub OIDC
         uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
         with:
@@ -193,8 +195,6 @@ jobs:
           test -n "$VERCEL_TOKEN" || { echo "::error::A política OIDC da Vercel não autorizou este workflow."; exit 1; }
           test "$VERCEL_ORG_ID" = "team_9ASbHCL5Ry0pA0MsCySdjRWI" || { echo "::error::A autenticação OIDC retornou uma equipe Vercel inesperada."; exit 1; }
           test "$VERCEL_PROJECT_ID" = "prj_zL9jS7T8Ohal0SMglycjbLAlpoMl" || { echo "::error::O projeto Vercel configurado no workflow é inesperado."; exit 1; }
-      - name: Instalar Vercel CLI
-        run: npm install --global vercel@latest
       - name: Obter configurações e variáveis de produção
         run: vercel pull --yes --environment=production
       - name: Gerar build Vercel para a raiz do domínio
