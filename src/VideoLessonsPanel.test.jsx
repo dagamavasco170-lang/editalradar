@@ -39,27 +39,24 @@ describe("VideoLessonsPanel", () => {
     );
   });
 
-  it(
-    "lets visitors play the published Focus lesson from the local fallback",
-    () => {
-      const lesson = videoLessons.find(
-        (item) => item.id === "administrativo-principios-2026",
-      );
-      expect(lesson).toBeTruthy();
+  it("plays the Focus fallback lesson for visitors", () => {
+    const lesson = videoLessons.find(
+      (item) => item.id === "administrativo-principios-2026",
+    );
+    expect(lesson).toBeTruthy();
 
-      render(<VideoLessonsPanel userId={null} />);
-      fireEvent.click(
-        screen.getByRole("button", { name: "Assistir " + lesson.title }),
-      );
+    render(<VideoLessonsPanel userId={null} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assistir " + lesson.title }),
+    );
 
-      expect(screen.getByTitle("Videoaula: " + lesson.title)).toHaveAttribute(
-        "src",
-        expect.stringContaining(
-          "https://www.youtube-nocookie.com/embed/9-W-v3V0Iz8",
-        ),
-      );
-    },
-  );
+    expect(screen.getByTitle("Videoaula: " + lesson.title)).toHaveAttribute(
+      "src",
+      expect.stringContaining(
+        "https://www.youtube-nocookie.com/embed/9-W-v3V0Iz8",
+      ),
+    );
+  });
 
   it("lets visitors play the verified Gran logical-diagrams lesson", () => {
     render(<VideoLessonsPanel userId={null} />);
@@ -80,30 +77,27 @@ describe("VideoLessonsPanel", () => {
     );
   });
 
-  it(
-    "finds PF administrative logic and ALEGO information-security lessons",
-    () => {
-      render(<VideoLessonsPanel userId={null} />);
+  it("finds PF logic and ALEGO security lessons", () => {
+    render(<VideoLessonsPanel userId={null} />);
 
-      fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
-        target: { value: "análise combinatória" },
-      });
-      expect(
-        screen.getByRole("button", {
-          name: "Assistir " + PF_ADMIN_LOGIC_TITLE,
-        }),
-      ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
+      target: { value: "análise combinatória" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Assistir " + PF_ADMIN_LOGIC_TITLE,
+      }),
+    ).toBeTruthy();
 
-      fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
-        target: { value: "gestão de segurança da informação" },
-      });
-      expect(
-        screen.getByRole("button", {
-          name: "Assistir " + ALEGO_SECURITY_TITLE,
-        }),
-      ).toBeTruthy();
-    },
-  );
+    fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
+      target: { value: "gestão de segurança da informação" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Assistir " + ALEGO_SECURITY_TITLE,
+      }),
+    ).toBeTruthy();
+  });
 
   it("filters lessons by subject and search term", () => {
     render(<VideoLessonsPanel userId="student-2" />);
@@ -130,30 +124,27 @@ describe("VideoLessonsPanel", () => {
     ).toBeTruthy();
   });
 
-  it(
-    "offers resume without loading the player until the student clicks",
-    () => {
-      window.localStorage.setItem(
-        "er-video-lessons:student-4:v1",
-        JSON.stringify({
-          watched: [],
-          lastVideoId: "portugues-ortografia",
-        }),
-      );
+  it("resumes the last lesson without autoplay", () => {
+    window.localStorage.setItem(
+      "er-video-lessons:student-4:v1",
+      JSON.stringify({
+        watched: [],
+        lastVideoId: "portugues-ortografia",
+      }),
+    );
 
-      const { container } = render(<VideoLessonsPanel userId="student-4" />);
+    const { container } = render(<VideoLessonsPanel userId="student-4" />);
 
-      expect(container.querySelector("iframe")).toBeNull();
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: /Continuar última aula: Ortografia e acentuação para concursos/,
-        }),
-      );
-      expect(
-        screen.getByTitle("Videoaula: Ortografia e acentuação para concursos"),
-      ).toBeTruthy();
-    },
-  );
+    expect(container.querySelector("iframe")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Continuar última aula: Ortografia e acentuação para concursos/,
+      }),
+    );
+    expect(
+      screen.getByTitle("Videoaula: Ortografia e acentuação para concursos"),
+    ).toBeTruthy();
+  });
 
   it("stores completion progress for the signed-in account", () => {
     render(<VideoLessonsPanel userId="student-3" />);
