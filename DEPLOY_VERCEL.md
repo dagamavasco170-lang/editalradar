@@ -66,6 +66,7 @@ No GitHub, mantenha o ambiente `vercel-production` restrito à branch `main`. Pa
 O workflow usa a Action oficial `vercel/authenticate-cli-action`, fixada no commit `1d60c0e74a487523ecfe0345df7d8045e187d70a`. Ela troca o token OIDC emitido pelo GitHub por um token Vercel de curta duração. Não é necessário armazenar `VERCEL_TOKEN`, `VERCEL_ORG_ID` ou `VERCEL_PROJECT_ID` nos secrets/variables do GitHub: a equipe e o projeto são identificados no workflow, e a Action injeta o token temporário e o ID da equipe.
 
 **Configuração única na equipe Vercel:** crie uma política Vercel CLI OIDC em [Settings → Build and Deployment → OIDC Policies](https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fsettings%2Fbuild-and-deployment%23oidc-cli-policies&title=OIDC+Policies). Restrinja a política a:
+
 - Emissor: `https://token.actions.githubusercontent.com`.
 - Audience: `https://github.com/dagamavasco170-lang` (audience padrão do GitHub Actions para esta organização).
 - Repositório: `dagamavasco170-lang/editalradar`.
