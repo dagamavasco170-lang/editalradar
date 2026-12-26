@@ -70,7 +70,7 @@ test("todos os jobs exigem main e aceitam push ou dispatch explicitamente confir
     assert.ok(job.includes("github.ref == 'refs/heads/main'"));
     assert.ok(job.includes("github.event_name == 'push'"));
     assert.ok(job.includes("github.event_name == 'workflow_dispatch'"));
-    assert.ok(job.includes("inputs.confirm_production == 'deploy'));
+    assert.ok(job.includes("inputs.confirm_production == 'deploy'"));
   }
   const deploy = getJob(workflow, "deploy");
   assert.match(deploy, /needs:\s*\[checks, code-quality, supabase-preflight\]/);
