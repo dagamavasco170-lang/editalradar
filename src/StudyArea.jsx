@@ -1000,6 +1000,22 @@ export default function StudyArea({
     sessions,
     completedSessionIds: plan.done,
   });
+  const progressUsesSessionCount = studyPlanProgress.plannedMinutes === 0;
+  const progressValue = progressUsesSessionCount
+    ? studyPlanProgress.completedSessions
+    : studyPlanProgress.completedMinutes;
+  const progressMaximum = progressUsesSessionCount
+    ? studyPlanProgress.totalSessions
+    : studyPlanProgress.plannedMinutes;
+  const progressValueText = progressUsesSessionCount
+    ? studyPlanProgress.completedSessions +
+      " de " +
+      studyPlanProgress.totalSessions +
+      " sessões concluídas"
+    : studyPlanProgress.completedMinutes +
+      " de " +
+      studyPlanProgress.plannedMinutes +
+      " minutos concluídos";
   const update = (patch) =>
     setPlanState((current) =>
       updateStudyPlanState(current, activeUserId, patch, loadPlan),
@@ -1692,22 +1708,22 @@ export default function StudyArea({
                   role="progressbar"
                   aria-label="Minutos do plano semanal concluídos"
                   aria-valuemin={0}
-                  aria-valuemax={Math.max(1, studyPlanProgress.plannedMinutes)}
-                  aria-valuenow={studyPlanProgress.completedMinutes}
-                  aria-valuetext={
-                    studyPlanProgress.completedMinutes +
-                    " de " +
-                    studyPlanProgress.plannedMinutes +
-                    " minutos concluídos"
-                  }
+                  aria-valuemax={Math.max(1, progressMaximum)}
+                  aria-valuenow={progressValue}
+                  aria-valuetext={progressValueText}
                 >
                   <span style={{ width: studyPlanProgress.percent + "%" }} />
                 </div>
                 <p>
                   {studyPlanProgress.completedSessions} de{" "}
-                  {studyPlanProgress.totalSessions} sessões concluídas ·{" "}
-                  {studyPlanProgress.completedMinutes} de{" "}
-                  {studyPlanProgress.plannedMinutes} min
+                  {studyPlanProgress.totalSessions} sessões concluídas
+                  {studyPlanProgress.plannedMinutes > 0 && (
+                    <>
+                      {" · "}
+                      {studyPlanProgress.completedMinutes} de{" "}
+                      {studyPlanProgress.plannedMinutes} min
+                    </>
+                  )}
                 </p>
               </div>
               <label className="study-field">
