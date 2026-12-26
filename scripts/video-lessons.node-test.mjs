@@ -41,7 +41,7 @@ test("catálogos de videoaulas web e Compose permanecem sincronizados", () => {
   assert.ok(webCatalog.includes('id: "informatica-alego-seguranca-2025"'));
   assert.ok(nativeScreen.includes('id = "informatica-alego-seguranca-2025"'));
   assert.ok(webCatalog.includes('videoId: "QEINLqgIILE"'));
-    assert.deepEqual(nativeVideoIds, webVideoIds);
+  assert.deepEqual(nativeVideoIds, webVideoIds);
 });
 
 test("aba de videoaulas abre a tela nativa Compose no Android", () => {

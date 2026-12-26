@@ -108,6 +108,7 @@ export const videoLessons = [
     description:
       "Aula sobre princípios expressos e implícitos, com exemplos e questões comentadas.",
     sourceUrl: "https://www.youtube.com/watch?v=9-W-v3V0Iz8",
+  },
   {
     id: "administrativo-revisando-questoes-2026",
     title: "Revisando por Questões | Direito Administrativo",
