@@ -155,7 +155,11 @@ export function comparePublishedCatalog(webLessons = [], remoteRows = []) {
     }
     if (remoteById.has(id)) {
       issues.push(
-        createIssue("remote_duplicate_id", "ID duplicado no catálogo publicado.", id),
+        createIssue(
+          "remote_duplicate_id",
+          "ID duplicado no catálogo publicado.",
+          id,
+        ),
       );
       continue;
     }
@@ -192,7 +196,9 @@ export function comparePublishedCatalog(webLessons = [], remoteRows = []) {
         issues.push(
           createIssue(
             "remote_metadata_mismatch",
-            "O campo " + localField + " diverge entre o catálogo web e o Supabase.",
+            "O campo " +
+              localField +
+              " diverge entre o catálogo web e o Supabase.",
             id,
           ),
         );
@@ -203,7 +209,11 @@ export function comparePublishedCatalog(webLessons = [], remoteRows = []) {
   for (const id of remoteById.keys()) {
     if (!localById.has(id)) {
       issues.push(
-        createIssue("remote_lesson_unmapped", "Há uma aula publicada sem fallback web/Android.", id),
+        createIssue(
+          "remote_lesson_unmapped",
+          "Há uma aula publicada sem fallback web/Android.",
+          id,
+        ),
       );
     }
   }
@@ -230,7 +240,9 @@ export async function fetchPublishedVideoCatalog({
     throw new Error("VITE_SUPABASE_URL inválida.");
   }
   if (baseUrl.protocol !== "https:" || baseUrl.username || baseUrl.password) {
-    throw new Error("O endereço do Supabase precisa usar HTTPS sem credenciais embutidas.");
+    throw new Error(
+      "O endereço do Supabase precisa usar HTTPS sem credenciais embutidas.",
+    );
   }
 
   const endpoint = new URL("/rest/v1/video_lessons", baseUrl.origin);
@@ -252,12 +264,18 @@ export async function fetchPublishedVideoCatalog({
   });
 
   if (!response.ok) {
-    throw new Error("Supabase respondeu HTTP " + response.status + " ao consultar video_lessons.");
+    throw new Error(
+      "Supabase respondeu HTTP " +
+        response.status +
+        " ao consultar video_lessons.",
+    );
   }
 
   const rows = await response.json();
   if (!Array.isArray(rows)) {
-    throw new Error("Supabase retornou um formato inesperado para video_lessons.");
+    throw new Error(
+      "Supabase retornou um formato inesperado para video_lessons.",
+    );
   }
   return rows;
 }
@@ -383,7 +401,12 @@ export async function auditVideoLessons({
   const issues = validateVideoCatalog(lessons, nativeSource);
 
   if (remoteError) {
-    issues.push(createIssue("remote_catalog_unavailable", safeErrorMessage(remoteError)));
+    issues.push(
+      createIssue(
+        "remote_catalog_unavailable",
+        safeErrorMessage(remoteError),
+      ),
+    );
   } else if (Array.isArray(remoteCatalog)) {
     issues.push(...comparePublishedCatalog(lessons, remoteCatalog));
   } else {
@@ -423,7 +446,9 @@ export async function auditVideoLessons({
       issues.push(
         createIssue(
           "youtube_metadata_mismatch",
-          "Metadados do YouTube divergem nos campos: " + result.mismatches.join(", ") + ".",
+          "Metadados do YouTube divergem nos campos: " +
+            result.mismatches.join(", ") +
+            ".",
           result.lessonId,
         ),
       );
@@ -476,9 +501,14 @@ export async function auditVideoLessons({
     issues,
     lessons: metadataResults,
     limitations: [
-      "HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram disponibilizados, não que o player consiga reproduzir o vídeo em todos os dispositivos ou regiões.",
-      "As regras do proprietário, restrições de idade, região, login e incorporação podem impedir a reprodução; a abertura direta no YouTube continua sendo o fallback.",
-      "O monitor é somente leitura: não altera, exclui, despublica ou substitui aulas automaticamente.",
+      "HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram " +
+        "disponibilizados, não que o player consiga reproduzir o vídeo em todos " +
+        "os dispositivos ou regiões.",
+      "As regras do proprietário, restrições de idade, região, login e " +
+        "incorporação podem impedir a reprodução; a abertura direta no YouTube " +
+        "continua sendo o fallback.",
+      "O monitor é somente leitura: não altera, exclui, despublica ou " +
+        "substitui aulas automaticamente.",
     ],
   };
 }
