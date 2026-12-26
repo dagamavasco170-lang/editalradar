@@ -1,3 +1,14 @@
+test("instala dependências travadas antes de executar a suíte do monitor", () => {
+  const installStep = getStep("Instalar dependências do projeto");
+  const testsStep = getStep("Executar testes do monitor");
+
+  assert.match(installStep, /run: npm ci/);
+  assert.ok(
+    workflow.indexOf("      - name: Instalar dependências do projeto") <
+      workflow.indexOf("      - name: Executar testes do monitor"),
+  );
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
