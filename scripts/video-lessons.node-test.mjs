@@ -35,9 +35,7 @@ test("catálogos de videoaulas web e Compose permanecem sincronizados", () => {
   assert.ok(webCatalog.includes('id: "raciocinio-diagramas-logicos-2025"'));
   assert.ok(nativeScreen.includes('id = "raciocinio-diagramas-logicos-2025"'));
   assert.ok(webCatalog.includes('videoId: "ZV-9m2jVP5M"'));
-  assert.ok(
-    webCatalog.includes('id: "raciocinio-pf-admin-2025"'),
-  );
+  assert.ok(webCatalog.includes('id: "raciocinio-pf-admin-2025"'));
   assert.ok(nativeScreen.includes('id = "raciocinio-pf-admin-2025"'));
   assert.ok(webCatalog.includes('videoId: "A6FUDaVeyXE"'));
   assert.ok(webCatalog.includes('id: "informatica-alego-seguranca-2025"'));
