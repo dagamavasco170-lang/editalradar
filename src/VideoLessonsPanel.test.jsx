@@ -50,6 +50,49 @@ describe("VideoLessonsPanel", () => {
     );
   });
 
+  it("lets visitors play the verified Gran logical-diagrams lesson", () => {
+    render(<VideoLessonsPanel userId={null} />);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Assistir Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+      }),
+    );
+
+    expect(
+      screen.getByTitle(
+        "Videoaula: Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+      ),
+    ).toHaveAttribute(
+      "src",
+      expect.stringContaining(
+        "https://www.youtube-nocookie.com/embed/ZV-9m2jVP5M",
+      ),
+    );
+  });
+
+  it("finds PF administrative logic and ALEGO information-security lessons", () => {
+    render(<VideoLessonsPanel userId={null} />);
+
+    fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
+      target: { value: "análise combinatória" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Assistir Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
+      target: { value: "gestão de segurança da informação" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Assistir Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
+      }),
+    ).toBeTruthy();
+  });
+
   it("filters lessons by subject and search term", () => {
     render(<VideoLessonsPanel userId="student-2" />);
 
@@ -110,7 +153,7 @@ describe("VideoLessonsPanel", () => {
     );
 
     expect(
-      screen.getByText(/1 de 7 aulas no catálogo concluídas/),
+      screen.getByText(/1 de 11 aulas no catálogo concluídas/),
     ).toBeTruthy();
     expect(
       window.localStorage.getItem("er-video-lessons:student-3:v1"),

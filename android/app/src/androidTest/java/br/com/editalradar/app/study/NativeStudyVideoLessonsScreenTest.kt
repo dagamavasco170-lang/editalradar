@@ -62,6 +62,23 @@ class NativeStudyVideoLessonsScreenTest {
     }
 
     @Test
+    fun findsGranLogicalDiagramsLessonInLocalCatalogSearch() {
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = null,
+                onBack = {},
+            )
+        }
+
+        composeRule
+            .onNodeWithText("Buscar assunto ou aula")
+            .performTextInput("Diagramas lógicos")
+        composeRule
+            .onNodeWithText("Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun showsEmptySearchStateAndAllowsClearingFilters() {
         composeRule.setContent {
             NativeStudyVideoLessonsScreen(
