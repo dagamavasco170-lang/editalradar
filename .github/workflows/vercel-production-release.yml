@@ -4,19 +4,19 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.*'
-      - 'postcss.config.*'
-      - 'tailwind.config.*'
-      - 'vercel.json'
-      - '.github/workflows/build.yml'
-      - '.github/workflows/vercel-production-release.yml'
-      - 'scripts/github-pages-path.mjs'
-      - 'scripts/vercel-production-release.node-test.mjs'
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - "postcss.config.*"
+      - "tailwind.config.*"
+      - "vercel.json"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/vercel-production-release.yml"
+      - "scripts/github-pages-path.mjs"
+      - "scripts/vercel-production-release.node-test.mjs"
   workflow_dispatch:
     inputs:
       confirm_production:
