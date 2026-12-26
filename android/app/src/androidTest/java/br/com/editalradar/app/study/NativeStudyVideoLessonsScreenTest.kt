@@ -1,5 +1,8 @@
 package br.com.editalradar.app.study
 
+private const val FOCUS_CONCURSOS_VIDEO_TITLE =
+    "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa"
+
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
@@ -43,6 +46,19 @@ class NativeStudyVideoLessonsScreenTest {
 
         composeRule.onAllNodesWithText("Classes de palavras para concursos").assertCountEquals(0)
         composeRule.onNodeWithText("Controle de constitucionalidade").assertIsDisplayed()
+    }
+
+    @Test
+    fun findsPublishedFocusLessonInLocalCatalogSearch() {
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = null,
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Buscar assunto ou aula").performTextInput("Focus Concursos")
+        composeRule.onNodeWithText(FOCUS_CONCURSOS_VIDEO_TITLE).assertIsDisplayed()
     }
 
     @Test
