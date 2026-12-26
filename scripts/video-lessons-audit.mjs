@@ -9,7 +9,8 @@ const YOUTUBE_OEMBED_URL = "https://www.youtube.com/oembed";
 const DEFAULT_TIMEOUT_MS = 12_000;
 const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 const NATIVE_CATALOG_PATH =
-  "android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt";
+  "android/app/src/main/java/br/com/editalradar/app/study/" +
+  "NativeStudyVideoLessonsScreen.kt";
 
 const normalizeMetadata = (value) =>
   String(value ?? "")
@@ -82,7 +83,8 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
       issues.push(
         createIssue(
           "invalid_video_id",
-          "O identificador do YouTube deve conter exatamente 11 caracteres válidos.",
+          "O identificador do YouTube deve conter exatamente " +
+            "11 caracteres válidos.",
           id,
         ),
       );
