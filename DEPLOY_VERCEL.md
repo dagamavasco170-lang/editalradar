@@ -73,7 +73,7 @@ O workflow usa a Action oficial `vercel/authenticate-cli-action`, fixada no comm
 - Workflow: `dagamavasco170-lang/editalradar/.github/workflows/vercel-production-release.yml@refs/heads/main`.
 - Projeto: somente `prj_zL9jS7T8Ohal0SMglycjbLAlpoMl` (`editalradar`).
 - Comandos: `env pull (production)`, `deploy` e `promote`.
-- Validade do token: até 1 hora. O workflow renova o token antes da promoção e o remove antes dos testes Playwright.
+- Validade do token: até 1 hora. O workflow emite o token imediatamente antes dos comandos Vercel e renova-o em um job separado antes da promoção.
 
 Também é possível criar a política em um terminal já autenticado na equipe Vercel:
 
@@ -88,9 +88,9 @@ vercel oidc-policies create --app vercel-cli --name editalradar-main-production 
   --project prj_zL9jS7T8Ohal0SMglycjbLAlpoMl
 ```
 
-O comando cria a política no time Vercel selecionado no CLI. A duração do token deve ser ajustada na tela da política; o comando CLI não configura esse campo. A política precisa estar criada antes da publicação automática: sem uma correspondência exata de issuer/claims/projeto/comandos, o job falha antes de criar um deployment.
+O comando cria a política no time Vercel selecionado no CLI. A duração do token deve ser ajustada na tela da política; o comando CLI não configura esse campo. A política precisa estar criada antes da publicação automática: sem uma correspondência exata de issuer/claims/projeto/comandos, o job falha antes de criar um deployment. O job de testes Playwright é separado e não tem permissão para emitir tokens OIDC. A validade recomendada de 1 hora cobre `vercel pull`, build e upload do deployment staged; o token não é disponibilizado à suíte Playwright.
 
-Se mais de uma política da equipe puder corresponder ao mesmo token, a Action pode receber o ID da política específica pelo input opcional `policy` nos dois passos de autenticação.
+Mantenha apenas uma política compatível com esse repositório/workflow. Se já houver outra política que também corresponda, identifique o ID da política desejada com `vercel oidc-policies list --app vercel-cli` e adicione o input opcional `policy` com esse ID aos dois passos da Action no workflow.
 
 Mantenha `SUPABASE_ACCESS_TOKEN` e `SUPABASE_DB_PASSWORD` como secrets do repositório. O preflight do Supabase usa essas credenciais somente para leitura.
 
