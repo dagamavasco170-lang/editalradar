@@ -254,3 +254,39 @@ test("renders an explicit limitation for embedding and playback", () => {
 
   assert.match(markdown, /não que o player consiga reproduzir/i);
 });
+
+test("escapes untrusted YouTube metadata before rendering GitHub Markdown", () => {
+  const markdown = renderVideoAuditMarkdown({
+    status: "healthy",
+    verifiedAt: "2026-12-26T23:00:00.000Z",
+    summary: {
+      webLessons: 1,
+      publishedLessons: null,
+      youtubeMetadataVerified: 1,
+      youtubeMetadataMismatch: 0,
+      youtubeMetadataUnavailable: 0,
+    },
+    lessons: [
+      {
+        lessonId: "lesson-one",
+        actualTitle:
+          "Título\n| [link](https://evil.test) **bold** <img src=x>",
+        actualChannel: "Canal\n<script>alert(1)</script>",
+        status: "verified",
+        sourceUrl: lessons[0].sourceUrl,
+      },
+    ],
+    issues: [],
+    limitations: [],
+  });
+
+  assert.match(markdown, /\*\*Catálogo publicado:\*\* não consultado/);
+  assert.equal(
+    markdown.split("\n").filter((line) => line.startsWith("|")).length,
+    3,
+  );
+  assert.doesNotMatch(markdown, /<img|<script>|\[link\]/i);
+  assert.match(markdown, /&lt;img src=x&gt;/);
+  assert.match(markdown, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(markdown, /\\\\\|/);
+});
