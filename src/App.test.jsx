@@ -1011,6 +1011,60 @@ describe("Cerne Concursos", () => {
     );
   });
 
+  it("compartilha a ficha e confirma a cópia do link", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      "clipboard",
+    );
+    const originalShare = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      "share",
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "share", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window.navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    try {
+      render(<App />);
+      fireEvent.click(
+        screen.getAllByRole("button", { name: /Ver detalhes/ })[0],
+      );
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Compartilhar ficha do concurso",
+        }),
+      );
+
+      expect(
+        await screen.findByText(
+          "Ficha e link copiados. Cole no aplicativo de sua preferência.",
+        ),
+      ).toHaveAttribute("role", "status");
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining(
+          window.location.origin + "/#concurso/101?origem=concursos",
+        ),
+      );
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(window.navigator, "clipboard", originalClipboard);
+      } else {
+        delete window.navigator.clipboard;
+      }
+      if (originalShare) {
+        Object.defineProperty(window.navigator, "share", originalShare);
+      } else {
+        delete window.navigator.share;
+      }
+    }
+  });
+
   it("exibe o atalho de inscrição oficial do PSS temporário do IBGE em Alagoas", () => {
     render(<App />);
     fireEvent.change(screen.getByPlaceholderText("Buscar cargo ou órgão..."), {
