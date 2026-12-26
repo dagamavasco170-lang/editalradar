@@ -27,6 +27,7 @@ import {
 import { classifyDiscoveryKind, classifyDiscoveryPriority, classifyDiscoveryTopic, discoveryKindLabel, discoveryPriorityLabel, discoveryTopicLabel, discoveryStatusLabel, filterDiscoveries, sortDiscoveriesByPriority, countDiscoveriesByStatus } from "./lib/discovery-filters.js";
 import { buildDiscoveryCursorFilter, loadCompleteDiscoveryQueue } from "./lib/discovery-queue.js";
 import { buildAppRoute, parseAppRoute } from "./lib/navigation.js";
+import { buildContestSharePayload, shareContestPayload } from "./lib/contest-sharing.js";
 import PanelErrorBoundary from "./PanelErrorBoundary.jsx";
 import { getAccountSessionKey } from "./lib/account-session-key.js";
 const StudyArea = React.lazy(() => import("./StudyArea.jsx"));
@@ -450,6 +451,8 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const [favorites, setFavorites] = useState(() => readStore("er-favorites", []));
   const [tasks, setTasks] = useState(() => readStore("er-tasks", [false, false, false, false]));
   const [selected, setSelected] = useState(initialContest);
+  const [shareMessage, setShareMessage] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
   const [detailOrigin, setDetailOrigin] = useState(initialRoute.detailOrigin);
   const [comparisonIds, setComparisonIds] = useState(() => readStore("er-comparison:visitor", []));
   const [authUser, setAuthUser] = useState(null);
@@ -525,6 +528,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
       if (hash === navigationLocationRef.current) return;
       navigationLocationRef.current = hash;
       navigationFromLocationRef.current = true;
+      setShareMessage("");
       const route = parseAppRoute(hash);
       if (route.page === "detalhes") {
         const contest = catalog.find((item) => String(item.id) === route.contestId);
@@ -677,6 +681,7 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const openContestDetails = (contest, returnFocusKey = "main-content") => {
     if (!contest) return;
     detailReturnFocusRef.current = String(returnFocusKey || "main-content");
+    setShareMessage("");
     setDetailOrigin(page === "favoritos" ? "favoritos" : "concursos");
     setSelected(contest);
     setPage("detalhes");
@@ -684,6 +689,44 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
   const closeContestDetails = () => {
     setPage(detailOrigin);
     setSelected(null);
+    setShareMessage("");
+  };
+  const shareSelectedContest = async () => {
+    if (!selected || typeof window === "undefined") return;
+    setShareMessage("");
+    const payload = buildContestSharePayload(selected, window.location);
+    if (!payload) {
+      setShareMessage("Não foi possível criar um link seguro para esta ficha.");
+      return;
+    }
+
+    setShareBusy(true);
+    try {
+      const browserNavigator = window.navigator;
+      const result = await shareContestPayload(payload, {
+        share:
+          typeof browserNavigator.share === "function"
+            ? browserNavigator.share.bind(browserNavigator)
+            : null,
+        writeText:
+          typeof browserNavigator.clipboard?.writeText === "function"
+            ? browserNavigator.clipboard.writeText.bind(browserNavigator.clipboard)
+            : null,
+      });
+      if (result === "shared") {
+        setShareMessage("Ficha compartilhada.");
+      } else if (result === "copied") {
+        setShareMessage("Ficha e link copiados. Cole no aplicativo de sua preferência.");
+      } else if (result === "unavailable") {
+        setShareMessage(
+          "Compartilhamento indisponível neste navegador. Copie o endereço da barra do navegador.",
+        );
+      }
+    } catch {
+      setShareMessage("Não foi possível compartilhar esta ficha agora.");
+    } finally {
+      setShareBusy(false);
+    }
   };
   const selectedTimeline = useMemo(() => extractContestTimeline(selected), [selected]);
   const selectedDocuments = useMemo(() => getAdditionalOfficialDocuments(selected), [selected]);
@@ -2047,6 +2090,16 @@ export default function App({ authClient = supabase, authConfigured = isSupabase
                 </div>
               </div>
               <div className="detail-hero-actions">
+                <button
+                  className="detail-favorite-btn"
+                  type="button"
+                  onClick={shareSelectedContest}
+                  disabled={shareBusy}
+                  aria-label="Compartilhar ficha do concurso"
+                >
+                  {shareBusy ? "Preparando compartilhamento…" : "Compartilhar ficha"}
+                </button>
+                {shareMessage && <span className="detail-share-feedback" role="status">{shareMessage}</span>}
                 <button className="detail-favorite-btn" type="button" onClick={() => toggleFavorite(selected.id)} disabled={Boolean(authUser && syncStatus === "loading")}>
                   {favorites.includes(selected.id) ? "♥ Salvo nos favoritos" : "♡ Salvar oportunidade"}
                 </button>
