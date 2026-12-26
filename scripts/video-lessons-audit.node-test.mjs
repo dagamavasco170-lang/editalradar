@@ -235,7 +235,7 @@ test("renders an explicit limitation for embedding and playback", () => {
       },
     ],
     issues: [],
-    limitations: ["A reprodução não foi testada."],
+    limitations: ["HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram disponibilizados, não que o player consiga reproduzir."],
   });
 
   assert.match(markdown, /não que o player consiga reproduzir/i);
