@@ -26,6 +26,10 @@ import org.junit.runner.RunWith
 private const val FOCUS_CONCURSOS_VIDEO_TITLE =
     "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa"
 
+private const val GRAN_LOGICAL_DIAGRAMS_VIDEO_TITLE =
+    "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+        "Diagramas Lógicos"
+
 @RunWith(AndroidJUnit4::class)
 class NativeStudyVideoLessonsScreenTest {
     @get:Rule
@@ -59,6 +63,23 @@ class NativeStudyVideoLessonsScreenTest {
 
         composeRule.onNodeWithText("Buscar assunto ou aula").performTextInput("Focus Concursos")
         composeRule.onNodeWithText(FOCUS_CONCURSOS_VIDEO_TITLE).assertIsDisplayed()
+    }
+
+    @Test
+    fun findsGranLogicalDiagramsLessonInLocalCatalogSearch() {
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = null,
+                onBack = {},
+            )
+        }
+
+        composeRule
+            .onNodeWithText("Buscar assunto ou aula")
+            .performTextInput("Diagramas lógicos")
+        composeRule
+            .onNodeWithText(GRAN_LOGICAL_DIAGRAMS_VIDEO_TITLE)
+            .assertIsDisplayed()
     }
 
     @Test

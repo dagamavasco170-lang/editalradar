@@ -120,6 +120,24 @@ private val nativeStudyVideoLessons =
             videoId = "I9wxbS6cf4U",
         ),
         NativeStudyVideoLesson(
+            id = "raciocinio-diagramas-logicos-2025",
+            title =
+                "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+                    "Diagramas Lógicos",
+            subject = "Raciocínio lógico",
+            topic = "Diagramas lógicos",
+            channel = "Gran Cursos Online",
+            videoId = "ZV-9m2jVP5M",
+        ),
+        NativeStudyVideoLesson(
+            id = "raciocinio-pf-admin-2025",
+            title = "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
+            subject = "Raciocínio lógico",
+            topic = "Lógica proposicional, argumentação e análise combinatória",
+            channel = "Gran Cursos Online",
+            videoId = "A6FUDaVeyXE",
+        ),
+        NativeStudyVideoLesson(
             id = "informatica-cargos-fiscais",
             title = "Informática para concursos: quiz de revisão",
             subject = "Informática",
@@ -128,12 +146,30 @@ private val nativeStudyVideoLessons =
             videoId = "9JWecADMoe0",
         ),
         NativeStudyVideoLesson(
+            id = "informatica-alego-seguranca-2025",
+            title = "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
+            subject = "Informática",
+            topic = "Gestão de segurança da informação",
+            channel = "Gran Cursos Online",
+            videoId = "QEINLqgIILE",
+        ),
+        NativeStudyVideoLesson(
             id = "administrativo-principios-2026",
             title = "Direito Administrativo para Concursos | Princípios da Administração Pública - Teoria Completa",
             subject = "Direito Administrativo",
             topic = "Princípios da Administração Pública",
             channel = "Focus Concursos",
             videoId = "9-W-v3V0Iz8",
+        ),
+        NativeStudyVideoLesson(
+            id = "administrativo-revisando-questoes-2026",
+            title = "Revisando por Questões | Direito Administrativo",
+            subject = "Direito Administrativo",
+            topic =
+                "Atos administrativos, poderes da Administração, " +
+                    "controle administrativo e responsabilidade civil do Estado",
+            channel = "Gran Cursos Online",
+            videoId = "xRiLMknWCnc",
         ),
     )
 

@@ -24,7 +24,23 @@ test("catálogos de videoaulas web e Compose permanecem sincronizados", () => {
     ...nativeScreen.matchAll(/videoId = "([A-Za-z0-9_-]{11})"/g),
   ].map((match) => match[1]);
 
-  assert.equal(webVideoIds.length, 7);
+  assert.equal(webVideoIds.length, 11);
+  assert.ok(
+    webCatalog.includes('id: "administrativo-revisando-questoes-2026"'),
+  );
+  assert.ok(
+    nativeScreen.includes('id = "administrativo-revisando-questoes-2026"'),
+  );
+  assert.ok(webCatalog.includes('videoId: "xRiLMknWCnc"'));
+  assert.ok(webCatalog.includes('id: "raciocinio-diagramas-logicos-2025"'));
+  assert.ok(nativeScreen.includes('id = "raciocinio-diagramas-logicos-2025"'));
+  assert.ok(webCatalog.includes('videoId: "ZV-9m2jVP5M"'));
+  assert.ok(webCatalog.includes('id: "raciocinio-pf-admin-2025"'));
+  assert.ok(nativeScreen.includes('id = "raciocinio-pf-admin-2025"'));
+  assert.ok(webCatalog.includes('videoId: "A6FUDaVeyXE"'));
+  assert.ok(webCatalog.includes('id: "informatica-alego-seguranca-2025"'));
+  assert.ok(nativeScreen.includes('id = "informatica-alego-seguranca-2025"'));
+  assert.ok(webCatalog.includes('videoId: "QEINLqgIILE"'));
   assert.deepEqual(nativeVideoIds, webVideoIds);
 });
 

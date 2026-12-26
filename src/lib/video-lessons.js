@@ -54,6 +54,33 @@ export const videoLessons = [
     sourceUrl: "https://www.youtube.com/watch?v=I9wxbS6cf4U",
   },
   {
+    id: "raciocinio-diagramas-logicos-2025",
+    title:
+      "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+      "Diagramas Lógicos",
+    subject: "Raciocínio lógico",
+    topic: "Diagramas lógicos",
+    channel: "Gran Cursos Online",
+    videoId: "ZV-9m2jVP5M",
+    description:
+      "Aula com o professor Diego Ribeiro sobre diagramas lógicos e " +
+      "resolução de questões para o concurso da Polícia Federal.",
+    sourceUrl: "https://www.youtube.com/watch?v=ZV-9m2jVP5M",
+  },
+  {
+    id: "raciocinio-pf-admin-2025",
+    title: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
+    subject: "Raciocínio lógico",
+    topic: "Lógica proposicional, argumentação e análise combinatória",
+    channel: "Gran Cursos Online",
+    videoId: "A6FUDaVeyXE",
+    description:
+      "Aula de direcionamento para o concurso de Agente Administrativo " +
+      "da Polícia Federal sobre lógica proposicional, argumentação e " +
+      "análise combinatória.",
+    sourceUrl: "https://www.youtube.com/watch?v=A6FUDaVeyXE",
+  },
+  {
     id: "informatica-cargos-fiscais",
     title: "Informática para concursos: quiz de revisão",
     subject: "Informática",
@@ -62,6 +89,19 @@ export const videoLessons = [
     videoId: "9JWecADMoe0",
     description: "Quiz sobre informática cobrada em concursos.",
     sourceUrl: "https://www.youtube.com/watch?v=9JWecADMoe0",
+  },
+  {
+    id: "informatica-alego-seguranca-2025",
+    title: "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
+    subject: "Informática",
+    topic: "Gestão de segurança da informação",
+    channel: "Gran Cursos Online",
+    videoId: "QEINLqgIILE",
+    description:
+      "Aula com o professor Jósis Alves sobre gestão de segurança da " +
+      "informação, com foco no perfil de cobrança do concurso ALEGO para " +
+      "Tecnologia.",
+    sourceUrl: "https://www.youtube.com/watch?v=QEINLqgIILE",
   },
   {
     id: "administrativo-principios-2026",
@@ -75,6 +115,21 @@ export const videoLessons = [
     description:
       "Aula sobre princípios expressos e implícitos, com exemplos e questões comentadas.",
     sourceUrl: "https://www.youtube.com/watch?v=9-W-v3V0Iz8",
+  },
+  {
+    id: "administrativo-revisando-questoes-2026",
+    title: "Revisando por Questões | Direito Administrativo",
+    subject: "Direito Administrativo",
+    topic:
+      "Atos administrativos, poderes da Administração, " +
+      "controle administrativo e responsabilidade civil do Estado",
+    channel: "Gran Cursos Online",
+    videoId: "xRiLMknWCnc",
+    description:
+      "Revisão por questões de concurso sobre atos administrativos e " +
+      "seus atributos, poderes da Administração, controle administrativo " +
+      "e responsabilidade civil do Estado.",
+    sourceUrl: "https://www.youtube.com/watch?v=xRiLMknWCnc",
   },
 ];
 

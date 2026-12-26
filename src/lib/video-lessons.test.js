@@ -30,6 +30,43 @@ describe("YouTube video lesson helpers", () => {
     ).toHaveLength(1);
   });
 
+  it("contains four newly verified lessons with unique YouTube IDs", () => {
+    const added = [
+      {
+        id: "administrativo-revisando-questoes-2026",
+        videoId: "xRiLMknWCnc",
+        channel: "Gran Cursos Online",
+        subject: "Direito Administrativo",
+      },
+      {
+        id: "raciocinio-diagramas-logicos-2025",
+        videoId: "ZV-9m2jVP5M",
+        channel: "Gran Cursos Online",
+        subject: "Raciocínio lógico",
+      },
+      {
+        id: "raciocinio-pf-admin-2025",
+        videoId: "A6FUDaVeyXE",
+        channel: "Gran Cursos Online",
+        subject: "Raciocínio lógico",
+      },
+      {
+        id: "informatica-alego-seguranca-2025",
+        videoId: "QEINLqgIILE",
+        channel: "Gran Cursos Online",
+        subject: "Informática",
+      },
+    ];
+
+    expect(videoLessons).toHaveLength(11);
+    for (const expected of added) {
+      expect(
+        videoLessons.find((lesson) => lesson.id === expected.id),
+      ).toMatchObject(expected);
+    }
+    expect(new Set(videoLessons.map((lesson) => lesson.videoId)).size).toBe(11);
+  });
+
   it("extracts video IDs only from supported YouTube URL formats", () => {
     expect(
       getYouTubeVideoId("https://www.youtube.com/watch?v=jotiPMGFOqo"),

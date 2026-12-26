@@ -3,6 +3,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VideoLessonsPanel from "./VideoLessonsPanel.jsx";
 import { videoLessons } from "./lib/video-lessons.js";
 
+const GRAN_LOGICAL_DIAGRAMS_TITLE =
+  "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+  "Diagramas Lógicos";
+const PF_ADMIN_LOGIC_TITLE =
+  "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?";
+const ALEGO_SECURITY_TITLE =
+  "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática";
+
 describe("VideoLessonsPanel", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -31,7 +39,7 @@ describe("VideoLessonsPanel", () => {
     );
   });
 
-  it("lets visitors play the published Focus lesson from the local fallback", () => {
+  it("plays the Focus fallback lesson for visitors", () => {
     const lesson = videoLessons.find(
       (item) => item.id === "administrativo-principios-2026",
     );
@@ -48,6 +56,47 @@ describe("VideoLessonsPanel", () => {
         "https://www.youtube-nocookie.com/embed/9-W-v3V0Iz8",
       ),
     );
+  });
+
+  it("lets visitors play the verified Gran logical-diagrams lesson", () => {
+    render(<VideoLessonsPanel userId={null} />);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Assistir " + GRAN_LOGICAL_DIAGRAMS_TITLE,
+      }),
+    );
+
+    expect(
+      screen.getByTitle("Videoaula: " + GRAN_LOGICAL_DIAGRAMS_TITLE),
+    ).toHaveAttribute(
+      "src",
+      expect.stringContaining(
+        "https://www.youtube-nocookie.com/embed/ZV-9m2jVP5M",
+      ),
+    );
+  });
+
+  it("finds PF logic and ALEGO security lessons", () => {
+    render(<VideoLessonsPanel userId={null} />);
+
+    fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
+      target: { value: "análise combinatória" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Assistir " + PF_ADMIN_LOGIC_TITLE,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Buscar assunto ou aula"), {
+      target: { value: "gestão de segurança da informação" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Assistir " + ALEGO_SECURITY_TITLE,
+      }),
+    ).toBeTruthy();
   });
 
   it("filters lessons by subject and search term", () => {
@@ -75,7 +124,7 @@ describe("VideoLessonsPanel", () => {
     ).toBeTruthy();
   });
 
-  it("offers resume without loading the player until the student clicks", () => {
+  it("resumes the last lesson without autoplay", () => {
     window.localStorage.setItem(
       "er-video-lessons:student-4:v1",
       JSON.stringify({
@@ -110,7 +159,7 @@ describe("VideoLessonsPanel", () => {
     );
 
     expect(
-      screen.getByText(/1 de 7 aulas no catálogo concluídas/),
+      screen.getByText(/1 de 11 aulas no catálogo concluídas/),
     ).toBeTruthy();
     expect(
       window.localStorage.getItem("er-video-lessons:student-3:v1"),
