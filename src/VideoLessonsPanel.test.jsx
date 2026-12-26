@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VideoLessonsPanel from "./VideoLessonsPanel.jsx";
 import { videoLessons } from "./lib/video-lessons.js";
+ 
+const GRAN_LOGICAL_DIAGRAMS_TITLE =
+  "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+  "Diagramas Lógicos";
+
 
 describe("VideoLessonsPanel", () => {
   beforeEach(() => {
@@ -55,13 +60,13 @@ describe("VideoLessonsPanel", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Assistir Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+        name: "Assistir " + GRAN_LOGICAL_DIAGRAMS_TITLE,
       }),
     );
 
     expect(
       screen.getByTitle(
-        "Videoaula: Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+        "Videoaula: " + GRAN_LOGICAL_DIAGRAMS_TITLE,
       ),
     ).toHaveAttribute(
       "src",

@@ -114,14 +114,14 @@ export const videoLessons = [
     title: "Revisando por Questões | Direito Administrativo",
     subject: "Direito Administrativo",
     topic:
-      "Atos administrativos, poderes da Administração, controle administrativo e responsabilidade civil do Estado",
+      "Atos administrativos, poderes da Administração, " +
+      "controle administrativo e responsabilidade civil do Estado",
     channel: "Gran Cursos Online",
     videoId: "xRiLMknWCnc",
     description:
       "Revisão por questões de concurso sobre atos administrativos e seus atributos, " +
       "poderes da Administração, controle administrativo e responsabilidade civil do Estado.",
     sourceUrl: "https://www.youtube.com/watch?v=xRiLMknWCnc",
-  },
   },
 ];
 

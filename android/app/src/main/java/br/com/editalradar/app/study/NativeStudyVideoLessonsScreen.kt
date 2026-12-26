@@ -121,7 +121,9 @@ private val nativeStudyVideoLessons =
         ),
         NativeStudyVideoLesson(
             id = "raciocinio-diagramas-logicos-2025",
-            title = "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+            title =
+                "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+                "Diagramas Lógicos",
             subject = "Raciocínio lógico",
             topic = "Diagramas lógicos",
             channel = "Gran Cursos Online",
