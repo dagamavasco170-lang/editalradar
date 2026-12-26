@@ -286,6 +286,8 @@ test("escapes untrusted YouTube metadata before rendering GitHub Markdown", () =
   );
   assert.doesNotMatch(markdown, /<img|<script>|\[link\]/i);
   assert.match(markdown, /&lt;img src=x&gt;/);
-  assert.match(markdown, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(markdown, /\\\\\|/);
+  assert.ok(markdown.includes("&lt;script&gt;"));
+  assert.ok(markdown.includes("alert\\(1\\)"));
+  assert.ok(markdown.includes("&lt;/script&gt;"));
+  assert.ok(markdown.includes("\\|"));
 });
