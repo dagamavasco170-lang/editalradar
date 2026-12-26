@@ -70,9 +70,7 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
         issues.push(
           createIssue(
             "missing_metadata",
-            "O campo obrigatório " +
-              field +
-              " está vazio.",
+            "O campo obrigatório " + field + " está vazio.",
             id,
           ),
         );
@@ -286,13 +284,8 @@ export async function fetchPublishedVideoCatalog({
 }
 
 async function fetchYouTubeMetadata(lesson, options) {
-  const {
-    fetchImpl,
-    timeoutMs,
-    maxAttempts,
-    retryDelayMs,
-    sleepImpl,
-  } = options;
+  const { fetchImpl, timeoutMs, maxAttempts, retryDelayMs, sleepImpl } =
+    options;
   const url = new URL(YOUTUBE_OEMBED_URL);
   url.searchParams.set("url", lesson.sourceUrl);
   url.searchParams.set("format", "json");
@@ -407,10 +400,7 @@ export async function auditVideoLessons({
 
   if (remoteError) {
     issues.push(
-      createIssue(
-        "remote_catalog_unavailable",
-        safeErrorMessage(remoteError),
-      ),
+      createIssue("remote_catalog_unavailable", safeErrorMessage(remoteError)),
     );
   } else if (Array.isArray(remoteCatalog)) {
     issues.push(...comparePublishedCatalog(lessons, remoteCatalog));
@@ -475,9 +465,8 @@ export async function auditVideoLessons({
     youtubeMetadataUnavailable: metadataResults.filter(
       (item) => item.status === "unavailable",
     ).length,
-    catalogIssues: issues.filter(
-      (item) => !item.code.startsWith("youtube_"),
-    ).length,
+    catalogIssues: issues.filter((item) => !item.code.startsWith("youtube_"))
+      .length,
   };
   const status = issues.length ? "attention_required" : "healthy";
   const verifiedAt = now().toISOString();
@@ -527,10 +516,9 @@ export function renderVideoAuditMarkdown(report) {
       (report.status === "healthy" ? "saudável" : "requer revisão"),
     "**Verificado em:** " + report.verifiedAt,
     "**Catálogo web:** " + report.summary.webLessons,
-    "**Catálogo publicado:** " +
-      report.summary.publishedLessons == null
-        ? "não consultado"
-        : report.summary.publishedLessons,
+    "**Catálogo publicado:** " + report.summary.publishedLessons == null
+      ? "não consultado"
+      : report.summary.publishedLessons,
     "**Metadados YouTube:** " +
       report.summary.youtubeMetadataVerified +
       " confirmados; " +
@@ -548,10 +536,7 @@ export function renderVideoAuditMarkdown(report) {
       /\|/g,
       "\\|",
     );
-    const channel = String(lesson.actualChannel || "—").replace(
-      /\|/g,
-      "\\|",
-    );
+    const channel = String(lesson.actualChannel || "—").replace(/\|/g, "\\|");
     lines.push(
       "| " +
         title +
