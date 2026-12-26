@@ -316,7 +316,9 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
     });
   });
 
-  it("shows and updates the completion progress of the weekly study plan", () => {
+  it(
+    "shows and updates the completion progress of the weekly study plan",
+    () => {
     localStorage.removeItem("er-study-plan:visitor");
     renderStudyArea();
 
@@ -344,5 +346,6 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
     expect(
       screen.getByText(/1 de \d+ sessões concluídas/),
     ).toBeInTheDocument();
-  });
+    },
+  );
 });
