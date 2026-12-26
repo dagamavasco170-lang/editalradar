@@ -1,0 +1,168 @@
+name: Auditar catálogo de videoaulas
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/lib/video-lessons.js
+      - android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt
+      - scripts/video-lessons-audit.mjs
+      - scripts/video-lessons-audit.node-test.mjs
+      - docs/study-video-lessons.md
+      - package.json
+      - .github/workflows/video-lessons-audit.yml
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: video-lessons-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Verificar catálogo, metadados e fontes
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Testar validações do auditor
+        run: node --test scripts/video-lessons-audit.node-test.mjs
+
+      - name: Consultar catálogo publicado e verificar metadados do YouTube
+        id: audit
+        run: npm run audit:video-lessons
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VIDEO_LESSONS_AUDIT_DIR: .cache
+
+      - name: Armazenar relatório da auditoria
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: video-lessons-audit-${{ github.run_id }}
+          path: |
+            .cache/video-lessons-audit.json
+            .cache/video-lessons-audit.md
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Abrir, atualizar ou encerrar alerta de videoaulas
+        if: always()
+        uses: actions/github-script@v8
+        env:
+          REPORT_JSON: .cache/video-lessons-audit.json
+          REPORT_MARKDOWN: .cache/video-lessons-audit.md
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+        with:
+          script: |
+            const fs = require("fs");
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const reportExists = fs.existsSync(process.env.REPORT_JSON);
+            const markdown = fs.existsSync(process.env.REPORT_MARKDOWN)
+              ? fs.readFileSync(process.env.REPORT_MARKDOWN, "utf8")
+              : "";
+            const report = reportExists
+              ? JSON.parse(fs.readFileSync(process.env.REPORT_JSON, "utf8"))
+              : null;
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: "open",
+              per_page: 100
+            });
+            const existing = openIssues.find(issue =>
+              !issue.pull_request && issue.title === "[Videoaulas] Revisão de catálogo necessária"
+            );
+            const runUrl = context.serverUrl + "/" + owner + "/" + repo
+              + "/actions/runs/" + context.runId;
+
+            if (report && report.status === "healthy") {
+              if (!existing) {
+                core.info("Catálogo saudável; nenhum alerta precisa ser encerrado.");
+                return;
+              }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body: "A auditoria voltou a ficar saudável em " + runUrl
+                  + ". Os metadados e os catálogos web, Android e Supabase estão alinhados. "
+                  + "O relatório não testa a reprodução efetiva do player."
+              });
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existing.number,
+                state: "closed",
+                state_reason: "completed"
+              });
+              core.info("Issue de videoaulas #" + existing.number + " encerrada após recuperação.");
+              return;
+            }
+
+            const fingerprint = report?.fingerprint || "unavailable-" + context.runId;
+            const body = [
+              "## Auditoria do catálogo de videoaulas",
+              "",
+              "A verificação automática requer revisão. Execução: " + runUrl,
+              "",
+              "Resultado do step: " + process.env.AUDIT_OUTCOME,
+              "",
+              markdown || "O relatório não foi gerado; consulte os logs da execução.",
+              "",
+              "Artefato: video-lessons-audit-" + context.runId,
+              "",
+              "<!-- video-lessons-audit-fingerprint:" + fingerprint + " -->"
+            ].join("\n");
+
+            if (!existing) {
+              const created = await github.rest.issues.create({
+                owner,
+                repo,
+                title: "[Videoaulas] Revisão de catálogo necessária",
+                body
+              });
+              core.warning("Issue #" + created.data.number + " criada para revisão das videoaulas.");
+              return;
+            }
+
+            const previousFingerprint = existing.body?.match(
+              /<!-- video-lessons-audit-fingerprint:([a-f0-9-]+) -->/
+            )?.[1];
+
+            if (previousFingerprint === fingerprint) {
+              core.info("Issue #" + existing.number + " sem novas mudanças relevantes.");
+              return;
+            }
+
+            if (previousFingerprint) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body: "Nova divergência detectada em " + runUrl + ".\n\n" + body
+              });
+            }
+            await github.rest.issues.update({
+              owner,
+              repo,
+              issue_number: existing.number,
+              body
+            });
+            core.warning("Issue #" + existing.number + " atualizada com o novo relatório.");
