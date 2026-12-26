@@ -62,7 +62,9 @@ const youtubeFetch = async (url) => {
   });
 };
 
-test("validates unique IDs, mandatory metadata, source URLs and native parity", () => {
+test(
+  "validates unique IDs, mandatory metadata, source URLs and native parity",
+  () => {
   assert.deepEqual(validateVideoCatalog(lessons, nativeSource), []);
   assert.ok(
     validateVideoCatalog(
@@ -104,7 +106,9 @@ test("compares the published Supabase catalog with the web fallback", () => {
   );
 });
 
-test("reads only published Supabase lessons with the publishable key", async () => {
+test(
+  "reads only published Supabase lessons with the publishable key",
+  async () => {
   let request;
   const rows = await fetchPublishedVideoCatalog({
     supabaseUrl: "https://project.supabase.co",
@@ -137,7 +141,9 @@ test("reads only published Supabase lessons with the publishable key", async () 
   );
 });
 
-test("marks metadata as verified without claiming player playback", async () => {
+test(
+  "marks metadata as verified without claiming player playback",
+  async () => {
   const report = await auditVideoLessons({
     lessons,
     nativeSource,
@@ -156,7 +162,9 @@ test("marks metadata as verified without claiming player playback", async () => 
   assert.equal(report.verifiedAt, "2026-12-26T23:00:00.000Z");
 });
 
-test("reports title and channel changes without rewriting the catalog", async () => {
+test(
+  "reports title and channel changes without rewriting the catalog",
+  async () => {
   const report = await auditVideoLessons({
     lessons,
     nativeSource,
@@ -167,7 +175,10 @@ test("reports title and channel changes without rewriting the catalog", async ()
       const lesson = lessons.find((item) => item.videoId === videoId);
       return okResponse({
         type: "video",
-        title: videoId === lessons[0].videoId ? "Título atualizado no YouTube" : lesson.title,
+        title:
+          videoId === lessons[0].videoId
+            ? "Título atualizado no YouTube"
+            : lesson.title,
         author_name: lesson.channel,
       });
     },
@@ -176,11 +187,15 @@ test("reports title and channel changes without rewriting the catalog", async ()
 
   assert.equal(report.status, "attention_required");
   assert.equal(report.summary.youtubeMetadataMismatch, 1);
-  assert.ok(report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"));
+  assert.ok(
+    report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"),
+  );
   assert.equal(lessons[0].title, "Aula de Direito Administrativo");
 });
 
-test("retries temporary YouTube failures and reports persistent unavailability", async () => {
+test(
+  "retries temporary YouTube failures and reports persistent unavailability",
+  async () => {
   let attempts = 0;
   const report = await auditVideoLessons({
     lessons: [lessons[0]],
@@ -197,10 +212,14 @@ test("retries temporary YouTube failures and reports persistent unavailability",
   assert.equal(attempts, 2);
   assert.equal(report.status, "attention_required");
   assert.equal(report.summary.youtubeMetadataUnavailable, 1);
-  assert.ok(report.issues.some((issue) => issue.code === "youtube_metadata_unavailable"));
+  assert.ok(
+    report.issues.some((issue) => issue.code === "youtube_metadata_unavailable"),
+  );
 });
 
-test("keeps Supabase outage visible and still checks YouTube metadata", async () => {
+test(
+  "keeps Supabase outage visible and still checks YouTube metadata",
+  async () => {
   const report = await auditVideoLessons({
     lessons: [lessons[0]],
     nativeSource: nativeSource.split("\n")[0],
@@ -211,7 +230,9 @@ test("keeps Supabase outage visible and still checks YouTube metadata", async ()
 
   assert.equal(report.status, "attention_required");
   assert.equal(report.summary.youtubeMetadataVerified, 1);
-  assert.ok(report.issues.some((issue) => issue.code === "remote_catalog_unavailable"));
+  assert.ok(
+    report.issues.some((issue) => issue.code === "remote_catalog_unavailable"),
+  );
 });
 
 test("renders an explicit limitation for embedding and playback", () => {
@@ -235,7 +256,10 @@ test("renders an explicit limitation for embedding and playback", () => {
       },
     ],
     issues: [],
-    limitations: ["HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram disponibilizados, não que o player consiga reproduzir."],
+    limitations: [
+      "HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram " +
+        "disponibilizados, não que o player consiga reproduzir.",
+    ],
   });
 
   assert.match(markdown, /não que o player consiga reproduzir/i);
