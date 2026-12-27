@@ -3,7 +3,6 @@ package br.com.editalradar.app.study
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,13 +25,13 @@ class NativeStudyFocusTimerStateTest {
 
         assertEquals(50, deepFocus.durationMinutes)
         assertEquals(3_000, deepFocus.remainingSeconds)
-        assertSame(
-            deepFocus,
-            NativeStudyFocusTimerReducer.chooseDuration(
-                NativeStudyFocusTimerReducer.toggle(deepFocus, 10_000L),
-                25,
-            ),
-        )
+        val running = NativeStudyFocusTimerReducer.toggle(deepFocus, 10_000L)
+        val selectionWhileRunning =
+            NativeStudyFocusTimerReducer.chooseDuration(running, 25)
+
+        assertTrue(selectionWhileRunning.isRunning)
+        assertEquals(50, selectionWhileRunning.durationMinutes)
+        assertEquals(running.deadlineEpochMillis, selectionWhileRunning.deadlineEpochMillis)
     }
 
     @Test(expected = IllegalArgumentException::class)
