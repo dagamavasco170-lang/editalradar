@@ -1,0 +1,66 @@
+name: Format temporary Compose focus migration
+
+on:
+  push:
+    branches:
+      - feat/android-compose-focus-timer
+    paths:
+      - android/app/src/main/java/br/com/editalradar/app/MainActivity.kt
+      - android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusTimerState.kt
+      - android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusScreen.kt
+      - android/app/src/test/java/br/com/editalradar/app/study/NativeStudyFocusTimerStateTest.kt
+      - android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyFocusScreenTest.kt
+      - src/StudyArea.jsx
+      - src/StudyArea.test.jsx
+      - docs/android-compose-migration.md
+      - AI_CHANGELOG.md
+      - .github/workflows/compose-focus-format.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: format-compose-focus-migration
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: feat/android-compose-focus-timer
+      - name: Configure Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Format web bridge and documentation
+        run: npx --yes prettier@3.5.3 --write src/StudyArea.jsx src/StudyArea.test.jsx docs/android-compose-migration.md AI_CHANGELOG.md
+      - name: Format changed Kotlin sources with repository ktlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint \
+            --output "$RUNNER_TEMP/ktlint"
+          chmod +x "$RUNNER_TEMP/ktlint"
+          "$RUNNER_TEMP/ktlint" --format \
+            android/app/src/main/java/br/com/editalradar/app/MainActivity.kt \
+            android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusTimerState.kt \
+            android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusScreen.kt \
+            android/app/src/test/java/br/com/editalradar/app/study/NativeStudyFocusTimerStateTest.kt \
+            android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyFocusScreenTest.kt
+      - name: Commit canonical formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "All files already match the repository formatters."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/app/src/main/java/br/com/editalradar/app/MainActivity.kt android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusTimerState.kt android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusScreen.kt android/app/src/test/java/br/com/editalradar/app/study/NativeStudyFocusTimerStateTest.kt android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyFocusScreenTest.kt src/StudyArea.jsx src/StudyArea.test.jsx docs/android-compose-migration.md AI_CHANGELOG.md
+          git commit -m "style(android): format Compose focus migration"
+          git push origin HEAD:feat/android-compose-focus-timer
