@@ -1,6 +1,6 @@
 # Videoaulas na Área de Estudos
 
-A biblioteca web fica em `src/lib/video-lessons.js`. Cada registro contém o ID do YouTube, disciplina, assunto, título, canal e URL pública de origem.
+A biblioteca web fica em `src/lib/video-lessons.js`. Cada registro separa `title` (título editorial exibido ao aluno) de `youtubeTitle` (título canônico publicado pelo YouTube), além de disciplina, assunto, canal, ID e URL de origem.
 
 No Android, a lista, os filtros e os controles são nativos em Jetpack Compose (`NativeStudyVideoLessonsScreen.kt`). O catálogo Kotlin espelha o catálogo web; o teste de resiliência compara os IDs para impedir divergência. Somente a superfície do player oficial é hospedada em uma WebView isolada dentro da tela Compose.
 
@@ -8,7 +8,7 @@ No Android, a lista, os filtros e os controles são nativos em Jetpack Compose (
 
 1. Verifique manualmente se o vídeo é público, pertinente ao assunto e adequado para preparação de concursos.
 2. Confirme o ID de 11 caracteres da URL do YouTube.
-3. Acrescente o registro ao catálogo web e o correspondente registro Kotlin, mantendo IDs e metadados alinhados.
+3. Acrescente o registro ao catálogo web e o correspondente registro Kotlin, mantendo IDs e metadados alinhados. No web catalog, mantenha `title` como rótulo editorial e preencha `youtubeTitle` com o título exato retornado pelo oEmbed; não force o texto exibido ao aluno a copiar um título longo do provedor.
 4. Execute os testes web, os testes instrumentados Android e a suíte principal.
 
 O lote adicionado em 26/12/2026 inclui quatro aulas públicas do Gran Cursos Online, com IDs e links únicos:
@@ -35,9 +35,9 @@ O workflow `.github/workflows/video-lessons-audit.yml` verifica diariamente e ap
 - integridade dos IDs, campos obrigatórios e URLs de origem;
 - igualdade ordenada dos IDs entre os catálogos web e Compose;
 - correspondência de título, disciplina, assunto, canal, ID e URL entre o fallback local e as aulas publicadas em `public.video_lessons`;
-- metadados públicos de cada vídeo no endpoint oEmbed do YouTube, comparando título e canal com a ficha curada.
+- metadados públicos de cada vídeo no endpoint oEmbed do YouTube, comparando o título atual com o baseline `youtubeTitle` e o canal com `channel`. O título editorial `title` permanece independente e continua sendo comparado com o campo publicado no Supabase.
 
-Execute manualmente com `npm run audit:video-lessons`. O comando requer `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`, consulta somente linhas publicadas por HTTP GET e grava os relatórios em `.cache/video-lessons-audit.json` e `.cache/video-lessons-audit.md`. A suíte `npm run test:monitor` inclui os testes determinísticos do auditor.
+Quando o dono do vídeo mudar o título, a auditoria sinaliza a divergência. Atualize `youtubeTitle` somente após conferir o vídeo pelo ID e validar que a aula continua sendo a mesma; não altere o título editorial por consequência automática. Execute manualmente com `npm run audit:video-lessons`. O comando requer `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`, consulta somente linhas publicadas por HTTP GET e grava os relatórios em `.cache/video-lessons-audit.json` e `.cache/video-lessons-audit.md`. A suíte `npm run test:monitor` inclui os testes determinísticos do auditor.
 
 Divergências ou vídeos sem metadados públicos geram relatório e abrem/atualizam a issue **[Videoaulas] Revisão de catálogo necessária**. Quando a rodada volta a ficar saudável, a issue é encerrada automaticamente. O monitor não altera, exclui, despublica nem substitui registros no Supabase.
 
