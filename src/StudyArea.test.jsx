@@ -316,7 +316,10 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
     });
   });
   it("opens the native Compose focus timer and returns to the study overview", () => {
-    const previousBridge = Object.getOwnPropertyDescriptor(window, "EditalRadarNative");
+    const previousBridge = Object.getOwnPropertyDescriptor(
+      window,
+      "EditalRadarNative",
+    );
     const postMessage = vi.fn();
     Object.defineProperty(window, "EditalRadarNative", {
       configurable: true,
@@ -333,7 +336,9 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
         action: "open_native_study_focus",
       });
       expect(
-        screen.getByText("O cronômetro de foco está sendo aberto na tela nativa…"),
+        screen.getByText(
+          "O cronômetro de foco está sendo aberto na tela nativa…",
+        ),
       ).toBeInTheDocument();
 
       fireEvent(
@@ -353,5 +358,4 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
       }
     }
   });
-
 });

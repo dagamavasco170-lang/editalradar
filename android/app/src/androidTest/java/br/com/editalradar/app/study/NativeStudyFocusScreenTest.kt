@@ -84,6 +84,7 @@ class NativeStudyFocusScreenTest {
             assertEquals(true, returned)
         }
     }
+
     @Test
     fun persistsAndRestoresAnActiveSessionFromItsAbsoluteDeadline() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -105,5 +106,4 @@ class NativeStudyFocusScreenTest {
         assertEquals(1_490, restored.remainingSeconds)
         assertEquals(1_600_000L, restored.deadlineEpochMillis)
     }
-
 }

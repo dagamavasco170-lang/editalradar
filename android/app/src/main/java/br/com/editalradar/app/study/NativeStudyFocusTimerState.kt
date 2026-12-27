@@ -115,7 +115,10 @@ internal object NativeStudyFocusTimerReducer {
             notice = null,
         )
 
-    private fun remainingSeconds(deadlineEpochMillis: Long, nowMillis: Long): Int {
+    private fun remainingSeconds(
+        deadlineEpochMillis: Long,
+        nowMillis: Long,
+    ): Int {
         val difference = (deadlineEpochMillis - nowMillis).coerceAtLeast(0L)
         return ((difference + 999L) / 1_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
@@ -132,7 +135,9 @@ internal fun formatNativeFocusClock(seconds: Int): String {
  * Stores timer state locally per account. Only a stable hash of the user ID is
  * used in preference keys; no Supabase token or profile data is persisted here.
  */
-internal class NativeStudyFocusTimerStore(context: Context) {
+internal class NativeStudyFocusTimerStore(
+    context: Context,
+) {
     private val preferences =
         context.applicationContext.getSharedPreferences(
             PREFERENCES_NAME,
@@ -182,7 +187,7 @@ internal class NativeStudyFocusTimerStore(context: Context) {
             userId?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 }
                 ?: "visitor"
         val key = UUID.nameUUIDFromBytes(normalized.toByteArray(Charsets.UTF_8))
-        return "focus_${key}"
+        return "focus_$key"
     }
 
     private companion object {

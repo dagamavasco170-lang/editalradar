@@ -173,7 +173,7 @@ internal fun NativeStudyFocusScreen(
                                     Modifier.semantics {
                                         contentDescription =
                                             "Tempo restante " +
-                                                formatNativeFocusClock(state.remainingSeconds)
+                                            formatNativeFocusClock(state.remainingSeconds)
                                     },
                             )
                             Text(

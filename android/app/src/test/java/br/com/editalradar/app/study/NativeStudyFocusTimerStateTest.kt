@@ -26,10 +26,13 @@ class NativeStudyFocusTimerStateTest {
 
         assertEquals(50, deepFocus.durationMinutes)
         assertEquals(3_000, deepFocus.remainingSeconds)
-        assertSame(deepFocus, NativeStudyFocusTimerReducer.chooseDuration(
-            NativeStudyFocusTimerReducer.toggle(deepFocus, 10_000L),
-            25,
-        ))
+        assertSame(
+            deepFocus,
+            NativeStudyFocusTimerReducer.chooseDuration(
+                NativeStudyFocusTimerReducer.toggle(deepFocus, 10_000L),
+                25,
+            ),
+        )
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -42,10 +45,11 @@ class NativeStudyFocusTimerStateTest {
 
     @Test
     fun pauseAndResumeUseAbsoluteDeadlineInsteadOfTickCounts() {
-        val started = NativeStudyFocusTimerReducer.toggle(
-            NativeStudyFocusTimerReducer.initial(),
-            100_000L,
-        )
+        val started =
+            NativeStudyFocusTimerReducer.toggle(
+                NativeStudyFocusTimerReducer.initial(),
+                100_000L,
+            )
         assertEquals(1_600_000L, started.deadlineEpochMillis)
 
         val paused = NativeStudyFocusTimerReducer.toggle(started, 125_250L)
@@ -60,10 +64,11 @@ class NativeStudyFocusTimerStateTest {
 
     @Test
     fun completingSessionIncrementsCounterExactlyOnce() {
-        val started = NativeStudyFocusTimerReducer.toggle(
-            NativeStudyFocusTimerReducer.initial(completedSessions = 4),
-            0L,
-        )
+        val started =
+            NativeStudyFocusTimerReducer.toggle(
+                NativeStudyFocusTimerReducer.initial(completedSessions = 4),
+                0L,
+            )
         val completed = NativeStudyFocusTimerReducer.tick(started, 1_500_000L)
         val repeatedTick = NativeStudyFocusTimerReducer.tick(completed, 1_600_000L)
 
@@ -79,14 +84,15 @@ class NativeStudyFocusTimerStateTest {
 
     @Test
     fun expiredSessionIsCountedWhenRestoredAfterAppWasClosed() {
-        val restored = NativeStudyFocusTimerReducer.restore(
-            durationMinutes = 25,
-            remainingSeconds = 1,
-            isRunning = true,
-            deadlineEpochMillis = 20_000L,
-            completedSessions = 2,
-            nowMillis = 20_001L,
-        )
+        val restored =
+            NativeStudyFocusTimerReducer.restore(
+                durationMinutes = 25,
+                remainingSeconds = 1,
+                isRunning = true,
+                deadlineEpochMillis = 20_000L,
+                completedSessions = 2,
+                nowMillis = 20_001L,
+            )
 
         assertFalse(restored.isRunning)
         assertEquals(3, restored.completedSessions)
@@ -95,14 +101,15 @@ class NativeStudyFocusTimerStateTest {
 
     @Test
     fun activeSessionRestoresRemainingTimeAfterAppWasClosed() {
-        val restored = NativeStudyFocusTimerReducer.restore(
-            durationMinutes = 50,
-            remainingSeconds = 2_500,
-            isRunning = true,
-            deadlineEpochMillis = 90_000L,
-            completedSessions = 7,
-            nowMillis = 65_000L,
-        )
+        val restored =
+            NativeStudyFocusTimerReducer.restore(
+                durationMinutes = 50,
+                remainingSeconds = 2_500,
+                isRunning = true,
+                deadlineEpochMillis = 90_000L,
+                completedSessions = 7,
+                nowMillis = 65_000L,
+            )
 
         assertTrue(restored.isRunning)
         assertEquals(25, restored.remainingSeconds)
@@ -111,24 +118,26 @@ class NativeStudyFocusTimerStateTest {
 
     @Test
     fun restoresNeverExtendsSessionBeyondItsSelectedDurationAfterClockRollback() {
-        val restored = NativeStudyFocusTimerReducer.restore(
-            durationMinutes = 25,
-            remainingSeconds = 900,
-            isRunning = true,
-            deadlineEpochMillis = 3_000_000L,
-            completedSessions = 0,
-            nowMillis = 0L,
-        )
+        val restored =
+            NativeStudyFocusTimerReducer.restore(
+                durationMinutes = 25,
+                remainingSeconds = 900,
+                isRunning = true,
+                deadlineEpochMillis = 3_000_000L,
+                completedSessions = 0,
+                nowMillis = 0L,
+            )
 
         assertEquals(1_500, restored.remainingSeconds)
     }
 
     @Test
     fun resetsWithoutChangingCompletedSessionCount() {
-        val running = NativeStudyFocusTimerReducer.toggle(
-            NativeStudyFocusTimerReducer.initial(completedSessions = 3),
-            0L,
-        )
+        val running =
+            NativeStudyFocusTimerReducer.toggle(
+                NativeStudyFocusTimerReducer.initial(completedSessions = 3),
+                0L,
+            )
         val reset = NativeStudyFocusTimerReducer.reset(running)
 
         assertFalse(reset.isRunning)
@@ -140,13 +149,14 @@ class NativeStudyFocusTimerStateTest {
 
     @Test
     fun finishedTimerStartsAnotherFullCycleOnNextStart() {
-        val finished = NativeStudyFocusTimerReducer.tick(
-            NativeStudyFocusTimerReducer.toggle(
-                NativeStudyFocusTimerReducer.initial(),
-                0L,
-            ),
-            1_500_000L,
-        )
+        val finished =
+            NativeStudyFocusTimerReducer.tick(
+                NativeStudyFocusTimerReducer.toggle(
+                    NativeStudyFocusTimerReducer.initial(),
+                    0L,
+                ),
+                1_500_000L,
+            )
         val startedAgain = NativeStudyFocusTimerReducer.toggle(finished, 2_000_000L)
 
         assertTrue(startedAgain.isRunning)
