@@ -86,7 +86,8 @@ export const videoLessons = [
   {
     id: "raciocinio-pf-admin-2025",
     title: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
-    youtubeTitle: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
+    youtubeTitle:
+      "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
     subject: "Raciocínio lógico",
     topic: "Lógica proposicional, argumentação e análise combinatória",
     channel: "Gran Cursos Online",
