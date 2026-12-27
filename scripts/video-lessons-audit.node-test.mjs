@@ -355,9 +355,10 @@ test("keeps YouTube findings non-blocking but fails catalog and Supabase errors"
     ),
     true,
   );
-  assert.equal(
-    shouldFailOnAuditIssues({ status: "attention_required", issues: [] }, "false"),
-    true,
-  );
+  const emptyAttentionReport = {
+    status: "attention_required",
+    issues: [],
+  };
+  assert.equal(shouldFailOnAuditIssues(emptyAttentionReport, "false"), true);
   assert.equal(shouldFailOnAuditIssues(null, "false"), true);
 });
