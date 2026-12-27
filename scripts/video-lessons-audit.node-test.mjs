@@ -6,6 +6,7 @@ import {
   comparePublishedCatalog,
   fetchPublishedVideoCatalog,
   renderVideoAuditMarkdown,
+  shouldFailOnAuditIssues,
   validateVideoCatalog,
 } from "./video-lessons-audit.mjs";
 
@@ -13,6 +14,7 @@ const lessons = [
   {
     id: "lesson-one",
     title: "Aula de Direito Administrativo",
+    youtubeTitle: "Direito Administrativo para Concursos - Aula Oficial",
     subject: "Direito Administrativo",
     topic: "Atos administrativos",
     channel: "Gran Cursos Online",
@@ -22,6 +24,7 @@ const lessons = [
   {
     id: "lesson-two",
     title: "Raciocínio lógico para concursos",
+    youtubeTitle: "Raciocínio Lógico - Aula Oficial",
     subject: "Raciocínio lógico",
     topic: "Diagramas lógicos",
     channel: "Focus Concursos",
@@ -56,7 +59,7 @@ const youtubeFetch = async (url) => {
   const lesson = lessons.find((item) => item.videoId === videoId);
   return okResponse({
     type: "video",
-    title: lesson.title,
+    title: lesson.youtubeTitle,
     author_name: lesson.channel,
     provider_name: "YouTube",
   });
@@ -156,7 +159,7 @@ test("marks metadata as verified without claiming player playback", async () => 
   assert.equal(report.verifiedAt, "2026-12-26T23:00:00.000Z");
 });
 
-test("reports title and channel changes without rewriting the catalog", async () => {
+test("accepts editorial catalog titles and detects official YouTube title drift", async () => {
   const report = await auditVideoLessons({
     lessons,
     nativeSource,
@@ -169,8 +172,8 @@ test("reports title and channel changes without rewriting the catalog", async ()
         type: "video",
         title:
           videoId === lessons[0].videoId
-            ? "Título atualizado no YouTube"
-            : lesson.title,
+            ? "Título oficial alterado no YouTube"
+            : lesson.youtubeTitle,
         author_name: lesson.channel,
       });
     },
@@ -183,6 +186,10 @@ test("reports title and channel changes without rewriting the catalog", async ()
     report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"),
   );
   assert.equal(lessons[0].title, "Aula de Direito Administrativo");
+  assert.equal(
+    report.lessons[0].expectedYouTubeTitle,
+    "Direito Administrativo para Concursos - Aula Oficial",
+  );
 });
 
 test("retries temporary YouTube failures and reports persistent unavailability", async () => {
@@ -290,4 +297,24 @@ test("escapes untrusted YouTube metadata before rendering GitHub Markdown", () =
   assert.ok(markdown.includes("alert\\(1\\)"));
   assert.ok(markdown.includes("&lt;/script&gt;"));
   assert.ok(markdown.includes("\\|"));
+});
+
+test("requires an official YouTube title baseline for every lesson", () => {
+  const issues = validateVideoCatalog(
+    [{ ...lessons[0], youtubeTitle: " " }],
+    nativeSource.split("\n")[0],
+  );
+
+  assert.ok(
+    issues.some(
+      (issue) =>
+        issue.code === "missing_metadata" && issue.lessonId === lessons[0].id,
+    ),
+  );
+});
+
+test("does not fail an automated monitor when findings are routed to a review issue", () => {
+  assert.equal(shouldFailOnAuditIssues("false"), false);
+  assert.equal(shouldFailOnAuditIssues("true"), true);
+  assert.equal(shouldFailOnAuditIssues(""), true);
 });
