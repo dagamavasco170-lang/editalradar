@@ -102,7 +102,12 @@ internal object NativeStudyFocusTimerReducer {
             remainingSeconds = 0,
             isRunning = false,
             deadlineEpochMillis = null,
-            completedSessions = (state.completedSessions + 1).coerceAtMost(Int.MAX_VALUE),
+            completedSessions =
+                if (state.completedSessions == Int.MAX_VALUE) {
+                    Int.MAX_VALUE
+                } else {
+                    state.completedSessions + 1
+                },
             notice = "Sessão concluída! Faça uma pausa e volte com energia.",
         )
     }
@@ -164,7 +169,11 @@ internal class NativeStudyFocusTimerStore(
             deadlineEpochMillis = deadline,
             completedSessions = sessions,
             nowMillis = nowMillis,
-        )
+        ).also { restored ->
+            // Persist an elapsed session immediately so reopening the app cannot count
+            // the same completed deadline again if the process is killed right away.
+            save(userId, restored)
+        }
     }
 
     fun save(
