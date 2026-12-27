@@ -45,6 +45,7 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
     const videoId = String(lesson?.videoId || "").trim();
     const requiredFields = [
       "title",
+      "youtubeTitle",
       "subject",
       "topic",
       "channel",
@@ -314,6 +315,10 @@ async function fetchYouTubeMetadata(lesson, options) {
           lessonId: lesson.id,
           videoId: lesson.videoId,
           sourceUrl: lesson.sourceUrl,
+          displayTitle: String(lesson.title || "").slice(0, 240),
+          expectedYouTubeTitle: String(
+            lesson.youtubeTitle || lesson.title || "",
+          ).slice(0, 240),
           status: "unavailable",
           httpStatus: response.status,
           error: message,
@@ -321,10 +326,12 @@ async function fetchYouTubeMetadata(lesson, options) {
       }
 
       const metadata = await response.json();
+      const expectedYouTubeTitle = lesson.youtubeTitle || lesson.title;
       const mismatches = [];
       if (metadata?.type !== "video") mismatches.push("type");
       if (
-        normalizeMetadata(metadata?.title) !== normalizeMetadata(lesson.title)
+        normalizeMetadata(metadata?.title) !==
+        normalizeMetadata(expectedYouTubeTitle)
       ) {
         mismatches.push("title");
       }
@@ -339,6 +346,8 @@ async function fetchYouTubeMetadata(lesson, options) {
         lessonId: lesson.id,
         videoId: lesson.videoId,
         sourceUrl: lesson.sourceUrl,
+        displayTitle: String(lesson.title || "").slice(0, 240),
+        expectedYouTubeTitle: String(expectedYouTubeTitle || "").slice(0, 240),
         status: mismatches.length ? "metadata_mismatch" : "verified",
         httpStatus: response.status,
         actualTitle: String(metadata?.title || "").slice(0, 240),
@@ -357,6 +366,10 @@ async function fetchYouTubeMetadata(lesson, options) {
     lessonId: lesson.id,
     videoId: lesson.videoId,
     sourceUrl: lesson.sourceUrl,
+    displayTitle: String(lesson.title || "").slice(0, 240),
+    expectedYouTubeTitle: String(
+      lesson.youtubeTitle || lesson.title || "",
+    ).slice(0, 240),
     status: "unavailable",
     httpStatus: null,
     error: safeErrorMessage(lastError),
@@ -478,6 +491,7 @@ export async function auditVideoLessons({
         metadataResults: metadataResults.map((item) => ({
           lessonId: item.lessonId,
           status: item.status,
+          expectedYouTubeTitle: item.expectedYouTubeTitle || null,
           actualTitle: item.actualTitle || null,
           actualChannel: item.actualChannel || null,
           httpStatus: item.httpStatus,
@@ -497,8 +511,8 @@ export async function auditVideoLessons({
     lessons: metadataResults,
     limitations: [
       "HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram " +
-        "disponibilizados, não que o player consiga reproduzir o vídeo " +
-        "os dispositivos ou regiões.",
+        "disponibilizados, não que o player consiga reproduzir o vídeo em " +
+        "todos os dispositivos ou regiões.",
       "As regras do proprietário, restrições de idade, região, login e " +
         "incorporação podem impedir a reprodução; a abertura direta " +
         "continua sendo o fallback.",
@@ -546,18 +560,26 @@ export function renderVideoAuditMarkdown(report) {
       report.summary.youtubeMetadataUnavailable +
       " indisponíveis.",
     "",
-    "| Aula | Canal retornado pelo YouTube | Resultado | URL |",
-    "|---|---|---|---|",
+    "| Título no app | Título de referência do YouTube | Título atual no YouTube | Canal | Resultado | URL |",
+    "|---|---|---|---|---|---|",
   ];
 
   for (const lesson of report.lessons) {
-    const title = escapeMarkdownTableCell(
-      lesson.actualTitle || lesson.lessonId,
+    const appTitle = escapeMarkdownTableCell(
+      lesson.displayTitle || lesson.lessonId,
     );
+    const expectedTitle = escapeMarkdownTableCell(
+      lesson.expectedYouTubeTitle || "—",
+    );
+    const actualTitle = escapeMarkdownTableCell(lesson.actualTitle || "—");
     const channel = escapeMarkdownTableCell(lesson.actualChannel || "—");
     lines.push(
       "| " +
-        title +
+        appTitle +
+        " | " +
+        expectedTitle +
+        " | " +
+        actualTitle +
         " | " +
         channel +
         " | " +
