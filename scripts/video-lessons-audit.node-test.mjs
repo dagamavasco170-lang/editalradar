@@ -313,8 +313,51 @@ test("requires an official YouTube title baseline for every lesson", () => {
   );
 });
 
-test("does not fail an automated monitor when findings are routed to a review issue", () => {
-  assert.equal(shouldFailOnAuditIssues("false"), false);
-  assert.equal(shouldFailOnAuditIssues("true"), true);
-  assert.equal(shouldFailOnAuditIssues(""), true);
+test("keeps YouTube findings non-blocking but fails catalog and Supabase errors", () => {
+  const report = (issues) => ({ status: "attention_required", issues });
+
+  assert.equal(
+    shouldFailOnAuditIssues({ status: "healthy", issues: [] }, "false"),
+    false,
+  );
+  assert.equal(
+    shouldFailOnAuditIssues(
+      report([{ code: "youtube_metadata_mismatch" }]),
+      "false",
+    ),
+    false,
+  );
+  assert.equal(
+    shouldFailOnAuditIssues(
+      report([{ code: "youtube_metadata_unavailable" }]),
+      "false",
+    ),
+    false,
+  );
+  assert.equal(
+    shouldFailOnAuditIssues(
+      report([{ code: "remote_catalog_unavailable" }]),
+      "false",
+    ),
+    true,
+  );
+  assert.equal(
+    shouldFailOnAuditIssues(
+      report([{ code: "native_catalog_mismatch" }]),
+      "false",
+    ),
+    true,
+  );
+  assert.equal(
+    shouldFailOnAuditIssues(
+      report([{ code: "youtube_metadata_mismatch" }]),
+      "true",
+    ),
+    true,
+  );
+  assert.equal(
+    shouldFailOnAuditIssues({ status: "attention_required", issues: [] }, "false"),
+    true,
+  );
+  assert.equal(shouldFailOnAuditIssues(null, "false"), true);
 });

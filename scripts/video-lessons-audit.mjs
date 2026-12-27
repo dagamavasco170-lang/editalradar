@@ -534,9 +534,18 @@ function escapeMarkdownTableCell(value) {
 }
 
 export function shouldFailOnAuditIssues(
+  report,
   value = process.env.VIDEO_LESSONS_AUDIT_FAIL_ON_ISSUES,
 ) {
-  return value !== "false";
+  if (!report || !Array.isArray(report.issues)) return true;
+  if (report.status === "healthy") return report.issues.length > 0;
+  if (report.status !== "attention_required" || value !== "false") return true;
+  if (report.issues.length === 0) return true;
+
+  return report.issues.some(
+    (issue) =>
+      typeof issue?.code !== "string" || !issue.code.startsWith("youtube_"),
+  );
 }
 
 export function renderVideoAuditMarkdown(report) {
@@ -667,7 +676,7 @@ async function main() {
   console.log("Relatório JSON: " + jsonPath);
   console.log("Relatório Markdown: " + markdownPath);
 
-  if (report.status !== "healthy" && shouldFailOnAuditIssues()) {
+  if (shouldFailOnAuditIssues(report)) {
     process.exitCode = 1;
   }
 }
