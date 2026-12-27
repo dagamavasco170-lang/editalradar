@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
         private const val NATIVE_UI_PREFERENCES = "editalradar_ui"
         private const val DARK_THEME_KEY = "dark_mode"
         private const val STATE_NATIVE_ROUTE = "native_selected_route"
+        private const val STATE_NATIVE_FOCUS_VISIBLE = "native_study_focus_visible"
+        private const val STATE_NATIVE_FOCUS_USER_ID = "native_study_focus_user_id"
         const val EXTRA_PUSH_URL = "br.com.editalradar.app.EXTRA_PUSH_URL"
     }
 
@@ -210,6 +212,16 @@ class MainActivity : ComponentActivity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         nativeSelectedRoute.value =
             restoredNativeRoute(savedInstanceState?.getString(STATE_NATIVE_ROUTE))
+        nativeStudyFocusVisible.value =
+            savedInstanceState?.getBoolean(STATE_NATIVE_FOCUS_VISIBLE, false) == true
+        nativeStudyFocusUserId.value =
+            if (nativeStudyFocusVisible.value) {
+                savedInstanceState?.getString(STATE_NATIVE_FOCUS_USER_ID)
+                    ?.take(128)
+                    ?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
         buildScreen()
         if (nativeSelectedRoute.value == NativeAppDestination.ACCOUNT.route) showNativeAccount()
         applyNativeTheme(isDarkThemeEnabled)
@@ -2212,6 +2224,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_NATIVE_ROUTE, nativeSelectedRoute.value)
+        outState.putBoolean(STATE_NATIVE_FOCUS_VISIBLE, nativeStudyFocusVisible.value)
+        nativeStudyFocusUserId.value?.let { userId ->
+            outState.putString(STATE_NATIVE_FOCUS_USER_ID, userId.take(128))
+        }
         if (::webView.isInitialized) webView.saveState(outState)
         super.onSaveInstanceState(outState)
     }
