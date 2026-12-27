@@ -12,7 +12,8 @@ import {
 const lessons = [
   {
     id: "lesson-one",
-    title: "Aula de Direito Administrativo",
+    title: "Direito Administrativo para concursos",
+    youtubeTitle: "Aula de Direito Administrativo",
     subject: "Direito Administrativo",
     topic: "Atos administrativos",
     channel: "Gran Cursos Online",
@@ -22,6 +23,7 @@ const lessons = [
   {
     id: "lesson-two",
     title: "Raciocínio lógico para concursos",
+    youtubeTitle: "Raciocínio lógico: diagramas e proposições",
     subject: "Raciocínio lógico",
     topic: "Diagramas lógicos",
     channel: "Focus Concursos",
@@ -56,7 +58,7 @@ const youtubeFetch = async (url) => {
   const lesson = lessons.find((item) => item.videoId === videoId);
   return okResponse({
     type: "video",
-    title: lesson.title,
+    title: lesson.youtubeTitle,
     author_name: lesson.channel,
     provider_name: "YouTube",
   });
@@ -137,7 +139,7 @@ test("reads only published Supabase lessons with the publishable key", async () 
   );
 });
 
-test("marks metadata as verified without claiming player playback", async () => {
+test("preserves curated app titles while verifying canonical YouTube titles", async () => {
   const report = await auditVideoLessons({
     lessons,
     nativeSource,
@@ -153,6 +155,15 @@ test("marks metadata as verified without claiming player playback", async () => 
   assert.equal(report.summary.publishedLessons, 2);
   assert.equal(report.summary.youtubeMetadataVerified, 2);
   assert.equal(report.summary.youtubeMetadataUnavailable, 0);
+  assert.equal(report.lessons[0].displayTitle, "Direito Administrativo para concursos");
+  assert.equal(
+    report.lessons[0].expectedYouTubeTitle,
+    "Aula de Direito Administrativo",
+  );
+  assert.equal(
+    report.lessons[0].actualTitle,
+    "Aula de Direito Administrativo",
+  );
   assert.equal(report.verifiedAt, "2026-12-26T23:00:00.000Z");
 });
 
@@ -170,15 +181,18 @@ test("reports title and channel changes without rewriting the catalog", async ()
         title:
           videoId === lessons[0].videoId
             ? "Título atualizado no YouTube"
-            : lesson.title,
-        author_name: lesson.channel,
+            : lesson.youtubeTitle,
+        author_name:
+          videoId === lessons[1].videoId
+            ? "Canal atualizado no YouTube"
+            : lesson.channel,
       });
     },
     sleepImpl: async () => {},
   });
 
   assert.equal(report.status, "attention_required");
-  assert.equal(report.summary.youtubeMetadataMismatch, 1);
+  assert.equal(report.summary.youtubeMetadataMismatch, 2);
   assert.ok(
     report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"),
   );
@@ -239,7 +253,9 @@ test("renders an explicit limitation for embedding and playback", () => {
     lessons: [
       {
         lessonId: lessons[0].id,
-        actualTitle: lessons[0].title,
+        displayTitle: lessons[0].title,
+        expectedYouTubeTitle: lessons[0].youtubeTitle,
+        actualTitle: lessons[0].youtubeTitle,
         actualChannel: lessons[0].channel,
         status: "verified",
         sourceUrl: lessons[0].sourceUrl,
@@ -269,6 +285,8 @@ test("escapes untrusted YouTube metadata before rendering GitHub Markdown", () =
     lessons: [
       {
         lessonId: "lesson-one",
+        displayTitle: "Título editorial curto",
+        expectedYouTubeTitle: "Título de referência seguro",
         actualTitle: "Título\n| [link](https://evil.test) **bold** <img src=x>",
         actualChannel: "Canal\n<script>alert(1)</script>",
         status: "verified",
@@ -285,6 +303,8 @@ test("escapes untrusted YouTube metadata before rendering GitHub Markdown", () =
     3,
   );
   assert.doesNotMatch(markdown, /<img|<script>|\[link\]/i);
+  assert.match(markdown, /Título editorial curto/);
+  assert.match(markdown, /Título de referência seguro/);
   assert.match(markdown, /&lt;img src=x&gt;/);
   assert.ok(markdown.includes("&lt;script&gt;"));
   assert.ok(markdown.includes("alert\\(1\\)"));
