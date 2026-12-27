@@ -49,7 +49,7 @@ class NativeStudyFocusScreenTest {
         composeRule.onNodeWithText("Iniciar foco").performClick()
         composeRule.onNodeWithText("Pausar sessão").assertIsDisplayed()
 
-        composeRule.onNodeWithText("25 min · foco").assertDoesNotExist()
+        composeRule.onNodeWithText("25 min · foco").assertIsDisplayed()
         composeRule.onNodeWithText("50 min · profundo").assertIsDisplayed()
         composeRule.onNodeWithText("Pausar sessão").performClick()
         composeRule.onNodeWithText("Iniciar foco").assertIsDisplayed()
@@ -84,4 +84,26 @@ class NativeStudyFocusScreenTest {
             assertEquals(true, returned)
         }
     }
+    @Test
+    fun persistsAndRestoresAnActiveSessionFromItsAbsoluteDeadline() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = NativeStudyFocusTimerStore(context)
+        val started =
+            NativeStudyFocusTimerReducer.toggle(
+                NativeStudyFocusTimerReducer.initial(),
+                nowMillis = 100_000L,
+            )
+        store.save("focus-session-restore-test", started)
+
+        val restored =
+            store.load(
+                "focus-session-restore-test",
+                nowMillis = 110_000L,
+            )
+
+        assertEquals(true, restored.isRunning)
+        assertEquals(1_490, restored.remainingSeconds)
+        assertEquals(1_600_000L, restored.deadlineEpochMillis)
+    }
+
 }
