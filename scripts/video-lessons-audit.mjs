@@ -560,7 +560,8 @@ export function renderVideoAuditMarkdown(report) {
       report.summary.youtubeMetadataUnavailable +
       " indisponíveis.",
     "",
-    "| Título no app | Título de referência do YouTube | Título atual no YouTube | Canal | Resultado | URL |",
+    "| Título no app | Título de referência do YouTube | " +
+      "Título atual no YouTube | Canal | Resultado | URL |",
     "|---|---|---|---|---|---|",
   ];
 
