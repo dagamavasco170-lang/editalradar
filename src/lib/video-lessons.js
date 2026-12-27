@@ -87,8 +87,7 @@ export const videoLessons = [
     id: "raciocinio-pf-admin-2025",
     title: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
     youtubeTitle:
-      "Concurso PF Administrativo: O que estudar em " +
-      "Raciocínio Lógico?",
+      "Concurso PF Administrativo: O que estudar em " + "Raciocínio Lógico?",
     subject: "Raciocínio lógico",
     topic: "Lógica proposicional, argumentação e análise combinatória",
     channel: "Gran Cursos Online",
@@ -114,8 +113,7 @@ export const videoLessons = [
     id: "informatica-alego-seguranca-2025",
     title: "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
     youtubeTitle:
-      "Concurso ALEGO: TI | Gestão de Segurança " +
-      "da Informação na Prática",
+      "Concurso ALEGO: TI | Gestão de Segurança " + "da Informação na Prática",
     subject: "Informática",
     topic: "Gestão de segurança da informação",
     channel: "Gran Cursos Online",

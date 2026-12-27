@@ -163,10 +163,7 @@ test("preserves curated app titles while verifying canonical YouTube titles", as
     report.lessons[0].expectedYouTubeTitle,
     "Aula de Direito Administrativo",
   );
-  assert.equal(
-    report.lessons[0].actualTitle,
-    "Aula de Direito Administrativo",
-  );
+  assert.equal(report.lessons[0].actualTitle, "Aula de Direito Administrativo");
   assert.equal(report.verifiedAt, "2026-12-26T23:00:00.000Z");
 });
 
