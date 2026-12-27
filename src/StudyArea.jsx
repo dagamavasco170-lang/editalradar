@@ -168,6 +168,11 @@ export default function StudyArea({
         userId: activeUserId,
       });
     }
+    if (section === "foco" && isAndroidApp()) {
+      sendNativeMessage("open_native_study_focus", {
+        userId: activeUserId,
+      });
+    }
     if (section === "simulados") setSimulatorVisited(true);
     if (section === "provas") setOfficialExamsVisited(true);
     studyPageRef.current?.scrollIntoView?.({
@@ -178,17 +183,25 @@ export default function StudyArea({
     });
   };
   useEffect(() => {
-    const handleNativeVideoLessonsClosed = () => {
+    const returnToStudyOverview = () => {
       setActiveStudySection("visao-geral");
     };
     window.addEventListener(
       "editalradar-native-video-lessons-closed",
-      handleNativeVideoLessonsClosed,
+      returnToStudyOverview,
+    );
+    window.addEventListener(
+      "editalradar-native-study-focus-closed",
+      returnToStudyOverview,
     );
     return () => {
       window.removeEventListener(
         "editalradar-native-video-lessons-closed",
-        handleNativeVideoLessonsClosed,
+        returnToStudyOverview,
+      );
+      window.removeEventListener(
+        "editalradar-native-study-focus-closed",
+        returnToStudyOverview,
       );
     };
   }, []);
@@ -1563,7 +1576,7 @@ export default function StudyArea({
             </React.Suspense>
           ))}
 
-        {activeStudySection === "foco" && (
+        {activeStudySection === "foco" && !isAndroidApp() && (
           <section
             className="panel focus-timer-panel"
             aria-label="Cronômetro de foco"
@@ -1648,6 +1661,11 @@ export default function StudyArea({
                 </p>
               )}
             </div>
+          </section>
+        )}
+        {activeStudySection === "foco" && isAndroidApp() && (
+          <section className="panel">
+            <p>O cronômetro de foco está sendo aberto na tela nativa…</p>
           </section>
         )}
         {activeStudySection === "plano" && (
