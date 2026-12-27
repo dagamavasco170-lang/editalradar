@@ -164,15 +164,18 @@ class NativeStudyFocusTimerStateTest {
         assertEquals(3_500_000L, startedAgain.deadlineEpochMillis)
         assertEquals(1, startedAgain.completedSessions)
     }
+
     @Test
     fun completedSessionCountNeverOverflows() {
-        val started = NativeStudyFocusTimerReducer.toggle(
-            NativeStudyFocusTimerReducer.initial(completedSessions = Int.MAX_VALUE),
-            0L,
-        )
+        val started =
+            NativeStudyFocusTimerReducer.toggle(
+                NativeStudyFocusTimerReducer.initial(
+                    completedSessions = Int.MAX_VALUE,
+                ),
+                0L,
+            )
         val completed = NativeStudyFocusTimerReducer.tick(started, 1_500_000L)
 
         assertEquals(Int.MAX_VALUE, completed.completedSessions)
     }
-
 }
