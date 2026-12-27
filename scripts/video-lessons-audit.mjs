@@ -48,6 +48,7 @@ export function validateVideoCatalog(lessons = [], nativeSource = "") {
       "subject",
       "topic",
       "channel",
+      "youtubeTitle",
       "sourceUrl",
     ];
 
@@ -312,6 +313,8 @@ async function fetchYouTubeMetadata(lesson, options) {
         }
         return {
           lessonId: lesson.id,
+          catalogTitle: lesson.title,
+          expectedYouTubeTitle: lesson.youtubeTitle,
           videoId: lesson.videoId,
           sourceUrl: lesson.sourceUrl,
           status: "unavailable",
@@ -323,10 +326,12 @@ async function fetchYouTubeMetadata(lesson, options) {
       const metadata = await response.json();
       const mismatches = [];
       if (metadata?.type !== "video") mismatches.push("type");
+      const expectedYouTubeTitle = String(lesson.youtubeTitle || "").trim();
       if (
-        normalizeMetadata(metadata?.title) !== normalizeMetadata(lesson.title)
+        normalizeMetadata(metadata?.title) !==
+        normalizeMetadata(expectedYouTubeTitle)
       ) {
-        mismatches.push("title");
+        mismatches.push("youtubeTitle");
       }
       if (
         normalizeMetadata(metadata?.author_name) !==
@@ -337,6 +342,8 @@ async function fetchYouTubeMetadata(lesson, options) {
 
       return {
         lessonId: lesson.id,
+        catalogTitle: lesson.title,
+        expectedYouTubeTitle,
         videoId: lesson.videoId,
         sourceUrl: lesson.sourceUrl,
         status: mismatches.length ? "metadata_mismatch" : "verified",
@@ -497,8 +504,8 @@ export async function auditVideoLessons({
     lessons: metadataResults,
     limitations: [
       "HTTP 200 no endpoint oEmbed confirma que os metadados públicos foram " +
-        "disponibilizados, não que o player consiga reproduzir o vídeo " +
-        "os dispositivos ou regiões.",
+        "disponibilizados, não que o player consiga reproduzir o vídeo em " +
+        "todos os dispositivos ou regiões.",
       "As regras do proprietário, restrições de idade, região, login e " +
         "incorporação podem impedir a reprodução; a abertura direta " +
         "continua sendo o fallback.",
@@ -526,6 +533,12 @@ function escapeMarkdownTableCell(value) {
     .trim();
 }
 
+export function shouldFailOnAuditIssues(
+  value = process.env.VIDEO_LESSONS_AUDIT_FAIL_ON_ISSUES,
+) {
+  return value !== "false";
+}
+
 export function renderVideoAuditMarkdown(report) {
   const lines = [
     "# Auditoria automática das videoaulas",
@@ -546,18 +559,29 @@ export function renderVideoAuditMarkdown(report) {
       report.summary.youtubeMetadataUnavailable +
       " indisponíveis.",
     "",
-    "| Aula | Canal retornado pelo YouTube | Resultado | URL |",
-    "|---|---|---|---|",
+    "| Aula no catálogo | Título oficial esperado | Título no YouTube | " +
+      "Canal retornado | Resultado | URL |",
+    "|---|---|---|---|---|---|",
   ];
 
   for (const lesson of report.lessons) {
-    const title = escapeMarkdownTableCell(
-      lesson.actualTitle || lesson.lessonId,
+    const catalogTitle = escapeMarkdownTableCell(
+      lesson.catalogTitle || lesson.lessonId,
+    );
+    const expectedTitle = escapeMarkdownTableCell(
+      lesson.expectedYouTubeTitle || "não definido",
+    );
+    const actualTitle = escapeMarkdownTableCell(
+      lesson.actualTitle || "indisponível",
     );
     const channel = escapeMarkdownTableCell(lesson.actualChannel || "—");
     lines.push(
       "| " +
-        title +
+        catalogTitle +
+        " | " +
+        expectedTitle +
+        " | " +
+        actualTitle +
         " | " +
         channel +
         " | " +
@@ -643,7 +667,9 @@ async function main() {
   console.log("Relatório JSON: " + jsonPath);
   console.log("Relatório Markdown: " + markdownPath);
 
-  if (report.status !== "healthy") process.exitCode = 1;
+  if (report.status !== "healthy" && shouldFailOnAuditIssues()) {
+    process.exitCode = 1;
+  }
 }
 
 if (
