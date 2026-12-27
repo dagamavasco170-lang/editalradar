@@ -155,7 +155,10 @@ test("preserves curated app titles while verifying canonical YouTube titles", as
   assert.equal(report.summary.publishedLessons, 2);
   assert.equal(report.summary.youtubeMetadataVerified, 2);
   assert.equal(report.summary.youtubeMetadataUnavailable, 0);
-  assert.equal(report.lessons[0].displayTitle, "Direito Administrativo para concursos");
+  assert.equal(
+    report.lessons[0].displayTitle,
+    "Direito Administrativo para concursos",
+  );
   assert.equal(
     report.lessons[0].expectedYouTubeTitle,
     "Aula de Direito Administrativo",
@@ -196,7 +199,7 @@ test("reports title and channel changes without rewriting the catalog", async ()
   assert.ok(
     report.issues.some((issue) => issue.code === "youtube_metadata_mismatch"),
   );
-  assert.equal(lessons[0].title, "Aula de Direito Administrativo");
+  assert.equal(lessons[0].title, "Direito Administrativo para concursos");
 });
 
 test("retries temporary YouTube failures and reports persistent unavailability", async () => {
