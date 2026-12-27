@@ -15,7 +15,9 @@ internal data class NativeStudyFocusTimerState(
         get() = durationMinutes * 60
 
     val remainingFraction: Float
-        get() = (remainingSeconds.toFloat() / durationSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
+        get() =
+            (remainingSeconds.toFloat() / durationSeconds.coerceAtLeast(1))
+                .coerceIn(0f, 1f)
 }
 
 internal object NativeStudyFocusTimerReducer {
@@ -142,10 +144,13 @@ internal class NativeStudyFocusTimerStore(context: Context) {
         nowMillis: Long = System.currentTimeMillis(),
     ): NativeStudyFocusTimerState {
         val prefix = keyPrefix(userId)
-        val duration = preferences.getInt("${prefix}_duration", 25)
+        val storedDuration = preferences.getInt("${prefix}_duration", 25)
+        val duration = storedDuration.takeIf { it == 25 || it == 50 } ?: 25
         val running = preferences.getBoolean("${prefix}_running", false)
-        val deadline = preferences.getLong("${prefix}_deadline", 0L).takeIf { it > 0L }
-        val remaining = preferences.getInt("${prefix}_remaining", duration.coerceIn(1, 50) * 60)
+        val deadline =
+            preferences.getLong("${prefix}_deadline", 0L).takeIf { it > 0L }
+        val remaining =
+            preferences.getInt("${prefix}_remaining", duration * 60)
         val sessions = preferences.getInt("${prefix}_sessions", 0)
         return NativeStudyFocusTimerReducer.restore(
             durationMinutes = duration,
@@ -173,7 +178,9 @@ internal class NativeStudyFocusTimerStore(context: Context) {
     }
 
     private fun keyPrefix(userId: String?): String {
-        val normalized = userId?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 } ?: "visitor"
+        val normalized =
+            userId?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 }
+                ?: "visitor"
         val key = UUID.nameUUIDFromBytes(normalized.toByteArray(Charsets.UTF_8))
         return "focus_${key}"
     }
