@@ -28,6 +28,21 @@ O lote adicionado em 26/12/2026 inclui quatro aulas públicas do Gran Cursos Onl
 
 O player usa `youtube-nocookie.com`, carrega somente depois de o aluno selecionar uma aula e não inicia reprodução automática. A WebView do player não recebe a ponte JavaScript nativa, bloqueia conteúdo misto, não aceita cookies de terceiros e permite somente a URL HTTPS de incorporação oficial `www.youtube-nocookie.com/embed/{videoId}`.
 
+## Auditoria automática do catálogo
+
+O workflow `.github/workflows/video-lessons-audit.yml` verifica diariamente e após alterações no catálogo:
+
+- integridade dos IDs, campos obrigatórios e URLs de origem;
+- igualdade ordenada dos IDs entre os catálogos web e Compose;
+- correspondência de título, disciplina, assunto, canal, ID e URL entre o fallback local e as aulas publicadas em `public.video_lessons`;
+- metadados públicos de cada vídeo no endpoint oEmbed do YouTube, comparando título e canal com a ficha curada.
+
+Execute manualmente com `npm run audit:video-lessons`. O comando requer `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`, consulta somente linhas publicadas por HTTP GET e grava os relatórios em `.cache/video-lessons-audit.json` e `.cache/video-lessons-audit.md`. A suíte `npm run test:monitor` inclui os testes determinísticos do auditor.
+
+Divergências ou vídeos sem metadados públicos geram relatório e abrem/atualizam a issue **[Videoaulas] Revisão de catálogo necessária**. Quando a rodada volta a ficar saudável, a issue é encerrada automaticamente. O monitor não altera, exclui, despublica nem substitui registros no Supabase.
+
+**Limite importante:** resposta HTTP 200 do oEmbed confirma que o YouTube forneceu metadados públicos, não que a reprodução funcionará em todos os dispositivos, regiões ou contextos de incorporação. O monitor não testa reprodução. Restrições de idade, região, login ou configuração do proprietário ainda podem bloquear o player; nesses casos, o aluno deve usar o link direto para o YouTube.
+
 ## Limites da incorporação
 
 A incorporação depende das configurações do canal e das regras do YouTube. Não se deve baixar, retransmitir, remover marcas, ocultar controles ou contornar bloqueios do proprietário. Alguns criadores desativam a incorporação; nesses casos, o próprio YouTube pode impedir a reprodução dentro do EditalRadar.
