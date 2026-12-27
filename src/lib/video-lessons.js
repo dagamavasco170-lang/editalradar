@@ -2,7 +2,9 @@ export const videoLessons = [
   {
     id: "portugues-classes-palavras",
     title: "Classes de palavras para concursos",
-    youtubeTitle: "Estudando Língua Portuguesa para Concurso? Domine Classes de Palavras e Acerte Mais Questões!",
+    youtubeTitle:
+      "Estudando Língua Portuguesa para Concurso? " +
+      "Domine Classes de Palavras e Acerte Mais Questões!",
     subject: "Língua Portuguesa",
     topic: "Classes de palavras",
     channel: "Gran Cursos Online",
@@ -14,7 +16,9 @@ export const videoLessons = [
   {
     id: "portugues-ortografia",
     title: "Ortografia e acentuação para concursos",
-    youtubeTitle: "Ortografia e Acentuação: as regras que caem em concurso | Português para Concursos | Aula 03",
+    youtubeTitle:
+      "Ortografia e Acentuação: as regras que caem em concurso | " +
+      "Português para Concursos | Aula 03",
     subject: "Língua Portuguesa",
     topic: "Ortografia e acentuação",
     channel: "Gran Cursos Online",
@@ -25,7 +29,9 @@ export const videoLessons = [
   {
     id: "constitucional-controle",
     title: "Controle de constitucionalidade",
-    youtubeTitle: "Direito Constitucional para Concursos - Controle de Constitucionalidade com Gustavo Brígido",
+    youtubeTitle:
+      "Direito Constitucional para Concursos - " +
+      "Controle de Constitucionalidade com Gustavo Brígido",
     subject: "Direito Constitucional",
     topic: "Controle de constitucionalidade",
     channel: "Gran Cursos Online",
@@ -37,7 +43,9 @@ export const videoLessons = [
   {
     id: "administrativo-principios",
     title: "Introdução, fontes e princípios fundamentais",
-    youtubeTitle: "Direito Administrativo para Concursos | Aula 01: Introdução, Fontes e Princípios Fundamentais",
+    youtubeTitle:
+      "Direito Administrativo para Concursos | Aula 01: Introdução, " +
+      "Fontes e Princípios Fundamentais",
     subject: "Direito Administrativo",
     topic: "Princípios da Administração Pública",
     channel: "Gran Cursos Online",
@@ -63,7 +71,9 @@ export const videoLessons = [
     title:
       "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
       "Diagramas Lógicos",
-    youtubeTitle: "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | Diagramas Lógicos",
+    youtubeTitle:
+      "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+      "Diagramas Lógicos",
     subject: "Raciocínio lógico",
     topic: "Diagramas lógicos",
     channel: "Gran Cursos Online",
@@ -76,7 +86,9 @@ export const videoLessons = [
   {
     id: "raciocinio-pf-admin-2025",
     title: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
-    youtubeTitle: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
+    youtubeTitle:
+      "Concurso PF Administrativo: O que estudar em " +
+      "Raciocínio Lógico?",
     subject: "Raciocínio lógico",
     topic: "Lógica proposicional, argumentação e análise combinatória",
     channel: "Gran Cursos Online",
@@ -101,7 +113,9 @@ export const videoLessons = [
   {
     id: "informatica-alego-seguranca-2025",
     title: "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
-    youtubeTitle: "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
+    youtubeTitle:
+      "Concurso ALEGO: TI | Gestão de Segurança " +
+      "da Informação na Prática",
     subject: "Informática",
     topic: "Gestão de segurança da informação",
     channel: "Gran Cursos Online",
@@ -117,7 +131,9 @@ export const videoLessons = [
     title:
       "Direito Administrativo para Concursos | Princípios da Administração " +
       "Pública - Teoria Completa",
-    youtubeTitle: "Direito Administrativo para Concursos | Princípios da Administração Pública – Teoria Completa",
+    youtubeTitle:
+      "Direito Administrativo para Concursos | Princípios da " +
+      "Administração Pública – Teoria Completa",
     subject: "Direito Administrativo",
     topic: "Princípios da Administração Pública",
     channel: "Focus Concursos",
