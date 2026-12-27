@@ -162,18 +162,19 @@ internal class NativeStudyFocusTimerStore(
         val remaining =
             preferences.getInt("${prefix}_remaining", duration * 60)
         val sessions = preferences.getInt("${prefix}_sessions", 0)
-        return NativeStudyFocusTimerReducer.restore(
-            durationMinutes = duration,
-            remainingSeconds = remaining,
-            isRunning = running,
-            deadlineEpochMillis = deadline,
-            completedSessions = sessions,
-            nowMillis = nowMillis,
-        ).also { restored ->
-            // Persist an elapsed session immediately so reopening the app cannot count
-            // the same completed deadline again if the process is killed right away.
-            save(userId, restored)
-        }
+        val restored =
+            NativeStudyFocusTimerReducer.restore(
+                durationMinutes = duration,
+                remainingSeconds = remaining,
+                isRunning = running,
+                deadlineEpochMillis = deadline,
+                completedSessions = sessions,
+                nowMillis = nowMillis,
+            )
+        // Persist an elapsed session immediately so reopening the app cannot count
+        // the same completed deadline again if the process is killed right away.
+        save(userId, restored)
+        return restored
     }
 
     fun save(
