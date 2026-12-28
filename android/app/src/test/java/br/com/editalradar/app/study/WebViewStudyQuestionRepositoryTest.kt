@@ -45,7 +45,7 @@ class WebViewStudyQuestionRepositoryTest {
     }
 
     @Test
-    fun rejectsQuestionWithFewerThanTwoAlternatives() = runBlocking {
+    fun rejectsQuestionWithFewerThanTwoAlternatives() {
         val repository =
             repositoryReturning(
                 questionPayload(
@@ -63,7 +63,7 @@ class WebViewStudyQuestionRepositoryTest {
     }
 
     @Test
-    fun rejectsAlternativeWithoutOfficialTextInsteadOfInventingContent() = runBlocking {
+    fun rejectsAlternativeWithoutOfficialTextInsteadOfInventingContent() {
         val payload =
             questionPayload("Enunciado", "Alternativa A", "Alternativa B")
                 .put(
