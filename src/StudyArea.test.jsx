@@ -315,4 +315,47 @@ describe("navegação por teclado das abas da Área de Estudos", () => {
       });
     });
   });
+  it("opens the native Compose focus timer and returns to the study overview", () => {
+    const previousBridge = Object.getOwnPropertyDescriptor(
+      window,
+      "EditalRadarNative",
+    );
+    const postMessage = vi.fn();
+    Object.defineProperty(window, "EditalRadarNative", {
+      configurable: true,
+      value: { postMessage },
+    });
+
+    try {
+      renderStudyArea({ userId: "focus-student" });
+      fireEvent.click(screen.getByRole("tab", { name: "Foco" }));
+
+      expect(postMessage).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(postMessage.mock.calls[0][0])).toEqual({
+        userId: "focus-student",
+        action: "open_native_study_focus",
+      });
+      expect(
+        screen.getByText(
+          "O cronômetro de foco está sendo aberto na tela nativa…",
+        ),
+      ).toBeInTheDocument();
+
+      fireEvent(
+        window,
+        new CustomEvent("editalradar-native-study-focus-closed"),
+      );
+
+      expect(screen.getByRole("tab", { name: "Visão geral" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    } finally {
+      if (previousBridge) {
+        Object.defineProperty(window, "EditalRadarNative", previousBridge);
+      } else {
+        delete window.EditalRadarNative;
+      }
+    }
+  });
 });
