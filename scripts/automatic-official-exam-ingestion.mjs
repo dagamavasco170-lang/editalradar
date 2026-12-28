@@ -1067,6 +1067,13 @@ export function isApprovedForQuestionReuse(record) {
   );
 }
 
+export function collectAuditOnlySourceUrls(sources = []) {
+  return new Set((Array.isArray(sources) ? sources : [])
+    .filter(source => source?.audit_only === true)
+    .map(source => safeOfficialUrl(source.source_url))
+    .filter(Boolean));
+}
+
 export function isSourceEligibleForMode(record, mode, auditOnlySourceUrls = new Set()) {
   const normalizedSourceUrl = safeOfficialUrl(record?.source_url);
   if (
@@ -1620,10 +1627,7 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
   const staticRows = [...localRows, ...discoveredCatalogRows];
   // A local audit_only declaration is authoritative for the entire source URL.
   // Remote catalog mirrors may use a different exam_name and must not bypass it.
-  const auditOnlySourceUrls = new Set(staticRows
-    .filter(row => row?.audit_only === true)
-    .map(row => safeOfficialUrl(row.source_url))
-    .filter(Boolean));
+  const auditOnlySourceUrls = collectAuditOnlySourceUrls(staticRows);
   const query = new URLSearchParams({
     select: "id,board,exam_name,exam_year,discipline,role_name,source_url,exam_url,answer_key_url,notes,published,question_reuse_status,question_reuse_basis,question_reuse_proof_url,question_reuse_terms_url,question_reuse_rights_holder,question_reuse_restrictions,question_reuse_review_notes,question_reuse_reviewed_by,question_reuse_reviewed_at,last_ingested_at",
     published: "eq.true",
