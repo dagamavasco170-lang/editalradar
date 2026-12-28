@@ -22,10 +22,6 @@ const PLAYER_RECORDER_SCRIPT = [
   "scripts",
   "android-video-player-record.sh",
 ].join("/");
-const PLAYER_RECORDER_SCRIPT = [
-  "scripts",
-  "android-video-player-record.sh",
-].join("/");
 
 const PATHS = {
   lessonsScreen: [
