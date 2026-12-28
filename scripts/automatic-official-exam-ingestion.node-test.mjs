@@ -38,6 +38,7 @@ import {
   requestRadarAiSpacingRepairs,
   canPromoteStagedImport,
   collectAuditOnlySourceUrls,
+  mergeRegisteredSourceMetadata,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
@@ -1853,6 +1854,47 @@ test("fontes marcadas audit_only nunca entram na ingestão nem em staging/public
     assert.equal(isSourceEligibleForMode(auditOnlySource, mode), false);
   }
   assert.equal(isSourceEligibleForMode({ source_url: sourceUrl }, "dry-run"), true);
+});
+
+test("espelho remoto mantém aprovação e recebe PDFs oficiais ausentes do catálogo local", () => {
+  const sourceUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/";
+  const examUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGEAL08_001_1.pdf";
+  const answerKeyUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGAL09_Gab_Definitivo_001_1.PDF";
+  const databaseMirror = {
+    id: 8,
+    board: "Cebraspe",
+    exam_name: "Procuradoria-Geral do Estado de Alagoas — Procurador",
+    exam_year: 2008,
+    source_url: sourceUrl,
+    exam_url: null,
+    answer_key_url: null,
+    published: true,
+    question_reuse_status: "approved",
+    question_reuse_basis: "official_publication",
+    last_ingested_at: "2026-12-02T11:06:36.755Z"
+  };
+  const localCatalog = {
+    ...databaseMirror,
+    exam_url: examUrl,
+    answer_key_url: answerKeyUrl,
+    notes: "Caderno oficial e gabarito definitivo do Cebraspe."
+  };
+
+  const merged = mergeRegisteredSourceMetadata(databaseMirror, localCatalog);
+
+  assert.equal(merged.id, 8);
+  assert.equal(merged.exam_url, examUrl);
+  assert.equal(merged.answer_key_url, answerKeyUrl);
+  assert.equal(merged.question_reuse_status, "approved");
+  assert.equal(merged.question_reuse_basis, "official_publication");
+  assert.equal(merged.published, true);
+  assert.equal(merged.last_ingested_at, "2026-12-02T11:06:36.755Z");
+
+  const existingUrlsRemainAuthoritative = mergeRegisteredSourceMetadata(
+    { ...databaseMirror, exam_url: "https://cdn.cebraspe.org.br/existing-proof.pdf" },
+    localCatalog
+  );
+  assert.equal(existingUrlsRemainAuthoritative.exam_url, "https://cdn.cebraspe.org.br/existing-proof.pdf");
 });
 
 test("bloqueio audit_only por URL alcança espelhos do banco com nome de concurso diferente", () => {
