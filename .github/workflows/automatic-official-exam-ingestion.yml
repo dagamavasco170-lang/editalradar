@@ -52,7 +52,7 @@ on:
         description: "Máximo de cadernos processados nesta execução (1 a 15)"
         type: number
         required: false
-        default: 3
+        default: 15
 
 permissions:
   contents: read
@@ -68,9 +68,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      # Cron e push nunca publicam por padrão. Publicação só é habilitada em dispatch manual com modo publish.
-      EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && 'true' || 'false' }}
-      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
+      # Cron e push na main usam o worker de autopublicação; cada questão ainda precisa passar por todos os gates determinísticos.
+      # Pull requests permanecem em dry-run sem credenciais; dispatch manual mantém o modo escolhido pelo operador.
+      EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish')) && 'true' || 'false' }}
+      EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || ((github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'publish' || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run')) }}
       INGESTION_REPORT_PATH: .cache/official-exam-ingestion-report.json
       EXAM_IMPORT_EVIDENCE_DIR: .cache/official-exam-evidence
       GITHUB_RUN_ID: ${{ github.run_id }}
@@ -144,13 +145,13 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run') }}
-          EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && 'true' || 'false' }}
+          EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || ((github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'publish' || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run')) }}
+          EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish')) && 'true' || 'false' }}
           EXAM_VISION_ENABLED: ${{ vars.EXAM_VISION_ENABLED || 'false' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p .cache
-          node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 3 }}"
+          node scripts/automatic-official-exam-ingestion.mjs --mode "$EXAM_IMPORT_MODE" --limit "${{ inputs.limit || 15 }}"
 
       - name: Salvar relatório da execução
         if: always()
