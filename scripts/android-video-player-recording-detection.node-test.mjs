@@ -5,24 +5,53 @@ import {
   shouldRunAndroidVideoPlayerRecording,
 } from "./android-video-player-recording-detection.mjs";
 
+const STUDY_SOURCE = [
+  "android/app/src/main/java",
+  "br/com/editalradar/app/study",
+];
+const ANDROID_TEST_SOURCE = [
+  "android/app/src/androidTest/java",
+  "br/com/editalradar/app/study",
+];
+const MAIN_ACTIVITY = [
+  "android/app/src/main/java",
+  "br/com/editalradar/app",
+  "MainActivity.kt",
+].join("/");
+const PLAYER_RECORDER_SCRIPT = [
+  "scripts",
+  "android-video-player-record.sh",
+].join("/");
+
 const PATHS = {
-  lessonsScreen:
-    "android/app/src/main/java/br/com/editalradar/app/study/NativeStudyVideoLessonsScreen.kt",
-  playerActivity:
-    "android/app/src/main/java/br/com/editalradar/app/study/NativeYouTubePlayerActivity.kt",
-  playerRecordingTest:
-    "android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyVideoPlayerRecordingTest.kt",
-  focusScreen:
-    "android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusScreen.kt",
-  focusState:
-    "android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusTimerState.kt",
-  focusScreenTest:
-    "android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyFocusScreenTest.kt",
-  recordingScript: "scripts/android-video-player-record.sh",
+  lessonsScreen: [
+    ...STUDY_SOURCE,
+    "NativeStudyVideoLessonsScreen.kt",
+  ].join("/"),
+  playerActivity: [
+    ...STUDY_SOURCE,
+    "NativeYouTubePlayerActivity.kt",
+  ].join("/"),
+  playerRecordingTest: [
+    ...ANDROID_TEST_SOURCE,
+    "NativeStudyVideoPlayerRecordingTest.kt",
+  ].join("/"),
+  focusScreen: [
+    ...STUDY_SOURCE,
+    "NativeStudyFocusScreen.kt",
+  ].join("/"),
+  focusState: [
+    ...STUDY_SOURCE,
+    "NativeStudyFocusTimerState.kt",
+  ].join("/"),
+  focusScreenTest: [
+    ...ANDROID_TEST_SOURCE,
+    "NativeStudyFocusScreenTest.kt",
+  ].join("/"),
 };
 
 const TEST_NAMES = {
-  playerImplementation: "runs the player diagnostic for native player changes",
+  playerImplementation: "runs diagnostics for native player changes",
   playerConfiguration: "runs diagnostics for player configuration changes",
   unrelatedChanges: "skips diagnostics for unrelated native and web changes",
   pathValidation: "normalizes relative paths and rejects invalid path values",
@@ -52,7 +81,7 @@ test(TEST_NAMES.playerConfiguration, () => {
     true,
   );
   assert.equal(
-    shouldRunAndroidVideoPlayerRecording([PATHS.recordingScript]),
+    shouldRunAndroidVideoPlayerRecording([PLAYER_RECORDER_SCRIPT]),
     true,
   );
 });
@@ -60,7 +89,7 @@ test(TEST_NAMES.playerConfiguration, () => {
 test(TEST_NAMES.unrelatedChanges, () => {
   assert.equal(
     shouldRunAndroidVideoPlayerRecording([
-      "android/app/src/main/java/br/com/editalradar/app/MainActivity.kt",
+      MAIN_ACTIVITY,
       PATHS.focusScreen,
       PATHS.focusState,
       PATHS.focusScreenTest,
