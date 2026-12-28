@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  shouldRunAndroidVideoPlayerRecording,
-} from "./android-video-player-recording-detection.mjs";
+import { shouldRunAndroidVideoPlayerRecording } from "./android-video-player-recording-detection.mjs";
 
-const STUDY_SOURCE =
-  "android/app/src/main/java/br/com/editalradar/app/study";
+const STUDY_SOURCE = "android/app/src/main/java/br/com/editalradar/app/study";
 const ANDROID_TEST_SOURCE =
   "android/app/src/androidTest/java/br/com/editalradar/app/study";
 const MAIN_ACTIVITY =
