@@ -45,8 +45,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect native Android changes for video-player recording
+      - name: Detect native video-player code changes for diagnostic recording
         shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           run_recording=true
@@ -54,8 +56,24 @@ jobs:
             git fetch --no-tags origin "$GITHUB_BASE_REF"
             base_sha="$(git rev-parse FETCH_HEAD)"
             changed_paths="$(git diff --name-only "$base_sha...HEAD")"
-            if ! grep -Eq "^(android/app/src/|android/app/build.gradle$|android/build.gradle$|android/settings.gradle$|android/gradle.properties$|scripts/android-video-player-record.sh$)" <<<"$changed_paths"; then
-              run_recording=false
+            run_recording=false
+          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0{40}$ ]] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+              changed_paths="$(git diff --name-only "$BEFORE_SHA...HEAD")"
+            else
+              changed_paths="$(git diff-tree --root --no-commit-id --name-only -r HEAD)"
+            fi
+            run_recording=false
+          else
+            changed_paths=""
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_EVENT_NAME" == "push" ]]; then
+            mapfile -t changed_path_array <<< "$changed_paths"
+            should_record="$(node scripts/android-video-player-recording-detection.mjs "${changed_path_array[@]}")"
+            if [[ "$should_record" == "true" ]]; then
+              run_recording=true
+            else
+              echo "Alterações sem impacto direto no player nativo; gravação diagnóstica do YouTube ignorada."
             fi
           fi
           echo "RUN_VIDEO_PLAYER_RECORDING=$run_recording" >> "$GITHUB_ENV"
