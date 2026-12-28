@@ -11,9 +11,9 @@ import org.junit.Test
 class WebViewStudyQuestionRepositoryTest {
     @Test
     fun preservesOfficialPromptOptionsAndProvenanceWithoutNormalization() = runBlocking {
-        val prompt = "  Enunciado oficial  com espaços.\\nLinha seguinte — ação, exceção e pontuação!  "
+        val prompt = "  Enunciado oficial  com espaços.\nLinha seguinte — ação, exceção e pontuação!  "
         val firstOption = "  Primeira alternativa; texto literal.  "
-        val secondOption = "Segunda alternativa\\ncom quebra preservada."
+        val secondOption = "Segunda alternativa\ncom quebra preservada."
 
         var requestedAction: String? = null
         var requestedQuestionId: Long? = null
