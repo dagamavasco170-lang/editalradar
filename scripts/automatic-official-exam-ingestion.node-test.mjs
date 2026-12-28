@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -1876,4 +1876,26 @@ test("não classifica gabarito provisório como definitivo mesmo quando há term
     "https://exemplo.invalid/gabarito-preliminar.pdf",
     "resultado definitivo"
   ), false);
+});
+
+
+test("cron e pushes relevantes da main executam publicação automática sob os gates do worker", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/automatic-official-exam-ingestion.yml", import.meta.url),
+    "utf8"
+  );
+  const publishExpression =
+    "EXAM_IMPORT_AUTOPUBLISH_ENABLED: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish')) && 'true' || 'false' }}";
+  const modeExpression =
+    "EXAM_IMPORT_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || ((github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'publish' || (vars.EXAM_IMPORT_STAGING_ENABLED == 'true' && 'stage' || 'dry-run')) }}";
+
+  assert.equal(workflow.split(publishExpression).length - 1, 2);
+  assert.equal(workflow.split(modeExpression).length - 1, 2);
+  assert.match(workflow, /EXAM_IMPORT_AUTOPUBLISH_ENABLED: "false"/);
+  assert.match(workflow, /EXAM_IMPORT_MODE: dry-run/);
+  assert.match(workflow, /default: 15/);
+  assert.match(
+    workflow,
+    /automatic-official-exam-ingestion\.mjs --mode "\$EXAM_IMPORT_MODE" --limit "\$\{\{ inputs\.limit \|\| 15 \}\}"/
+  );
 });
