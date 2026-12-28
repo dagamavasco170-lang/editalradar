@@ -18,6 +18,7 @@ const PATHS = {
     "android/app/src/main/java/br/com/editalradar/app/study/NativeStudyFocusTimerState.kt",
   focusScreenTest:
     "android/app/src/androidTest/java/br/com/editalradar/app/study/NativeStudyFocusScreenTest.kt",
+  recordingScript: "scripts/android-video-player-record.sh",
 };
 
 const TEST_NAMES = {
@@ -51,7 +52,7 @@ test(TEST_NAMES.playerConfiguration, () => {
     true,
   );
   assert.equal(
-    shouldRunAndroidVideoPlayerRecording(["scripts/android-video-player-record.sh"]),
+    shouldRunAndroidVideoPlayerRecording([PATHS.recordingScript]),
     true,
   );
 });
