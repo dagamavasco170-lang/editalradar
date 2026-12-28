@@ -234,12 +234,16 @@ class NativeStudyVideoLessonsScreenTest {
 
     @Test
     fun pendingVideoProgressSerializationPreservesExplicitUnwatchValues() {
-        val pending = mapOf(
-            "abcdefghijk" to true,
-            "12345678901" to false,
-        )
+        val pending =
+            mapOf(
+                "abcdefghijk" to true,
+                "12345678901" to false,
+            )
 
-        assertEquals(pending, decodePendingVideoLessonProgress(encodePendingVideoLessonProgress(pending)))
+        assertEquals(
+            pending,
+            decodePendingVideoLessonProgress(encodePendingVideoLessonProgress(pending)),
+        )
         assertEquals(
             mapOf("abcdefghijk" to false),
             decodePendingVideoLessonProgress(
@@ -296,7 +300,11 @@ class NativeStudyVideoLessonsScreenTest {
         val userId = "offline-progress-sync-test-user"
         val progressKey = "watched:$userId"
         val pendingKey = "pending:$progressKey"
-        preferences.edit().remove(progressKey).remove(pendingKey).apply()
+        preferences
+            .edit()
+            .remove(progressKey)
+            .remove(pendingKey)
+            .apply()
 
         var saveAttempts = 0
         var serverWatched = false
