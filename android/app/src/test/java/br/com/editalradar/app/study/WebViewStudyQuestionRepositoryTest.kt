@@ -15,7 +15,7 @@ class WebViewStudyQuestionRepositoryTest {
             val prompt = "  Enunciado oficial  com espaços.\nLinha seguinte — ação, exceção e pontuação!  "
             val firstOption = "  Primeira alternativa; texto literal.  "
             val secondOption = "Segunda alternativa\ncom quebra preservada."
-    
+
             var requestedAction: String? = null
             var requestedQuestionId: Long? = null
             val repository =
@@ -30,9 +30,9 @@ class WebViewStudyQuestionRepositoryTest {
                     val noOpCancellation: () -> Unit = {}
                     noOpCancellation
                 }
-    
+
             val question = repository.getQuestion(42L)
-    
+
             assertEquals("get_question", requestedAction)
             assertEquals(42L, requestedQuestionId)
             assertEquals(prompt, question?.statement)
