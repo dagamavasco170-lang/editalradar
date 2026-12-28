@@ -100,11 +100,12 @@ internal fun decodePendingVideoLessonProgress(serialized: String?): Map<String, 
 }
 
 internal fun encodePendingVideoLessonProgress(progress: Map<String, Boolean>): String =
-    JSONObject().apply {
-        progress.toSortedMap().forEach { (videoId, watched) ->
-            if (VIDEO_ID.matches(videoId)) put(videoId, watched)
-        }
-    }.toString()
+    JSONObject()
+        .apply {
+            progress.toSortedMap().forEach { (videoId, watched) ->
+                if (VIDEO_ID.matches(videoId)) put(videoId, watched)
+            }
+        }.toString()
 
 internal fun mergeVideoLessonWatchedIds(
     lessons: List<NativeStudyVideoLesson>,
@@ -267,7 +268,8 @@ fun NativeStudyVideoLessonsScreen(
 
     fun persistPendingProgress(updated: Map<String, Boolean>) {
         pendingProgress = updated
-        preferences.edit()
+        preferences
+            .edit()
             .putString(pendingProgressKey, encodePendingVideoLessonProgress(updated))
             .apply()
     }
