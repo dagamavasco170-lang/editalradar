@@ -37,6 +37,7 @@ import {
   validateRadarAiSpacingRepair,
   requestRadarAiSpacingRepairs,
   canPromoteStagedImport,
+  collectAuditOnlySourceUrls,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
@@ -1840,9 +1841,10 @@ test("rotação preserva listas vazias, unitárias e não modifica o array origi
 
 
 test("fontes marcadas audit_only nunca entram na ingestão nem em staging/publicação", () => {
+  const sourceUrl = "https://conhecimento.fgv.br/concursos/pcpr26";
   const auditOnlySource = {
     audit_only: true,
-    source_url: "https://conhecimento.fgv.br/concursos/pcpr26",
+    source_url: sourceUrl,
     question_reuse_status: "approved",
     question_reuse_basis: "official_publication",
     published: true
@@ -1850,7 +1852,36 @@ test("fontes marcadas audit_only nunca entram na ingestão nem em staging/public
   for (const mode of ["dry-run", "stage", "publish"]) {
     assert.equal(isSourceEligibleForMode(auditOnlySource, mode), false);
   }
-  assert.equal(isSourceEligibleForMode({ source_url: "https://conhecimento.fgv.br/concursos/pcpr26" }, "dry-run"), true);
+  assert.equal(isSourceEligibleForMode({ source_url: sourceUrl }, "dry-run"), true);
+});
+
+test("bloqueio audit_only por URL alcança espelhos do banco com nome de concurso diferente", () => {
+  const sourceUrl = "https://conhecimento.fgv.br/concursos/pcpr26";
+  const localAuditCatalog = [{
+    audit_only: true,
+    source_url: sourceUrl,
+    exam_name: "Polícia Civil do Estado do Paraná — Concurso 2026"
+  }];
+  const databaseMirror = {
+    source_url: sourceUrl,
+    exam_name: "Polícia Civil do Estado do Paraná",
+    exam_year: 2026,
+    published: true,
+    question_reuse_status: "approved",
+    question_reuse_basis: "official_publication"
+  };
+  const auditOnlySourceUrls = collectAuditOnlySourceUrls(localAuditCatalog);
+  assert.deepEqual([...auditOnlySourceUrls], [sourceUrl]);
+
+  for (const mode of ["dry-run", "stage", "publish"]) {
+    assert.equal(isSourceEligibleForMode(databaseMirror, mode, auditOnlySourceUrls), false);
+  }
+
+  const unrelatedOfficialSource = {
+    ...databaseMirror,
+    source_url: "https://conhecimento.fgv.br/concursos/tcepe"
+  };
+  assert.equal(isSourceEligibleForMode(unrelatedOfficialSource, "publish", auditOnlySourceUrls), true);
 });
 
 
