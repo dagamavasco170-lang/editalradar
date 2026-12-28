@@ -369,6 +369,8 @@
     "question_reuse_status": "approved",
     "question_reuse_basis": "official_publication",
     "published": true,
-    "notes": "Caderno oficial da prova escrita objetiva do Cebraspe (aplicação em 24/01/2009, 24 páginas, 100 questões) e gabarito oficial definitivo de 100 itens. Itens anulados aparecem como X no gabarito e não devem ser apresentados como respondíveis."
+    "notes": "Caderno oficial da prova escrita objetiva do Cebraspe (aplicação em 24/01/2009, 24 páginas, 100 questões) e gabarito oficial definitivo de 100 itens. Itens anulados aparecem como X no gabarito e não devem ser apresentados como respondíveis.",
+    "question_format": "multiple_choice",
+    "answer_key_requires_section_match": false
   }
 ]
