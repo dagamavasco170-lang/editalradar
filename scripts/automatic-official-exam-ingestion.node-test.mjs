@@ -37,6 +37,7 @@ import {
   validateRadarAiSpacingRepair,
   requestRadarAiSpacingRepairs,
   canPromoteStagedImport,
+  collectAuditOnlySourceUrls,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
@@ -1869,9 +1870,8 @@ test("bloqueio audit_only por URL alcança espelhos do banco com nome de concurs
     question_reuse_status: "approved",
     question_reuse_basis: "official_publication"
   };
-  const auditOnlySourceUrls = new Set(
-    localAuditCatalog.map(source => new URL(source.source_url).toString())
-  );
+  const auditOnlySourceUrls = collectAuditOnlySourceUrls(localAuditCatalog);
+  assert.deepEqual([...auditOnlySourceUrls], [sourceUrl]);
 
   for (const mode of ["dry-run", "stage", "publish"]) {
     assert.equal(isSourceEligibleForMode(databaseMirror, mode, auditOnlySourceUrls), false);
