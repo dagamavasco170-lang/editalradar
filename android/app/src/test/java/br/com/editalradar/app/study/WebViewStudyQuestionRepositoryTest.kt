@@ -12,39 +12,39 @@ class WebViewStudyQuestionRepositoryTest {
     @Test
     fun preservesOfficialPromptOptionsAndProvenanceWithoutNormalization() =
         runBlocking {
-        val prompt = "  Enunciado oficial  com espaços.\nLinha seguinte — ação, exceção e pontuação!  "
-        val firstOption = "  Primeira alternativa; texto literal.  "
-        val secondOption = "Segunda alternativa\ncom quebra preservada."
-
-        var requestedAction: String? = null
-        var requestedQuestionId: Long? = null
-        val repository =
-            WebViewStudyQuestionRepository { action, payload, onResult ->
-                requestedAction = action
-                requestedQuestionId = payload.getLong("questionId")
-                onResult(
-                    JSONObject()
-                        .put("ok", true)
-                        .put("data", questionPayload(prompt, firstOption, secondOption)),
-                )
-                val noOpCancellation: () -> Unit = {}
-                noOpCancellation
-            }
-
-        val question = repository.getQuestion(42L)
-
-        assertEquals("get_question", requestedAction)
-        assertEquals(42L, requestedQuestionId)
-        assertEquals(prompt, question?.statement)
-        assertEquals(listOf("A", "B"), question?.options?.map { it.id })
-        assertEquals(listOf(firstOption, secondOption), question?.options?.map { it.text })
-        assertEquals("exam_import", question?.origin)
-        assertEquals("https://orgao.gov.br/provas/caderno.pdf", question?.source?.sourceUrl)
-        assertEquals(7, question?.source?.pageNumber)
-        assertEquals(18, question?.source?.questionNumber)
-        assertEquals("source-fingerprint-18", question?.source?.fingerprint)
-        assertNull(question?.source?.originalPageImageUrl)
-    }
+            val prompt = "  Enunciado oficial  com espaços.\nLinha seguinte — ação, exceção e pontuação!  "
+            val firstOption = "  Primeira alternativa; texto literal.  "
+            val secondOption = "Segunda alternativa\ncom quebra preservada."
+    
+            var requestedAction: String? = null
+            var requestedQuestionId: Long? = null
+            val repository =
+                WebViewStudyQuestionRepository { action, payload, onResult ->
+                    requestedAction = action
+                    requestedQuestionId = payload.getLong("questionId")
+                    onResult(
+                        JSONObject()
+                            .put("ok", true)
+                            .put("data", questionPayload(prompt, firstOption, secondOption)),
+                    )
+                    val noOpCancellation: () -> Unit = {}
+                    noOpCancellation
+                }
+    
+            val question = repository.getQuestion(42L)
+    
+            assertEquals("get_question", requestedAction)
+            assertEquals(42L, requestedQuestionId)
+            assertEquals(prompt, question?.statement)
+            assertEquals(listOf("A", "B"), question?.options?.map { it.id })
+            assertEquals(listOf(firstOption, secondOption), question?.options?.map { it.text })
+            assertEquals("exam_import", question?.origin)
+            assertEquals("https://orgao.gov.br/provas/caderno.pdf", question?.source?.sourceUrl)
+            assertEquals(7, question?.source?.pageNumber)
+            assertEquals(18, question?.source?.questionNumber)
+            assertEquals("source-fingerprint-18", question?.source?.fingerprint)
+            assertNull(question?.source?.originalPageImageUrl)
+        }
 
     @Test
     fun rejectsQuestionWithFewerThanTwoAlternatives() {
