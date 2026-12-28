@@ -74,6 +74,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import br.com.editalradar.app.study.NativeStudyFocusScreen
 import br.com.editalradar.app.study.NativeStudyQuestionRoute
 import br.com.editalradar.app.study.NativeStudyVideoLessonsScreen
 import br.com.editalradar.app.study.StudyQuestionRepository
@@ -116,6 +117,8 @@ class MainActivity : ComponentActivity() {
         private const val NATIVE_UI_PREFERENCES = "editalradar_ui"
         private const val DARK_THEME_KEY = "dark_mode"
         private const val STATE_NATIVE_ROUTE = "native_selected_route"
+        private const val STATE_NATIVE_FOCUS_VISIBLE = "native_study_focus_visible"
+        private const val STATE_NATIVE_FOCUS_USER_ID = "native_study_focus_user_id"
         const val EXTRA_PUSH_URL = "br.com.editalradar.app.EXTRA_PUSH_URL"
     }
 
@@ -138,6 +141,8 @@ class MainActivity : ComponentActivity() {
     private val nativeStudyQuestionId = mutableStateOf<Long?>(null)
     private val nativeSelectedRoute = mutableStateOf("inicio")
     private val nativeDarkThemeEnabled = mutableStateOf(false)
+    private val nativeStudyFocusVisible = mutableStateOf(false)
+    private val nativeStudyFocusUserId = mutableStateOf<String?>(null)
     private val nativeStudyVideoLessonsVisible = mutableStateOf(false)
     private val nativeStudyVideoLessonsUserId = mutableStateOf<String?>(null)
     private var webViewAssetLoader: WebViewAssetLoader? = null
@@ -207,6 +212,16 @@ class MainActivity : ComponentActivity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         nativeSelectedRoute.value =
             restoredNativeRoute(savedInstanceState?.getString(STATE_NATIVE_ROUTE))
+        nativeStudyFocusVisible.value =
+            savedInstanceState?.getBoolean(STATE_NATIVE_FOCUS_VISIBLE, false) == true
+        nativeStudyFocusUserId.value =
+            if (nativeStudyFocusVisible.value) {
+                savedInstanceState?.getString(STATE_NATIVE_FOCUS_USER_ID)
+                    ?.take(128)
+                    ?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
         buildScreen()
         if (nativeSelectedRoute.value == NativeAppDestination.ACCOUNT.route) showNativeAccount()
         applyNativeTheme(isDarkThemeEnabled)
@@ -325,6 +340,37 @@ class MainActivity : ComponentActivity() {
             setContent {
                 editalRadarTheme(darkTheme = isDarkThemeEnabled) {
                     when {
+                        nativeStudyFocusVisible.value -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background),
+                            ) {
+                                LegacyWebViewScreen(
+                                    content = contentRoot,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                                ) {
+                                    MaterialTheme(
+                                        colorScheme =
+                                            if (nativeDarkThemeEnabled.value) {
+                                                darkColorScheme()
+                                            } else {
+                                                lightColorScheme()
+                                            },
+                                    ) {
+                                        NativeStudyFocusScreen(
+                                            userId = nativeStudyFocusUserId.value,
+                                            onBack = { closeNativeStudyQuestion() },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         nativeStudyVideoLessonsVisible.value -> {
                             Box(
                                 modifier = Modifier
@@ -1196,13 +1242,20 @@ class MainActivity : ComponentActivity() {
                 val userId = (message.opt("userId") as? String)?.take(128)?.takeIf { it.isNotBlank() }
                 showNativeStudyVideoLessons(userId)
             }
+            "open_native_study_focus" -> {
+                val userId = (message.opt("userId") as? String)?.take(128)?.takeIf { it.isNotBlank() }
+                showNativeStudyFocus(userId)
+            }
             "navigation_state" -> {
                 val page = message.optString("page")
                 val nextRoute = nativeRouteAfterWebNavigation(page) ?: return
                 nativeDashboardSummary.value = parseNativeDashboardSummary(message.optJSONObject("dashboard"))
                 if (nativeAccountComposeView.visibility != View.VISIBLE) {
                     nativeSelectedRoute.value = nextRoute
-                    val nativeStudyVisible = nativeStudyQuestionId.value != null || nativeStudyVideoLessonsVisible.value
+                    val nativeStudyVisible =
+                        nativeStudyQuestionId.value != null ||
+                            nativeStudyVideoLessonsVisible.value ||
+                            nativeStudyFocusVisible.value
                     if (!nativeStudyVisible) {
                         when (page) {
                             "inicio" -> showNativeDashboard()
@@ -1464,7 +1517,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isNativeStudyScreenVisible(): Boolean =
-        nativeStudyVideoLessonsVisible.value || nativeStudyQuestionId.value != null
+        nativeStudyFocusVisible.value ||
+            nativeStudyVideoLessonsVisible.value ||
+            nativeStudyQuestionId.value != null
 
     private fun showNativeDashboard() {
         if (!::nativeDashboardComposeView.isInitialized || isNativeStudyScreenVisible()) return
@@ -1522,6 +1577,8 @@ class MainActivity : ComponentActivity() {
 
     private fun showNativeStudyQuestion(questionId: Long) {
         if (!isTrustedWebPageReady()) return
+        nativeStudyFocusVisible.value = false
+        nativeStudyFocusUserId.value = null
         nativeStudyVideoLessonsVisible.value = false
         nativeStudyVideoLessonsUserId.value = null
         nativeStudyQuestionId.value = questionId
@@ -1534,6 +1591,8 @@ class MainActivity : ComponentActivity() {
 
     private fun showNativeStudyVideoLessons(userId: String?) {
         if (!isTrustedWebPageReady()) return
+        nativeStudyFocusVisible.value = false
+        nativeStudyFocusUserId.value = null
         nativeStudyQuestionId.value = null
         nativeStudyVideoLessonsUserId.value = userId
         nativeStudyVideoLessonsVisible.value = true
@@ -1544,16 +1603,38 @@ class MainActivity : ComponentActivity() {
         updateWebViewBackNavigation(webView.canGoBack())
     }
 
-    private fun closeNativeStudyQuestion() {
-        if (!isNativeStudyScreenVisible()) return
-        val closingVideoLessons = nativeStudyVideoLessonsVisible.value
+    private fun showNativeStudyFocus(userId: String?) {
+        if (!isTrustedWebPageReady()) return
         nativeStudyQuestionId.value = null
         nativeStudyVideoLessonsVisible.value = false
         nativeStudyVideoLessonsUserId.value = null
+        nativeStudyFocusUserId.value = userId
+        nativeStudyFocusVisible.value = true
+        nativeDashboardComposeView.visibility = View.GONE
+        if (::nativeCatalogComposeView.isInitialized) nativeCatalogComposeView.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        updateWebViewBackNavigation(webView.canGoBack())
+    }
+
+    private fun closeNativeStudyQuestion() {
+        if (!isNativeStudyScreenVisible()) return
+        val closingVideoLessons = nativeStudyVideoLessonsVisible.value
+        val closingFocus = nativeStudyFocusVisible.value
+        nativeStudyQuestionId.value = null
+        nativeStudyVideoLessonsVisible.value = false
+        nativeStudyVideoLessonsUserId.value = null
+        nativeStudyFocusVisible.value = false
+        nativeStudyFocusUserId.value = null
         if (::webView.isInitialized) {
             if (closingVideoLessons) {
                 webView.evaluateJavascript(
                     "window.dispatchEvent(new CustomEvent('editalradar-native-video-lessons-closed'))",
+                    null
+                )
+            }
+            if (closingFocus) {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('editalradar-native-study-focus-closed'))",
                     null
                 )
             }
@@ -2143,6 +2224,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_NATIVE_ROUTE, nativeSelectedRoute.value)
+        outState.putBoolean(STATE_NATIVE_FOCUS_VISIBLE, nativeStudyFocusVisible.value)
+        nativeStudyFocusUserId.value?.let { userId ->
+            outState.putString(STATE_NATIVE_FOCUS_USER_ID, userId.take(128))
+        }
         if (::webView.isInitialized) webView.saveState(outState)
         super.onSaveInstanceState(outState)
     }
