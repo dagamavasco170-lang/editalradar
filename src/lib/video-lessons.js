@@ -2,6 +2,9 @@ export const videoLessons = [
   {
     id: "portugues-classes-palavras",
     title: "Classes de palavras para concursos",
+    youtubeTitle:
+      "Estudando Língua Portuguesa para Concurso? Domine Classes de Palavras " +
+      "e Acerte Mais Questões!",
     subject: "Língua Portuguesa",
     topic: "Classes de palavras",
     channel: "Gran Cursos Online",
@@ -13,6 +16,9 @@ export const videoLessons = [
   {
     id: "portugues-ortografia",
     title: "Ortografia e acentuação para concursos",
+    youtubeTitle:
+      "Ortografia e Acentuação: as regras que caem em concurso | " +
+      "Português para Concursos | Aula 03",
     subject: "Língua Portuguesa",
     topic: "Ortografia e acentuação",
     channel: "Gran Cursos Online",
@@ -23,6 +29,9 @@ export const videoLessons = [
   {
     id: "constitucional-controle",
     title: "Controle de constitucionalidade",
+    youtubeTitle:
+      "Direito Constitucional para Concursos - Controle de " +
+      "Constitucionalidade com Gustavo Brígido",
     subject: "Direito Constitucional",
     topic: "Controle de constitucionalidade",
     channel: "Gran Cursos Online",
@@ -34,6 +43,9 @@ export const videoLessons = [
   {
     id: "administrativo-principios",
     title: "Introdução, fontes e princípios fundamentais",
+    youtubeTitle:
+      "Direito Administrativo para Concursos | Aula 01: Introdução, " +
+      "Fontes e Princípios Fundamentais",
     subject: "Direito Administrativo",
     topic: "Princípios da Administração Pública",
     channel: "Gran Cursos Online",
@@ -45,6 +57,7 @@ export const videoLessons = [
   {
     id: "raciocinio-proposicoes",
     title: "Raciocinando com lógica: proposições simples",
+    youtubeTitle: "Raciocinando com Lógica: Proposições Simples",
     subject: "Raciocínio lógico",
     topic: "Proposições lógicas",
     channel: "Gran Cursos Online",
@@ -56,6 +69,9 @@ export const videoLessons = [
   {
     id: "raciocinio-diagramas-logicos-2025",
     title:
+      "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
+      "Diagramas Lógicos",
+    youtubeTitle:
       "Concurso Polícia Federal: Gabaritando Raciocínio Lógico | " +
       "Diagramas Lógicos",
     subject: "Raciocínio lógico",
@@ -70,6 +86,8 @@ export const videoLessons = [
   {
     id: "raciocinio-pf-admin-2025",
     title: "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
+    youtubeTitle:
+      "Concurso PF Administrativo: O que estudar em Raciocínio Lógico?",
     subject: "Raciocínio lógico",
     topic: "Lógica proposicional, argumentação e análise combinatória",
     channel: "Gran Cursos Online",
@@ -83,6 +101,7 @@ export const videoLessons = [
   {
     id: "informatica-cargos-fiscais",
     title: "Informática para concursos: quiz de revisão",
+    youtubeTitle: "InforQuiz: Informática para Cargos Fiscais",
     subject: "Informática",
     topic: "Sistemas, Office, internet e segurança",
     channel: "Gran Cursos Online",
@@ -93,6 +112,8 @@ export const videoLessons = [
   {
     id: "informatica-alego-seguranca-2025",
     title: "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
+    youtubeTitle:
+      "Concurso ALEGO: TI | Gestão de Segurança da Informação na Prática",
     subject: "Informática",
     topic: "Gestão de segurança da informação",
     channel: "Gran Cursos Online",
@@ -108,6 +129,9 @@ export const videoLessons = [
     title:
       "Direito Administrativo para Concursos | Princípios da Administração " +
       "Pública - Teoria Completa",
+    youtubeTitle:
+      "Direito Administrativo para Concursos | Princípios da Administração " +
+      "Pública – Teoria Completa",
     subject: "Direito Administrativo",
     topic: "Princípios da Administração Pública",
     channel: "Focus Concursos",
@@ -119,6 +143,7 @@ export const videoLessons = [
   {
     id: "administrativo-revisando-questoes-2026",
     title: "Revisando por Questões | Direito Administrativo",
+    youtubeTitle: "Revisando por Questões | Direito Administrativo",
     subject: "Direito Administrativo",
     topic:
       "Atos administrativos, poderes da Administração, " +

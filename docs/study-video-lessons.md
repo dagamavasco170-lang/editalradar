@@ -1,6 +1,6 @@
 # Videoaulas na Área de Estudos
 
-A biblioteca web fica em `src/lib/video-lessons.js`. Cada registro contém o ID do YouTube, disciplina, assunto, título, canal e URL pública de origem.
+A biblioteca web fica em `src/lib/video-lessons.js`. Cada registro contém o ID do YouTube, disciplina, assunto, título editorial de exibição (`title`), canal, URL pública de origem e título oficial do YouTube (`youtubeTitle`). O título oficial é uma referência para auditoria, não substitui o título curto mostrado ao aluno.
 
 No Android, a lista, os filtros e os controles são nativos em Jetpack Compose (`NativeStudyVideoLessonsScreen.kt`). O catálogo Kotlin espelha o catálogo web; o teste de resiliência compara os IDs para impedir divergência. Somente a superfície do player oficial é hospedada em uma WebView isolada dentro da tela Compose.
 
@@ -35,13 +35,13 @@ O workflow `.github/workflows/video-lessons-audit.yml` verifica diariamente e ap
 - integridade dos IDs, campos obrigatórios e URLs de origem;
 - igualdade ordenada dos IDs entre os catálogos web e Compose;
 - correspondência de título, disciplina, assunto, canal, ID e URL entre o fallback local e as aulas publicadas em `public.video_lessons`;
-- metadados públicos de cada vídeo no endpoint oEmbed do YouTube, comparando título e canal com a ficha curada.
+- metadados públicos de cada vídeo no endpoint oEmbed do YouTube, comparando o título retornado com `youtubeTitle` e o canal com `channel`; `title` permanece livre para ser um título editorial claro e curto.
 
 Execute manualmente com `npm run audit:video-lessons`. O comando requer `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`, consulta somente linhas publicadas por HTTP GET e grava os relatórios em `.cache/video-lessons-audit.json` e `.cache/video-lessons-audit.md`. A suíte `npm run test:monitor` inclui os testes determinísticos do auditor.
 
-Divergências ou vídeos sem metadados públicos geram relatório e abrem/atualizam a issue **[Videoaulas] Revisão de catálogo necessária**. Quando a rodada volta a ficar saudável, a issue é encerrada automaticamente. O monitor não altera, exclui, despublica nem substitui registros no Supabase.
+Divergências ou vídeos sem metadados públicos geram relatório e abrem/atualizam a issue **[Videoaulas] Revisão de catálogo necessária**. Alertas originados exclusivamente dos metadados externos do YouTube não derrubam o workflow, pois ficam registrados para revisão na issue. Falhas de configuração ou consulta do Supabase, inconsistências estruturais ou de paridade entre catálogos e erros que impeçam a geração do relatório continuam falhando. Quando a rodada volta a ficar saudável, a issue é encerrada automaticamente. O monitor não altera, exclui, despublica nem substitui registros no Supabase.
 
-**Limite importante:** resposta HTTP 200 do oEmbed confirma que o YouTube forneceu metadados públicos, não que a reprodução funcionará em todos os dispositivos, regiões ou contextos de incorporação. O monitor não testa reprodução. Restrições de idade, região, login ou configuração do proprietário ainda podem bloquear o player; nesses casos, o aluno deve usar o link direto para o YouTube.
+**Limite importante:** resposta HTTP 200 do oEmbed confirma que o YouTube forneceu metadados públicos, não que a reprodução funcionará em todos os dispositivos, regiões ou contextos de incorporação. O campo `youtubeTitle` deve ser copiado da resposta oficial de metadados e revisado ao adicionar uma aula; divergências de título editorial não são erros quando o título oficial permanece correto. O monitor não testa reprodução. Restrições de idade, região, login ou configuração do proprietário ainda podem bloquear o player; nesses casos, o aluno deve usar o link direto para o YouTube.
 
 ## Limites da incorporação
 
