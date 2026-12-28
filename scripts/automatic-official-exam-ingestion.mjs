@@ -1980,7 +1980,8 @@ function resolveExamAndKeyLinks(record, links, pageText) {
       url: record.answer_key_url,
       label: [record.exam_name, record.role_name, "gabarito oficial definitivo"].filter(Boolean).join(" — "),
       kind: "definitive_answer_key",
-      registeredSourcePair: true
+      registeredSourcePair: true,
+      requiresSectionMatch: record.answer_key_requires_section_match !== false
     }
     : null;
 
@@ -2019,7 +2020,7 @@ export function pairExamWithAnswerKey(exam, keys, examCount = 1) {
   if (exam?.registeredSourcePair) {
     const registeredKeys = keys.filter(key => key?.registeredSourcePair);
     if (registeredKeys.length === 1) {
-      return { ...registeredKeys[0], requiresSectionMatch: true };
+      return { ...registeredKeys[0], requiresSectionMatch: registeredKeys[0].requiresSectionMatch !== false };
     }
   }
   if (keys.length === 1) {
@@ -2039,7 +2040,9 @@ export function pairExamWithAnswerKey(exam, keys, examCount = 1) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-function questionFormatFor(record, examLink) {
+export function questionFormatFor(record, examLink) {
+  const configuredFormat = String(record?.question_format || "").trim().toLowerCase();
+  if (["multiple_choice", "true_false"].includes(configuredFormat)) return configuredFormat;
   const signal = normalizeDocumentLabel([record.board, record.exam_name, examLink.label, examLink.url].join(" "));
   return /cebraspe|certo errado|certo ou errado|julgue os itens/.test(signal) ? "true_false" : "multiple_choice";
 }
