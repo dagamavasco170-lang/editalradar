@@ -22,19 +22,22 @@ export function shouldRunAndroidVideoPlayerRecording(changedPaths) {
       .trim()
       .replace(/\\/g, "/")
       .replace(/^\.\/+/, "");
+    const hasInvalidSegment = normalized
+      .split("/")
+      .some((segment) => segment === ".." || segment === ".");
 
-    if (
-      normalized.startsWith("/") ||
-      normalized.split("/").some((segment) => segment === ".." || segment === ".")
-    ) {
-      return false;
-    }
+    if (normalized.startsWith("/") || hasInvalidSegment) return false;
 
     return VIDEO_PLAYER_RECORDING_PATHS.has(normalized);
   });
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const shouldRecord = shouldRunAndroidVideoPlayerRecording(process.argv.slice(2));
+if (
+  process.argv[1] &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+) {
+  const shouldRecord = shouldRunAndroidVideoPlayerRecording(
+    process.argv.slice(2),
+  );
   process.stdout.write(`${shouldRecord}\n`);
 }
