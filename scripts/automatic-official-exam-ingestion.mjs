@@ -1067,6 +1067,19 @@ export function isApprovedForQuestionReuse(record) {
   );
 }
 
+export function mergeRegisteredSourceMetadata(existing = {}, incoming = {}) {
+  const merged = { ...incoming, ...existing };
+  for (const field of ["exam_url", "answer_key_url"]) {
+    merged[field] = safeOfficialUrl(existing?.[field])
+      || safeOfficialUrl(incoming?.[field])
+      || null;
+  }
+  merged.discipline = String(existing?.discipline || incoming?.discipline || "Diversas disciplinas").slice(0, 100);
+  merged.role_name = String(existing?.role_name || incoming?.role_name || "").slice(0, 180);
+  merged.notes = String(existing?.notes || incoming?.notes || "").slice(0, 2000);
+  return merged;
+}
+
 export function collectAuditOnlySourceUrls(sources = []) {
   return new Set((Array.isArray(sources) ? sources : [])
     .filter(source => source?.audit_only === true)
@@ -1652,7 +1665,7 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     const examYear = Number(row.exam_year);
     if (!pageUrl || !row.board || !row.exam_name || !Number.isInteger(examYear) || examYear < 1900 || examYear > 2200) continue;
     const key = [row.board, row.exam_name, examYear, pageUrl].join("|").toLowerCase();
-    if (!unique.has(key)) unique.set(key, {
+    const normalizedRow = {
       ...row,
       source_url: pageUrl,
       exam_year: examYear,
@@ -1660,7 +1673,13 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
       topic: String(row.topic || "Provas anteriores").slice(0, 160),
       exam_url: row.exam_url ? safeOfficialUrl(row.exam_url) : null,
       answer_key_url: row.answer_key_url ? safeOfficialUrl(row.answer_key_url) : null
-    });
+    };
+    unique.set(
+      key,
+      unique.has(key)
+        ? mergeRegisteredSourceMetadata(unique.get(key), normalizedRow)
+        : normalizedRow
+    );
   }
   const selected = [...unique.values()];
   const filteredSources = filterSourcesByConfiguredUrls(selected, configuredFilterValue);
