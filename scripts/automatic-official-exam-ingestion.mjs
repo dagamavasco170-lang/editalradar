@@ -1067,8 +1067,12 @@ export function isApprovedForQuestionReuse(record) {
   );
 }
 
-export function isSourceEligibleForMode(record, mode) {
-  if (record?.audit_only === true) return false;
+export function isSourceEligibleForMode(record, mode, auditOnlySourceUrls = new Set()) {
+  const normalizedSourceUrl = safeOfficialUrl(record?.source_url);
+  if (
+    record?.audit_only === true
+    || (normalizedSourceUrl && auditOnlySourceUrls.has(normalizedSourceUrl))
+  ) return false;
   if (!["dry-run", "stage", "publish"].includes(mode)) return false;
   return mode !== "publish" || isApprovedForQuestionReuse(record);
 }
@@ -1614,6 +1618,12 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     ? await discoverOfficialCatalogSources(fetchImpl)
     : [];
   const staticRows = [...localRows, ...discoveredCatalogRows];
+  // A local audit_only declaration is authoritative for the entire source URL.
+  // Remote catalog mirrors may use a different exam_name and must not bypass it.
+  const auditOnlySourceUrls = new Set(staticRows
+    .filter(row => row?.audit_only === true)
+    .map(row => safeOfficialUrl(row.source_url))
+    .filter(Boolean));
   const query = new URLSearchParams({
     select: "id,board,exam_name,exam_year,discipline,role_name,source_url,exam_url,answer_key_url,notes,published,question_reuse_status,question_reuse_basis,question_reuse_proof_url,question_reuse_terms_url,question_reuse_rights_holder,question_reuse_restrictions,question_reuse_review_notes,question_reuse_reviewed_by,question_reuse_reviewed_at,last_ingested_at",
     published: "eq.true",
@@ -1633,7 +1643,7 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
   for (const row of [...rows, ...staticRows]) {
     // Revisão de reutilização é uma decisão por fonte, não uma autorização por questão.
     // dry-run e stage processam as fontes oficiais; somente publish exige decisão explícita.
-    if (!isSourceEligibleForMode(row, mode)) continue;
+    if (!isSourceEligibleForMode(row, mode, auditOnlySourceUrls)) continue;
     const pageUrl = safeOfficialUrl(row.source_url);
     const examYear = Number(row.exam_year);
     if (!pageUrl || !row.board || !row.exam_name || !Number.isInteger(examYear) || examYear < 1900 || examYear > 2200) continue;
