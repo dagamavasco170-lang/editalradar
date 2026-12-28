@@ -10,7 +10,8 @@ import org.junit.Test
 
 class WebViewStudyQuestionRepositoryTest {
     @Test
-    fun preservesOfficialPromptOptionsAndProvenanceWithoutNormalization() = runBlocking {
+    fun preservesOfficialPromptOptionsAndProvenanceWithoutNormalization() =
+        runBlocking {
         val prompt = "  Enunciado oficial  com espaços.\nLinha seguinte — ação, exceção e pontuação!  "
         val firstOption = "  Primeira alternativa; texto literal.  "
         val secondOption = "Segunda alternativa\ncom quebra preservada."
@@ -26,7 +27,8 @@ class WebViewStudyQuestionRepositoryTest {
                         .put("ok", true)
                         .put("data", questionPayload(prompt, firstOption, secondOption)),
                 )
-                {}
+                val noOpCancellation: () -> Unit = {}
+                noOpCancellation
             }
 
         val question = repository.getQuestion(42L)
@@ -55,9 +57,10 @@ class WebViewStudyQuestionRepositoryTest {
                 ),
             )
 
-        val error = assertThrows(IllegalStateException::class.java) {
-            runBlocking { repository.getQuestion(42L) }
-        }
+        val error =
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { repository.getQuestion(42L) }
+            }
 
         assertEquals("A questão não possui alternativas suficientes.", error.message)
     }
@@ -82,7 +85,8 @@ class WebViewStudyQuestionRepositoryTest {
     private fun repositoryReturning(question: JSONObject) =
         WebViewStudyQuestionRepository { _, _, onResult ->
             onResult(JSONObject().put("ok", true).put("data", question))
-            {}
+            val noOpCancellation: () -> Unit = {}
+            noOpCancellation
         }
 
     private fun questionPayload(
