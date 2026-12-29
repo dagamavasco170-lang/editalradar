@@ -518,7 +518,7 @@ test("reconstrói gabarito de uma única seção usando apenas pares OCR concord
   const passOne = [
     "Questão 1 2 3 4 5 6 7 8 9 10",
     "Gabarito D E C A B Xx B C E E"
-  ].join("\\n");
+  ].join("\n");
   const passTwo = "1 D 2 E 3 C 4 A 5 B 6 X 7 B 8 C 9 E 10 E";
   const consensus = buildAnswerKeyOcrConsensus(
     [{ text: passOne }, { text: passTwo }],
@@ -544,11 +544,11 @@ test("mantém resposta ausente quando passagens OCR divergem ou só uma passagem
   const first = [
     "Questão 1 2 3 4 5",
     "Gabarito D E C A B"
-  ].join("\\n");
+  ].join("\n");
   const second = [
     "Questão 1 2 3 4 5",
     "Gabarito D E A A B"
-  ].join("\\n");
+  ].join("\n");
   const consensus = buildAnswerKeyOcrConsensus(
     [{ text: first }, { text: second }],
     5
