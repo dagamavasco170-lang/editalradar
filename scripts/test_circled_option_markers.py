@@ -8,6 +8,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 from scripts.preprocess_circled_option_markers import (
+    marker_lane_anchors,
     normalize_circled_option_markers,
     recognize_marker_label,
 )
@@ -55,6 +56,14 @@ class CircledOptionMarkerTests(unittest.TestCase):
         image.save(image_path)
         tsv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
         return image_path, tsv_path
+
+    def test_keeps_a_column_with_only_one_complete_five_option_question(self) -> None:
+        anchors = marker_lane_anchors(
+            [70.0] * 5 + [280.0] * 8,
+            page_width=420,
+        )
+
+        self.assertEqual(anchors, [70.0, 280.0])
 
     def test_inverts_only_repeated_verified_circle_boxes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
