@@ -63,11 +63,7 @@ def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
 
     anchors = []
     for cluster in clusters:
-        samples = [
-            value
-            for value in centers
-            if min(cluster) - 10 <= value <= max(cluster) + 10
-        ]
+        samples = [value for value in centers if min(cluster) - 10 <= value <= max(cluster) + 10]
         if len(samples) >= 8:
             anchors.append(float(statistics.median(samples)))
 
@@ -178,15 +174,8 @@ def normalize_circled_option_markers(
         grayscale = ImageOps.grayscale(source)
         word_centers = read_word_centers(tsv_path, grayscale.width)
         anchors = marker_lane_anchors(word_centers, grayscale.width)
-        lanes = [
-            (anchor, find_marker_boxes(grayscale, anchor))
-            for anchor in anchors
-        ]
-        lanes = [
-            (anchor, boxes)
-            for anchor, boxes in lanes
-            if len(boxes) >= 3
-        ]
+        lanes = [(anchor, find_marker_boxes(grayscale, anchor)) for anchor in anchors]
+        lanes = [(anchor, boxes) for anchor, boxes in lanes if len(boxes) >= 3]
         boxes = [box for _, lane in lanes for box in lane]
 
         if len(boxes) < 4:
