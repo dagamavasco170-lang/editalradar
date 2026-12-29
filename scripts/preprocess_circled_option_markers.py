@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Normalize repeated, filled circular option markers in a temporary OCR image."""
+
 from __future__ import annotations
 
 import argparse
@@ -109,11 +110,7 @@ def find_marker_boxes(
                 min_x, max_x = min(min_x, px), max(max_x, px)
                 min_y, max_y = min(min_y, cy), max(max_y, cy)
 
-                if (
-                    max_x - min_x + 1 > 34
-                    or max_y - min_y + 1 > 34
-                    or area > 800
-                ):
+                if max_x - min_x + 1 > 34 or max_y - min_y + 1 > 34 or area > 800:
                     break
 
                 for dy in (-1, 0, 1):
