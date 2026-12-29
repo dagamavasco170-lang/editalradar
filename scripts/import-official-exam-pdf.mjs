@@ -5,7 +5,7 @@ import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { constants as fsConstants, existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
 import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
@@ -651,9 +651,9 @@ export function stripKnownExamPageArtifacts(value) {
 }
 
 function parseOption(line) {
-  const match = String(line).match(/^\s*(?:\(([A-F])\)|([A-F])[\).:-])\s*(.*?)\s*$/iu);
+  const match = String(line).match(/^\s*(?:\(([A-F])\)|\[([A-F])\]|([A-F])[\).:-])\s*(.*?)\s*$/iu);
   if (!match) return null;
-  return { id: String(match[1] || match[2]).toLowerCase(), text: String(match[3] || "").trim() };
+  return { id: String(match[1] || match[2] || match[3]).toLowerCase(), text: String(match[4] || "").trim() };
 }
 
 function isTitleLikeSectionHeading(value) {
@@ -1449,9 +1449,11 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
       }
       try {
         const ocrCandidates = [];
+        let psm6Tsv = null;
         const runOcrPass = (psm) => {
           try {
             const tsv = command("tesseract", [rendered.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+            if (psm === 6) psm6Tsv = tsv;
             ocrCandidates.push({ ...parseTesseractTsv(tsv), psm });
             return true;
           } catch {
@@ -1465,7 +1467,48 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           const best = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
           if (best.meanConfidence >= 96 && best.words >= 20 && best.structuralQuestionCount > 0) break;
         }
+        if (questionFormat === "multiple_choice" && !psm6Tsv) runOcrPass(6);
+        let circledOptionNormalization = null;
+        if (questionFormat === "multiple_choice" && psm6Tsv) {
+          const markerTsvPath = path.join(tempDir, "page-" + String(rendered.page).padStart(4, "0") + "-markers.tsv");
+          const normalizedMarkerImage = path.join(tempDir, "page-" + String(rendered.page).padStart(4, "0") + "-markers.png");
+          try {
+            await writeFile(markerTsvPath, psm6Tsv, { encoding: "utf8", mode: 0o600 });
+            const normalizerPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "preprocess_circled_option_markers.py");
+            const normalization = JSON.parse(command("python3", [
+              normalizerPath, "--image", rendered.imagePath, "--tsv", markerTsvPath, "--output", normalizedMarkerImage
+            ], { timeout: 45000 }));
+            circledOptionNormalization = {
+              attempted: true,
+              applied: normalization.applied === true,
+              markerCount: Number(normalization.markerCount) || 0,
+              laneCount: Number(normalization.laneCount) || 0,
+              reason: String(normalization.reason || "").slice(0, 100)
+            };
+            if (circledOptionNormalization.applied) {
+              for (const psm of [6, 4]) {
+                try {
+                  const normalizedTsv = command("tesseract", [normalizedMarkerImage, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+                  ocrCandidates.push({ ...parseTesseractTsv(normalizedTsv), psm, circledOptionNormalization });
+                } catch {
+                  // OCR normalizado é auxiliar; a imagem original continua disponível.
+                }
+              }
+            }
+          } catch (error) {
+            circledOptionNormalization = {
+              attempted: true,
+              applied: false,
+              markerCount: 0,
+              laneCount: 0,
+              reason: "preprocessing_unavailable:" + String(error?.message || error).slice(0, 72)
+            };
+          }
+        }
         let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
+        if (circledOptionNormalization && !ocr.circledOptionNormalization) {
+          ocr = { ...ocr, circledOptionNormalization };
+        }
         // Recuperação adicional quando o OCR geral não encontra questões ou tem baixa confiança.
         if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
           for (const psm of [4, 12]) runOcrPass(psm);
@@ -1520,6 +1563,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         pages.push({
           page: rendered.page,
           ...(ocrRecovery ? { ocrRecovery } : {}),
+          ...(circledOptionNormalization ? { circledOptionNormalization } : {}),
           ocrRecoveryDecision: {
             hasQuestionStartMarker,
             structuralRecoveryNeeded,
@@ -1670,6 +1714,13 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
       ocrStructuralOptionCount: Number(page.ocrStructuralOptionCount) || 0,
       ocrAttempts: Number(page.ocrAttempts) || 0,
       ocrFailed: Boolean(page.ocrFailed),
+      circledOptionNormalization: page.circledOptionNormalization ? {
+        attempted: page.circledOptionNormalization.attempted === true,
+        applied: page.circledOptionNormalization.applied === true,
+        markerCount: Number(page.circledOptionNormalization.markerCount) || 0,
+        laneCount: Number(page.circledOptionNormalization.laneCount) || 0,
+        reason: String(page.circledOptionNormalization.reason || "").slice(0, 100)
+      } : null,
       ocrRecovery: page.ocrRecovery ? {
         attempted: Boolean(page.ocrRecovery.attempted),
         method: page.ocrRecovery.method || null,
