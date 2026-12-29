@@ -1617,6 +1617,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
             };
           }
         }
+        let circledOptionGeometricPassCount = 0;
         if (circledOptionNormalization?.applied && circledOptionMarkers.length >= 4) {
           for (const candidate of ocrTsvCandidates) {
             const reconstructed = reconstructTesseractTextWithCircledMarkers(
@@ -1631,7 +1632,14 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
               circledOptionReconstruction: true,
               circledOptionNormalization
             });
+            circledOptionGeometricPassCount += 1;
           }
+        }
+        if (circledOptionNormalization) {
+          circledOptionNormalization = {
+            ...circledOptionNormalization,
+            geometricPassCount: circledOptionGeometricPassCount
+          };
         }
         let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         if (circledOptionNormalization && !ocr.circledOptionNormalization) {
