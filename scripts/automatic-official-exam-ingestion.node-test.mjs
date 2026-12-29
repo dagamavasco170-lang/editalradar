@@ -18,6 +18,7 @@ import {
   validatePublishedQuestionLink,
   validateOfficialExamApprovalEvent,
   compareQuestionNumberCoverage,
+  resolveOfficialQuestionNumberUpperBound,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
   extractOfficialPdfLinks,
@@ -1145,6 +1146,30 @@ test("requires an exact unique number set including annulled answer-key position
   assert.deepEqual(duplicate.duplicates, [2]);
 });
 
+
+test("mantém o total oficial como limite mesmo quando OCR omite respostas", () => {
+  const partialAnswerMap = new Map([
+    [1, "A"],
+    [2, "B"],
+    [3, "C"],
+    [4, "D"]
+  ]);
+  const fullQuestionSet = [1, 2, 3, 4, 5].map(source_question_number => ({ source_question_number }));
+  const result = compareQuestionNumberCoverage(fullQuestionSet, partialAnswerMap, 5);
+
+  assert.equal(resolveOfficialQuestionNumberUpperBound(5, partialAnswerMap), 5);
+  assert.equal(result.complete, false);
+  assert.equal(result.expectedCount, 5);
+  assert.equal(result.extractedCount, 5);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.missingAnswers, [5]);
+
+  const truncatedQuestionSet = fullQuestionSet.slice(0, 4);
+  const truncated = compareQuestionNumberCoverage(truncatedQuestionSet, partialAnswerMap, 5);
+  assert.equal(truncated.complete, false);
+  assert.deepEqual(truncated.missing, [5]);
+  assert.deepEqual(truncated.missingAnswers, [5]);
+});
 
 test("parses answer-key rows with extracted table pipe and bullet separators", () => {
   const parsed = parseOfficialAnswerKey("1 | D | 2 | B\n3 · C · 4 · E\n5 • A • 6 • ANULADA");
