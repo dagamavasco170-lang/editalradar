@@ -391,6 +391,112 @@ export function parseTesseractTsv(tsv) {
   return { text, layoutText: layout.split ? layout.text : text, layoutSplit: layout.split, layoutBoundary: layout.boundary, layoutVotes: layout.votes, meanConfidence, words: confidences.length };
 }
 
+/**
+ * Rebuild physical OCR rows from word coordinates and insert only explicitly
+ * recognized A-E glyphs read from verified circular option markers.
+ *
+ * Tesseract paragraph/line identifiers can interleave newspaper-style columns.
+ * Geometry is used here only to restore row order; it does not edit word text.
+ */
+export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
+  const words = [];
+  let pageWidth = 0;
+  for (const rawLine of String(tsv || "").split(/\r?\n/u).slice(1)) {
+    const columns = rawLine.split("\t");
+    if (columns.length < 12 || columns[0] !== "5") continue;
+    const text = String(columns.slice(11).join("\t") || "").trim();
+    const left = Number(columns[6]);
+    const top = Number(columns[7]);
+    const width = Number(columns[8]);
+    const height = Number(columns[9]);
+    const confidence = Number(columns[10]);
+    if (!text || ![left, top, width, height, confidence].every(Number.isFinite)) continue;
+    if (left < 0 || top < 0 || width <= 0 || height <= 0 || confidence < 0) continue;
+    words.push({ text, left, top, width, height, confidence });
+    pageWidth = Math.max(pageWidth, left + width);
+  }
+
+  const acceptedMarkers = [];
+  for (const marker of Array.isArray(markers) ? markers : []) {
+    const label = String(marker?.label || "").toUpperCase();
+    const left = Number(marker?.left);
+    const top = Number(marker?.top);
+    const width = Number(marker?.width);
+    const height = Number(marker?.height);
+    if (!/^[A-E]$/u.test(label)
+      || ![left, top, width, height].every(Number.isFinite)
+      || left < 0 || top < 0 || width < 12 || height < 12) continue;
+
+    acceptedMarkers.push({ text: "[" + label + "]", left, top, width, height, confidence: 100, marker: true });
+  }
+
+  const retainedWords = words.filter(word => !acceptedMarkers.some(marker => {
+    const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width + 1)
+      - Math.max(word.left, marker.left - 1));
+    const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height + 1)
+      - Math.max(word.top, marker.top - 1));
+    const overlapRatio = overlapWidth * overlapHeight / (word.width * word.height);
+    return overlapRatio >= 0.5
+      && word.width <= marker.width * 1.6
+      && word.height <= marker.height * 1.6;
+  }));
+  const combined = [...retainedWords, ...acceptedMarkers];
+  if (!combined.length) {
+    return { text: "", layoutSplit: false, layoutBoundary: null, layoutVotes: 0, wordCount: 0, recognizedMarkerCount: 0 };
+  }
+
+  const sortedHeights = combined.map(word => word.height).sort((a, b) => a - b);
+  const middle = Math.floor(sortedHeights.length / 2);
+  const medianHeight = sortedHeights.length % 2
+    ? sortedHeights[middle]
+    : (sortedHeights[middle - 1] + sortedHeights[middle]) / 2;
+  const rowTolerance = Math.max(7, Math.min(13, medianHeight * 0.48));
+  const ordered = [...combined].sort((a, b) =>
+    (a.top + a.height / 2) - (b.top + b.height / 2) || a.left - b.left
+  );
+  const rows = [];
+  for (const word of ordered) {
+    const centerY = word.top + word.height / 2;
+    let best = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const row of rows) {
+      const distance = Math.abs(centerY - row.centerY);
+      if (distance <= rowTolerance && distance < bestDistance) {
+        best = row;
+        bestDistance = distance;
+      }
+    }
+    if (!best) {
+      rows.push({ centerY, centers: [centerY], words: [word] });
+      continue;
+    }
+    best.words.push(word);
+    best.centers.push(centerY);
+    const sortedCenters = [...best.centers].sort((a, b) => a - b);
+    const centerMiddle = Math.floor(sortedCenters.length / 2);
+    best.centerY = sortedCenters.length % 2
+      ? sortedCenters[centerMiddle]
+      : (sortedCenters[centerMiddle - 1] + sortedCenters[centerMiddle]) / 2;
+  }
+
+  const wordLines = rows
+    .sort((a, b) => a.centerY - b.centerY)
+    .map(row => row.words.sort((a, b) => a.left - b.left));
+  const layout = reconstructTesseractColumns(wordLines, pageWidth);
+  const text = layout.split
+    ? layout.text
+    : wordLines.map(line => line.map(word => word.text).join(" ")).join("\n").trim();
+
+  return {
+    text,
+    layoutSplit: layout.split,
+    layoutBoundary: layout.boundary,
+    layoutVotes: layout.votes,
+    wordCount: combined.length,
+    recognizedMarkerCount: acceptedMarkers.length
+  };
+}
+
 export function scoreTextSpacingQuality(value) {
   const metrics = measureTextSpacing(value);
   if (metrics.letterCount < 40 || !metrics.wordCount) return 0;
