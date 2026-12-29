@@ -1556,6 +1556,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
       try {
         const ocrCandidates = [];
         const ocrTsvCandidates = [];
+        let circledOptionMarkers = [];
         let psm6Tsv = null;
         const runOcrPass = (psm) => {
           try {
@@ -1586,6 +1587,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
             const normalization = JSON.parse(command("python3", [
               normalizerPath, "--image", rendered.imagePath, "--tsv", markerTsvPath, "--output", normalizedMarkerImage
             ], { timeout: 45000 }));
+            circledOptionMarkers = Array.isArray(normalization.markers) ? normalization.markers : [];
             circledOptionNormalization = {
               attempted: true,
               applied: normalization.applied === true,
@@ -1615,10 +1617,21 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
             };
           }
         }
-        if (circledOptionNormalization?.applied && Array.isArray(
-          JSON.parse(await readFile(markerTsvPath.replace("-markers.tsv", "-markers.json"), "utf8"))?.markers
-        )) {
-          // Reserved for persisted diagnostics; marker glyphs are returned directly by the helper below.
+        if (circledOptionNormalization?.applied && circledOptionMarkers.length >= 4) {
+          for (const candidate of ocrTsvCandidates) {
+            const reconstructed = reconstructTesseractTextWithCircledMarkers(
+              candidate.tsv,
+              circledOptionMarkers
+            );
+            if (reconstructed.recognizedMarkerCount < 4 || !reconstructed.text) continue;
+            ocrCandidates.push({
+              ...parseTesseractTsv(candidate.tsv),
+              ...reconstructed,
+              psm: candidate.psm,
+              circledOptionReconstruction: true,
+              circledOptionNormalization
+            });
+          }
         }
         let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         if (circledOptionNormalization && !ocr.circledOptionNormalization) {
