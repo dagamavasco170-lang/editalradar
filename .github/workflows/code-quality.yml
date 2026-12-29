@@ -56,6 +56,13 @@ jobs:
           fi
           cat "$RUNNER_TEMP/changed-files.txt"
 
+      - name: TEMP capture Prettier formatting diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes prettier@3.5.3 scripts/import-official-exam-pdf-circled-marker.node-test.mjs > "$RUNNER_TEMP/circled-marker-formatted.mjs"
+          diff -u scripts/import-official-exam-pdf-circled-marker.node-test.mjs "$RUNNER_TEMP/circled-marker-formatted.mjs" || true
+
       - name: Validate JavaScript, TypeScript, JSON, CSS, HTML, YAML and Markdown formatting
         shell: bash
         run: |
