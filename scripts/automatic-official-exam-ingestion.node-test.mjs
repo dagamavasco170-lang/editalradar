@@ -517,7 +517,7 @@ test("one consolidated official answer key is only a candidate until its section
 test("reconstrói gabarito de uma única seção usando apenas pares OCR concordantes", () => {
   const passOne = [
     "Questão 1 2 3 4 5 6 7 8 9 10",
-    "Gabarito D E C A B Xx B C E E"
+    "Gabarito D E Cc A B Xx B C E E"
   ].join("\n");
   const passTwo = "1 D 2 E 3 C 4 A 5 B 6 X 7 B 8 C 9 E 10 E";
   const consensus = buildAnswerKeyOcrConsensus(
@@ -529,6 +529,7 @@ test("reconstrói gabarito de uma única seção usando apenas pares OCR concord
   assert.equal(consensus.method, "multi_pass_ocr_unanimity");
   assert.equal(consensus.candidateCount, 2, JSON.stringify(consensus));
   assert.equal(consensus.mappedCount, 10, JSON.stringify(consensus));
+  assert.equal(consensus.normalizedCcTokenCount, 1, JSON.stringify(consensus));
   assert.deepEqual(consensus.missingNumbers, []);
   assert.deepEqual(consensus.conflictingNumbers, []);
   assert.deepEqual(consensus.singlePassNumbers, []);
