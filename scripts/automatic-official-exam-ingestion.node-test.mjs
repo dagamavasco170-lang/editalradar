@@ -544,7 +544,7 @@ test("preserva o formato certo/errado ao combinar passagens de gabarito", () => 
   const passOne = [
     "Questão 1 2 3 4 5",
     "Gabarito C E X C E"
-  ].join("\\n");
+  ].join("\n");
   const passTwo = "1 C 2 E 3 X 4 C 5 E";
   const consensus = buildAnswerKeyOcrConsensus(
     [{ text: passOne }, { text: passTwo }],
