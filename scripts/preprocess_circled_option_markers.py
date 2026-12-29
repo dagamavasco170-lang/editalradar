@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize repeated, filled circular option markers in a temporary OCR image."""
-
+"""Find and read repeated circular option labels without altering source images."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +7,9 @@ import csv
 import json
 import math
 import statistics
+import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 DARK_THRESHOLD = 85
 MAX_PAGE_PIXELS = 12_000_000
 MAX_COMPONENTS = 300
+ALLOWED_OPTION_LABELS = frozenset("ABCDE")
 
 
 def read_word_centers(tsv_path: Path, page_width: int) -> list[float]:
@@ -151,6 +153,69 @@ def find_marker_boxes(
     return boxes
 
 
+def recognize_marker_label(
+    grayscale: Any,
+    box: tuple[int, int, int, int],
+    scratch_dir: Path,
+    marker_index: int,
+) -> dict[str, Any] | None:
+    from PIL import ImageOps
+
+    left, top, width, height = box
+    # Remove the circular outline and leave the printed glyph plus a small margin.
+    crop = grayscale.crop(
+        (
+            max(0, left + 2),
+            max(0, top + 2),
+            min(grayscale.width, left + width - 2),
+            min(grayscale.height, top + height - 2),
+        )
+    )
+    if crop.width < 8 or crop.height < 8:
+        return None
+
+    glyph_image = ImageOps.autocontrast(crop).resize(
+        (crop.width * 8, crop.height * 8),
+        Image.Resampling.LANCZOS,
+    )
+    glyph_path = scratch_dir / f"marker-{marker_index:04d}.png"
+    glyph_image.save(glyph_path, format="PNG", optimize=True)
+
+    for psm in (13, 10):
+        try:
+            output = subprocess.check_output(
+                [
+                    "tesseract",
+                    str(glyph_path),
+                    "stdout",
+                    "-l",
+                    "eng",
+                    "--psm",
+                    str(psm),
+                    "-c",
+                    "tessedit_char_whitelist=ABCDE",
+                ],
+                encoding="utf-8",
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+            )
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            continue
+
+        label = "".join(output.upper().split())
+        if len(label) == 1 and label in ALLOWED_OPTION_LABELS:
+            return {
+                "left": left,
+                "top": top,
+                "width": width,
+                "height": height,
+                "label": label,
+                "psm": psm,
+            }
+
+    return None
+
+
 def normalize_circled_option_markers(
     image_path: Path,
     tsv_path: Path,
@@ -183,9 +248,27 @@ def normalize_circled_option_markers(
             return {
                 "applied": False,
                 "markerCount": 0,
+                "recognizedMarkerCount": 0,
                 "laneCount": 0,
+                "markers": [],
                 "reason": "insufficient_verified_marker_components",
             }
+
+        with tempfile.TemporaryDirectory(prefix="editalradar-option-glyphs-") as temporary:
+            scratch_dir = Path(temporary)
+            markers = [
+                marker
+                for index, box in enumerate(boxes)
+                if (
+                    marker := recognize_marker_label(
+                        grayscale,
+                        box,
+                        scratch_dir,
+                        index,
+                    )
+                )
+                is not None
+            ]
 
         output = source.convert("RGB")
         for left, top, box_width, box_height in boxes:
@@ -204,15 +287,17 @@ def normalize_circled_option_markers(
     return {
         "applied": True,
         "markerCount": len(boxes),
+        "recognizedMarkerCount": len(markers),
         "laneCount": len(lanes),
         "laneAnchors": [round(anchor, 1) for anchor, _ in lanes],
-        "reason": "repeated_filled_circular_option_markers_verified",
+        "markers": markers,
+        "reason": "repeated_circular_markers_verified_and_glyphs_read_individually",
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Normaliza apenas caixas dos marcadores circulares sólidos."
+        description="Lê letras impressas nos marcadores circulares das alternativas."
     )
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--tsv", type=Path, required=True)
