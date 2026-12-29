@@ -1555,11 +1555,13 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
       }
       try {
         const ocrCandidates = [];
+        const ocrTsvCandidates = [];
         let psm6Tsv = null;
         const runOcrPass = (psm) => {
           try {
             const tsv = command("tesseract", [rendered.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
             if (psm === 6) psm6Tsv = tsv;
+            ocrTsvCandidates.push({ psm, tsv, source: "original" });
             ocrCandidates.push({ ...parseTesseractTsv(tsv), psm });
             return true;
           } catch {
@@ -1588,6 +1590,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
               attempted: true,
               applied: normalization.applied === true,
               markerCount: Number(normalization.markerCount) || 0,
+              recognizedMarkerCount: Number(normalization.recognizedMarkerCount) || 0,
               laneCount: Number(normalization.laneCount) || 0,
               reason: String(normalization.reason || "").slice(0, 100)
             };
@@ -1595,6 +1598,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
               for (const psm of [6, 4]) {
                 try {
                   const normalizedTsv = command("tesseract", [normalizedMarkerImage, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+                  ocrTsvCandidates.push({ psm, tsv: normalizedTsv, source: "normalized" });
                   ocrCandidates.push({ ...parseTesseractTsv(normalizedTsv), psm, circledOptionNormalization });
                 } catch {
                   // OCR normalizado é auxiliar; a imagem original continua disponível.
@@ -1610,6 +1614,11 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
               reason: "preprocessing_unavailable:" + String(error?.message || error).slice(0, 72)
             };
           }
+        }
+        if (circledOptionNormalization?.applied && Array.isArray(
+          JSON.parse(await readFile(markerTsvPath.replace("-markers.tsv", "-markers.json"), "utf8"))?.markers
+        )) {
+          // Reserved for persisted diagnostics; marker glyphs are returned directly by the helper below.
         }
         let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
         if (circledOptionNormalization && !ocr.circledOptionNormalization) {
