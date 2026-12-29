@@ -49,6 +49,23 @@ const metadata = {
   question_format: "multiple_choice"
 };
 
+test("recognizes bracketed OCR labels for normalized circled options", () => {
+  const questions = parseExamPages([{
+    page: 6,
+    text: [
+      "11. Assinale a opção correta acerca do tema orçamento e de suas regras constitucionais.",
+      "[A] Primeira alternativa com texto oficial suficientemente extenso para validação.",
+      "[B] Segunda alternativa com texto oficial suficientemente extenso para validação.",
+      "[C] Terceira alternativa com texto oficial suficientemente extenso para validação.",
+      "[D] Quarta alternativa com texto oficial suficientemente extenso para validação.",
+      "[E] Quinta alternativa com texto oficial suficientemente extenso para validação."
+    ].join("\n")
+  }], documentHash, { questionFormat: "multiple_choice" });
+  assert.equal(questions.length, 1);
+  assert.deepEqual(questions[0].options.map(option => option.id), ["a", "b", "c", "d", "e"]);
+  assert.equal(questions[0].source_page, 6);
+});
+
 test("seleciona o melhor resultado de OCR entre diferentes segmentações da mesma imagem", () => {
   const selected = selectBestImageOcrPass([
     { psm: 3, text: "texto inicial", meanConfidence: 84, words: 30 },
