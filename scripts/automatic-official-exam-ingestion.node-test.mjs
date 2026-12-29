@@ -515,13 +515,10 @@ test("one consolidated official answer key is only a candidate until its section
 
 test("reconstrói gabarito de uma única seção usando apenas pares OCR concordantes", () => {
   const passOne = [
-    "Questão 1 2 3 4 5",
-    "Gabarito D E C A B"
-  ].join("\n");
-  const passTwo = [
-    "Questão 6 7 8 9 10",
-    "Gabarito Xx B C E E"
-  ].join("\n");
+    "Questão 1 2 3 4 5 6 7 8 9 10",
+    "Gabarito D E C A B Xx B C E E"
+  ].join("\\n");
+  const passTwo = "1 D 2 E 3 C 4 A 5 B 6 X 7 B 8 C 9 E 10 E";
   const consensus = buildAnswerKeyOcrConsensus(
     [{ text: passOne }, { text: passTwo }],
     10
@@ -533,7 +530,7 @@ test("reconstrói gabarito de uma única seção usando apenas pares OCR concord
   assert.equal(consensus.mappedCount, 10);
   assert.deepEqual(consensus.missingNumbers, []);
   assert.deepEqual(consensus.conflictingNumbers, []);
-  assert.deepEqual(consensus.singlePassNumbers, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(consensus.singlePassNumbers, []);
 
   const parsed = parseOfficialAnswerKey(consensus.parserText);
   assert.equal(parsed.parsedCount, 10);
@@ -542,15 +539,15 @@ test("reconstrói gabarito de uma única seção usando apenas pares OCR concord
   assert.equal(parsed.answers.get(10), "E");
 });
 
-test("mantém resposta ausente quando passagens OCR divergem ou não cobrem o total", () => {
+test("mantém resposta ausente quando passagens OCR divergem ou só uma passagem a reconhece", () => {
   const first = [
     "Questão 1 2 3 4 5",
     "Gabarito D E C A B"
-  ].join("\n");
+  ].join("\\n");
   const second = [
     "Questão 1 2 3 4 5",
     "Gabarito D E A A B"
-  ].join("\n");
+  ].join("\\n");
   const consensus = buildAnswerKeyOcrConsensus(
     [{ text: first }, { text: second }],
     5
@@ -561,6 +558,15 @@ test("mantém resposta ausente quando passagens OCR divergem ou não cobrem o to
   assert.deepEqual(consensus.missingNumbers, [3]);
   const parsed = parseOfficialAnswerKey(consensus.parserText);
   assert.equal(parsed.answers.get(3), undefined);
+
+  const partial = "1 D 2 E 3 C 4 A";
+  const singleSupport = buildAnswerKeyOcrConsensus(
+    [{ text: first }, { text: partial }],
+    5
+  );
+  assert.equal(singleSupport.complete, false);
+  assert.deepEqual(singleSupport.singlePassNumbers, [5]);
+  assert.deepEqual(singleSupport.missingNumbers, [5]);
 
   const singlePass = buildAnswerKeyOcrConsensus([{ text: first }], 5);
   assert.equal(singlePass.complete, false);
