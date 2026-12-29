@@ -568,6 +568,8 @@ function parseAnswerRows(text, questionFormat = "multiple_choice") {
     const line = rawLine.trim()
       .replace(/^(?:gabarito(?:s)?(?:\s+definitivo(?:s)?)?\s*[:\-]?\s*)/i, "")
       .replace(/^(?:quest(?:a|ã)o|item)\s*/i, "")
+      // OCR may add a duplicate lowercase c to the single printed answer glyph C.
+      .replace(/\bCc\b/gi, "C")
       // Tesseract may read the printed annulment glyph X as the OCR token "Xx".
       .replace(/\bXx\b/gi, "X")
       .replace(/\*/g, " ANULADA ");
@@ -674,8 +676,13 @@ export function parseOfficialAnswerKey(text, questionFormat = "multiple_choice")
 
 export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, questionFormat = "multiple_choice") {
   const expected = Math.max(0, Math.min(300, Number(expectedCount) || 0));
-  const parsedCandidates = (Array.isArray(candidates) ? candidates : [])
-    .filter(candidate => typeof candidate?.text === "string" && candidate.text.trim())
+  const rawCandidates = (Array.isArray(candidates) ? candidates : [])
+    .filter(candidate => typeof candidate?.text === "string" && candidate.text.trim());
+  const normalizedCcTokenCount = rawCandidates.reduce(
+    (sum, candidate) => sum + [...candidate.text.matchAll(/\\bCc\\b/gi)].length,
+    0
+  );
+  const parsedCandidates = rawCandidates
     .map(candidate => parseAnswerRows(candidate.text, questionFormat))
     .filter(candidate => candidate.parsedCount > 0);
 
@@ -740,6 +747,7 @@ export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, q
     expectedCount: expected,
     candidateCount: parsedCandidates.length,
     parsedCounts: parsedCandidates.map(candidate => candidate.parsedCount),
+    normalizedCcTokenCount,
     mappedCount: agreed.size,
     missingNumbers,
     conflictingNumbers: conflictingNumbers.sort((left, right) => left - right),
@@ -2362,6 +2370,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         expectedCount: page.answerKeyConsensus.expectedCount,
         candidateCount: page.answerKeyConsensus.candidateCount,
         parsedCounts: page.answerKeyConsensus.parsedCounts,
+        normalizedCcTokenCount: page.answerKeyConsensus.normalizedCcTokenCount,
         mappedCount: page.answerKeyConsensus.mappedCount,
         missingNumbers: page.answerKeyConsensus.missingNumbers,
         conflictingNumbers: page.answerKeyConsensus.conflictingNumbers,
