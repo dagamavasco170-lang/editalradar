@@ -118,5 +118,4 @@ test("rebuilds two-column question order from coordinates and inserts verified m
     questions[1].options.map((option) => option.id),
     ["a", "b", "c", "d", "e"],
   );
-
 });
