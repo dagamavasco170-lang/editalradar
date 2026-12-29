@@ -28,7 +28,9 @@ def read_word_centers(tsv_path: Path, page_width: int) -> list[float]:
             if row.get("level") != "5" or not (row.get("text") or "").strip():
                 continue
             try:
-                left, width, height = int(row["left"]), int(row["width"]), int(row["height"])
+                left = int(row["left"])
+                width = int(row["width"])
+                height = int(row["height"])
             except (TypeError, ValueError):
                 continue
             if left < 0 or width <= 0 or height <= 0 or left + width > page_width + 2:
@@ -104,7 +106,10 @@ def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, in
                         if nx < 0 or nx >= lane_width:
                             continue
                         neighbor = base + nx
-                        if not visited[neighbor] and pixels[x0 + nx, ny] < DARK_THRESHOLD:
+                        if (
+                            not visited[neighbor]
+                            and pixels[x0 + nx, ny] < DARK_THRESHOLD
+                        ):
                             visited[neighbor] = 1
                             queue.append(neighbor)
             box_width, box_height = max_x - min_x + 1, max_y - min_y + 1
@@ -141,7 +146,8 @@ def normalize_circled_option_markers(
         ):
             raise ValueError("Dimensões da imagem fora dos limites.")
         grayscale = ImageOps.grayscale(source)
-        anchors = marker_lane_anchors(read_word_centers(tsv_path, grayscale.width), grayscale.width)
+        word_centers = read_word_centers(tsv_path, grayscale.width)
+        anchors = marker_lane_anchors(word_centers, grayscale.width)
         lanes = [
             (anchor, find_marker_boxes(grayscale, anchor))
             for anchor in anchors
@@ -184,7 +190,8 @@ def main() -> int:
     parser.add_argument("--tsv", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(normalize_circled_option_markers(args.image, args.tsv, args.output), ensure_ascii=False))
+    result = normalize_circled_option_markers(args.image, args.tsv, args.output)
+    print(json.dumps(result, ensure_ascii=False))
     return 0
 
 
