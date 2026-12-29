@@ -1,5 +1,6 @@
 package br.com.editalradar.app.study
 
+import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.compose.ui.test.assertCountEquals
@@ -16,6 +17,7 @@ import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -228,6 +230,163 @@ class NativeStudyVideoLessonsScreenTest {
 
         assertTrue(catalogCalls == 2)
         composeRule.onAllNodesWithText("Falha temporária ao carregar videoaulas.").assertCountEquals(0)
+    }
+
+    @Test
+    fun pendingVideoProgressSerializationPreservesExplicitUnwatchValues() {
+        val pending =
+            mapOf(
+                "abcdefghijk" to true,
+                "12345678901" to false,
+            )
+
+        assertEquals(
+            pending,
+            decodePendingVideoLessonProgress(encodePendingVideoLessonProgress(pending)),
+        )
+        assertEquals(
+            mapOf("abcdefghijk" to false),
+            decodePendingVideoLessonProgress(
+                """{"abcdefghijk":false,"short":true,"12345678901":"true"}""",
+            ),
+        )
+    }
+
+    @Test
+    fun pendingOfflineProgressOverridesTheOlderServerSnapshot() {
+        val lessons =
+            listOf(
+                NativeStudyVideoLesson(
+                    id = "lesson-one",
+                    title = "Aula um",
+                    subject = "Direito Penal",
+                    topic = "Tema um",
+                    channel = "Canal",
+                    videoId = "abcdefghijk",
+                ),
+                NativeStudyVideoLesson(
+                    id = "lesson-two",
+                    title = "Aula dois",
+                    subject = "Direito Penal",
+                    topic = "Tema dois",
+                    channel = "Canal",
+                    videoId = "12345678901",
+                ),
+            )
+        val serverProgress =
+            listOf(
+                NativeVideoLessonProgress(videoId = "abcdefghijk", watched = true),
+                NativeVideoLessonProgress(videoId = "12345678901", watched = false),
+            )
+
+        assertEquals(
+            setOf("lesson-two"),
+            mergeVideoLessonWatchedIds(
+                lessons,
+                serverProgress,
+                mapOf("abcdefghijk" to false, "12345678901" to true),
+            ),
+        )
+    }
+
+    @Test
+    fun keepsOfflineCompletionWhenTheServerIsStaleAndRetriesThePendingChange() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val preferences =
+            instrumentation.targetContext.getSharedPreferences(
+                "editalradar_video_lessons",
+                Context.MODE_PRIVATE,
+            )
+        val userId = "offline-progress-sync-test-user"
+        val progressKey = "watched:$userId"
+        val pendingKey = "pending:$progressKey"
+        preferences
+            .edit()
+            .remove(progressKey)
+            .remove(pendingKey)
+            .apply()
+
+        var saveAttempts = 0
+        var serverWatched = false
+        val repository =
+            object : StudyVideoLessonsRepository {
+                override suspend fun getLessons() =
+                    listOf(
+                        NativeVideoLesson(
+                            id = "offline-lesson",
+                            title = "Aula com progresso offline",
+                            subject = "Direito Penal",
+                            topic = "Crimes contra a administração",
+                            channel = "Canal de concursos",
+                            videoId = "abcdefghijk",
+                        ),
+                    )
+
+                override suspend fun getProgress() =
+                    listOf(
+                        NativeVideoLessonProgress(
+                            videoId = "abcdefghijk",
+                            watched = serverWatched,
+                        ),
+                    )
+
+                override suspend fun saveProgress(
+                    videoId: String,
+                    watched: Boolean?,
+                    opened: Boolean,
+                    lastPositionSeconds: Int?,
+                ) {
+                    if (watched != null) {
+                        saveAttempts += 1
+                        if (saveAttempts <= 2) {
+                            throw IllegalStateException("Sem conexão para sincronizar.")
+                        }
+                        serverWatched = watched
+                    }
+                }
+
+                override suspend fun searchLessons(
+                    query: String,
+                    subject: String?,
+                    board: String?,
+                ) = emptyList<NativeVideoLesson>()
+            }
+
+        composeRule.setContent {
+            NativeStudyVideoLessonsScreen(
+                userId = userId,
+                repository = repository,
+                onBack = {},
+            )
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodesWithText("Aula com progresso offline")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Aula com progresso offline").performClick()
+        composeRule.onNodeWithText("Marcar aula como concluída").performClick()
+        composeRule.waitUntil(5_000) {
+            saveAttempts == 1 &&
+                decodePendingVideoLessonProgress(preferences.getString(pendingKey, null))["abcdefghijk"] == true
+        }
+        composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Tentar novamente").performClick()
+        composeRule.waitUntil(5_000) { saveAttempts == 2 }
+        composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
+        assertEquals(
+            true,
+            decodePendingVideoLessonProgress(preferences.getString(pendingKey, null))["abcdefghijk"],
+        )
+
+        composeRule.onNodeWithText("Tentar novamente").performClick()
+        composeRule.waitUntil(5_000) { saveAttempts == 3 && serverWatched }
+        composeRule.onNodeWithText("1 de 1 aulas concluídas").assertIsDisplayed()
+        assertTrue(decodePendingVideoLessonProgress(preferences.getString(pendingKey, null)).isEmpty())
+        assertTrue(preferences.getStringSet(progressKey, emptySet()).orEmpty().contains("offline-lesson"))
     }
 
     @Test

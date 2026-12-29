@@ -53,6 +53,9 @@ import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import br.com.editalradar.app.SafeLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 
 internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> =
     try {
@@ -68,7 +71,7 @@ internal const val YOUTUBE_PLAYER_LOAD_TIMEOUT_MS = 25_000L
 internal const val YOUTUBE_ANDROID_APP_REFERRER = "https://br.com.editalradar.app/"
 private const val YOUTUBE_ANDROID_APP_ORIGIN = "https://br.com.editalradar.app"
 
-private data class NativeStudyVideoLesson(
+internal data class NativeStudyVideoLesson(
     val id: String,
     val title: String,
     val subject: String,
@@ -76,6 +79,54 @@ private data class NativeStudyVideoLesson(
     val channel: String,
     val videoId: String,
 )
+
+internal fun decodePendingVideoLessonProgress(serialized: String?): Map<String, Boolean> {
+    if (serialized.isNullOrBlank()) return emptyMap()
+    return try {
+        val payload = JSONObject(serialized)
+        buildMap {
+            val keys = payload.keys()
+            while (keys.hasNext()) {
+                val videoId = keys.next()
+                val watched = payload.opt(videoId)
+                if (VIDEO_ID.matches(videoId) && watched is Boolean) {
+                    put(videoId, watched)
+                }
+            }
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+internal fun encodePendingVideoLessonProgress(progress: Map<String, Boolean>): String =
+    JSONObject()
+        .apply {
+            progress.toSortedMap().forEach { (videoId, watched) ->
+                if (VIDEO_ID.matches(videoId)) put(videoId, watched)
+            }
+        }.toString()
+
+internal fun mergeVideoLessonWatchedIds(
+    lessons: List<NativeStudyVideoLesson>,
+    serverProgress: List<NativeVideoLessonProgress>,
+    pendingProgress: Map<String, Boolean>,
+): Set<String> {
+    val watchedByVideoId = mutableMapOf<String, Boolean>()
+    serverProgress.forEach { progress ->
+        if (VIDEO_ID.matches(progress.videoId)) {
+            watchedByVideoId[progress.videoId] = progress.watched
+        }
+    }
+    pendingProgress.forEach { (videoId, watched) ->
+        if (VIDEO_ID.matches(videoId)) watchedByVideoId[videoId] = watched
+    }
+    return lessons
+        .filter { VIDEO_ID.matches(it.videoId) && watchedByVideoId[it.videoId] == true }
+        .mapTo(linkedSetOf()) { it.id }
+}
+
+private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
 
 private val nativeStudyVideoLessons =
     listOf(
@@ -199,6 +250,13 @@ fun NativeStudyVideoLessonsScreen(
             preferences.getStringSet(progressKey, mutableSetOf()).orEmpty().toSet(),
         )
     }
+    val pendingProgressKey = "pending:$progressKey"
+    var pendingProgress by remember(pendingProgressKey) {
+        mutableStateOf(
+            decodePendingVideoLessonProgress(preferences.getString(pendingProgressKey, null)),
+        )
+    }
+    val progressSyncMutex = remember(pendingProgressKey) { Mutex() }
     var lessons by remember { mutableStateOf(nativeStudyVideoLessons) }
     var selectedSubject by remember { mutableStateOf("Todas") }
     var searchQuery by remember { mutableStateOf("") }
@@ -207,6 +265,40 @@ fun NativeStudyVideoLessonsScreen(
     var remoteError by remember { mutableStateOf<String?>(null) }
     var canRetryRemoteData by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+
+    fun persistPendingProgress(updated: Map<String, Boolean>) {
+        pendingProgress = updated
+        preferences
+            .edit()
+            .putString(pendingProgressKey, encodePendingVideoLessonProgress(updated))
+            .apply()
+    }
+
+    suspend fun syncPendingProgress(activeRepository: StudyVideoLessonsRepository): Map<String, Boolean> {
+        val syncedProgress = linkedMapOf<String, Boolean>()
+        progressSyncMutex.withLock {
+            while (true) {
+                val pendingEntry = pendingProgress.entries.firstOrNull() ?: break
+                try {
+                    activeRepository.saveProgress(
+                        videoId = pendingEntry.key,
+                        watched = pendingEntry.value,
+                    )
+                    if (pendingProgress[pendingEntry.key] == pendingEntry.value) {
+                        persistPendingProgress(pendingProgress - pendingEntry.key)
+                        syncedProgress[pendingEntry.key] = pendingEntry.value
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    remoteError = error.message ?: "O progresso ficou salvo no dispositivo e será sincronizado depois."
+                    canRetryRemoteData = true
+                    break
+                }
+            }
+        }
+        return syncedProgress
+    }
 
     suspend fun refreshRemoteData() {
         val activeRepository = repository ?: return
@@ -234,8 +326,9 @@ fun NativeStudyVideoLessonsScreen(
             }
         runCatchingCancellable { activeRepository.getProgress() }
             .onSuccess { progress ->
-                val watchedVideoIds = progress.filter { it.watched }.map { it.videoId }.toSet()
-                watchedIds = lessons.filter { it.videoId in watchedVideoIds }.map { it.id }.toSet()
+                val syncedProgress = syncPendingProgress(activeRepository)
+                val pendingOverrides = syncedProgress + pendingProgress
+                watchedIds = mergeVideoLessonWatchedIds(lessons, progress, pendingOverrides)
                 preferences.edit().putStringSet(progressKey, watchedIds.toMutableSet()).apply()
             }.onFailure {
                 remoteError = it.message ?: "Não foi possível sincronizar o progresso."
@@ -278,11 +371,12 @@ fun NativeStudyVideoLessonsScreen(
         if (!updated.add(lessonId)) updated.remove(lessonId)
         watchedIds = updated
         preferences.edit().putStringSet(progressKey, updated.toMutableSet()).apply()
-        coroutineScope.launch {
-            val videoId = lessons.firstOrNull { it.id == lessonId }?.videoId
-            if (videoId != null) {
-                runCatchingCancellable { repository?.saveProgress(videoId, watched = lessonId in updated) }
-                    .onFailure { remoteError = it.message ?: "O progresso será mantido neste dispositivo." }
+        val videoId = lessons.firstOrNull { it.id == lessonId }?.videoId
+        val watched = lessonId in updated
+        if (repository != null && videoId != null && VIDEO_ID.matches(videoId)) {
+            persistPendingProgress(pendingProgress + (videoId to watched))
+            coroutineScope.launch {
+                syncPendingProgress(repository)
             }
         }
     }
