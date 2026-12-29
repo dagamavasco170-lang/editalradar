@@ -78,7 +78,7 @@ class CircledOptionMarkerTests(unittest.TestCase):
 
             with patch(
                 "scripts.preprocess_circled_option_markers.subprocess.check_output",
-                return_value="B\\n",
+                return_value="B",
             ) as recognize:
                 marker = recognize_marker_label(
                     image,
@@ -98,7 +98,7 @@ class CircledOptionMarkerTests(unittest.TestCase):
 
             with patch(
                 "scripts.preprocess_circled_option_markers.subprocess.check_output",
-                side_effect=["BC\\n", "O\\n", "DE\\n", "CD\\n"],
+                side_effect=["BC", "O", "DE", "CD"],
             ):
                 marker = recognize_marker_label(
                     image,
