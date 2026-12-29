@@ -1854,6 +1854,8 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
         attempted: page.circledOptionNormalization.attempted === true,
         applied: page.circledOptionNormalization.applied === true,
         markerCount: Number(page.circledOptionNormalization.markerCount) || 0,
+        recognizedMarkerCount: Number(page.circledOptionNormalization.recognizedMarkerCount) || 0,
+        geometricPassCount: Number(page.circledOptionNormalization.geometricPassCount) || 0,
         laneCount: Number(page.circledOptionNormalization.laneCount) || 0,
         reason: String(page.circledOptionNormalization.reason || "").slice(0, 100)
       } : null,
