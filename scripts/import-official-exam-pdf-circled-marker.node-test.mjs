@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseExamPages, sha256 } from "./import-official-exam-pdf.mjs";
+import { parseExamPages, reconstructTesseractTextWithCircledMarkers, sha256 } from "./import-official-exam-pdf.mjs";
 
 const documentHash = sha256("circled-option-marker-regression");
 
@@ -29,4 +29,84 @@ test("reads bracketed OCR labels from normalized option markers", () => {
     "abcde",
   );
   assert.equal(questions[0].source_page, 6);
+});
+
+test("rebuilds two-column question order from coordinates and inserts only verified marker labels", () => {
+  const header = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+  const rows = [header];
+  let wordNumber = 1;
+  const addWord = (left, top, width, height, text) => {
+    rows.push(
+      `5\t1\t1\t1\t1\t${wordNumber++}\t${left}\t${top}\t${width}\t${height}\t92\t${text}`
+    );
+  };
+  const addWords = (left, top, words) => {
+    let x = left;
+    for (const word of words) {
+      const width = Math.max(12, word.length * 8);
+      addWord(x, top, width, 22, word);
+      x += width + 5;
+    }
+  };
+  const addQuestion = (left, number, title, markerX) => {
+    addWords(left, 100, ["QUESTÃO", String(number), ...title.split(" ")]);
+    const optionTexts = [
+      "Primeira alternativa com conteúdo textual suficiente.",
+      "Segunda alternativa com conteúdo textual suficiente.",
+      "Terceira alternativa com conteúdo textual suficiente.",
+      "Quarta alternativa com conteúdo textual suficiente.",
+      "Quinta alternativa com conteúdo textual suficiente."
+    ];
+    for (let index = 0; index < 5; index += 1) {
+      const top = 140 + index * 30;
+      // Simulates the OCR symbol that overlaps the printed circular glyph.
+      addWord(markerX, top, 22, 22, "©");
+      addWords(markerX + 30, top, optionTexts[index].split(" "));
+    }
+  };
+
+  addQuestion(80, 1, "Assinale a opção correta no caso concreto.", 80);
+  addQuestion(590, 2, "Assinale a alternativa correta sobre o tema.", 590);
+  const markers = [];
+  for (const left of [80, 590]) {
+    for (let index = 0; index < 5; index += 1) {
+      markers.push({
+        left,
+        top: 140 + index * 30,
+        width: 22,
+        height: 22,
+        label: "ABCDE"[index]
+      });
+    }
+  }
+
+  const reconstructed = reconstructTesseractTextWithCircledMarkers(rows.join("\n"), markers);
+  assert.equal(reconstructed.recognizedMarkerCount, 10);
+  assert.equal(reconstructed.layoutSplit, true);
+  assert.match(reconstructed.text, /QUESTÃO 1/);
+  assert.match(reconstructed.text, /\[A\] Primeira alternativa/);
+  assert.match(reconstructed.text, /\[E\] Quinta alternativa/);
+  assert.ok(
+    reconstructed.text.indexOf("QUESTÃO 1") < reconstructed.text.indexOf("QUESTÃO 2"),
+    "the left column must remain before the right column"
+  );
+  assert.equal((reconstructed.text.match(/©/gu) || []).length, 0);
+
+  const questions = parseExamPages(
+    [{ page: 6, text: reconstructed.text }],
+    documentHash,
+    { questionFormat: "multiple_choice" }
+  );
+  assert.deepEqual(
+    questions.map(question => question.source_question_number),
+    [1, 2]
+  );
+  assert.deepEqual(
+    questions[0].options.map(option => option.id),
+    ["a", "b", "c", "d", "e"]
+  );
+  assert.deepEqual(
+    questions[1].options.map(option => option.id),
+    ["a", "b", "c", "d", "e"]
+  );
 });
