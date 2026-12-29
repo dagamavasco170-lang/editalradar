@@ -38,6 +38,8 @@ import {
   requestRadarAiSpacingRepairs,
   canPromoteStagedImport,
   collectAuditOnlySourceUrls,
+  mergeRegisteredSourceMetadata,
+  questionFormatFor,
   isApprovedForQuestionReuse,
   isSourceEligibleForMode,
   filterSourcesByConfiguredUrls,
@@ -547,6 +549,54 @@ test("parses DATAPREV and CPNU definitive-key sections without turno labels", ()
     url: "https://conhecimento.fgv.br/sites/default/files/concursos/b1101.pdf"
   };
   assert.equal(selectAnswerKeySection(cpnuExam, cpnuRecord, sections)?.answers.get(1), "C");
+});
+
+test("registered answer keys require section matching by default but allow a declared single-section exception", () => {
+  const exam = {
+    label: "PGE/AL — Procurador — prova objetiva",
+    url: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGEAL08_001_1.pdf",
+    registeredSourcePair: true
+  };
+  const defaultKey = {
+    label: "Gabarito oficial definitivo",
+    url: "https://example.org/answer-key.pdf",
+    registeredSourcePair: true
+  };
+  const singleSectionKey = {
+    ...defaultKey,
+    requiresSectionMatch: false
+  };
+
+  assert.equal(pairExamWithAnswerKey(exam, [defaultKey], 1).requiresSectionMatch, true);
+  assert.equal(pairExamWithAnswerKey(exam, [singleSectionKey], 1).requiresSectionMatch, false);
+});
+
+test("allows source metadata to override the generic Cebraspe true-false format when the official exam is multiple choice", () => {
+  const exam = {
+    label: "PGE/AL — Procurador — prova objetiva",
+    url: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGEAL08_001_1.pdf"
+  };
+  assert.equal(questionFormatFor({ board: "Cebraspe", exam_name: "PGE/AL", question_format: "multiple_choice" }, exam), "multiple_choice");
+  assert.equal(questionFormatFor({ board: "Cebraspe", exam_name: "Polícia Federal" }, exam), "true_false");
+});
+
+test("parses the official PGE/AL 2008 definitive answer key as 100 multiple-choice items and preserves annulments", () => {
+  const officialKeyRows = [
+    ["1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20", "D E C A B X B C E E B B D E A E C C B A"],
+    ["21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40", "B E X D E C B A D A E B A X C A E B C E"],
+    ["41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60", "B X A C A B C D E D E A C B D D E C D A"],
+    ["61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80", "B C D A E E E C D D C C D C A B D C B D"],
+    ["81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100", "C X C D B A D E B A C A D C X C A D C D"]
+  ].map(pair => pair.join("\n")).join("\n");
+
+  const parsed = parseOfficialAnswerKey(officialKeyRows, "multiple_choice");
+
+  assert.equal(parsed.parsedCount, 100);
+  assert.equal(parsed.answers.get(1), "D");
+  assert.equal(parsed.answers.get(98), "D");
+  for (const number of [6, 23, 34, 42, 82, 95]) {
+    assert.equal(parsed.answers.get(number), "ANULADA");
+  }
 });
 
 test("registered source pairs take precedence over other page-linked answer keys", () => {
@@ -1853,6 +1903,47 @@ test("fontes marcadas audit_only nunca entram na ingestão nem em staging/public
     assert.equal(isSourceEligibleForMode(auditOnlySource, mode), false);
   }
   assert.equal(isSourceEligibleForMode({ source_url: sourceUrl }, "dry-run"), true);
+});
+
+test("espelho remoto mantém aprovação e recebe PDFs oficiais ausentes do catálogo local", () => {
+  const sourceUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/";
+  const examUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGEAL08_001_1.pdf";
+  const answerKeyUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGAL09_Gab_Definitivo_001_1.PDF";
+  const databaseMirror = {
+    id: 8,
+    board: "Cebraspe",
+    exam_name: "Procuradoria-Geral do Estado de Alagoas — Procurador",
+    exam_year: 2008,
+    source_url: sourceUrl,
+    exam_url: null,
+    answer_key_url: null,
+    published: true,
+    question_reuse_status: "approved",
+    question_reuse_basis: "official_publication",
+    last_ingested_at: "2026-12-02T11:06:36.755Z"
+  };
+  const localCatalog = {
+    ...databaseMirror,
+    exam_url: examUrl,
+    answer_key_url: answerKeyUrl,
+    notes: "Caderno oficial e gabarito definitivo do Cebraspe."
+  };
+
+  const merged = mergeRegisteredSourceMetadata(databaseMirror, localCatalog);
+
+  assert.equal(merged.id, 8);
+  assert.equal(merged.exam_url, examUrl);
+  assert.equal(merged.answer_key_url, answerKeyUrl);
+  assert.equal(merged.question_reuse_status, "approved");
+  assert.equal(merged.question_reuse_basis, "official_publication");
+  assert.equal(merged.published, true);
+  assert.equal(merged.last_ingested_at, "2026-12-02T11:06:36.755Z");
+
+  const existingUrlsRemainAuthoritative = mergeRegisteredSourceMetadata(
+    { ...databaseMirror, exam_url: "https://cdn.cebraspe.org.br/existing-proof.pdf" },
+    localCatalog
+  );
+  assert.equal(existingUrlsRemainAuthoritative.exam_url, "https://cdn.cebraspe.org.br/existing-proof.pdf");
 });
 
 test("bloqueio audit_only por URL alcança espelhos do banco com nome de concurso diferente", () => {

@@ -123,6 +123,18 @@ jobs:
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
 
+      - name: Dry-run isolado da prova objetiva oficial da PGE/AL
+        if: github.event_name == 'pull_request'
+        env:
+          SUPABASE_URL: ""
+          SUPABASE_SERVICE_ROLE_KEY: ""
+          EXAM_IMPORT_MODE: dry-run
+          EXAM_IMPORT_AUTOPUBLISH_ENABLED: "false"
+          EXAM_IMPORT_SOURCE_FILTER: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/"
+        run: |
+          mkdir -p .cache
+          node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
+
       - name: Expor transcrições-alvo para auditoria literal
         if: github.event_name == 'pull_request'
         run: |
