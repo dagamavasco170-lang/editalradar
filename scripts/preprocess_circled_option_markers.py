@@ -174,44 +174,48 @@ def recognize_marker_label(
     if crop.width < 8 or crop.height < 8:
         return None
 
-    glyph_image = ImageOps.autocontrast(crop).resize(
-        (crop.width * 8, crop.height * 8),
-        Image.Resampling.LANCZOS,
-    )
     glyph_path = scratch_dir / f"marker-{marker_index:04d}.png"
-    glyph_image.save(glyph_path, format="PNG", optimize=True)
+    for polarity, candidate in (
+        ("normal", crop),
+        ("inverted", ImageOps.invert(crop)),
+    ):
+        glyph_image = ImageOps.autocontrast(candidate).resize(
+            (crop.width * 8, crop.height * 8),
+            Image.Resampling.LANCZOS,
+        )
+        glyph_image.save(glyph_path, format="PNG", optimize=True)
+        for psm in (13, 10):
+            try:
+                output = subprocess.check_output(
+                    [
+                        "tesseract",
+                        str(glyph_path),
+                        "stdout",
+                        "-l",
+                        "eng",
+                        "--psm",
+                        str(psm),
+                        "-c",
+                        "tessedit_char_whitelist=ABCDE",
+                    ],
+                    encoding="utf-8",
+                    stderr=subprocess.DEVNULL,
+                    timeout=8,
+                )
+            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                continue
 
-    for psm in (13, 10):
-        try:
-            output = subprocess.check_output(
-                [
-                    "tesseract",
-                    str(glyph_path),
-                    "stdout",
-                    "-l",
-                    "eng",
-                    "--psm",
-                    str(psm),
-                    "-c",
-                    "tessedit_char_whitelist=ABCDE",
-                ],
-                encoding="utf-8",
-                stderr=subprocess.DEVNULL,
-                timeout=8,
-            )
-        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            continue
-
-        label = "".join(output.upper().split())
-        if len(label) == 1 and label in ALLOWED_OPTION_LABELS:
-            return {
-                "left": left,
-                "top": top,
-                "width": width,
-                "height": height,
-                "label": label,
-                "psm": psm,
-            }
+            label = "".join(output.upper().split())
+            if len(label) == 1 and label in ALLOWED_OPTION_LABELS:
+                return {
+                    "left": left,
+                    "top": top,
+                    "width": width,
+                    "height": height,
+                    "label": label,
+                    "psm": psm,
+                    "polarity": polarity,
+                }
 
     return None
 
