@@ -680,6 +680,7 @@ export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, q
     .filter(candidate => candidate.parsedCount > 0);
 
   const observations = new Map();
+  const supportCounts = new Map();
   for (const candidate of parsedCandidates) {
     for (const [numberValue, answerValue] of candidate.answers) {
       const number = Number(numberValue);
@@ -687,14 +688,21 @@ export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, q
       const answers = observations.get(number) || new Set();
       answers.add(String(answerValue));
       observations.set(number, answers);
+      supportCounts.set(number, (supportCounts.get(number) || 0) + 1);
     }
   }
 
   const agreed = new Map();
   const conflictingNumbers = [];
+  const singlePassNumbers = [];
   for (const [number, answers] of observations) {
-    if (answers.size === 1) agreed.set(number, answers.values().next().value);
-    else conflictingNumbers.push(number);
+    if (answers.size > 1) {
+      conflictingNumbers.push(number);
+    } else if (supportCounts.get(number) >= 2) {
+      agreed.set(number, answers.values().next().value);
+    } else {
+      singlePassNumbers.push(number);
+    }
   }
 
   const expectedNumbers = expected
@@ -705,15 +713,7 @@ export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, q
   const unexpectedNumbers = [...agreed.keys()]
     .filter(number => expected && !expectedSet.has(number))
     .sort((left, right) => left - right);
-  const supportCounts = new Map();
-  for (const candidate of parsedCandidates) {
-    for (const number of candidate.answers.keys()) {
-      supportCounts.set(number, (supportCounts.get(number) || 0) + 1);
-    }
-  }
-  const singlePassNumbers = [...agreed.keys()]
-    .filter(number => supportCounts.get(number) === 1)
-    .sort((left, right) => left - right);
+  singlePassNumbers.sort((left, right) => left - right);
   const complete = expected > 0
     && parsedCandidates.length >= 2
     && agreed.size === expected
