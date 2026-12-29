@@ -159,7 +159,7 @@ def recognize_marker_label(
     scratch_dir: Path,
     marker_index: int,
 ) -> dict[str, Any] | None:
-    from PIL import ImageOps
+    from PIL import Image, ImageOps
 
     left, top, width, height = box
     # Remove the circular outline and leave the printed glyph plus a small margin.
