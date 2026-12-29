@@ -30,6 +30,7 @@ import {
   isPublicIpAddress,
   pairExamWithAnswerKey,
   parseOfficialAnswerKey,
+  buildAnswerKeyOcrConsensus,
   parseOfficialAnswerKeyVariants,
   selectAnswerKeySection,
   validateQuestionForAutoPublication,
@@ -510,6 +511,60 @@ test("one consolidated official answer key is only a candidate until its section
   assert.equal(pairExamWithAnswerKey(examB, [answerKey], 15).requiresSectionMatch, true);
   assert.equal(pairExamWithAnswerKey(examA, [{ label: "Gabarito tipo 2 definitivo", url: "https://cdn.cebraspe.org.br/gabarito-tipo-2-definitivo.pdf" }], 2), null);
   assert.equal(pairExamWithAnswerKey(examA, [{ label: "Gabarito tipo 1 definitivo", url: "https://cdn.cebraspe.org.br/gabarito-tipo-1-definitivo.pdf" }], 2).label, "Gabarito tipo 1 definitivo");
+});
+
+test("reconstrói gabarito de uma única seção usando apenas pares OCR concordantes", () => {
+  const passOne = [
+    "Questão 1 2 3 4 5",
+    "Gabarito D E C A B"
+  ].join("\\n");
+  const passTwo = [
+    "Questão 6 7 8 9 10",
+    "Gabarito Xx B C E E"
+  ].join("\\n");
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: passOne }, { text: passTwo }],
+    10
+  );
+
+  assert.equal(consensus.complete, true);
+  assert.equal(consensus.method, "multi_pass_ocr_unanimity");
+  assert.equal(consensus.candidateCount, 2);
+  assert.equal(consensus.mappedCount, 10);
+  assert.deepEqual(consensus.missingNumbers, []);
+  assert.deepEqual(consensus.conflictingNumbers, []);
+  assert.deepEqual(consensus.singlePassNumbers, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+  const parsed = parseOfficialAnswerKey(consensus.parserText);
+  assert.equal(parsed.parsedCount, 10);
+  assert.equal(parsed.answers.get(1), "D");
+  assert.equal(parsed.answers.get(6), "ANULADA");
+  assert.equal(parsed.answers.get(10), "E");
+});
+
+test("mantém resposta ausente quando passagens OCR divergem ou não cobrem o total", () => {
+  const first = [
+    "Questão 1 2 3 4 5",
+    "Gabarito D E C A B"
+  ].join("\\n");
+  const second = [
+    "Questão 1 2 3 4 5",
+    "Gabarito D E A A B"
+  ].join("\\n");
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: first }, { text: second }],
+    5
+  );
+
+  assert.equal(consensus.complete, false);
+  assert.deepEqual(consensus.conflictingNumbers, [3]);
+  assert.deepEqual(consensus.missingNumbers, [3]);
+  const parsed = parseOfficialAnswerKey(consensus.parserText);
+  assert.equal(parsed.answers.get(3), undefined);
+
+  const singlePass = buildAnswerKeyOcrConsensus([{ text: first }], 5);
+  assert.equal(singlePass.complete, false);
+  assert.deepEqual(singlePass.singlePassNumbers, [1, 2, 3, 4, 5]);
 });
 
 test("parses DATAPREV and CPNU definitive-key sections without turno labels", () => {
