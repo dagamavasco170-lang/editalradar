@@ -746,7 +746,7 @@ export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, q
     unexpectedNumbers,
     singlePassNumbers,
     complete,
-    parserText: parserLines.join("\\n")
+    parserText: parserLines.join("\n")
   };
 }
 
@@ -2325,10 +2325,10 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       recovered: answerKeyOcrPageDiagnostics.filter(page => page.recovered).length,
       remainingBelowThreshold: lowConfidenceOcrPages
     };
-    const ocrAnswerKeyRawText = keyExtraction.pages.map(page => page.text).join("\\n");
+    const ocrAnswerKeyRawText = keyExtraction.pages.map(page => page.text).join("\n");
     const ocrAnswerKeyText = keyExtraction.pages
       .map(page => page.answerKeyConsensus?.parserText || page.text)
-      .join("\\n");
+      .join("\n");
     diagnostic.answerKeyOcrConsensus = keyExtraction.pages
       .filter(page => page.answerKeyConsensus)
       .map(page => ({
