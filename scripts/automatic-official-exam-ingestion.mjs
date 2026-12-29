@@ -568,6 +568,8 @@ function parseAnswerRows(text, questionFormat = "multiple_choice") {
     const line = rawLine.trim()
       .replace(/^(?:gabarito(?:s)?(?:\s+definitivo(?:s)?)?\s*[:\-]?\s*)/i, "")
       .replace(/^(?:quest(?:a|ã)o|item)\s*/i, "")
+      // Tesseract may read the printed annulment glyph X as the OCR token "Xx".
+      .replace(/\bXx\b/gi, "X")
       .replace(/\*/g, " ANULADA ");
     if (!line || line.length > 1200) {
       pendingNumbers = [];
@@ -668,6 +670,84 @@ function parseAnswerRows(text, questionFormat = "multiple_choice") {
 
 export function parseOfficialAnswerKey(text, questionFormat = "multiple_choice") {
   return parseAnswerRows(text, questionFormat);
+}
+
+export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, questionFormat = "multiple_choice") {
+  const expected = Math.max(0, Math.min(300, Number(expectedCount) || 0));
+  const parsedCandidates = (Array.isArray(candidates) ? candidates : [])
+    .filter(candidate => typeof candidate?.text === "string" && candidate.text.trim())
+    .map(candidate => parseAnswerRows(candidate.text, questionFormat))
+    .filter(candidate => candidate.parsedCount > 0);
+
+  const observations = new Map();
+  for (const candidate of parsedCandidates) {
+    for (const [numberValue, answerValue] of candidate.answers) {
+      const number = Number(numberValue);
+      if (!Number.isInteger(number) || number < 1 || number > 300) continue;
+      const answers = observations.get(number) || new Set();
+      answers.add(String(answerValue));
+      observations.set(number, answers);
+    }
+  }
+
+  const agreed = new Map();
+  const conflictingNumbers = [];
+  for (const [number, answers] of observations) {
+    if (answers.size === 1) agreed.set(number, answers.values().next().value);
+    else conflictingNumbers.push(number);
+  }
+
+  const expectedNumbers = expected
+    ? Array.from({ length: expected }, (_, index) => index + 1)
+    : [...observations.keys()].sort((left, right) => left - right);
+  const expectedSet = new Set(expectedNumbers);
+  const missingNumbers = expectedNumbers.filter(number => !agreed.has(number));
+  const unexpectedNumbers = [...agreed.keys()]
+    .filter(number => expected && !expectedSet.has(number))
+    .sort((left, right) => left - right);
+  const supportCounts = new Map();
+  for (const candidate of parsedCandidates) {
+    for (const number of candidate.answers.keys()) {
+      supportCounts.set(number, (supportCounts.get(number) || 0) + 1);
+    }
+  }
+  const singlePassNumbers = [...agreed.keys()]
+    .filter(number => supportCounts.get(number) === 1)
+    .sort((left, right) => left - right);
+  const complete = expected > 0
+    && parsedCandidates.length >= 2
+    && agreed.size === expected
+    && missingNumbers.length === 0
+    && conflictingNumbers.length === 0
+    && unexpectedNumbers.length === 0;
+
+  // Reconstitute only explicit number/answer pairs returned by OCR passes.
+  // Missing or conflicting positions stay absent; no sequence-based answer is inferred.
+  const ordered = [...agreed.entries()]
+    .filter(([number]) => !expected || expectedSet.has(number))
+    .sort((left, right) => left[0] - right[0]);
+  const parserLines = [];
+  for (let index = 0; index < ordered.length; index += 20) {
+    parserLines.push(
+      ordered.slice(index, index + 20)
+        .flatMap(([number, answer]) => [String(number), String(answer)])
+        .join(" ")
+    );
+  }
+
+  return {
+    method: "multi_pass_ocr_unanimity",
+    expectedCount: expected,
+    candidateCount: parsedCandidates.length,
+    parsedCounts: parsedCandidates.map(candidate => candidate.parsedCount),
+    mappedCount: agreed.size,
+    missingNumbers,
+    conflictingNumbers: conflictingNumbers.sort((left, right) => left - right),
+    unexpectedNumbers,
+    singlePassNumbers,
+    complete,
+    parserText: parserLines.join("\\n")
+  };
 }
 
 export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_choice") {
@@ -1350,7 +1430,8 @@ export async function preserveDryRunPageImages({ proofPageImages, answerKeyPageI
 export async function ocrRenderedOfficialPageImages(renderedPages, {
   pdfPath = null,
   execFileSyncImpl = execFileSync,
-  maxHighResolutionFallbackPages = MAX_HIGH_RES_OCR_FALLBACK_PAGES
+  maxHighResolutionFallbackPages = MAX_HIGH_RES_OCR_FALLBACK_PAGES,
+  answerKeyExpectedCount = 0
 } = {}) {
   const pages = [];
   const warnings = [];
@@ -1384,6 +1465,13 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     let ocr = selectBestImageOcrPass(candidates);
     const initialOcr = ocr;
     const initialConfidence = Number(initialOcr.meanConfidence) || 0;
+    const consensusExpectedCount = renderedPages.size === 1
+      ? Math.max(0, Math.min(300, Number(answerKeyExpectedCount) || 0))
+      : 0;
+    const buildConsensus = () => consensusExpectedCount > 0
+      ? buildAnswerKeyOcrConsensus(candidates, consensusExpectedCount, "multiple_choice")
+      : null;
+    let answerKeyConsensus = buildConsensus();
     // Se marcadores numéricos de questão superam o número de questões parseadas,
     // a página tem provável perda estrutural mesmo quando o OCR está confiante.
     const markerCount = [...String(ocr.text || "").matchAll(/(?:^|\n)\s*(?:quest(?:ão|ao)\s*)?(\d{1,3})\s*[.)\-–:]\s+/gmi)]
@@ -1392,7 +1480,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const initialSequenceAnomalies = Number(initialOcr.questionNumberSequenceAnomalies || 0);
     const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0)
       || initialSequenceAnomalies > 0;
-    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < OCR_CONFIDENCE_REPROCESS || structuralMismatch;
+    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < OCR_CONFIDENCE_REPROCESS
+      || structuralMismatch || Boolean(answerKeyConsensus && !answerKeyConsensus.complete);
     let fallbackAttempted = false;
     if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
       fallbackPagesAttempted += 1;
@@ -1433,6 +1522,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
           }
         }
         ocr = selectBestImageOcrPass(candidates);
+        answerKeyConsensus = buildConsensus();
       } catch (error) {
         warnings.push(
           "Segundo OCR em alta resolução falhou na página " + pageNumber + ": "
@@ -1445,6 +1535,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
         + pageNumber + " permanece sujeita ao limite original."
       );
     }
+    if (consensusExpectedCount > 0) answerKeyConsensus = buildConsensus();
     const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
     const finalSequenceAnomalies = Number(ocr.questionNumberSequenceAnomalies || 0);
     const structuralRecovered = !structuralMismatch
@@ -1466,7 +1557,11 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrQuestionNumberSequenceAnomalies: finalSequenceAnomalies,
       ocrStructuralMismatch: structuralMismatch,
       ocrFallbackReason: needsFallback
-        ? (initialSequenceAnomalies > 0 ? "question_number_sequence_anomaly" : structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty")
+        ? (answerKeyConsensus && !answerKeyConsensus.complete
+          ? "answer_key_structure_incomplete"
+          : initialSequenceAnomalies > 0
+            ? "question_number_sequence_anomaly"
+            : structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty")
         : null,
       ocrWordCount: ocr.words,
       ocrPsm: ocr.psm,
@@ -1476,6 +1571,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrDpi: Number(ocr.dpi) || OFFICIAL_PAGE_IMAGE_DPI,
       ocrRecovered: needsFallback && fallbackAttempted && !failed && structuralRecovered,
       ocrFailed: failed,
+      ...(answerKeyConsensus ? { answerKeyConsensus } : {}),
       columnsSplit: false
     });
     if (!ocr.text || !ocr.words) warnings.push("OCR não reconheceu texto na imagem arquivada da página " + pageNumber + ".");
@@ -2161,7 +2257,13 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
     stage = diagnostic.stage = "ocr_rendered_source_images";
     const proofOcrExtraction = await ocrRenderedOfficialPageImages(proofPageImages, { pdfPath: proofPath });
-    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages, { pdfPath: keyPath });
+    const answerKeyExpectedCount = !keyLink.requiresSectionMatch && answerKeyPageCount === 1
+      ? Number(record.answer_key_expected_count) || 0
+      : 0;
+    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages, {
+      pdfPath: keyPath,
+      answerKeyExpectedCount
+    });
     let printedVariant = "";
     try {
       const coverText = proofOcrExtraction.pages.slice(0, 2).map(page => page.text).join("\n");
@@ -2223,8 +2325,25 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       recovered: answerKeyOcrPageDiagnostics.filter(page => page.recovered).length,
       remainingBelowThreshold: lowConfidenceOcrPages
     };
-    const ocrAnswerKeyText = keyExtraction.pages.map(page => page.text).join("\n");
-    let definitiveText = ocrAnswerKeyText;
+    const ocrAnswerKeyRawText = keyExtraction.pages.map(page => page.text).join("\\n");
+    const ocrAnswerKeyText = keyExtraction.pages
+      .map(page => page.answerKeyConsensus?.parserText || page.text)
+      .join("\\n");
+    diagnostic.answerKeyOcrConsensus = keyExtraction.pages
+      .filter(page => page.answerKeyConsensus)
+      .map(page => ({
+        method: page.answerKeyConsensus.method,
+        expectedCount: page.answerKeyConsensus.expectedCount,
+        candidateCount: page.answerKeyConsensus.candidateCount,
+        parsedCounts: page.answerKeyConsensus.parsedCounts,
+        mappedCount: page.answerKeyConsensus.mappedCount,
+        missingNumbers: page.answerKeyConsensus.missingNumbers,
+        conflictingNumbers: page.answerKeyConsensus.conflictingNumbers,
+        unexpectedNumbers: page.answerKeyConsensus.unexpectedNumbers,
+        singlePassNumbers: page.answerKeyConsensus.singlePassNumbers,
+        complete: page.answerKeyConsensus.complete
+      }));
+    let definitiveText = ocrAnswerKeyRawText;
     let answerKeyParseText = ocrAnswerKeyText;
     let structuredAnswerKey = null;
     let selectedStructuredAnswerKeySection = null;
@@ -2242,7 +2361,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         mappableAnswers: structuredAnswerKey.diagnostics.mappableAnswers, flavorsUsed: structuredAnswerKey.diagnostics.flavorsUsed,
         ambiguousSections: structuredAnswerKey.diagnostics.ambiguousSections, ocrPagesBelowThreshold: lowConfidenceOcrPages, requiresHumanReview: true
       };
-    } else diagnostic.answerKeyExtractionMethod = "tesseract_rendered_image_ocr";
+    } else diagnostic.answerKeyExtractionMethod = diagnostic.answerKeyOcrConsensus.some(item => item.complete)
+      ? "tesseract_multi_pass_consensus"
+      : "tesseract_rendered_image_ocr";
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) throw new Error("O conteúdo do PDF não confirmou o caráter definitivo do gabarito.");
     if (structuredAnswerKey && !answerKeyParseText.trim()) throw new Error("A camada textual nativa não forneceu tabelas estruturadas utilizáveis para o gabarito.");
     stage = diagnostic.stage = "parse_answer_key";
@@ -2306,7 +2427,7 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         error.code = "UNMATCHED_ANSWER_KEY_SECTION";
         throw error;
       }
-      parsedKey = parseOfficialAnswerKey(definitiveText, questionFormat);
+      parsedKey = parseOfficialAnswerKey(answerKeyParseText, questionFormat);
     }
     // Parse the exact definitive answer-key section before extracting the booklet.
     // Its highest question number is the only allowed upper bound for OCR markers.
