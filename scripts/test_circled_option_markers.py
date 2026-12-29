@@ -21,7 +21,11 @@ class CircledOptionMarkerTests(unittest.TestCase):
             "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
             "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
         }
-        rows = ["level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"]
+        header = (
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num"
+            "\tleft\ttop\twidth\theight\tconf\ttext"
+        )
+        rows = [header]
         for lane in (70, 280):
             for index in range(8):
                 top, left = 45 + index * 48 - 12, lane - 12
