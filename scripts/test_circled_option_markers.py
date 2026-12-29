@@ -3,10 +3,14 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from scripts.preprocess_circled_option_markers import normalize_circled_option_markers
+from scripts.preprocess_circled_option_markers import (
+    normalize_circled_option_markers,
+    recognize_marker_label,
+)
 
 
 class CircledOptionMarkerTests(unittest.TestCase):
@@ -51,6 +55,46 @@ class CircledOptionMarkerTests(unittest.TestCase):
             self.assertEqual(result["laneCount"], 2)
             self.assertEqual(image_path.read_bytes(), original)
             self.assertNotEqual(output_path.read_bytes(), original)
+
+    def test_accepts_only_one_explicit_A_to_E_glyph_from_tesseract(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = Image.new("L", (40, 40), "white")
+            output = root / "marker.png"
+            image.save(output)
+
+            with patch(
+                "scripts.preprocess_circled_option_markers.subprocess.check_output",
+                return_value="B\\n",
+            ) as recognize:
+                marker = recognize_marker_label(
+                    image,
+                    (5, 5, 30, 30),
+                    root,
+                    1,
+                )
+
+            self.assertEqual(marker["label"], "B")
+            self.assertEqual(marker["psm"], 13)
+            recognize.assert_called_once()
+
+    def test_rejects_ambiguous_multi_character_glyph_output(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = Image.new("L", (40, 40), "white")
+
+            with patch(
+                "scripts.preprocess_circled_option_markers.subprocess.check_output",
+                side_effect=["BC\\n", "O\\n"],
+            ):
+                marker = recognize_marker_label(
+                    image,
+                    (5, 5, 30, 30),
+                    root,
+                    2,
+                )
+
+            self.assertIsNone(marker)
 
     def test_no_repeated_geometry_leaves_output_uncreated(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
