@@ -72,7 +72,7 @@ def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
             for value in centers
             if min(cluster) - 10 <= value <= max(cluster) + 10
         ]
-        if len(samples) >= 8:
+        if len(samples) >= 5:
             anchors.append(float(statistics.median(samples)))
 
     return anchors[:2]
