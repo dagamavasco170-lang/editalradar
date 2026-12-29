@@ -24,47 +24,60 @@ def read_word_centers(tsv_path: Path, page_width: int) -> list[float]:
         required = {"level", "left", "top", "width", "height", "text"}
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
             raise ValueError("Cabeçalho TSV do Tesseract incompleto.")
+
         for row in reader:
             if row.get("level") != "5" or not (row.get("text") or "").strip():
                 continue
+
             try:
                 left = int(row["left"])
                 width = int(row["width"])
                 height = int(row["height"])
             except (TypeError, ValueError):
                 continue
+
             if left < 0 or width <= 0 or height <= 0 or left + width > page_width + 2:
                 continue
+
             ratio = width / height
             if 12 <= width <= 45 and 12 <= height <= 42 and 0.65 <= ratio <= 1.4:
                 centers.append(left + width / 2)
+
     return centers
 
 
 def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
     bins = Counter(round(center / 5) * 5 for center in centers)
     seeds = sorted(
-        value for value, count in bins.items()
+        value
+        for value, count in bins.items()
         if count >= 5 and page_width * 0.02 <= value <= page_width * 0.78
     )
     clusters: list[list[int]] = []
+
     for center in seeds:
         if clusters and center - clusters[-1][-1] <= 20:
             clusters[-1].append(center)
         else:
             clusters.append([center])
+
     anchors = []
     for cluster in clusters:
         samples = [
-            value for value in centers
+            value
+            for value in centers
             if min(cluster) - 10 <= value <= max(cluster) + 10
         ]
         if len(samples) >= 8:
             anchors.append(float(statistics.median(samples)))
+
     return anchors[:2]
 
 
-def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, int]]:
+def find_marker_boxes(
+    image: Any,
+    anchor: float,
+) -> list[tuple[int, int, int, int]]:
     pixels = image.load()
     width, height = image.size
     x0 = max(0, int(math.floor(anchor)) - 14)
@@ -72,6 +85,7 @@ def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, in
     lane_width = x1 - x0
     visited = bytearray(lane_width * height)
     boxes: list[tuple[int, int, int, int]] = []
+
     for y in range(height):
         row_offset = y * lane_width
         for x in range(x0, x1):
@@ -79,11 +93,13 @@ def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, in
             start = row_offset + local_x
             if visited[start] or pixels[x, y] >= DARK_THRESHOLD:
                 continue
+
             queue = [start]
             visited[start] = 1
             min_x = max_x = x
             min_y = max_y = y
             area = cursor = 0
+
             while cursor < len(queue):
                 current = queue[cursor]
                 cursor += 1
@@ -92,19 +108,28 @@ def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, in
                 area += 1
                 min_x, max_x = min(min_x, px), max(max_x, px)
                 min_y, max_y = min(min_y, cy), max(max_y, cy)
-                if max_x - min_x + 1 > 34 or max_y - min_y + 1 > 34 or area > 800:
+
+                if (
+                    max_x - min_x + 1 > 34
+                    or max_y - min_y + 1 > 34
+                    or area > 800
+                ):
                     break
+
                 for dy in (-1, 0, 1):
                     ny = cy + dy
                     if ny < 0 or ny >= height:
                         continue
+
                     base = ny * lane_width
                     for dx in (-1, 0, 1):
                         if dx == 0 and dy == 0:
                             continue
+
                         nx = cx + dx
                         if nx < 0 or nx >= lane_width:
                             continue
+
                         neighbor = base + nx
                         if (
                             not visited[neighbor]
@@ -112,7 +137,9 @@ def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, in
                         ):
                             visited[neighbor] = 1
                             queue.append(neighbor)
-            box_width, box_height = max_x - min_x + 1, max_y - min_y + 1
+
+            box_width = max_x - min_x + 1
+            box_height = max_y - min_y + 1
             fill = area / (box_width * box_height)
             if (
                 18 <= box_width <= 31
@@ -123,6 +150,7 @@ def find_marker_boxes(image: Any, anchor: float) -> list[tuple[int, int, int, in
                 boxes.append((min_x, min_y, box_width, box_height))
                 if len(boxes) > MAX_COMPONENTS:
                     return []
+
     return boxes
 
 
@@ -137,6 +165,7 @@ def normalize_circled_option_markers(
         raise ValueError("Imagem ou TSV não encontrado.")
     if not 100 <= image_path.stat().st_size <= 20 * 1024 * 1024:
         raise ValueError("Imagem fora do limite de tamanho.")
+
     with Image.open(image_path) as source:
         source.load()
         if (
@@ -145,6 +174,7 @@ def normalize_circled_option_markers(
             or source.width * source.height > MAX_PAGE_PIXELS
         ):
             raise ValueError("Dimensões da imagem fora dos limites.")
+
         grayscale = ImageOps.grayscale(source)
         word_centers = read_word_centers(tsv_path, grayscale.width)
         anchors = marker_lane_anchors(word_centers, grayscale.width)
@@ -152,8 +182,13 @@ def normalize_circled_option_markers(
             (anchor, find_marker_boxes(grayscale, anchor))
             for anchor in anchors
         ]
-        lanes = [(anchor, boxes) for anchor, boxes in lanes if len(boxes) >= 3]
+        lanes = [
+            (anchor, boxes)
+            for anchor, boxes in lanes
+            if len(boxes) >= 3
+        ]
         boxes = [box for _, lane in lanes for box in lane]
+
         if len(boxes) < 4:
             return {
                 "applied": False,
@@ -161,6 +196,7 @@ def normalize_circled_option_markers(
                 "laneCount": 0,
                 "reason": "insufficient_verified_marker_components",
             }
+
         output = source.convert("RGB")
         for left, top, box_width, box_height in boxes:
             region = (
@@ -171,8 +207,10 @@ def normalize_circled_option_markers(
             )
             crop = output.crop(region)
             output.paste(ImageOps.invert(crop), region)
+
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output.save(output_path, format="PNG", optimize=True)
+
     return {
         "applied": True,
         "markerCount": len(boxes),
