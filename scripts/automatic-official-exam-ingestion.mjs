@@ -880,14 +880,30 @@ export function calculateAnswerKeyCoverage(questions, answerMap) {
   return validAnswers.filter(([number]) => questionNumbers.has(Number(number))).length / validAnswers.length;
 }
 
-export function compareQuestionNumberCoverage(questions, answerMap) {
-  const expectedNumbers = answerMap instanceof Map
+export function resolveOfficialQuestionNumberUpperBound(expectedQuestionCount, answerMap) {
+  const expected = Number(expectedQuestionCount);
+  if (Number.isInteger(expected) && expected >= 1 && expected <= 300) return expected;
+  return Math.max(
+    0,
+    ...(answerMap instanceof Map
+      ? [...answerMap.keys()].map(Number).filter(number => Number.isInteger(number) && number > 0 && number <= 300)
+      : [])
+  );
+}
+
+export function compareQuestionNumberCoverage(questions, answerMap, expectedQuestionCount = 0) {
+  const answerNumbers = answerMap instanceof Map
     ? [...answerMap.keys()].map(Number).filter(number => Number.isInteger(number) && number > 0).sort((a, b) => a - b)
     : [];
+  const expectedBound = resolveOfficialQuestionNumberUpperBound(expectedQuestionCount, answerMap);
+  const expectedNumbers = expectedBound
+    ? Array.from({ length: expectedBound }, (_, index) => index + 1)
+    : answerNumbers;
   const extractedNumbers = (Array.isArray(questions) ? questions : [])
     .map(question => Number(question?.source_question_number))
     .filter(number => Number.isInteger(number) && number > 0);
   const expectedSet = new Set(expectedNumbers);
+  const answerSet = new Set(answerNumbers);
   const extractedSet = new Set(extractedNumbers);
   const seen = new Set();
   const duplicateSet = new Set();
@@ -896,23 +912,31 @@ export function compareQuestionNumberCoverage(questions, answerMap) {
     seen.add(number);
   }
   const missing = expectedNumbers.filter(number => !extractedSet.has(number));
+  const missingAnswers = expectedNumbers.filter(number => !answerSet.has(number));
   const unexpected = [...extractedSet].filter(number => !expectedSet.has(number)).sort((a, b) => a - b);
+  const unexpectedAnswers = answerNumbers.filter(number => !expectedSet.has(number)).sort((a, b) => a - b);
   const duplicates = [...duplicateSet].sort((a, b) => a - b);
   const complete = expectedNumbers.length > 0
     && expectedSet.size === expectedNumbers.length
+    && answerSet.size === answerNumbers.length
     && extractedNumbers.length === (Array.isArray(questions) ? questions.length : 0)
     && extractedNumbers.length === expectedNumbers.length
     && extractedSet.size === expectedSet.size
     && missing.length === 0
+    && missingAnswers.length === 0
     && unexpected.length === 0
+    && unexpectedAnswers.length === 0
     && duplicates.length === 0;
   return {
     complete,
     expectedCount: expectedNumbers.length,
     extractedCount: extractedNumbers.length,
     uniqueExtractedCount: extractedSet.size,
+    answerCount: answerNumbers.length,
     missing,
+    missingAnswers,
     unexpected,
+    unexpectedAnswers,
     duplicates
   };
 }
@@ -2431,8 +2455,10 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     }
     // Parse the exact definitive answer-key section before extracting the booklet.
     // Its highest question number is the only allowed upper bound for OCR markers.
-    metadata.max_question_number = Math.max(0, ...[...parsedKey.answers.keys()]
-      .map(Number).filter(number => Number.isInteger(number) && number > 0));
+    metadata.max_question_number = resolveOfficialQuestionNumberUpperBound(
+      record.answer_key_expected_count,
+      parsedKey.answers
+    );
     stage = diagnostic.stage = "extract_exam_pdf";
     // Reexecute o OCR pelo extrator do manifesto, que contém recuperação estrutural por recorte de colunas. A primeira passagem continua disponível para análise visual, mas não pode contornar essa recuperação via preExtractedPages.
     const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
@@ -2521,7 +2547,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.extractedQuestionPages = [...new Set(questions.map(question => Number(question.source_page)).filter(Number.isInteger))].sort((a, b) => a - b);
     diagnostic.answerKeyQuestionNumbers = [...parsedKey.answers.keys()].map(Number).sort((a, b) => a - b);
     const coverage = calculateAnswerKeyCoverage(questions, parsedKey.answers);
-    const numberCoverage = compareQuestionNumberCoverage(questions, parsedKey.answers);
+    const numberCoverage = compareQuestionNumberCoverage(
+      questions,
+      parsedKey.answers,
+      record.answer_key_expected_count
+    );
     diagnostic.questionNumberCompleteness = numberCoverage;
     const missingAnswers = questions.filter(question => !parsedKey.answers.has(Number(question.source_question_number)));
     if (missingAnswers.length || coverage < MIN_GABARITO_COVERAGE || !numberCoverage.complete) {
