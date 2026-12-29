@@ -10,11 +10,11 @@ test("reads bracketed OCR labels from normalized option markers", () => {
       page: 6,
       text: [
         "11. Assinale a opção correta sobre orçamento público.",
-        "[A] Primeira alternativa oficial com conteúdo suficientemente legível.",
-        "[B] Segunda alternativa oficial com conteúdo suficientemente legível.",
-        "[C] Terceira alternativa oficial com conteúdo suficientemente legível.",
-        "[D] Quarta alternativa oficial com conteúdo suficientemente legível.",
-        "[E] Quinta alternativa oficial com conteúdo suficientemente legível."
+        "[A] Primeira alternativa oficial com conteúdo legível para validação.",
+        "[B] Segunda alternativa oficial com conteúdo legível para validação.",
+        "[C] Terceira alternativa oficial com conteúdo legível para validação.",
+        "[D] Quarta alternativa oficial com conteúdo legível para validação.",
+        "[E] Quinta alternativa oficial com conteúdo legível para validação."
       ].join("\n")
     }
   ];
@@ -24,9 +24,6 @@ test("reads bracketed OCR labels from normalized option markers", () => {
   });
 
   assert.equal(questions.length, 1);
-  assert.deepEqual(
-    questions[0].options.map(option => option.id),
-    ["a", "b", "c", "d", "e"]
-  );
+  assert.equal(questions[0].options.map(option => option.id).join(""), "abcde");
   assert.equal(questions[0].source_page, 6);
 });
