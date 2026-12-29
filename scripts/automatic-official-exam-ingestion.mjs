@@ -1455,7 +1455,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
   pdfPath = null,
   execFileSyncImpl = execFileSync,
   maxHighResolutionFallbackPages = MAX_HIGH_RES_OCR_FALLBACK_PAGES,
-  answerKeyExpectedCount = 0
+  answerKeyExpectedCount = 0,
+  questionFormat = "multiple_choice"
 } = {}) {
   const pages = [];
   const warnings = [];
@@ -1493,7 +1494,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ? Math.max(0, Math.min(300, Number(answerKeyExpectedCount) || 0))
       : 0;
     const buildConsensus = () => consensusExpectedCount > 0
-      ? buildAnswerKeyOcrConsensus(candidates, consensusExpectedCount, "multiple_choice")
+      ? buildAnswerKeyOcrConsensus(candidates, consensusExpectedCount, questionFormat)
       : null;
     let answerKeyConsensus = buildConsensus();
     // Se marcadores numéricos de questão superam o número de questões parseadas,
@@ -2286,7 +2287,8 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       : 0;
     const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages, {
       pdfPath: keyPath,
-      answerKeyExpectedCount
+      answerKeyExpectedCount,
+      questionFormat
     });
     let printedVariant = "";
     try {
