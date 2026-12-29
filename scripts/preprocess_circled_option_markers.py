@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Find and read repeated circular option labels without altering source images."""
+
 from __future__ import annotations
 
 import argparse
@@ -258,7 +259,9 @@ def normalize_circled_option_markers(
                 "reason": "insufficient_verified_marker_components",
             }
 
-        with tempfile.TemporaryDirectory(prefix="editalradar-option-glyphs-") as temporary:
+        with tempfile.TemporaryDirectory(
+            prefix="editalradar-option-glyphs-"
+        ) as temporary:
             scratch_dir = Path(temporary)
             markers = [
                 marker
