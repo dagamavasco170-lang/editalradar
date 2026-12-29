@@ -540,6 +540,26 @@ test("reconstrói gabarito de uma única seção usando apenas pares OCR concord
   assert.equal(parsed.answers.get(10), "E");
 });
 
+test("preserva o formato certo/errado ao combinar passagens de gabarito", () => {
+  const passOne = [
+    "Questão 1 2 3 4 5",
+    "Gabarito C E X C E"
+  ].join("\\n");
+  const passTwo = "1 C 2 E 3 X 4 C 5 E";
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: passOne }, { text: passTwo }],
+    5,
+    "true_false"
+  );
+
+  assert.equal(consensus.complete, true, JSON.stringify(consensus));
+  const parsed = parseOfficialAnswerKey(consensus.parserText, "true_false");
+  assert.equal(parsed.parsedCount, 5);
+  assert.equal(parsed.answers.get(1), "C");
+  assert.equal(parsed.answers.get(2), "E");
+  assert.equal(parsed.answers.get(3), "ANULADA");
+});
+
 test("mantém resposta ausente quando passagens OCR divergem ou só uma passagem a reconhece", () => {
   const first = [
     "Questão 1 2 3 4 5",
