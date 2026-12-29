@@ -33,11 +33,24 @@ class CircledOptionMarkerTests(unittest.TestCase):
         for lane in (70, 280):
             for index in range(8):
                 top, left = 45 + index * 48 - 12, lane - 12
-                draw.ellipse((left, top, left + 24, top + 24), fill="white", outline="black", width=4)
+                draw.ellipse(
+                    (left, top, left + 24, top + 24),
+                    fill="white",
+                    outline="black",
+                    width=4,
+                )
                 for y, row in enumerate(glyphs["ABCDE"[index % 5]]):
                     for x, bit in enumerate(row):
                         if bit == "1":
-                            draw.rectangle((left + 7 + x * 2, top + 5 + y * 2, left + 8 + x * 2, top + 6 + y * 2), fill="black")
+                            draw.rectangle(
+                                (
+                                    left + 7 + x * 2,
+                                    top + 5 + y * 2,
+                                    left + 8 + x * 2,
+                                    top + 6 + y * 2,
+                                ),
+                                fill="black",
+                            )
                 rows.append(f"5\t1\t1\t1\t{index + 1}\t1\t{left}\t{top}\t24\t24\t90\tO")
         image.save(image_path)
         tsv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
