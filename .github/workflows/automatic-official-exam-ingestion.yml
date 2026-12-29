@@ -110,6 +110,12 @@ jobs:
       - name: Instalar dependências do extrator tabular
         run: python -m pip install --disable-pip-version-check -r scripts/requirements-pdf-structure.txt
 
+      - name: Diagnosticar formatação Ruff do helper de marcadores
+        continue-on-error: true
+        run: |
+          python -m pip install --disable-pip-version-check ruff==0.11.8
+          ruff format --diff scripts/preprocess_circled_option_markers.py
+
       - name: Validar sintaxe e testes do importador autônomo
         run: |
           python -m py_compile scripts/structured_answer_key_extractor.py
