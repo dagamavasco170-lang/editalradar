@@ -524,10 +524,10 @@ test("reconstrói gabarito de uma única seção usando apenas pares OCR concord
     10
   );
 
-  assert.equal(consensus.complete, true);
+  assert.equal(consensus.complete, true, JSON.stringify(consensus));
   assert.equal(consensus.method, "multi_pass_ocr_unanimity");
-  assert.equal(consensus.candidateCount, 2);
-  assert.equal(consensus.mappedCount, 10);
+  assert.equal(consensus.candidateCount, 2, JSON.stringify(consensus));
+  assert.equal(consensus.mappedCount, 10, JSON.stringify(consensus));
   assert.deepEqual(consensus.missingNumbers, []);
   assert.deepEqual(consensus.conflictingNumbers, []);
   assert.deepEqual(consensus.singlePassNumbers, []);
@@ -554,8 +554,8 @@ test("mantém resposta ausente quando passagens OCR divergem ou só uma passagem
   );
 
   assert.equal(consensus.complete, false);
-  assert.deepEqual(consensus.conflictingNumbers, [3]);
-  assert.deepEqual(consensus.missingNumbers, [3]);
+  assert.deepEqual(consensus.conflictingNumbers, [3], JSON.stringify(consensus));
+  assert.deepEqual(consensus.missingNumbers, [3], JSON.stringify(consensus));
   const parsed = parseOfficialAnswerKey(consensus.parserText);
   assert.equal(parsed.answers.get(3), undefined);
 
