@@ -679,7 +679,7 @@ export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, q
   const rawCandidates = (Array.isArray(candidates) ? candidates : [])
     .filter(candidate => typeof candidate?.text === "string" && candidate.text.trim());
   const normalizedCcTokenCount = rawCandidates.reduce(
-    (sum, candidate) => sum + [...candidate.text.matchAll(/\\bCc\\b/gi)].length,
+    (sum, candidate) => sum + [...candidate.text.matchAll(/\bCc\b/gi)].length,
     0
   );
   const parsedCandidates = rawCandidates
