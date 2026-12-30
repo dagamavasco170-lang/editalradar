@@ -143,7 +143,7 @@ jobs:
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --console=plain --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/android-debug-runtime-dependencies.txt"
           echo "::group::Resolved Kotlin, serialization, Supabase and Ktor artifacts"
-          grep -E 'org\\.jetbrains\\.kotlin:|org\\.jetbrains\\.kotlinx:|io\\.github\\.jan-tennert\\.supabase:|io\\.ktor:' "$RUNNER_TEMP/android-debug-runtime-dependencies.txt" || true
+          grep -E 'org[.]jetbrains[.]kotlin:|org[.]jetbrains[.]kotlinx:|io[.]github[.]jan-tennert[.]supabase:|io[.]ktor:' "$RUNNER_TEMP/android-debug-runtime-dependencies.txt" || true
           echo "::endgroup::"
           gradle :app:dependencyInsight --dependency kotlin-stdlib --configuration debugRuntimeClasspath --console=plain --no-daemon --max-workers=2
 
