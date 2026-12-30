@@ -135,6 +135,18 @@ jobs:
           gradle-version: 8.14
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
+      - name: Diagnose resolved Kotlin metadata dependencies
+        if: github.event_name == 'pull_request'
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:dependencies --configuration debugRuntimeClasspath --console=plain --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/android-debug-runtime-dependencies.txt"
+          echo "::group::Resolved Kotlin, serialization, Supabase and Ktor artifacts"
+          grep -E 'org\\.jetbrains\\.kotlin:|org\\.jetbrains\\.kotlinx:|io\\.github\\.jan-tennert\\.supabase:|io\\.ktor:' "$RUNNER_TEMP/android-debug-runtime-dependencies.txt" || true
+          echo "::endgroup::"
+          gradle :app:dependencyInsight --dependency kotlin-stdlib --configuration debugRuntimeClasspath --console=plain --no-daemon --max-workers=2
+
       - name: Calculate Android release version automatically
         id: version
         shell: bash
