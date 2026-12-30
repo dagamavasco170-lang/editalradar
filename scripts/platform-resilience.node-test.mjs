@@ -731,11 +731,11 @@ test("build web transpila sintaxe para WebView antiga do Android 10", () => {
   assert.ok(androidReadme.includes("Chrome 70"));
 });
 
-test("Android 16 usa Kotlin compatível com CodeQL, Gradle 8.14 e target API 36", () => {
+test("Android usa Kotlin compatível com o R8 do AGP, CodeQL, Gradle 8.14 e target API 36", () => {
   assert.match(androidGradle, /compileSdk = 36/);
   assert.match(androidGradle, /targetSdk = 36/);
   assert.match(versionCatalog, /agp = "8\.13\.2"/);
-  assert.match(versionCatalog, /kotlin = "2\.4\.21"/);
+  assert.match(versionCatalog, /kotlin = "2\.3\.21"/);
   assert.match(
     androidProjectGradle,
     /alias\(libs\.plugins\.android\.application\) apply false/,
