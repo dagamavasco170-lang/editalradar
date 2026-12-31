@@ -160,6 +160,8 @@ test("uses verified option-marker lanes for two-column pages and removes ruling-
   // OCR joins the five vertically aligned option circles into a tall false token.
   addWord(80, 145, 20, 205, "90008");
   addWord(590, 145, 20, 205, "VOO");
+  // A single O-shaped OCR token may cover a verified circular A marker.
+  addWord(75, 148, 43, 40, "O");
   // Thin separators are misread as question number 1 by Tesseract.
   addWord(560, 390, 4, 15, "1");
   addWord(1080, 390, 4, 15, "1");
@@ -185,6 +187,7 @@ test("uses verified option-marker lanes for two-column pages and removes ruling-
   assert.equal(reconstructed.layoutSplit, true);
   assert.equal(reconstructed.markerColumnBoundary, 566);
   assert.equal(reconstructed.layoutBoundary, 566);
+  assert.equal(reconstructed.discardedMarkerOverlapWords, 11);
   assert.equal(reconstructed.discardedMultiMarkerArtifacts, 2);
   assert.equal(reconstructed.discardedBoundaryRuleGlyphs, 2);
   assert.doesNotMatch(reconstructed.text, /90008|VOO/u);

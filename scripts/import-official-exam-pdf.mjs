@@ -476,20 +476,24 @@ export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
   const medianMarkerHeight = acceptedMarkers.length
     ? median(acceptedMarkers.map(marker => marker.height))
     : 0;
+  let discardedMarkerOverlapWords = 0;
   let discardedMultiMarkerArtifacts = 0;
   let discardedBoundaryRuleGlyphs = 0;
   const retainedWords = words.filter(word => {
-    const overlapsOneMarker = acceptedMarkers.some(marker => {
+    const overlapsMarkerGlyph = acceptedMarkers.some(marker => {
       const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width + 1)
         - Math.max(word.left, marker.left - 1));
       const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height + 1)
         - Math.max(word.top, marker.top - 1));
-      const overlapRatio = overlapWidth * overlapHeight / (word.width * word.height);
-      return overlapRatio >= 0.5
-        && word.width <= marker.width * 1.6
-        && word.height <= marker.height * 1.6;
+      const markerCoverage = overlapWidth * overlapHeight / (marker.width * marker.height);
+      return markerCoverage >= 0.5
+        && word.width <= marker.width * 2.2
+        && word.height <= marker.height * 2.2;
     });
-    if (overlapsOneMarker) return false;
+    if (overlapsMarkerGlyph) {
+      discardedMarkerOverlapWords += 1;
+      return false;
+    }
 
     // A single OCR token spanning several vertically stacked circles is a layout
     // artifact, not a recoverable option label. Remove it; the verified glyphs
@@ -584,6 +588,7 @@ export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
     wordCount: combined.length,
     recognizedMarkerCount: acceptedMarkers.length,
     markerColumnBoundary,
+    discardedMarkerOverlapWords,
     discardedMultiMarkerArtifacts,
     discardedBoundaryRuleGlyphs
   };
