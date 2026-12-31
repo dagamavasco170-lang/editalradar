@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   calculateAnswerKeyCoverage,
+  normalizeSuggestedAnswerForImport,
   canAutoPublishOfficialQuestion,
   deriveIngestionRunId,
   recordQuestionDisposition,
@@ -61,6 +62,15 @@ import {
   classifyOfficialOcrConfidence
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+test("não persiste ANULADA como resposta sugerida fora do domínio A-F", () => {
+  assert.equal(normalizeSuggestedAnswerForImport("ANULADA"), null);
+  assert.equal(normalizeSuggestedAnswerForImport(" anulada "), null);
+  assert.equal(normalizeSuggestedAnswerForImport(null), null);
+  assert.equal(normalizeSuggestedAnswerForImport("A"), "a");
+  assert.equal(normalizeSuggestedAnswerForImport("f"), "f");
+  assert.equal(normalizeSuggestedAnswerForImport("G"), null);
+});
 
 test("aplica correções literais somente ao PDF DATAPREV com hash e posição de origem verificados", () => {
   const originalFingerprint28 = "a".repeat(64);
