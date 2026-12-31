@@ -790,6 +790,11 @@ export function selectAnswerKeySection(examLink, record, sections) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+export function normalizeSuggestedAnswerForImport(answer) {
+  const normalized = String(answer ?? "").trim().toLowerCase();
+  return /^[a-f]$/.test(normalized) ? normalized : null;
+}
+
 export function calculateAnswerKeyCoverage(questions, answerMap) {
   const questionNumbers = new Set((Array.isArray(questions) ? questions : [])
     .map(question => Number(question?.source_question_number))
@@ -2674,7 +2679,8 @@ async function stageExamQuestion(record, item, proof, answerKeyFile, runId, imag
     source_question_number: Number(question.source_question_number),
     prompt: question.prompt,
     options: question.options,
-    suggested_answer: item.answer,
+    // Keep annulment in the evidence/review notes; the DB field accepts only A-F or NULL.
+    suggested_answer: normalizeSuggestedAnswerForImport(item.answer),
     fingerprint: question.fingerprint,
     rights_basis: record.question_reuse_basis,
     official_release_verified: true,
