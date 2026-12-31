@@ -210,7 +210,7 @@ test(
     assert.deepEqual(questions.map((question) => question.source_question_number), [11, 22]);
     for (const question of questions) {
       assert.deepEqual(
-        question.options.map(option => option.id),
+        question.options.map((option) => option.id),
         ["a", "b", "c", "d", "e"],
       );
     }
