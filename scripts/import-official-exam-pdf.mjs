@@ -260,7 +260,7 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
   };
 }
 
-export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
+export function reconstructTesseractColumns(wordLines, pageWidth = 0, boundaryHint = null) {
   const lines = (Array.isArray(wordLines) ? wordLines : [])
     .map(line => (Array.isArray(line) ? line : []).filter(word => Number.isFinite(word.left) && Number.isFinite(word.width) && String(word.text || "").trim())
       .sort((a, b) => a.left - b.left))
@@ -276,9 +276,9 @@ export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
       }
     }
   }
-  let boundary = null;
+  let boundary = Number.isFinite(boundaryHint) ? boundaryHint : null;
   let distinctLines = new Set();
-  if (gaps.length >= 3) {
+  if (boundary === null && gaps.length >= 3) {
     const sortedCenters = gaps.map(item => item.center).sort((a, b) => a - b);
     const candidateBoundary = sortedCenters[Math.floor(sortedCenters.length / 2)];
     const tolerance = Math.max(24, pageWidth * 0.07);
@@ -430,16 +430,105 @@ export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
     acceptedMarkers.push({ text: "[" + label + "]", left, top, width, height, confidence: 100, marker: true });
   }
 
-  const retainedWords = words.filter(word => !acceptedMarkers.some(marker => {
-    const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width + 1)
-      - Math.max(word.left, marker.left - 1));
-    const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height + 1)
-      - Math.max(word.top, marker.top - 1));
-    const overlapRatio = overlapWidth * overlapHeight / (word.width * word.height);
-    return overlapRatio >= 0.5
-      && word.width <= marker.width * 1.6
-      && word.height <= marker.height * 1.6;
-  }));
+  const markerLanes = [];
+  const orderedMarkers = [...acceptedMarkers].sort(
+    (left, right) => left.left + left.width / 2 - (right.left + right.width / 2)
+  );
+  const laneTolerance = Math.max(24, pageWidth * 0.015);
+  for (const marker of orderedMarkers) {
+    const center = marker.left + marker.width / 2;
+    const lane = markerLanes[markerLanes.length - 1];
+    const laneCenter = lane?.length
+      ? lane.reduce((sum, item) => sum + item.left + item.width / 2, 0) / lane.length
+      : null;
+    if (lane && Math.abs(center - laneCenter) <= laneTolerance) lane.push(marker);
+    else markerLanes.push([marker]);
+  }
+  const stableMarkerLanes = markerLanes.filter(lane => lane.length >= 3);
+  const median = values => {
+    const sorted = [...values].sort((left, right) => left - right);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2
+      ? sorted[middle]
+      : (sorted[middle - 1] + sorted[middle]) / 2;
+  };
+  let markerColumnBoundary = null;
+  if (stableMarkerLanes.length === 2) {
+    const [leftLane, rightLane] = stableMarkerLanes;
+    const leftAnchor = median(leftLane.map(marker => marker.left + marker.width / 2));
+    const rightAnchor = median(rightLane.map(marker => marker.left + marker.width / 2));
+    const rightMarkerLeft = median(rightLane.map(marker => marker.left));
+    const rightMarkerWidth = median(rightLane.map(marker => marker.width));
+    const candidate = rightMarkerLeft - rightMarkerWidth - 2;
+    // The right-column option circles are printed just inside the central gutter.
+    // Use their verified geometry instead of a misleading gap between OCR words.
+    if (leftAnchor < pageWidth * 0.40
+      && rightAnchor > pageWidth * 0.45
+      && candidate >= pageWidth * 0.42
+      && candidate <= pageWidth * 0.65) {
+      markerColumnBoundary = candidate;
+    }
+  }
+
+  const medianMarkerWidth = acceptedMarkers.length
+    ? median(acceptedMarkers.map(marker => marker.width))
+    : 0;
+  const medianMarkerHeight = acceptedMarkers.length
+    ? median(acceptedMarkers.map(marker => marker.height))
+    : 0;
+  let discardedMultiMarkerArtifacts = 0;
+  let discardedBoundaryRuleGlyphs = 0;
+  const retainedWords = words.filter(word => {
+    const overlapsOneMarker = acceptedMarkers.some(marker => {
+      const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width + 1)
+        - Math.max(word.left, marker.left - 1));
+      const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height + 1)
+        - Math.max(word.top, marker.top - 1));
+      const overlapRatio = overlapWidth * overlapHeight / (word.width * word.height);
+      return overlapRatio >= 0.5
+        && word.width <= marker.width * 1.6
+        && word.height <= marker.height * 1.6;
+    });
+    if (overlapsOneMarker) return false;
+
+    // A single OCR token spanning several vertically stacked circles is a layout
+    // artifact, not a recoverable option label. Remove it; the verified glyphs
+    // below remain the only source of A-E labels.
+    if (medianMarkerHeight > 0
+      && word.width <= Math.max(48, medianMarkerWidth * 2.2)
+      && word.height >= medianMarkerHeight * 1.6) {
+      const overlappingMarkers = acceptedMarkers.filter(marker => {
+        const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width)
+          - Math.max(word.left, marker.left));
+        const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height)
+          - Math.max(word.top, marker.top));
+        return overlapWidth / Math.min(word.width, marker.width) >= 0.5
+          && overlapHeight / marker.height >= 0.5;
+      });
+      if (overlappingMarkers.length >= 2) {
+        discardedMultiMarkerArtifacts += 1;
+        return false;
+      }
+    }
+
+    // Thin vertical ruling lines near the verified gutter or page edge are
+    // sometimes OCR'd as the numeral "1"; they are not question markers.
+    const text = String(word.text || "").trim();
+    const centerX = word.left + word.width / 2;
+    const nearGutter = markerColumnBoundary !== null
+      && Math.abs(centerX - markerColumnBoundary) <= Math.max(12, pageWidth * 0.015);
+    const nearRightEdge = pageWidth > 0
+      && pageWidth - (word.left + word.width) <= Math.max(12, pageWidth * 0.015);
+    if (/^[|Il1]$/u.test(text)
+      && word.width <= 8
+      && word.height >= 8
+      && word.height <= 30
+      && (nearGutter || nearRightEdge)) {
+      discardedBoundaryRuleGlyphs += 1;
+      return false;
+    }
+    return true;
+  });
   const combined = [...retainedWords, ...acceptedMarkers];
   if (!combined.length) {
     return { text: "", layoutSplit: false, layoutBoundary: null, layoutVotes: 0, wordCount: 0, recognizedMarkerCount: 0 };
@@ -482,7 +571,7 @@ export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
   const wordLines = rows
     .sort((a, b) => a.centerY - b.centerY)
     .map(row => row.words.sort((a, b) => a.left - b.left));
-  const layout = reconstructTesseractColumns(wordLines, pageWidth);
+  const layout = reconstructTesseractColumns(wordLines, pageWidth, markerColumnBoundary);
   const text = layout.split
     ? layout.text
     : wordLines.map(line => line.map(word => word.text).join(" ")).join("\n").trim();
@@ -493,7 +582,10 @@ export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
     layoutBoundary: layout.boundary,
     layoutVotes: layout.votes,
     wordCount: combined.length,
-    recognizedMarkerCount: acceptedMarkers.length
+    recognizedMarkerCount: acceptedMarkers.length,
+    markerColumnBoundary,
+    discardedMultiMarkerArtifacts,
+    discardedBoundaryRuleGlyphs
   };
 }
 
@@ -1648,7 +1740,40 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // Recuperação adicional quando o OCR geral não encontra questões ou tem baixa confiança.
         if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
           for (const psm of [4, 12]) runOcrPass(psm);
+          if (circledOptionNormalization?.applied && circledOptionMarkers.length >= 4) {
+            const alreadyReconstructedPsms = new Set(
+              ocrCandidates
+                .filter(candidate => candidate.circledOptionReconstruction)
+                .map(candidate => Number(candidate.psm))
+            );
+            for (const candidate of ocrTsvCandidates) {
+              if (candidate.source !== "original"
+                || ![4, 12].includes(Number(candidate.psm))
+                || alreadyReconstructedPsms.has(Number(candidate.psm))) continue;
+              const reconstructed = reconstructTesseractTextWithCircledMarkers(
+                candidate.tsv,
+                circledOptionMarkers
+              );
+              if (reconstructed.recognizedMarkerCount < 4 || !reconstructed.text) continue;
+              ocrCandidates.push({
+                ...parseTesseractTsv(candidate.tsv),
+                ...reconstructed,
+                psm: candidate.psm,
+                circledOptionReconstruction: true,
+                circledOptionNormalization
+              });
+              circledOptionGeometricPassCount += 1;
+              alreadyReconstructedPsms.add(Number(candidate.psm));
+            }
+          }
+          if (circledOptionNormalization) {
+            circledOptionNormalization = {
+              ...circledOptionNormalization,
+              geometricPassCount: circledOptionGeometricPassCount
+            };
+          }
           ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
+          if (circledOptionNormalization) ocr = { ...ocr, circledOptionNormalization };
         }
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
