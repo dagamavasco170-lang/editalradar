@@ -207,7 +207,10 @@ test(
       documentHash,
       { questionFormat: "multiple_choice" },
     );
-    assert.deepEqual(questions.map((question) => question.source_question_number), [11, 22]);
+    assert.deepEqual(
+      questions.map((question) => question.source_question_number),
+      [11, 22],
+    );
     for (const question of questions) {
       assert.deepEqual(
         question.options.map((option) => option.id),
