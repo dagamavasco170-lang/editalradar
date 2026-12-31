@@ -1727,6 +1727,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
               ...reconstructed,
               psm: candidate.psm,
               circledOptionReconstruction: true,
+              circledOptionTsvSource: candidate.source,
               circledOptionNormalization
             });
             circledOptionGeometricPassCount += 1;
@@ -1746,15 +1747,15 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
           for (const psm of [4, 12]) runOcrPass(psm);
           if (circledOptionNormalization?.applied && circledOptionMarkers.length >= 4) {
-            const alreadyReconstructedPsms = new Set(
+            const alreadyReconstructedCandidates = new Set(
               ocrCandidates
                 .filter(candidate => candidate.circledOptionReconstruction)
-                .map(candidate => Number(candidate.psm))
+                .map(candidate => String(candidate.circledOptionTsvSource || "unknown") + ":" + Number(candidate.psm))
             );
             for (const candidate of ocrTsvCandidates) {
               if (candidate.source !== "original"
                 || ![4, 12].includes(Number(candidate.psm))
-                || alreadyReconstructedPsms.has(Number(candidate.psm))) continue;
+                || alreadyReconstructedCandidates.has(String(candidate.source) + ":" + Number(candidate.psm))) continue;
               const reconstructed = reconstructTesseractTextWithCircledMarkers(
                 candidate.tsv,
                 circledOptionMarkers
@@ -1765,10 +1766,11 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
                 ...reconstructed,
                 psm: candidate.psm,
                 circledOptionReconstruction: true,
+                circledOptionTsvSource: candidate.source,
                 circledOptionNormalization
               });
               circledOptionGeometricPassCount += 1;
-              alreadyReconstructedPsms.add(Number(candidate.psm));
+              alreadyReconstructedCandidates.add(String(candidate.source) + ":" + Number(candidate.psm));
             }
           }
           if (circledOptionNormalization) {
