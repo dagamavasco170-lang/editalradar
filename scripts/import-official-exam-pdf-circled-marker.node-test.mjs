@@ -123,12 +123,12 @@ test("rebuilds two-column question order from coordinates and inserts verified m
 
 test("uses verified option-marker lanes for two-column pages and removes ruling-line OCR artifacts", () => {
   const header =
-    "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext";
+    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
   const rows = [header];
   let wordNumber = 1;
   const addWord = (left, top, width, height, text) => {
     rows.push(
-      `5\\t1\\t1\\t1\\t1\\t${wordNumber++}\\t${left}\\t${top}\\t${width}\\t${height}\\t92\\t${text}`,
+      `5\t1\t1\t1\t1\t${wordNumber++}\t${left}\t${top}\t${width}\t${height}\t92\t${text}`,
     );
   };
   const addWords = (left, top, words) => {
@@ -177,7 +177,7 @@ test("uses verified option-marker lanes for two-column pages and removes ruling-
   }
 
   const reconstructed = reconstructTesseractTextWithCircledMarkers(
-    rows.join("\\n"),
+    rows.join("\n"),
     markers,
   );
 
@@ -188,7 +188,7 @@ test("uses verified option-marker lanes for two-column pages and removes ruling-
   assert.equal(reconstructed.discardedMultiMarkerArtifacts, 2);
   assert.equal(reconstructed.discardedBoundaryRuleGlyphs, 2);
   assert.doesNotMatch(reconstructed.text, /90008|VOO/u);
-  assert.doesNotMatch(reconstructed.text, /(^|\\n)1(?=\\n|$)/u);
+  assert.doesNotMatch(reconstructed.text, /(^|\n)1(?=\n|$)/u);
   assert.ok(
     reconstructed.text.indexOf("QUESTAO 11") < reconstructed.text.indexOf("QUESTAO 22"),
     "the left column must remain before the right column",
