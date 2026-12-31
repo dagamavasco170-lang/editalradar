@@ -568,6 +568,10 @@ function parseAnswerRows(text, questionFormat = "multiple_choice") {
     const line = rawLine.trim()
       .replace(/^(?:gabarito(?:s)?(?:\s+definitivo(?:s)?)?\s*[:\-]?\s*)/i, "")
       .replace(/^(?:quest(?:a|ã)o|item)\s*/i, "")
+      // OCR may add a duplicate lowercase c to the single printed answer glyph C.
+      .replace(/\bCc\b/gi, "C")
+      // Tesseract may read the printed annulment glyph X as the OCR token "Xx".
+      .replace(/\bXx\b/gi, "X")
       .replace(/\*/g, " ANULADA ");
     if (!line || line.length > 1200) {
       pendingNumbers = [];
@@ -668,6 +672,90 @@ function parseAnswerRows(text, questionFormat = "multiple_choice") {
 
 export function parseOfficialAnswerKey(text, questionFormat = "multiple_choice") {
   return parseAnswerRows(text, questionFormat);
+}
+
+export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, questionFormat = "multiple_choice") {
+  const expected = Math.max(0, Math.min(300, Number(expectedCount) || 0));
+  const rawCandidates = (Array.isArray(candidates) ? candidates : [])
+    .filter(candidate => typeof candidate?.text === "string" && candidate.text.trim());
+  const normalizedCcTokenCount = rawCandidates.reduce(
+    (sum, candidate) => sum + [...candidate.text.matchAll(/\bCc\b/gi)].length,
+    0
+  );
+  const parsedCandidates = rawCandidates
+    .map(candidate => parseAnswerRows(candidate.text, questionFormat))
+    .filter(candidate => candidate.parsedCount > 0);
+
+  const observations = new Map();
+  const supportCounts = new Map();
+  for (const candidate of parsedCandidates) {
+    for (const [numberValue, answerValue] of candidate.answers) {
+      const number = Number(numberValue);
+      if (!Number.isInteger(number) || number < 1 || number > 300) continue;
+      const answers = observations.get(number) || new Set();
+      answers.add(String(answerValue));
+      observations.set(number, answers);
+      supportCounts.set(number, (supportCounts.get(number) || 0) + 1);
+    }
+  }
+
+  const agreed = new Map();
+  const conflictingNumbers = [];
+  const singlePassNumbers = [];
+  for (const [number, answers] of observations) {
+    if (answers.size > 1) {
+      conflictingNumbers.push(number);
+    } else if (supportCounts.get(number) >= 2) {
+      agreed.set(number, answers.values().next().value);
+    } else {
+      singlePassNumbers.push(number);
+    }
+  }
+
+  const expectedNumbers = expected
+    ? Array.from({ length: expected }, (_, index) => index + 1)
+    : [...observations.keys()].sort((left, right) => left - right);
+  const expectedSet = new Set(expectedNumbers);
+  const missingNumbers = expectedNumbers.filter(number => !agreed.has(number));
+  const unexpectedNumbers = [...agreed.keys()]
+    .filter(number => expected && !expectedSet.has(number))
+    .sort((left, right) => left - right);
+  singlePassNumbers.sort((left, right) => left - right);
+  const complete = expected > 0
+    && parsedCandidates.length >= 2
+    && agreed.size === expected
+    && missingNumbers.length === 0
+    && conflictingNumbers.length === 0
+    && unexpectedNumbers.length === 0;
+
+  // Reconstitute only explicit number/answer pairs returned by OCR passes.
+  // Missing or conflicting positions stay absent; no sequence-based answer is inferred.
+  const ordered = [...agreed.entries()]
+    .filter(([number]) => !expected || expectedSet.has(number))
+    .sort((left, right) => left[0] - right[0]);
+  const parserLines = [];
+  for (let index = 0; index < ordered.length; index += 20) {
+    parserLines.push(
+      ordered.slice(index, index + 20)
+        .flatMap(([number, answer]) => [String(number), String(answer)])
+        .join(" ")
+    );
+  }
+
+  return {
+    method: "multi_pass_ocr_unanimity",
+    expectedCount: expected,
+    candidateCount: parsedCandidates.length,
+    parsedCounts: parsedCandidates.map(candidate => candidate.parsedCount),
+    normalizedCcTokenCount,
+    mappedCount: agreed.size,
+    missingNumbers,
+    conflictingNumbers: conflictingNumbers.sort((left, right) => left - right),
+    unexpectedNumbers,
+    singlePassNumbers,
+    complete,
+    parserText: parserLines.join("\n")
+  };
 }
 
 export function parseOfficialAnswerKeyVariants(text, questionFormat = "multiple_choice") {
@@ -805,14 +893,30 @@ export function calculateAnswerKeyCoverage(questions, answerMap) {
   return validAnswers.filter(([number]) => questionNumbers.has(Number(number))).length / validAnswers.length;
 }
 
-export function compareQuestionNumberCoverage(questions, answerMap) {
-  const expectedNumbers = answerMap instanceof Map
+export function resolveOfficialQuestionNumberUpperBound(expectedQuestionCount, answerMap) {
+  const expected = Number(expectedQuestionCount);
+  if (Number.isInteger(expected) && expected >= 1 && expected <= 300) return expected;
+  return Math.max(
+    0,
+    ...(answerMap instanceof Map
+      ? [...answerMap.keys()].map(Number).filter(number => Number.isInteger(number) && number > 0 && number <= 300)
+      : [])
+  );
+}
+
+export function compareQuestionNumberCoverage(questions, answerMap, expectedQuestionCount = 0) {
+  const answerNumbers = answerMap instanceof Map
     ? [...answerMap.keys()].map(Number).filter(number => Number.isInteger(number) && number > 0).sort((a, b) => a - b)
     : [];
+  const expectedBound = resolveOfficialQuestionNumberUpperBound(expectedQuestionCount, answerMap);
+  const expectedNumbers = expectedBound
+    ? Array.from({ length: expectedBound }, (_, index) => index + 1)
+    : answerNumbers;
   const extractedNumbers = (Array.isArray(questions) ? questions : [])
     .map(question => Number(question?.source_question_number))
     .filter(number => Number.isInteger(number) && number > 0);
   const expectedSet = new Set(expectedNumbers);
+  const answerSet = new Set(answerNumbers);
   const extractedSet = new Set(extractedNumbers);
   const seen = new Set();
   const duplicateSet = new Set();
@@ -821,23 +925,31 @@ export function compareQuestionNumberCoverage(questions, answerMap) {
     seen.add(number);
   }
   const missing = expectedNumbers.filter(number => !extractedSet.has(number));
+  const missingAnswers = expectedNumbers.filter(number => !answerSet.has(number));
   const unexpected = [...extractedSet].filter(number => !expectedSet.has(number)).sort((a, b) => a - b);
+  const unexpectedAnswers = answerNumbers.filter(number => !expectedSet.has(number)).sort((a, b) => a - b);
   const duplicates = [...duplicateSet].sort((a, b) => a - b);
   const complete = expectedNumbers.length > 0
     && expectedSet.size === expectedNumbers.length
+    && answerSet.size === answerNumbers.length
     && extractedNumbers.length === (Array.isArray(questions) ? questions.length : 0)
     && extractedNumbers.length === expectedNumbers.length
     && extractedSet.size === expectedSet.size
     && missing.length === 0
+    && missingAnswers.length === 0
     && unexpected.length === 0
+    && unexpectedAnswers.length === 0
     && duplicates.length === 0;
   return {
     complete,
     expectedCount: expectedNumbers.length,
     extractedCount: extractedNumbers.length,
     uniqueExtractedCount: extractedSet.size,
+    answerCount: answerNumbers.length,
     missing,
+    missingAnswers,
     unexpected,
+    unexpectedAnswers,
     duplicates
   };
 }
@@ -1070,6 +1182,19 @@ export function isApprovedForQuestionReuse(record) {
     && typeof record.question_reuse_reviewed_at === "string"
     && Number.isFinite(Date.parse(record.question_reuse_reviewed_at))
   );
+}
+
+export function mergeRegisteredSourceMetadata(existing = {}, incoming = {}) {
+  const merged = { ...incoming, ...existing };
+  for (const field of ["exam_url", "answer_key_url"]) {
+    merged[field] = safeOfficialUrl(existing?.[field])
+      || safeOfficialUrl(incoming?.[field])
+      || null;
+  }
+  merged.discipline = String(existing?.discipline || incoming?.discipline || "Diversas disciplinas").slice(0, 100);
+  merged.role_name = String(existing?.role_name || incoming?.role_name || "").slice(0, 180);
+  merged.notes = String(existing?.notes || incoming?.notes || "").slice(0, 2000);
+  return merged;
 }
 
 export function collectAuditOnlySourceUrls(sources = []) {
@@ -1342,7 +1467,9 @@ export async function preserveDryRunPageImages({ proofPageImages, answerKeyPageI
 export async function ocrRenderedOfficialPageImages(renderedPages, {
   pdfPath = null,
   execFileSyncImpl = execFileSync,
-  maxHighResolutionFallbackPages = MAX_HIGH_RES_OCR_FALLBACK_PAGES
+  maxHighResolutionFallbackPages = MAX_HIGH_RES_OCR_FALLBACK_PAGES,
+  answerKeyExpectedCount = 0,
+  questionFormat = "multiple_choice"
 } = {}) {
   const pages = [];
   const warnings = [];
@@ -1376,6 +1503,13 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     let ocr = selectBestImageOcrPass(candidates);
     const initialOcr = ocr;
     const initialConfidence = Number(initialOcr.meanConfidence) || 0;
+    const consensusExpectedCount = renderedPages.size === 1
+      ? Math.max(0, Math.min(300, Number(answerKeyExpectedCount) || 0))
+      : 0;
+    const buildConsensus = () => consensusExpectedCount > 0
+      ? buildAnswerKeyOcrConsensus(candidates, consensusExpectedCount, questionFormat)
+      : null;
+    let answerKeyConsensus = buildConsensus();
     // Se marcadores numéricos de questão superam o número de questões parseadas,
     // a página tem provável perda estrutural mesmo quando o OCR está confiante.
     const markerCount = [...String(ocr.text || "").matchAll(/(?:^|\n)\s*(?:quest(?:ão|ao)\s*)?(\d{1,3})\s*[.)\-–:]\s+/gmi)]
@@ -1384,7 +1518,8 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
     const initialSequenceAnomalies = Number(initialOcr.questionNumberSequenceAnomalies || 0);
     const structuralMismatch = uniqueMarkerCount > Number(ocr.structuralQuestionCount || 0)
       || initialSequenceAnomalies > 0;
-    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < OCR_CONFIDENCE_REPROCESS || structuralMismatch;
+    const needsFallback = !ocr.text || !ocr.words || ocr.meanConfidence < OCR_CONFIDENCE_REPROCESS
+      || structuralMismatch || Boolean(answerKeyConsensus && !answerKeyConsensus.complete);
     let fallbackAttempted = false;
     if (needsFallback && pdfPath && fallbackPagesAttempted < fallbackLimit) {
       fallbackPagesAttempted += 1;
@@ -1425,6 +1560,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
           }
         }
         ocr = selectBestImageOcrPass(candidates);
+        answerKeyConsensus = buildConsensus();
       } catch (error) {
         warnings.push(
           "Segundo OCR em alta resolução falhou na página " + pageNumber + ": "
@@ -1437,6 +1573,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
         + pageNumber + " permanece sujeita ao limite original."
       );
     }
+    if (consensusExpectedCount > 0) answerKeyConsensus = buildConsensus();
     const failed = !ocr.text || !ocr.words || ocr.meanConfidence < MIN_OFFICIAL_OCR_CONFIDENCE;
     const finalSequenceAnomalies = Number(ocr.questionNumberSequenceAnomalies || 0);
     const structuralRecovered = !structuralMismatch
@@ -1458,7 +1595,11 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrQuestionNumberSequenceAnomalies: finalSequenceAnomalies,
       ocrStructuralMismatch: structuralMismatch,
       ocrFallbackReason: needsFallback
-        ? (initialSequenceAnomalies > 0 ? "question_number_sequence_anomaly" : structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty")
+        ? (answerKeyConsensus && !answerKeyConsensus.complete
+          ? "answer_key_structure_incomplete"
+          : initialSequenceAnomalies > 0
+            ? "question_number_sequence_anomaly"
+            : structuralMismatch ? "structural_question_loss" : "low_confidence_or_empty")
         : null,
       ocrWordCount: ocr.words,
       ocrPsm: ocr.psm,
@@ -1468,6 +1609,7 @@ export async function ocrRenderedOfficialPageImages(renderedPages, {
       ocrDpi: Number(ocr.dpi) || OFFICIAL_PAGE_IMAGE_DPI,
       ocrRecovered: needsFallback && fallbackAttempted && !failed && structuralRecovered,
       ocrFailed: failed,
+      ...(answerKeyConsensus ? { answerKeyConsensus } : {}),
       columnsSplit: false
     });
     if (!ocr.text || !ocr.words) warnings.push("OCR não reconheceu texto na imagem arquivada da página " + pageNumber + ".");
@@ -1657,7 +1799,7 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
     const examYear = Number(row.exam_year);
     if (!pageUrl || !row.board || !row.exam_name || !Number.isInteger(examYear) || examYear < 1900 || examYear > 2200) continue;
     const key = [row.board, row.exam_name, examYear, pageUrl].join("|").toLowerCase();
-    if (!unique.has(key)) unique.set(key, {
+    const normalizedRow = {
       ...row,
       source_url: pageUrl,
       exam_year: examYear,
@@ -1665,7 +1807,13 @@ async function loadRegisteredSources(mode = "dry-run", fetchImpl = null) {
       topic: String(row.topic || "Provas anteriores").slice(0, 160),
       exam_url: row.exam_url ? safeOfficialUrl(row.exam_url) : null,
       answer_key_url: row.answer_key_url ? safeOfficialUrl(row.answer_key_url) : null
-    });
+    };
+    unique.set(
+      key,
+      unique.has(key)
+        ? mergeRegisteredSourceMetadata(unique.get(key), normalizedRow)
+        : normalizedRow
+    );
   }
   const selected = [...unique.values()];
   const filteredSources = filterSourcesByConfiguredUrls(selected, configuredFilterValue);
@@ -1966,7 +2114,8 @@ function resolveExamAndKeyLinks(record, links, pageText) {
       url: record.answer_key_url,
       label: [record.exam_name, record.role_name, "gabarito oficial definitivo"].filter(Boolean).join(" — "),
       kind: "definitive_answer_key",
-      registeredSourcePair: true
+      registeredSourcePair: true,
+      requiresSectionMatch: record.answer_key_requires_section_match !== false
     }
     : null;
 
@@ -2005,7 +2154,7 @@ export function pairExamWithAnswerKey(exam, keys, examCount = 1) {
   if (exam?.registeredSourcePair) {
     const registeredKeys = keys.filter(key => key?.registeredSourcePair);
     if (registeredKeys.length === 1) {
-      return { ...registeredKeys[0], requiresSectionMatch: true };
+      return { ...registeredKeys[0], requiresSectionMatch: registeredKeys[0].requiresSectionMatch !== false };
     }
   }
   if (keys.length === 1) {
@@ -2025,7 +2174,9 @@ export function pairExamWithAnswerKey(exam, keys, examCount = 1) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-function questionFormatFor(record, examLink) {
+export function questionFormatFor(record, examLink) {
+  const configuredFormat = String(record?.question_format || "").trim().toLowerCase();
+  if (["multiple_choice", "true_false"].includes(configuredFormat)) return configuredFormat;
   const signal = normalizeDocumentLabel([record.board, record.exam_name, examLink.label, examLink.url].join(" "));
   return /cebraspe|certo errado|certo ou errado|julgue os itens/.test(signal) ? "true_false" : "multiple_choice";
 }
@@ -2144,7 +2295,14 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
 
     stage = diagnostic.stage = "ocr_rendered_source_images";
     const proofOcrExtraction = await ocrRenderedOfficialPageImages(proofPageImages, { pdfPath: proofPath });
-    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages, { pdfPath: keyPath });
+    const answerKeyExpectedCount = !keyLink.requiresSectionMatch && answerKeyPageCount === 1
+      ? Number(record.answer_key_expected_count) || 0
+      : 0;
+    const answerKeyOcrExtraction = await ocrRenderedOfficialPageImages(answerKeyPageImages, {
+      pdfPath: keyPath,
+      answerKeyExpectedCount,
+      questionFormat
+    });
     let printedVariant = "";
     try {
       const coverText = proofOcrExtraction.pages.slice(0, 2).map(page => page.text).join("\n");
@@ -2206,8 +2364,26 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
       recovered: answerKeyOcrPageDiagnostics.filter(page => page.recovered).length,
       remainingBelowThreshold: lowConfidenceOcrPages
     };
-    const ocrAnswerKeyText = keyExtraction.pages.map(page => page.text).join("\n");
-    let definitiveText = ocrAnswerKeyText;
+    const ocrAnswerKeyRawText = keyExtraction.pages.map(page => page.text).join("\n");
+    const ocrAnswerKeyText = keyExtraction.pages
+      .map(page => page.answerKeyConsensus?.parserText || page.text)
+      .join("\n");
+    diagnostic.answerKeyOcrConsensus = keyExtraction.pages
+      .filter(page => page.answerKeyConsensus)
+      .map(page => ({
+        method: page.answerKeyConsensus.method,
+        expectedCount: page.answerKeyConsensus.expectedCount,
+        candidateCount: page.answerKeyConsensus.candidateCount,
+        parsedCounts: page.answerKeyConsensus.parsedCounts,
+        normalizedCcTokenCount: page.answerKeyConsensus.normalizedCcTokenCount,
+        mappedCount: page.answerKeyConsensus.mappedCount,
+        missingNumbers: page.answerKeyConsensus.missingNumbers,
+        conflictingNumbers: page.answerKeyConsensus.conflictingNumbers,
+        unexpectedNumbers: page.answerKeyConsensus.unexpectedNumbers,
+        singlePassNumbers: page.answerKeyConsensus.singlePassNumbers,
+        complete: page.answerKeyConsensus.complete
+      }));
+    let definitiveText = ocrAnswerKeyRawText;
     let answerKeyParseText = ocrAnswerKeyText;
     let structuredAnswerKey = null;
     let selectedStructuredAnswerKeySection = null;
@@ -2225,7 +2401,9 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         mappableAnswers: structuredAnswerKey.diagnostics.mappableAnswers, flavorsUsed: structuredAnswerKey.diagnostics.flavorsUsed,
         ambiguousSections: structuredAnswerKey.diagnostics.ambiguousSections, ocrPagesBelowThreshold: lowConfidenceOcrPages, requiresHumanReview: true
       };
-    } else diagnostic.answerKeyExtractionMethod = "tesseract_rendered_image_ocr";
+    } else diagnostic.answerKeyExtractionMethod = diagnostic.answerKeyOcrConsensus.some(item => item.complete)
+      ? "tesseract_multi_pass_consensus"
+      : "tesseract_rendered_image_ocr";
     if (!isDefinitiveAnswerKey(keyLink.label + " " + keyLink.url, definitiveText + " " + sourceText, record.notes)) throw new Error("O conteúdo do PDF não confirmou o caráter definitivo do gabarito.");
     if (structuredAnswerKey && !answerKeyParseText.trim()) throw new Error("A camada textual nativa não forneceu tabelas estruturadas utilizáveis para o gabarito.");
     stage = diagnostic.stage = "parse_answer_key";
@@ -2289,12 +2467,14 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         error.code = "UNMATCHED_ANSWER_KEY_SECTION";
         throw error;
       }
-      parsedKey = parseOfficialAnswerKey(definitiveText, questionFormat);
+      parsedKey = parseOfficialAnswerKey(answerKeyParseText, questionFormat);
     }
     // Parse the exact definitive answer-key section before extracting the booklet.
     // Its highest question number is the only allowed upper bound for OCR markers.
-    metadata.max_question_number = Math.max(0, ...[...parsedKey.answers.keys()]
-      .map(Number).filter(number => Number.isInteger(number) && number > 0));
+    metadata.max_question_number = resolveOfficialQuestionNumberUpperBound(
+      record.answer_key_expected_count,
+      parsedKey.answers
+    );
     stage = diagnostic.stage = "extract_exam_pdf";
     // Reexecute o OCR pelo extrator do manifesto, que contém recuperação estrutural por recorte de colunas. A primeira passagem continua disponível para análise visual, mas não pode contornar essa recuperação via preExtractedPages.
     const manifest = await importPdfToManifest({ pdfPath: proofPath, metadata });
@@ -2383,7 +2563,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
     diagnostic.extractedQuestionPages = [...new Set(questions.map(question => Number(question.source_page)).filter(Number.isInteger))].sort((a, b) => a - b);
     diagnostic.answerKeyQuestionNumbers = [...parsedKey.answers.keys()].map(Number).sort((a, b) => a - b);
     const coverage = calculateAnswerKeyCoverage(questions, parsedKey.answers);
-    const numberCoverage = compareQuestionNumberCoverage(questions, parsedKey.answers);
+    const numberCoverage = compareQuestionNumberCoverage(
+      questions,
+      parsedKey.answers,
+      record.answer_key_expected_count
+    );
     diagnostic.questionNumberCompleteness = numberCoverage;
     const missingAnswers = questions.filter(question => !parsedKey.answers.has(Number(question.source_question_number)));
     if (missingAnswers.length || coverage < MIN_GABARITO_COVERAGE || !numberCoverage.complete) {
