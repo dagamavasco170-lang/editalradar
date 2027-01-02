@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   buildImportManifest,
   formatChemicalFormulaText,
@@ -17,7 +21,11 @@ import {
   ocrPreservesQuestionStructure,
   splitPdfColumns,
   sha256,
-  scoreQuestionExtraction
+  scoreQuestionExtraction,
+  removeQuestionLayoutRules,
+  filterOversizedHeadingLines,
+  buildAdaptiveOcrPlan,
+  createAdaptiveOcrLearningState,
 } from "./import-official-exam-pdf.mjs";
 import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
@@ -1393,3 +1401,157 @@ test("detecta marcadores de questão em linhas OCR para acionar recuperação po
   assert.equal(hasQuestionStartMarkerInOcrText(["35", "Enunciado da questão", "(A) alternativa"].join("\r"), "multiple_choice"), true);
   assert.equal(hasQuestionStartMarkerInOcrText(["36", "Enunciado da questão", "(A) alternativa"].join("\f"), "multiple_choice"), true);
 });
+
+const hasImageMagick = (() => {
+  try {
+    execFileSync("convert", ["-version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test(
+  "remove contornos longos sem apagar texto nem alterar a imagem original",
+  { skip: !hasImageMagick },
+  () => {
+    const directory = mkdtempSync(
+      path.join(os.tmpdir(), "editalradar-question-rules-"),
+    );
+    try {
+      const source = path.join(directory, "source.png");
+      const output = path.join(directory, "without-rules.png");
+      const tsv = [
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+        "5\t1\t1\t1\t1\t1\t175\t185\t35\t40\t92\tQUESTÃO",
+        "5\t1\t1\t1\t2\t1\t250\t300\t30\t24\t91\ttexto",
+        "5\t1\t1\t1\t3\t1\t350\t500\t35\t25\t90\tprova",
+      ].join("\n");
+      execFileSync("convert", [
+        "-size", "600x800", "xc:white",
+        "-stroke", "black", "-strokewidth", "3", "-fill", "none",
+        "-draw", "rectangle 60,80 540,720",
+        "-draw", "rectangle 250,250 500,500",
+        "-fill", "black",
+        "-draw", "rectangle 180,190 195,215",
+        "-draw", "rectangle 255,305 275,320",
+        "-draw", "rectangle 355,505 380,520",
+        source,
+      ]);
+      const originalBytes = readFileSync(source);
+      const result = removeQuestionLayoutRules(source, tsv, output);
+      assert.equal(result.applied, true);
+      assert.ok(result.ruleMaskRatio > 0);
+      assert.equal(readFileSync(source).equals(originalBytes), true);
+
+      const pixel = (imagePath, x, y) =>
+        Number(
+          execFileSync(
+            "convert",
+            [imagePath, "-format", `%[fx:p{${x},${y}}.r]`, "info:"],
+            { encoding: "utf8" },
+          ).trim(),
+        );
+      assert.ok(pixel(source, 60, 400) < 0.1);
+      assert.ok(pixel(output, 60, 400) > 0.9);
+      assert.ok(pixel(output, 250, 400) > 0.9);
+      assert.ok(pixel(output, 185, 200) < 0.1);
+
+      const plain = path.join(directory, "plain.png");
+      const plainOutput = path.join(directory, "plain-clean.png");
+      execFileSync("convert", ["-size", "600x800", "xc:white", plain]);
+      const noRules = removeQuestionLayoutRules(plain, tsv, plainOutput);
+      assert.equal(noRules.applied, false);
+      assert.equal(existsSync(plainOutput), false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+
+test("planeja recuperações OCR conforme sinais de qualidade da página", () => {
+  const weak = buildAdaptiveOcrPlan({
+    candidate: {
+      text: "Questão 12",
+      words: 18,
+      meanConfidence: 78,
+      structuralQuestionCount: 0,
+      questionNumberSequenceAnomalies: 0
+    },
+    hasQuestionMarker: true
+  });
+  assert.deepEqual(weak.additionalPsmPasses, [4, 12]);
+  const learnedPsm = buildAdaptiveOcrPlan({
+    candidate: {
+      text: "Questão 12",
+      words: 18,
+      meanConfidence: 78,
+      structuralQuestionCount: 0
+    },
+    learnedStrategies: ["psm-12"]
+  });
+  assert.deepEqual(learnedPsm.additionalPsmPasses, [12, 4]);
+  assert.equal(weak.tryColumnRecovery, true);
+  assert.equal(weak.tryLayoutNormalization, true);
+  assert.equal(weak.tryHighResolution, true);
+
+  const healthy = buildAdaptiveOcrPlan({
+    candidate: {
+      text: "Enunciado completo e alternativas reconhecidas",
+      words: 120,
+      meanConfidence: 98,
+      structuralQuestionCount: 2,
+      questionNumberSequenceAnomalies: 0
+    }
+  });
+  assert.deepEqual(healthy.additionalPsmPasses, []);
+  assert.equal(healthy.tryColumnRecovery, false);
+  assert.equal(healthy.tryHighResolution, false);
+});
+
+test("aprende estratégia por classe de página somente após recuperação comprovada", () => {
+  const learning = createAdaptiveOcrLearningState();
+  const pageClass = "columns:no-structure:low-confidence:has-question-markers";
+  learning.record(pageClass, "column_crop", false);
+  assert.deepEqual(learning.recommend(pageClass), []);
+  learning.record(pageClass, "column_crop", true);
+  assert.deepEqual(learning.recommend(pageClass), ["column_crop"]);
+  learning.record(pageClass, "layout_rules", true);
+  assert.deepEqual(learning.recommend(pageClass), ["layout_rules", "column_crop"]);
+  const snapshot = learning.snapshot();
+  assert.equal(snapshot[0].strategies.column_crop.attempts, 2);
+  assert.equal(snapshot[0].strategies.column_crop.accepted, 1);
+});
+
+
+test("preserva cabeçalhos de questão mesmo quando têm fonte maior que o texto do bloco", () => {
+  const rows = [
+    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+  ];
+  let wordNumber = 1;
+  const addLine = (lineNumber, top, height, words) => {
+    let left = 40;
+    for (const word of words) {
+      const width = Math.max(12, word.length * 8);
+      rows.push([
+        "5", "1", "1", "1", String(lineNumber), String(wordNumber++),
+        String(left), String(top), String(width), String(height), "92", word
+      ].join("\t"));
+      left += width + 5;
+    }
+  };
+  addLine(1, 100, 42, ["QUESTÃO", "25"]);
+  addLine(2, 160, 48, ["DIREITO", "ADMINISTRATIVO"]);
+  for (let index = 0; index < 8; index += 1) {
+    addLine(3 + index, 220 + index * 24, 22, ["Texto", "de", "apoio" + index]);
+  }
+  const filtered = filterOversizedHeadingLines(rows.join("\n"));
+  const parsed = parseTesseractTsv(filtered.tsv);
+  assert.match(filtered.tsv, /QUESTÃO/u);
+  assert.match(filtered.tsv, /25/u);
+  assert.doesNotMatch(filtered.tsv, /DIREITO|ADMINISTRATIVO/u);
+  assert.deepEqual(filtered.removedLines, ["DIREITO ADMINISTRATIVO"]);
+  assert.match(parsed.text, /QUESTÃO 25/u);
+});
+

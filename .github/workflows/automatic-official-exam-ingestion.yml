@@ -111,17 +111,97 @@ jobs:
           node --check scripts/automatic-official-exam-ingestion.mjs
           node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/official-exam-readiness.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
 
-      - name: Executar dry-run de PR sem credenciais Supabase
+      - name: Dry-run isolado da prova objetiva oficial da PGE/AL
         if: github.event_name == 'pull_request'
         env:
           SUPABASE_URL: ""
           SUPABASE_SERVICE_ROLE_KEY: ""
           EXAM_IMPORT_MODE: dry-run
           EXAM_IMPORT_AUTOPUBLISH_ENABLED: "false"
-          EXAM_IMPORT_SOURCE_FILTER: "https://conhecimento.fgv.br/concursos/dataprev26;https://conhecimento.fgv.br/concursos/tcepe;https://conhecimento.fgv.br/cpnu2"
+          EXAM_IMPORT_SOURCE_FILTER: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/"
         run: |
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
+
+      - name: Confirmar identidade e cobertura integral da PGE/AL
+        if: github.event_name == 'pull_request'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const report = JSON.parse(
+            readFileSync(".cache/official-exam-ingestion-report.json", "utf8"),
+          );
+          const diagnostics = Array.isArray(report.documentDiagnostics)
+            ? report.documentDiagnostics
+            : [];
+          const errors = [];
+
+          if (report.mode !== "dry-run") errors.push("O modo não é dry-run.");
+          if (report.sourcesChecked !== 1 || report.documentsChecked !== 1) {
+            errors.push("A execução não processou exatamente uma fonte e um documento.");
+          }
+          if (Array.isArray(report.failures) && report.failures.length) {
+            errors.push("A ingestão retornou falhas.");
+          }
+          if (Number(report.questionsExtracted) !== 100) {
+            errors.push("A PGE/AL precisa extrair estruturalmente os 100 itens.");
+          }
+          if (Number(report.readyToPublish) !== 0
+            || Number(report.staged) !== 0
+            || Number(report.published) !== 0) {
+            errors.push("Dry-run OCR não pode aprovar, staging ou publicar questões.");
+          }
+          if (diagnostics.length !== 1) {
+            errors.push("O relatório precisa conter exatamente um diagnóstico de caderno.");
+          }
+
+          const document = diagnostics[0] || {};
+          if (!String(document.examUrl || "").includes("/PGE_AL2008/")) {
+            errors.push("O PDF processado não é o caderno oficial PGE/AL 2008.");
+          }
+          if (!String(document.answerKeyUrl || "").includes("/PGE_AL2008/")) {
+            errors.push("O gabarito processado não é o definitivo da PGE/AL 2008.");
+          }
+          if (Number(document.proofPageCount) !== 24) {
+            errors.push("O caderno oficial esperado possui 24 páginas.");
+          }
+          if (Number(document.answerKeyPageCount) !== 1) {
+            errors.push("O gabarito definitivo esperado possui uma página.");
+          }
+
+          const coverage = document.questionNumberCompleteness || {};
+          if (coverage.complete !== true
+            || Number(coverage.expectedCount) !== 100
+            || Number(coverage.extractedCount) !== 100
+            || Number(coverage.answerCount) !== 100
+            || (coverage.missing || []).length
+            || (coverage.missingAnswers || []).length
+            || (coverage.unexpected || []).length
+            || (coverage.unexpectedAnswers || []).length
+            || (coverage.duplicates || []).length) {
+            errors.push("A cobertura de numeração/gabarito 1–100 está incompleta ou ambígua.");
+          }
+
+          const consensus = Array.isArray(document.answerKeyOcrConsensus)
+            ? document.answerKeyOcrConsensus
+            : [];
+          if (!consensus.some((item) => item.complete === true
+            && Number(item.expectedCount) === 100
+            && Number(item.mappedCount) === 100
+            && Number(item.candidateCount) >= 2)) {
+            errors.push("O consenso OCR do gabarito não comprovou unanimidade dos 100 pares.");
+          }
+
+          if (errors.length) {
+            for (const error of errors) console.error("PGE/AL quality gate:", error);
+            process.exit(1);
+          }
+
+          console.log(
+            "PGE/AL gate: PDF/gabarito identificados, 24/1 páginas, questões e respostas 1–100 completas; 0 staging/publicações.",
+          );
+          NODE
 
       - name: Expor transcrições-alvo para auditoria literal
         if: github.event_name == 'pull_request'
