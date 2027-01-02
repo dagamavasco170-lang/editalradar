@@ -282,8 +282,7 @@ export const concursos = [
     sourceUrl: "https://www.cebraspe.org.br/concursos/pm_al_26",
     documentos: [
       {
-        title:
-          "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFO)",
+        title: "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFO)",
         url:
           "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
         description:
@@ -323,8 +322,7 @@ export const concursos = [
     sourceUrl: "https://www.cebraspe.org.br/concursos/pm_al_26",
     documentos: [
       {
-        title:
-          "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFP)",
+        title: "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFP)",
         url:
           "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
         description:
