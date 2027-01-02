@@ -57,6 +57,53 @@ class CircledOptionMarkerTests(unittest.TestCase):
         tsv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
         return image_path, tsv_path
 
+    def test_detects_circles_when_page_rules_cross_touch_and_border_them(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image_path, tsv_path = self._fixture(root)
+            with Image.open(image_path) as source:
+                ruled = source.copy()
+            draw = ImageDraw.Draw(ruled)
+            # Full-width rules cross marker centers; vertical rules intersect
+            # the other lane; page borders and a tangent rule must not merge
+            # with or hide the circular outlines.
+            for index in range(8):
+                center_y = 45 + index * 48
+                draw.line((0, center_y, 419, center_y), fill="black", width=2)
+            draw.line((70, 0, 70, 439), fill="black", width=2)
+            draw.line((280, 0, 280, 439), fill="black", width=2)
+            draw.line((0, 33, 419, 33), fill="black", width=1)
+            draw.rectangle((8, 8, 12, 431), outline="black", width=1)
+            ruled.save(image_path)
+
+            def recognize_marker(grayscale, box, scratch_dir, marker_index):
+                left, top, width, height = box
+                return {
+                    "left": left,
+                    "top": top,
+                    "width": width,
+                    "height": height,
+                    "label": "A",
+                    "psm": 13,
+                    "polarity": "normal",
+                }
+
+            output_path = root / "normalized.png"
+            with patch(
+                "scripts.preprocess_circled_option_markers.recognize_marker_label",
+                side_effect=recognize_marker,
+            ):
+                result = normalize_circled_option_markers(
+                    image_path,
+                    tsv_path,
+                    output_path,
+                )
+
+            self.assertTrue(result["applied"])
+            self.assertEqual(result["markerCount"], 16)
+            self.assertEqual(result["laneCount"], 2)
+            self.assertEqual(result["laneAnchors"], [70.0, 280.0])
+
     def test_keeps_a_column_with_only_one_complete_five_option_question(self) -> None:
         anchors = marker_lane_anchors(
             [70.0] * 5 + [280.0] * 8,
