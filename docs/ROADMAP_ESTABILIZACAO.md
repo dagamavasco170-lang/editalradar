@@ -306,6 +306,7 @@ Os números acima não são garantias atuais; devem ser reconsultados antes de q
 - [ ] Testar PDF corrompido, protegido, digitalizado, OCR e páginas faltantes.
 - [ ] Testar cadernos diferentes e gabarito preliminar versus definitivo.
 - [ ] Testar figuras, tabelas, fórmulas e elementos visuais.
+- [ ] Validar a prova PGE/AL 2008 com o formato múltipla escolha e gabarito definitivo de 100 itens; conferir cobertura e todas as páginas visualmente (PR #814).
 - [ ] Manter baixa confiança, OCR divergente e falta de evidência em revisão humana.
 - [ ] Verificar direitos, licença, atribuição e restrições antes de reutilizar conteúdo.
 - [ ] Decidir se questões `ai_generated` publicadas também precisam de histórico imutável e cobrir a regra escolhida com trigger/pgTAP.

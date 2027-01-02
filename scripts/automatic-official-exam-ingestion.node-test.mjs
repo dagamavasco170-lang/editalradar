@@ -19,6 +19,7 @@ import {
   validatePublishedQuestionLink,
   validateOfficialExamApprovalEvent,
   compareQuestionNumberCoverage,
+  resolveOfficialQuestionNumberUpperBound,
   enforceWholeBookletGate,
   classifyOfficialPdfLink,
   extractOfficialPdfLinks,
@@ -30,7 +31,10 @@ import {
   decodeHtmlEntities,
   isPublicIpAddress,
   pairExamWithAnswerKey,
+  questionFormatFor,
+  mergeRegisteredSourceMetadata,
   parseOfficialAnswerKey,
+  buildAnswerKeyOcrConsensus,
   parseOfficialAnswerKeyVariants,
   selectAnswerKeySection,
   validateQuestionForAutoPublication,
@@ -58,6 +62,177 @@ import {
   classifyOfficialOcrConfidence
 } from "./automatic-official-exam-ingestion.mjs";
 
+
+
+test("PGE/AL registered source keeps its explicit multiple-choice format and single-section answer key", () => {
+  const exam = {
+    label: "PGE/AL — Procurador — prova objetiva",
+    url: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGEAL08_001_1.pdf",
+    registeredSourcePair: true
+  };
+  const key = {
+    label: "Gabarito oficial definitivo",
+    url: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGAL09_Gab_Definitivo_001_1.PDF",
+    registeredSourcePair: true,
+    requiresSectionMatch: false
+  };
+
+  assert.equal(
+    questionFormatFor(
+      { board: "Cebraspe", exam_name: "PGE/AL", question_format: "multiple_choice" },
+      exam
+    ),
+    "multiple_choice"
+  );
+  assert.equal(pairExamWithAnswerKey(exam, [key], 1).requiresSectionMatch, false);
+  assert.equal(
+    pairExamWithAnswerKey(
+      { board: "Cebraspe", exam_name: "Polícia Federal" },
+      [key],
+      1
+    ).requiresSectionMatch,
+    false
+  );
+});
+
+test("local registered source metadata fills missing official PDF links without overwriting approved remote status", () => {
+  const sourceUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/";
+  const examUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGEAL08_001_1.pdf";
+  const keyUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/arquivos/PGAL09_Gab_Definitivo_001_1.PDF";
+  const existing = {
+    id: 8,
+    board: "Cebraspe",
+    exam_name: "Procuradoria-Geral do Estado de Alagoas — Procurador",
+    exam_year: 2008,
+    source_url: sourceUrl,
+    exam_url: null,
+    answer_key_url: null,
+    published: true,
+    question_reuse_status: "approved",
+    question_reuse_basis: "official_publication"
+  };
+  const incoming = {
+    ...existing,
+    exam_url: examUrl,
+    answer_key_url: keyUrl,
+    question_format: "multiple_choice",
+    answer_key_requires_section_match: false
+  };
+  const merged = mergeRegisteredSourceMetadata(existing, incoming);
+
+  assert.equal(merged.exam_url, examUrl);
+  assert.equal(merged.answer_key_url, keyUrl);
+  assert.equal(merged.question_reuse_status, "approved");
+  assert.equal(merged.question_reuse_basis, "official_publication");
+  assert.equal(merged.question_format, "multiple_choice");
+  assert.equal(merged.answer_key_requires_section_match, false);
+});
+
+
+test("uses the official expected answer count to keep incomplete answer keys out of complete coverage", () => {
+  const questions = [1, 2, 3].map((number) => ({
+    source_question_number: number,
+  }));
+  const answers = new Map([
+    [1, "A"],
+    [3, "C"],
+  ]);
+  const coverage = compareQuestionNumberCoverage(questions, answers, 3);
+
+  assert.equal(resolveOfficialQuestionNumberUpperBound(3, answers), 3);
+  assert.equal(coverage.complete, false);
+  assert.equal(coverage.expectedCount, 3);
+  assert.deepEqual(coverage.missingAnswers, [2]);
+});
+
+test("normalizes OCR Cc and Xx answer glyphs without inventing answer values", () => {
+  const parsed = parseOfficialAnswerKey("1 Cc\n2 Xx");
+
+  assert.equal(parsed.answers.get(1), "C");
+  assert.equal(parsed.answers.get(2), "ANULADA");
+  assert.deepEqual(parsed.conflicts, []);
+});
+
+test("reconstrói gabarito de uma única seção usando apenas pares OCR concordantes", () => {
+  const passOne = [
+    "Questão 1 2 3 4 5 6 7 8 9 10",
+    "Gabarito D E Cc A B Xx B C E E"
+  ].join("\n");
+  const passTwo = "1 D 2 E 3 C 4 A 5 B 6 X 7 B 8 C 9 E 10 E";
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: passOne }, { text: passTwo }],
+    10
+  );
+
+  assert.equal(consensus.complete, true, JSON.stringify(consensus));
+  assert.equal(consensus.method, "multi_pass_ocr_unanimity");
+  assert.equal(consensus.candidateCount, 2, JSON.stringify(consensus));
+  assert.equal(consensus.mappedCount, 10, JSON.stringify(consensus));
+  assert.equal(consensus.normalizedCcTokenCount, 1, JSON.stringify(consensus));
+  assert.deepEqual(consensus.missingNumbers, []);
+  assert.deepEqual(consensus.conflictingNumbers, []);
+  assert.deepEqual(consensus.singlePassNumbers, []);
+
+  const parsed = parseOfficialAnswerKey(consensus.parserText);
+  assert.equal(parsed.parsedCount, 10);
+  assert.equal(parsed.answers.get(1), "D");
+  assert.equal(parsed.answers.get(6), "ANULADA");
+  assert.equal(parsed.answers.get(10), "E");
+});
+
+test("preserva o formato certo/errado ao combinar passagens de gabarito", () => {
+  const passOne = [
+    "Questão 1 2 3 4 5",
+    "Gabarito C E X C E"
+  ].join("\n");
+  const passTwo = "1 C 2 E 3 X 4 C 5 E";
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: passOne }, { text: passTwo }],
+    5,
+    "true_false"
+  );
+
+  assert.equal(consensus.complete, true, JSON.stringify(consensus));
+  const parsed = parseOfficialAnswerKey(consensus.parserText, "true_false");
+  assert.equal(parsed.parsedCount, 5);
+  assert.equal(parsed.answers.get(1), "C");
+  assert.equal(parsed.answers.get(2), "E");
+  assert.equal(parsed.answers.get(3), "ANULADA");
+});
+
+test("mantém resposta ausente quando passagens OCR divergem ou só uma passagem a reconhece", () => {
+  const first = [
+    "Questão 1 2 3 4 5",
+    "Gabarito D E C A B"
+  ].join("\n");
+  const second = [
+    "Questão 1 2 3 4 5",
+    "Gabarito D E A A B"
+  ].join("\n");
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: first }, { text: second }],
+    5
+  );
+
+  assert.equal(consensus.complete, false);
+  assert.deepEqual(consensus.conflictingNumbers, [3], JSON.stringify(consensus));
+  assert.deepEqual(consensus.missingNumbers, [3], JSON.stringify(consensus));
+  const parsed = parseOfficialAnswerKey(consensus.parserText);
+  assert.equal(parsed.answers.get(3), undefined);
+
+  const partial = "1 D 2 E 3 C 4 A";
+  const singleSupport = buildAnswerKeyOcrConsensus(
+    [{ text: first }, { text: partial }],
+    5
+  );
+  assert.equal(singleSupport.complete, false);
+  assert.deepEqual(singleSupport.singlePassNumbers, [5]);
+  assert.deepEqual(singleSupport.missingNumbers, [5]);
+
+  const singlePass = buildAnswerKeyOcrConsensus([{ text: first }], 5);
+  assert.equal(singlePass.complete, false);
+  assert.deepEqual(singlePass.singlePassNumbers, [1, 2, 3, 4, 5]);
+});
 
 test("aplica correções literais somente ao PDF DATAPREV com hash e posição de origem verificados", () => {
   const originalFingerprint28 = "a".repeat(64);
@@ -1075,18 +1250,17 @@ test("recovers FGV aligned answer rows with annulled asterisks", () => {
 });
 
 
-test("source filter restricts PR ingestion to explicitly registered exam pages", () => {
+test("source filter isolates the official PGE/AL 2008 source instead of unrelated FGV booklets", () => {
+  const pgeUrl = "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/";
   const rows = [
     { source_url: "https://conhecimento.fgv.br/concursos/dataprev26" },
     { source_url: "https://conhecimento.fgv.br/concursos/tcepe" },
     { source_url: "https://conhecimento.fgv.br/cpnu2" },
-    { source_url: "https://conhecimento.fgv.br/concursos/other" }
+    { source_url: pgeUrl }
   ];
-  const selected = filterSourcesByConfiguredUrls(
-    rows,
-    "https://conhecimento.fgv.br/concursos/dataprev26;https://conhecimento.fgv.br/concursos/tcepe;https://conhecimento.fgv.br/cpnu2"
-  );
-  assert.equal(selected.length, 3);
+  const selected = filterSourcesByConfiguredUrls(rows, pgeUrl);
+
+  assert.deepEqual(selected.map((row) => row.source_url), [pgeUrl]);
   assert.equal(filterSourcesByConfiguredUrls(rows, "").length, 4);
 });
 
