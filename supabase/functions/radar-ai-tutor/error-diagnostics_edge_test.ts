@@ -444,7 +444,6 @@ Deno.test(
   },
 );
 
-
 Deno.test(
   "sanitiza erro real do PostgREST ao persistir candidata e preserva o HTTP 503",
   async () => {
@@ -505,8 +504,14 @@ Deno.test(
           "Mantenha a candidata pendente até a revisão humana.",
         ],
         alternatives: [
-          { option: "A", analysis: "Mantém a validação e a revisão necessárias." },
-          { option: "B", analysis: "Ignora a revisão humana obrigatória." },
+          {
+            option: "A",
+            analysis: "Mantém a validação e a revisão necessárias.",
+          },
+          {
+            option: "B",
+            analysis: "Ignora a revisão humana obrigatória.",
+          },
         ],
         takeaway: "Uma falha de persistência não pode liberar a resposta.",
         nextStep: "Tente novamente somente após a falha ser resolvida.",
@@ -589,14 +594,21 @@ Deno.test(
       return new Response("Unexpected request", { status: 404 });
     }, questionId);
 
-    assert(candidatePostReached, "o handler deve alcançar o INSERT da candidata");
+    assert(
+      candidatePostReached,
+      "o handler deve alcançar o INSERT da candidata",
+    );
     assert(
       requestOrder.indexOf("gemini") >= 0 &&
         requestOrder.indexOf("candidate-insert") >
           requestOrder.indexOf("gemini"),
       "a falha deve ocorrer depois da geração da candidata",
     );
-    assertEquals(result.status, 503, "falha ao persistir deve retornar HTTP 503");
+    assertEquals(
+      result.status,
+      503,
+      "falha ao persistir deve retornar HTTP 503",
+    );
     assertEquals(
       result.body.error,
       "Não foi possível registrar a resposta na fila de revisão humana.",
