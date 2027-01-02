@@ -63,7 +63,70 @@ class CircledOptionMarkerTests(unittest.TestCase):
             page_width=420,
         )
 
-        self.assertEqual(anchors, [70.0, 280.0])
+        self.assertEqual(sorted(anchors), [70.0, 280.0])
+
+    def test_selects_image_verified_lanes_when_tsv_has_sparse_and_decoy_columns(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image_path, tsv_path = self._fixture(root)
+            tsv_lines = tsv_path.read_text(encoding="utf-8").splitlines()
+            header, *rows = tsv_lines
+
+            retained_rows = []
+            left_lane_words = 0
+            for row in rows:
+                columns = row.split("\t")
+                if columns[0] == "5" and columns[6] == "58":
+                    left_lane_words += 1
+                    if left_lane_words > 3:
+                        continue
+                retained_rows.append(row)
+
+            # These text columns have no circular components in the image and
+            # must not displace either real option-marker lane.
+            word_number = 20
+            for left in (140, 210):
+                for index in range(3):
+                    decoy = [
+                        "5", "1", "1", "1", str(index + 1), str(word_number),
+                        str(left), str(20 + index * 40), "20", "20", "90", "texto",
+                    ]
+                    retained_rows.append("\t".join(decoy))
+                    word_number += 1
+            tsv_path.write_text(
+                "\n".join([header, *retained_rows]) + "\n",
+                encoding="utf-8",
+            )
+
+            def recognize_marker(grayscale, box, scratch_dir, marker_index):
+                left, top, width, height = box
+                return {
+                    "left": left,
+                    "top": top,
+                    "width": width,
+                    "height": height,
+                    "label": "A",
+                    "psm": 13,
+                    "polarity": "normal",
+                }
+
+            output_path = root / "normalized.png"
+            with patch(
+                "scripts.preprocess_circled_option_markers.recognize_marker_label",
+                side_effect=recognize_marker,
+            ):
+                result = normalize_circled_option_markers(
+                    image_path,
+                    tsv_path,
+                    output_path,
+                )
+
+            self.assertTrue(result["applied"])
+            self.assertEqual(result["markerCount"], 16)
+            self.assertEqual(result["laneCount"], 2)
+            self.assertEqual(result["laneAnchors"], [70.0, 280.0])
 
     def test_inverts_only_repeated_verified_circle_boxes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
