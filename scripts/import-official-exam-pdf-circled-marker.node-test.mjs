@@ -146,9 +146,9 @@ test("parses bracketed OCR labels from normalized option markers", () => {
       page: 6,
       text: [
         "11. Assinale a opção correta sobre orçamento público.",
-        "[A] Primeira alternativa oficial com conteúdo legível para validação.",
-        "[B] Segunda alternativa oficial com conteúdo legível para validação.",
-        "[C] Terceira alternativa oficial com conteúdo legível para validação.",
+        "[A] Primeira alternativa oficial para validação.",
+        "[B] Segunda alternativa oficial para validação.",
+        "[C] Terceira alternativa oficial para validação.",
         "[D] Quarta alternativa oficial com conteúdo legível para validação.",
         "[E] Quinta alternativa oficial com conteúdo legível para validação.",
       ].join("\n"),
@@ -374,7 +374,9 @@ test(
   },
 );
 
-test("fails closed when a second A–E block has no OCR question heading", () => {
+test(
+  "fails closed when a second A–E block has no OCR question heading",
+  () => {
   const pages = [
     {
       page: 8,
@@ -386,7 +388,7 @@ test("fails closed when a second A–E block has no OCR question heading", () =>
         "[C] Terceira alternativa da questão vinte e quatro.",
         "[D] Quarta alternativa da questão vinte e quatro.",
         "[E] Quinta alternativa da questão vinte e quatro.",
-        "Acerca da responsabilidade civil do Estado, assinale a opção correta.",
+        "Sobre responsabilidade civil do Estado, assinale a opção correta.",
         "[A] Primeira alternativa da questão vinte e cinco.",
         "[B] Segunda alternativa da questão vinte e cinco.",
         "[C] Terceira alternativa da questão vinte e cinco.",
@@ -408,8 +410,9 @@ test("fails closed when a second A–E block has no OCR question heading", () =>
     candidates[0].extraction_flags.includes("option_count_out_of_range"),
   );
   assert.ok(candidates[0].extraction_flags.includes("duplicate_option_ids"));
-  assert.equal(diagnostics[0].accepted, false);
-});
+    assert.equal(diagnostics[0].accepted, false);
+  },
+);
 
 test("detects question-number gaps within and across OCR pages", () => {
   assert.equal(hasQuestionNumberSequenceGap([24, 26], 23), true);
