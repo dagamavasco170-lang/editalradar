@@ -276,7 +276,9 @@ test("filters marker lanes and removes ruling-line OCR artifacts", () => {
   }
 });
 
-test("preserves oversized question-number headings during column recovery", () => {
+test(
+  "preserves oversized question-number headings during column recovery",
+  () => {
   const rows = [tsvHeader];
   let wordNumber = 1;
 
@@ -324,7 +326,9 @@ test("preserves oversized question-number headings during column recovery", () =
   assert.match(parsed.text, /QUESTÃO 25/u);
 });
 
-test("separates consecutive column questions when each question heading is retained", () => {
+test(
+  "separates consecutive column questions when each question heading is retained",
+  () => {
   const pages = [
     {
       page: 8,
@@ -398,7 +402,9 @@ test("fails closed when a second A–E block has no OCR question heading", () =>
 
   assert.equal(candidates.length, 1);
   assert.equal(candidates[0].extraction_status, "needs_review");
-  assert.ok(candidates[0].extraction_flags.includes("option_count_out_of_range"));
+  assert.ok(
+    candidates[0].extraction_flags.includes("option_count_out_of_range"),
+  );
   assert.ok(candidates[0].extraction_flags.includes("duplicate_option_ids"));
   assert.equal(diagnostics[0].accepted, false);
 });
