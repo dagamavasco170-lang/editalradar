@@ -231,7 +231,9 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
       // Rank structurally complete passes first, then prefer a monotonic question
       // sequence before using confidence as the tie-breaker.
       const diagnostics = [];
-      const textForStructure = candidate.layoutText || candidate.text;
+      const textForStructure = candidate.circledOptionReconstruction === true
+        ? candidate.text
+        : candidate.layoutText || candidate.text;
       const parsed = parseExamPages(
         [{ page: 1, text: textForStructure }],
         "0".repeat(64),
