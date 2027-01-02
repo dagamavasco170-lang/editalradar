@@ -5,7 +5,7 @@ import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { constants as fsConstants, existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isTrustedOfficialUrl } from "../src/lib/official-sources.js";
 import { buildExamIngestionQualityReview } from "./exam-ingestion-quality.mjs";
 
@@ -231,7 +231,9 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
       // Rank structurally complete passes first, then prefer a monotonic question
       // sequence before using confidence as the tie-breaker.
       const diagnostics = [];
-      const textForStructure = candidate.layoutText || candidate.text;
+      const textForStructure = candidate.circledOptionReconstruction === true
+        ? candidate.text
+        : candidate.layoutText || candidate.text;
       const parsed = parseExamPages(
         [{ page: 1, text: textForStructure }],
         "0".repeat(64),
@@ -260,7 +262,7 @@ export function selectBestImageOcrPass(candidates = [], questionFormat = "multip
   };
 }
 
-export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
+export function reconstructTesseractColumns(wordLines, pageWidth = 0, boundaryHint = null) {
   const lines = (Array.isArray(wordLines) ? wordLines : [])
     .map(line => (Array.isArray(line) ? line : []).filter(word => Number.isFinite(word.left) && Number.isFinite(word.width) && String(word.text || "").trim())
       .sort((a, b) => a.left - b.left))
@@ -276,9 +278,9 @@ export function reconstructTesseractColumns(wordLines, pageWidth = 0) {
       }
     }
   }
-  let boundary = null;
+  let boundary = Number.isFinite(boundaryHint) ? boundaryHint : null;
   let distinctLines = new Set();
-  if (gaps.length >= 3) {
+  if (boundary === null && gaps.length >= 3) {
     const sortedCenters = gaps.map(item => item.center).sort((a, b) => a - b);
     const candidateBoundary = sortedCenters[Math.floor(sortedCenters.length / 2)];
     const tolerance = Math.max(24, pageWidth * 0.07);
@@ -389,6 +391,209 @@ export function parseTesseractTsv(tsv) {
     ? Math.round(confidences.reduce((sum, value) => sum + value, 0) / confidences.length * 100) / 100
     : 0;
   return { text, layoutText: layout.split ? layout.text : text, layoutSplit: layout.split, layoutBoundary: layout.boundary, layoutVotes: layout.votes, meanConfidence, words: confidences.length };
+}
+
+/**
+ * Rebuild physical OCR rows from word coordinates and insert only explicitly
+ * recognized A-E glyphs read from verified circular option markers.
+ *
+ * Tesseract paragraph/line identifiers can interleave newspaper-style columns.
+ * Geometry is used here only to restore row order; it does not edit word text.
+ */
+export function reconstructTesseractTextWithCircledMarkers(tsv, markers = []) {
+  const words = [];
+  let pageWidth = 0;
+  for (const rawLine of String(tsv || "").split(/\r?\n/u).slice(1)) {
+    const columns = rawLine.split("\t");
+    if (columns.length < 12 || columns[0] !== "5") continue;
+    const text = String(columns.slice(11).join("\t") || "").trim();
+    const left = Number(columns[6]);
+    const top = Number(columns[7]);
+    const width = Number(columns[8]);
+    const height = Number(columns[9]);
+    const confidence = Number(columns[10]);
+    if (!text || ![left, top, width, height, confidence].every(Number.isFinite)) continue;
+    if (left < 0 || top < 0 || width <= 0 || height <= 0 || confidence < 0) continue;
+    words.push({ text, left, top, width, height, confidence });
+    pageWidth = Math.max(pageWidth, left + width);
+  }
+
+  const acceptedMarkers = [];
+  for (const marker of Array.isArray(markers) ? markers : []) {
+    const label = String(marker?.label || "").toUpperCase();
+    const left = Number(marker?.left);
+    const top = Number(marker?.top);
+    const width = Number(marker?.width);
+    const height = Number(marker?.height);
+    if (!/^[A-E]$/u.test(label)
+      || ![left, top, width, height].every(Number.isFinite)
+      || left < 0 || top < 0 || width < 12 || height < 12) continue;
+
+    acceptedMarkers.push({ text: "[" + label + "]", left, top, width, height, confidence: 100, marker: true });
+  }
+
+  const markerLanes = [];
+  const orderedMarkers = [...acceptedMarkers].sort(
+    (left, right) => left.left + left.width / 2 - (right.left + right.width / 2)
+  );
+  const laneTolerance = Math.max(24, pageWidth * 0.015);
+  for (const marker of orderedMarkers) {
+    const center = marker.left + marker.width / 2;
+    const lane = markerLanes[markerLanes.length - 1];
+    const laneCenter = lane?.length
+      ? lane.reduce((sum, item) => sum + item.left + item.width / 2, 0) / lane.length
+      : null;
+    if (lane && Math.abs(center - laneCenter) <= laneTolerance) lane.push(marker);
+    else markerLanes.push([marker]);
+  }
+  const stableMarkerLanes = markerLanes.filter(lane => lane.length >= 3);
+  const median = values => {
+    const sorted = [...values].sort((left, right) => left - right);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2
+      ? sorted[middle]
+      : (sorted[middle - 1] + sorted[middle]) / 2;
+  };
+  let markerColumnBoundary = null;
+  if (stableMarkerLanes.length === 2) {
+    const [leftLane, rightLane] = stableMarkerLanes;
+    const leftAnchor = median(leftLane.map(marker => marker.left + marker.width / 2));
+    const rightAnchor = median(rightLane.map(marker => marker.left + marker.width / 2));
+    const rightMarkerLeft = median(rightLane.map(marker => marker.left));
+    const rightMarkerWidth = median(rightLane.map(marker => marker.width));
+    const candidate = rightMarkerLeft - rightMarkerWidth - 2;
+    // The right-column option circles are printed just inside the central gutter.
+    // Use their verified geometry instead of a misleading gap between OCR words.
+    if (leftAnchor < pageWidth * 0.40
+      && rightAnchor > pageWidth * 0.45
+      && candidate >= pageWidth * 0.42
+      && candidate <= pageWidth * 0.65) {
+      markerColumnBoundary = candidate;
+    }
+  }
+
+  const medianMarkerWidth = acceptedMarkers.length
+    ? median(acceptedMarkers.map(marker => marker.width))
+    : 0;
+  const medianMarkerHeight = acceptedMarkers.length
+    ? median(acceptedMarkers.map(marker => marker.height))
+    : 0;
+  let discardedMarkerOverlapWords = 0;
+  let discardedMultiMarkerArtifacts = 0;
+  let discardedBoundaryRuleGlyphs = 0;
+  const retainedWords = words.filter(word => {
+    const overlapsMarkerGlyph = acceptedMarkers.some(marker => {
+      const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width + 1)
+        - Math.max(word.left, marker.left - 1));
+      const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height + 1)
+        - Math.max(word.top, marker.top - 1));
+      const markerCoverage = overlapWidth * overlapHeight / (marker.width * marker.height);
+      return markerCoverage >= 0.5
+        && word.width <= marker.width * 2.2
+        && word.height <= marker.height * 2.2;
+    });
+    if (overlapsMarkerGlyph) {
+      discardedMarkerOverlapWords += 1;
+      return false;
+    }
+
+    // A single OCR token spanning several vertically stacked circles is a layout
+    // artifact, not a recoverable option label. Remove it; the verified glyphs
+    // below remain the only source of A-E labels.
+    if (medianMarkerHeight > 0
+      && word.width <= Math.max(48, medianMarkerWidth * 2.2)
+      && word.height >= medianMarkerHeight * 1.6) {
+      const overlappingMarkers = acceptedMarkers.filter(marker => {
+        const overlapWidth = Math.max(0, Math.min(word.left + word.width, marker.left + marker.width)
+          - Math.max(word.left, marker.left));
+        const overlapHeight = Math.max(0, Math.min(word.top + word.height, marker.top + marker.height)
+          - Math.max(word.top, marker.top));
+        return overlapWidth / Math.min(word.width, marker.width) >= 0.5
+          && overlapHeight / marker.height >= 0.5;
+      });
+      if (overlappingMarkers.length >= 2) {
+        discardedMultiMarkerArtifacts += 1;
+        return false;
+      }
+    }
+
+    // Thin vertical ruling lines near the verified gutter or page edge are
+    // sometimes OCR'd as the numeral "1"; they are not question markers.
+    const text = String(word.text || "").trim();
+    const centerX = word.left + word.width / 2;
+    const nearGutter = markerColumnBoundary !== null
+      && Math.abs(centerX - markerColumnBoundary) <= Math.max(12, pageWidth * 0.015);
+    const nearRightEdge = pageWidth > 0
+      && pageWidth - (word.left + word.width) <= Math.max(12, pageWidth * 0.015);
+    if (/^[|Il1]$/u.test(text)
+      && word.width <= 8
+      && word.height >= 8
+      && word.height <= 30
+      && (nearGutter || nearRightEdge)) {
+      discardedBoundaryRuleGlyphs += 1;
+      return false;
+    }
+    return true;
+  });
+  const combined = [...retainedWords, ...acceptedMarkers];
+  if (!combined.length) {
+    return { text: "", layoutSplit: false, layoutBoundary: null, layoutVotes: 0, wordCount: 0, recognizedMarkerCount: 0 };
+  }
+
+  const sortedHeights = combined.map(word => word.height).sort((a, b) => a - b);
+  const middle = Math.floor(sortedHeights.length / 2);
+  const medianHeight = sortedHeights.length % 2
+    ? sortedHeights[middle]
+    : (sortedHeights[middle - 1] + sortedHeights[middle]) / 2;
+  const rowTolerance = Math.max(7, Math.min(13, medianHeight * 0.48));
+  const ordered = [...combined].sort((a, b) =>
+    (a.top + a.height / 2) - (b.top + b.height / 2) || a.left - b.left
+  );
+  const rows = [];
+  for (const word of ordered) {
+    const centerY = word.top + word.height / 2;
+    let best = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const row of rows) {
+      const distance = Math.abs(centerY - row.centerY);
+      if (distance <= rowTolerance && distance < bestDistance) {
+        best = row;
+        bestDistance = distance;
+      }
+    }
+    if (!best) {
+      rows.push({ centerY, centers: [centerY], words: [word] });
+      continue;
+    }
+    best.words.push(word);
+    best.centers.push(centerY);
+    const sortedCenters = [...best.centers].sort((a, b) => a - b);
+    const centerMiddle = Math.floor(sortedCenters.length / 2);
+    best.centerY = sortedCenters.length % 2
+      ? sortedCenters[centerMiddle]
+      : (sortedCenters[centerMiddle - 1] + sortedCenters[centerMiddle]) / 2;
+  }
+
+  const wordLines = rows
+    .sort((a, b) => a.centerY - b.centerY)
+    .map(row => row.words.sort((a, b) => a.left - b.left));
+  const layout = reconstructTesseractColumns(wordLines, pageWidth, markerColumnBoundary);
+  const text = layout.split
+    ? layout.text
+    : wordLines.map(line => line.map(word => word.text).join(" ")).join("\n").trim();
+
+  return {
+    text,
+    layoutSplit: layout.split,
+    layoutBoundary: layout.boundary,
+    layoutVotes: layout.votes,
+    wordCount: combined.length,
+    recognizedMarkerCount: acceptedMarkers.length,
+    markerColumnBoundary,
+    discardedMarkerOverlapWords,
+    discardedMultiMarkerArtifacts,
+    discardedBoundaryRuleGlyphs
+  };
 }
 
 export function scoreTextSpacingQuality(value) {
@@ -651,9 +856,9 @@ export function stripKnownExamPageArtifacts(value) {
 }
 
 function parseOption(line) {
-  const match = String(line).match(/^\s*(?:\(([A-F])\)|([A-F])[\).:-])\s*(.*?)\s*$/iu);
+  const match = String(line).match(/^\s*(?:\(([A-F])\)|\[([A-F])\]|([A-F])[\).:-])\s*(.*?)\s*$/iu);
   if (!match) return null;
-  return { id: String(match[1] || match[2]).toLowerCase(), text: String(match[3] || "").trim() };
+  return { id: String(match[1] || match[2] || match[3]).toLowerCase(), text: String(match[4] || "").trim() };
 }
 
 function isTitleLikeSectionHeading(value) {
@@ -1449,9 +1654,14 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
       }
       try {
         const ocrCandidates = [];
+        const ocrTsvCandidates = [];
+        let circledOptionMarkers = [];
+        let psm6Tsv = null;
         const runOcrPass = (psm) => {
           try {
             const tsv = command("tesseract", [rendered.imagePath, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+            if (psm === 6) psm6Tsv = tsv;
+            ocrTsvCandidates.push({ psm, tsv, source: "original" });
             ocrCandidates.push({ ...parseTesseractTsv(tsv), psm });
             return true;
           } catch {
@@ -1465,11 +1675,114 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           const best = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
           if (best.meanConfidence >= 96 && best.words >= 20 && best.structuralQuestionCount > 0) break;
         }
+        if (questionFormat === "multiple_choice" && !psm6Tsv) runOcrPass(6);
+        let circledOptionNormalization = null;
+        if (questionFormat === "multiple_choice" && psm6Tsv) {
+          const markerTsvPath = path.join(tempDir, "page-" + String(rendered.page).padStart(4, "0") + "-markers.tsv");
+          const normalizedMarkerImage = path.join(tempDir, "page-" + String(rendered.page).padStart(4, "0") + "-markers.png");
+          try {
+            await writeFile(markerTsvPath, psm6Tsv, { encoding: "utf8", mode: 0o600 });
+            const normalizerPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "preprocess_circled_option_markers.py");
+            const normalization = JSON.parse(command("python3", [
+              normalizerPath, "--image", rendered.imagePath, "--tsv", markerTsvPath, "--output", normalizedMarkerImage
+            ], { timeout: 45000 }));
+            circledOptionMarkers = Array.isArray(normalization.markers) ? normalization.markers : [];
+            circledOptionNormalization = {
+              attempted: true,
+              applied: normalization.applied === true,
+              markerCount: Number(normalization.markerCount) || 0,
+              recognizedMarkerCount: Number(normalization.recognizedMarkerCount) || 0,
+              laneCount: Number(normalization.laneCount) || 0,
+              reason: String(normalization.reason || "").slice(0, 100)
+            };
+            if (circledOptionNormalization.applied) {
+              for (const psm of [6, 4]) {
+                try {
+                  const normalizedTsv = command("tesseract", [normalizedMarkerImage, "stdout", "-l", "por+eng", "--psm", String(psm), "tsv"], { timeout: 45000 });
+                  ocrTsvCandidates.push({ psm, tsv: normalizedTsv, source: "normalized" });
+                  ocrCandidates.push({ ...parseTesseractTsv(normalizedTsv), psm, circledOptionNormalization });
+                } catch {
+                  // OCR normalizado é auxiliar; a imagem original continua disponível.
+                }
+              }
+            }
+          } catch (error) {
+            circledOptionNormalization = {
+              attempted: true,
+              applied: false,
+              markerCount: 0,
+              laneCount: 0,
+              reason: "preprocessing_unavailable:" + String(error?.message || error).slice(0, 72)
+            };
+          }
+        }
+        let circledOptionGeometricPassCount = 0;
+        if (circledOptionNormalization?.applied && circledOptionMarkers.length >= 4) {
+          for (const candidate of ocrTsvCandidates) {
+            const reconstructed = reconstructTesseractTextWithCircledMarkers(
+              candidate.tsv,
+              circledOptionMarkers
+            );
+            if (reconstructed.recognizedMarkerCount < 4 || !reconstructed.text) continue;
+            ocrCandidates.push({
+              ...parseTesseractTsv(candidate.tsv),
+              ...reconstructed,
+              psm: candidate.psm,
+              circledOptionReconstruction: true,
+              circledOptionTsvSource: candidate.source,
+              circledOptionNormalization
+            });
+            circledOptionGeometricPassCount += 1;
+          }
+        }
+        if (circledOptionNormalization) {
+          circledOptionNormalization = {
+            ...circledOptionNormalization,
+            geometricPassCount: circledOptionGeometricPassCount
+          };
+        }
         let ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
+        if (circledOptionNormalization && !ocr.circledOptionNormalization) {
+          ocr = { ...ocr, circledOptionNormalization };
+        }
         // Recuperação adicional quando o OCR geral não encontra questões ou tem baixa confiança.
         if (!ocr.text || !ocr.words || ocr.meanConfidence < 92 || ocr.structuralQuestionCount === 0) {
           for (const psm of [4, 12]) runOcrPass(psm);
+          if (circledOptionNormalization?.applied && circledOptionMarkers.length >= 4) {
+            const alreadyReconstructedCandidates = new Set(
+              ocrCandidates
+                .filter(candidate => candidate.circledOptionReconstruction)
+                .map(candidate => String(candidate.circledOptionTsvSource || "unknown") + ":" + Number(candidate.psm))
+            );
+            for (const candidate of ocrTsvCandidates) {
+              if (candidate.source !== "original"
+                || ![4, 12].includes(Number(candidate.psm))
+                || alreadyReconstructedCandidates.has(String(candidate.source) + ":" + Number(candidate.psm))) continue;
+              const reconstructed = reconstructTesseractTextWithCircledMarkers(
+                candidate.tsv,
+                circledOptionMarkers
+              );
+              if (reconstructed.recognizedMarkerCount < 4 || !reconstructed.text) continue;
+              ocrCandidates.push({
+                ...parseTesseractTsv(candidate.tsv),
+                ...reconstructed,
+                psm: candidate.psm,
+                circledOptionReconstruction: true,
+                circledOptionTsvSource: candidate.source,
+                circledOptionNormalization
+              });
+              circledOptionGeometricPassCount += 1;
+              alreadyReconstructedCandidates.add(String(candidate.source) + ":" + Number(candidate.psm));
+            }
+          }
+          if (circledOptionNormalization) {
+            circledOptionNormalization = {
+              ...circledOptionNormalization,
+              geometricPassCount: circledOptionGeometricPassCount
+            };
+          }
           ocr = selectBestImageOcrPass(ocrCandidates, questionFormat, recoveryParseOptions);
+          if (circledOptionNormalization) ocr = { ...ocr, circledOptionNormalization };
         }
         // Recuperação localizada: só para páginas com rejeição estrutural. O OCR
         // original nunca é descartado; ambos ficam registrados como evidência.
@@ -1520,6 +1833,7 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         pages.push({
           page: rendered.page,
           ...(ocrRecovery ? { ocrRecovery } : {}),
+          ...(circledOptionNormalization ? { circledOptionNormalization } : {}),
           ocrRecoveryDecision: {
             hasQuestionStartMarker,
             structuralRecoveryNeeded,
@@ -1670,6 +1984,15 @@ export async function importPdfToManifest({ pdfPath, metadata, preExtractedPages
       ocrStructuralOptionCount: Number(page.ocrStructuralOptionCount) || 0,
       ocrAttempts: Number(page.ocrAttempts) || 0,
       ocrFailed: Boolean(page.ocrFailed),
+      circledOptionNormalization: page.circledOptionNormalization ? {
+        attempted: page.circledOptionNormalization.attempted === true,
+        applied: page.circledOptionNormalization.applied === true,
+        markerCount: Number(page.circledOptionNormalization.markerCount) || 0,
+        recognizedMarkerCount: Number(page.circledOptionNormalization.recognizedMarkerCount) || 0,
+        geometricPassCount: Number(page.circledOptionNormalization.geometricPassCount) || 0,
+        laneCount: Number(page.circledOptionNormalization.laneCount) || 0,
+        reason: String(page.circledOptionNormalization.reason || "").slice(0, 100)
+      } : null,
       ocrRecovery: page.ocrRecovery ? {
         attempted: Boolean(page.ocrRecovery.attempted),
         method: page.ocrRecovery.method || null,

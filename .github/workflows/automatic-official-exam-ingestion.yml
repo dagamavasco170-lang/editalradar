@@ -10,7 +10,10 @@ on:
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/automatic-official-exam-ingestion.node-test.mjs"
       - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/import-official-exam-pdf-circled-marker.node-test.mjs"
       - "scripts/structured_answer_key_extractor.py"
+      - "scripts/preprocess_circled_option_markers.py"
+      - "scripts/test_circled_option_markers.py"
       - "scripts/test_structured_answer_key_extractor.py"
       - "scripts/requirements-pdf-structure.txt"
       - "src/OfficialExamImportAdmin.jsx"
@@ -31,7 +34,10 @@ on:
       - "scripts/official-exam-sources.json"
       - "scripts/official-exam-discovery-catalog.json"
       - "scripts/import-official-exam-pdf.mjs"
+      - "scripts/import-official-exam-pdf-circled-marker.node-test.mjs"
       - "scripts/structured_answer_key_extractor.py"
+      - "scripts/preprocess_circled_option_markers.py"
+      - "scripts/test_circled_option_markers.py"
       - "scripts/test_structured_answer_key_extractor.py"
       - "scripts/requirements-pdf-structure.txt"
       - "supabase/functions/question-factory/**"
@@ -107,9 +113,9 @@ jobs:
       - name: Validar sintaxe e testes do importador autônomo
         run: |
           python -m py_compile scripts/structured_answer_key_extractor.py
-          python -m unittest scripts/test_structured_answer_key_extractor.py
+          python -m unittest scripts/test_structured_answer_key_extractor.py scripts/test_circled_option_markers.py
           node --check scripts/automatic-official-exam-ingestion.mjs
-          node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/official-exam-readiness.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
+          node --test scripts/automatic-official-exam-ingestion.node-test.mjs scripts/official-exam-readiness.node-test.mjs scripts/import-official-exam-pdf.node-test.mjs scripts/import-official-exam-pdf-circled-marker.node-test.mjs scripts/finalize-abandoned-official-exam-ingestion.node-test.mjs
 
       - name: Executar dry-run de PR sem credenciais Supabase
         if: github.event_name == 'pull_request'
@@ -119,6 +125,18 @@ jobs:
           EXAM_IMPORT_MODE: dry-run
           EXAM_IMPORT_AUTOPUBLISH_ENABLED: "false"
           EXAM_IMPORT_SOURCE_FILTER: "https://conhecimento.fgv.br/concursos/dataprev26;https://conhecimento.fgv.br/concursos/tcepe;https://conhecimento.fgv.br/cpnu2"
+        run: |
+          mkdir -p .cache
+          node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
+
+      - name: Dry-run isolado da prova objetiva oficial da PGE/AL
+        if: github.event_name == 'pull_request'
+        env:
+          SUPABASE_URL: ""
+          SUPABASE_SERVICE_ROLE_KEY: ""
+          EXAM_IMPORT_MODE: dry-run
+          EXAM_IMPORT_AUTOPUBLISH_ENABLED: "false"
+          EXAM_IMPORT_SOURCE_FILTER: "https://cdn.cebraspe.org.br/concursos/PGE_AL2008/"
         run: |
           mkdir -p .cache
           node scripts/automatic-official-exam-ingestion.mjs --mode dry-run --limit 1
@@ -168,7 +186,7 @@ jobs:
         with:
           name: evidencias-visuais-provas-oficiais-${{ github.run_id }}
           path: .cache/official-exam-evidence/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Resumo da execução
@@ -179,6 +197,10 @@ jobs:
             echo "Relatório completo anexado ao artefato ingestao-provas-oficiais desta execução." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
+            if [ ! -f .cache/official-exam-ingestion-report.json ]; then
+              echo "::error::O dry-run não gerou relatório; consulte a falha de instalação ou execução anterior."
+              exit 1
+            fi
             node -e 'const report=require("./.cache/official-exam-ingestion-report.json"); const failures=Array.isArray(report.failures)?report.failures:[]; let blocked=false; if(failures.length>0){ console.error("Quality gate: ingestão de PR com "+failures.length+" falha(s)."); for(const failure of failures) console.error("-",failure.error||failure.message||JSON.stringify(failure)); blocked=true; } if(Number(report.documentsChecked||0)>0&&Number(report.questionsExtracted||0)===0){ console.error("Quality gate: documentos analisados, mas nenhuma questão extraída."); blocked=true; } const structural=new Set(["no_following_option_sequence","option_count_out_of_range","duplicate_option_ids","invalid_option_sequence"]); for(const doc of report.documentDiagnostics||[]){ const coverage=doc.questionNumberCompleteness; if(coverage&&coverage.complete===false){ console.error("Quality gate: cobertura incompleta no caderno",doc.examUrl,"faltantes:",(coverage.missing||[]).join(",")); blocked=true; } for(const item of doc.questionParsingDiagnostics||[]){ const reasons=(item.rejectionReasons||[]).filter(reason=>structural.has(reason)); if(reasons.length){ console.error("Quality gate: falha estrutural na questão",item.questionNumber,"página",item.page,":",reasons.join(",")); blocked=true; } } } if(blocked) process.exit(1);'
           fi
 

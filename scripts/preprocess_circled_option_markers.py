@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Find and read repeated circular option labels without altering source images."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import statistics
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+DARK_THRESHOLD = 85
+MAX_PAGE_PIXELS = 12_000_000
+MAX_COMPONENTS = 300
+ALLOWED_OPTION_LABELS = frozenset("ABCDE")
+
+
+def read_word_centers(tsv_path: Path, page_width: int) -> list[float]:
+    centers: list[float] = []
+    with tsv_path.open("r", encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        required = {"level", "left", "top", "width", "height", "text"}
+        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+            raise ValueError("Cabeçalho TSV do Tesseract incompleto.")
+
+        for row in reader:
+            if row.get("level") != "5" or not (row.get("text") or "").strip():
+                continue
+
+            try:
+                left = int(row["left"])
+                width = int(row["width"])
+                height = int(row["height"])
+            except (TypeError, ValueError):
+                continue
+
+            if left < 0 or width <= 0 or height <= 0 or left + width > page_width + 2:
+                continue
+
+            ratio = width / height
+            if 12 <= width <= 45 and 12 <= height <= 42 and 0.65 <= ratio <= 1.4:
+                centers.append(left + width / 2)
+
+    return centers
+
+
+def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
+    bins = Counter(round(center / 5) * 5 for center in centers)
+    seeds = sorted(
+        value
+        for value, count in bins.items()
+        if (count >= 2 and page_width * 0.02 <= value <= page_width * 0.78)
+    )
+    clusters: list[list[int]] = []
+
+    for center in seeds:
+        if clusters and center - clusters[-1][-1] <= 20:
+            clusters[-1].append(center)
+        else:
+            clusters.append([center])
+
+    candidates: list[tuple[float, int]] = []
+    for cluster in clusters:
+        samples = [
+            value
+            for value in centers
+            if min(cluster) - 10 <= value <= max(cluster) + 10
+        ]
+        if len(samples) >= 3:
+            candidates.append((float(statistics.median(samples)), len(samples)))
+
+    # TSV word density is only a candidate signal. Return a bounded set so the
+    # image-based circle detector can validate lanes before the two are chosen.
+    candidates.sort(key=lambda item: (-item[1], item[0]))
+    return [anchor for anchor, _ in candidates[:8]]
+
+
+def find_marker_boxes(
+    image: Any,
+    anchor: float,
+) -> list[tuple[int, int, int, int]]:
+    pixels = image.load()
+    width, height = image.size
+    x0 = max(0, int(math.floor(anchor)) - 14)
+    x1 = min(width, int(math.floor(anchor)) + 15)
+    lane_width = x1 - x0
+    visited = bytearray(lane_width * height)
+    boxes: list[tuple[int, int, int, int]] = []
+
+    for y in range(height):
+        row_offset = y * lane_width
+        for x in range(x0, x1):
+            local_x = x - x0
+            start = row_offset + local_x
+            if visited[start] or pixels[x, y] >= DARK_THRESHOLD:
+                continue
+
+            queue = [start]
+            visited[start] = 1
+            min_x = max_x = x
+            min_y = max_y = y
+            area = cursor = 0
+
+            while cursor < len(queue):
+                current = queue[cursor]
+                cursor += 1
+                cy, cx = divmod(current, lane_width)
+                px = x0 + cx
+                area += 1
+                min_x, max_x = min(min_x, px), max(max_x, px)
+                min_y, max_y = min(min_y, cy), max(max_y, cy)
+
+                if max_x - min_x + 1 > 34 or max_y - min_y + 1 > 34 or area > 800:
+                    break
+
+                for dy in (-1, 0, 1):
+                    ny = cy + dy
+                    if ny < 0 or ny >= height:
+                        continue
+
+                    base = ny * lane_width
+                    for dx in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+
+                        nx = cx + dx
+                        if nx < 0 or nx >= lane_width:
+                            continue
+
+                        neighbor = base + nx
+                        if (
+                            not visited[neighbor]
+                            and pixels[x0 + nx, ny] < DARK_THRESHOLD
+                        ):
+                            visited[neighbor] = 1
+                            queue.append(neighbor)
+
+            box_width = max_x - min_x + 1
+            box_height = max_y - min_y + 1
+            fill = area / (box_width * box_height)
+            if (
+                18 <= box_width <= 31
+                and 18 <= box_height <= 31
+                and 180 <= area <= 650
+                and 0.35 <= fill <= 0.80
+            ):
+                boxes.append((min_x, min_y, box_width, box_height))
+                if len(boxes) > MAX_COMPONENTS:
+                    return []
+
+    return boxes
+
+
+def recognize_marker_label(
+    grayscale: Any,
+    box: tuple[int, int, int, int],
+    scratch_dir: Path,
+    marker_index: int,
+) -> dict[str, Any] | None:
+    from PIL import Image, ImageOps
+
+    left, top, width, height = box
+    # Remove the circular outline and leave the printed glyph plus a small margin.
+    crop = grayscale.crop(
+        (
+            max(0, left + 2),
+            max(0, top + 2),
+            min(grayscale.width, left + width - 2),
+            min(grayscale.height, top + height - 2),
+        )
+    )
+    if crop.width < 8 or crop.height < 8:
+        return None
+
+    glyph_path = scratch_dir / f"marker-{marker_index:04d}.png"
+    for polarity, candidate in (
+        ("normal", crop),
+        ("inverted", ImageOps.invert(crop)),
+    ):
+        glyph_image = ImageOps.autocontrast(candidate).resize(
+            (crop.width * 8, crop.height * 8),
+            Image.Resampling.LANCZOS,
+        )
+        glyph_image.save(glyph_path, format="PNG", optimize=True)
+        for psm in (13, 10):
+            try:
+                output = subprocess.check_output(
+                    [
+                        "tesseract",
+                        str(glyph_path),
+                        "stdout",
+                        "-l",
+                        "eng",
+                        "--psm",
+                        str(psm),
+                        "-c",
+                        "tessedit_char_whitelist=ABCDE",
+                    ],
+                    encoding="utf-8",
+                    stderr=subprocess.DEVNULL,
+                    timeout=8,
+                )
+            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                continue
+
+            label = "".join(output.upper().split())
+            if len(label) == 1 and label in ALLOWED_OPTION_LABELS:
+                return {
+                    "left": left,
+                    "top": top,
+                    "width": width,
+                    "height": height,
+                    "label": label,
+                    "psm": psm,
+                    "polarity": polarity,
+                }
+
+    return None
+
+
+def normalize_circled_option_markers(
+    image_path: Path,
+    tsv_path: Path,
+    output_path: Path,
+) -> dict[str, Any]:
+    from PIL import Image, ImageOps
+
+    if not image_path.is_file() or not tsv_path.is_file():
+        raise ValueError("Imagem ou TSV não encontrado.")
+    if not 100 <= image_path.stat().st_size <= 20 * 1024 * 1024:
+        raise ValueError("Imagem fora do limite de tamanho.")
+
+    with Image.open(image_path) as source:
+        source.load()
+        if (
+            source.width < 300
+            or source.height < 300
+            or source.width * source.height > MAX_PAGE_PIXELS
+        ):
+            raise ValueError("Dimensões da imagem fora dos limites.")
+
+        grayscale = ImageOps.grayscale(source)
+        word_centers = read_word_centers(tsv_path, grayscale.width)
+        anchors = marker_lane_anchors(word_centers, grayscale.width)
+        candidate_lanes = [
+            (anchor, find_marker_boxes(grayscale, anchor)) for anchor in anchors
+        ]
+        verified_lanes = [
+            (anchor, boxes) for anchor, boxes in candidate_lanes if len(boxes) >= 3
+        ]
+        strongest_lanes = sorted(
+            verified_lanes,
+            key=lambda lane: (len(lane[1]), -lane[0]),
+            reverse=True,
+        )[:2]
+        lanes = sorted(strongest_lanes, key=lambda lane: lane[0])
+        boxes = [box for _, lane in lanes for box in lane]
+
+        if len(boxes) < 4:
+            return {
+                "applied": False,
+                "markerCount": 0,
+                "recognizedMarkerCount": 0,
+                "laneCount": 0,
+                "markers": [],
+                "reason": "insufficient_verified_marker_components",
+            }
+
+        with tempfile.TemporaryDirectory(
+            prefix="editalradar-option-glyphs-"
+        ) as temporary:
+            scratch_dir = Path(temporary)
+            markers = [
+                marker
+                for index, box in enumerate(boxes)
+                if (
+                    marker := recognize_marker_label(
+                        grayscale,
+                        box,
+                        scratch_dir,
+                        index,
+                    )
+                )
+                is not None
+            ]
+
+        output = source.convert("RGB")
+        for left, top, box_width, box_height in boxes:
+            region = (
+                max(0, left - 2),
+                max(0, top - 2),
+                min(source.width, left + box_width + 2),
+                min(source.height, top + box_height + 2),
+            )
+            crop = output.crop(region)
+            output.paste(ImageOps.invert(crop), region)
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output.save(output_path, format="PNG", optimize=True)
+
+    return {
+        "applied": True,
+        "markerCount": len(boxes),
+        "recognizedMarkerCount": len(markers),
+        "laneCount": len(lanes),
+        "laneAnchors": [round(anchor, 1) for anchor, _ in lanes],
+        "markers": markers,
+        "reason": "repeated_circular_markers_verified_and_glyphs_read_individually",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Lê letras impressas nos marcadores circulares das alternativas."
+    )
+    parser.add_argument("--image", type=Path, required=True)
+    parser.add_argument("--tsv", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    result = normalize_circled_option_markers(args.image, args.tsv, args.output)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as error:
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        raise SystemExit(1)
