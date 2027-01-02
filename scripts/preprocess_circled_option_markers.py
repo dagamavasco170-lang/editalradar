@@ -55,7 +55,10 @@ def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
     seeds = sorted(
         value
         for value, count in bins.items()
-        if count >= 5 and page_width * 0.02 <= value <= page_width * 0.78
+        if (
+            count >= 2
+            and page_width * 0.02 <= value <= page_width * 0.78
+        )
     )
     clusters: list[list[int]] = []
 
@@ -65,18 +68,20 @@ def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
         else:
             clusters.append([center])
 
-    anchors = []
+    candidates: list[tuple[float, int]] = []
     for cluster in clusters:
         samples = [
             value
             for value in centers
             if min(cluster) - 10 <= value <= max(cluster) + 10
         ]
-        if len(samples) >= 5:
-            anchors.append(float(statistics.median(samples)))
+        if len(samples) >= 3:
+            candidates.append((float(statistics.median(samples)), len(samples)))
 
-    return anchors[:2]
-
+    # TSV word density is only a candidate signal. Return a bounded set so the
+    # image-based circle detector can validate lanes before the two are chosen.
+    candidates.sort(key=lambda item: (-item[1], item[0]))
+    return [anchor for anchor, _ in candidates[:8]]
 
 def find_marker_boxes(
     image: Any,
@@ -245,8 +250,18 @@ def normalize_circled_option_markers(
         grayscale = ImageOps.grayscale(source)
         word_centers = read_word_centers(tsv_path, grayscale.width)
         anchors = marker_lane_anchors(word_centers, grayscale.width)
-        lanes = [(anchor, find_marker_boxes(grayscale, anchor)) for anchor in anchors]
-        lanes = [(anchor, boxes) for anchor, boxes in lanes if len(boxes) >= 3]
+        candidate_lanes = [
+            (anchor, find_marker_boxes(grayscale, anchor)) for anchor in anchors
+        ]
+        verified_lanes = [
+            (anchor, boxes) for anchor, boxes in candidate_lanes if len(boxes) >= 3
+        ]
+        strongest_lanes = sorted(
+            verified_lanes,
+            key=lambda lane: (len(lane[1]), -lane[0]),
+            reverse=True,
+        )[:2]
+        lanes = sorted(strongest_lanes, key=lambda lane: lane[0])
         boxes = [box for _, lane in lanes for box in lane]
 
         if len(boxes) < 4:
