@@ -78,6 +78,50 @@ test("prefere OCR com questões e alternativas válidas a uma passagem de alta c
   assert.equal(selected.structuralOptionCount, 4);
 });
 
+test("prioriza os rótulos A-E reconstruídos em vez do layout TSV bruto", () => {
+  const reconstructed = [
+    "QUESTÃO 01",
+    "Assinale a alternativa correta sobre o procedimento administrativo.",
+    "[A] Primeira alternativa com conteúdo suficientemente extenso.",
+    "[B] Segunda alternativa com conteúdo suficientemente extenso.",
+    "[C] Terceira alternativa com conteúdo suficientemente extenso.",
+    "[D] Quarta alternativa com conteúdo suficientemente extenso.",
+    "[E] Quinta alternativa com conteúdo suficientemente extenso."
+  ].join("\n");
+  const staleLayout = [
+    "1",
+    "Assinale a alternativa correta sobre o procedimento administrativo.",
+    "Primeira alternativa",
+    "Segunda alternativa",
+    "Terceira alternativa",
+    "Quarta alternativa",
+    "Quinta alternativa"
+  ].join("\n");
+
+  const selected = selectBestImageOcrPass([
+    {
+      psm: 6,
+      text: staleLayout,
+      layoutText: staleLayout,
+      meanConfidence: 99,
+      words: 80
+    },
+    {
+      psm: 4,
+      text: reconstructed,
+      layoutText: staleLayout,
+      circledOptionReconstruction: true,
+      meanConfidence: 84,
+      words: 80
+    }
+  ]);
+
+  assert.equal(selected.psm, 4);
+  assert.equal(selected.text, reconstructed);
+  assert.equal(selected.structuralQuestionCount, 1);
+  assert.equal(selected.structuralOptionCount, 5);
+});
+
 test("número de telefone acima do limite oficial não divide questão nem vira item falso", () => {
   const diagnostics = [];
   const pages = [{
