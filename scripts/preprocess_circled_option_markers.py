@@ -55,10 +55,7 @@ def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
     seeds = sorted(
         value
         for value, count in bins.items()
-        if (
-            count >= 2
-            and page_width * 0.02 <= value <= page_width * 0.78
-        )
+        if (count >= 2 and page_width * 0.02 <= value <= page_width * 0.78)
     )
     clusters: list[list[int]] = []
 
@@ -82,6 +79,7 @@ def marker_lane_anchors(centers: list[float], page_width: int) -> list[float]:
     # image-based circle detector can validate lanes before the two are chosen.
     candidates.sort(key=lambda item: (-item[1], item[0]))
     return [anchor for anchor, _ in candidates[:8]]
+
 
 def find_marker_boxes(
     image: Any,
