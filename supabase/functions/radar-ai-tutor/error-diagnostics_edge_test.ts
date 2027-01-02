@@ -652,8 +652,8 @@ Deno.test(
     );
     assertEquals(
       diagnostic.name,
-      "PostgrestError",
-      "a classe PostgREST deve ser preservada como metadado seguro",
+      "UnknownError",
+      "o objeto PostgREST sem name deve usar classe genérica segura",
     );
     assertEquals(diagnostic.code, "23505", "SQLSTATE allowlisted");
     assert(
