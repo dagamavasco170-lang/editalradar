@@ -71,6 +71,20 @@ jobs:
           fi
           npx --yes prettier@3.5.3 --check "${files[@]}"
 
+      - name: Diagnostic Prettier diff for active PR files (temporary)
+        if: failure() && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in scripts/import-official-exam-pdf-circled-marker.node-test.mjs src/data/concursos.js; do
+            if [[ -f "$file" ]]; then
+              formatted="$RUNNER_TEMP/$(basename "$file").prettier"
+              npx --yes prettier@3.5.3 "$file" > "$formatted"
+              echo "=== PRETTIER DIFF: $file ==="
+              diff -u "$file" "$formatted" || true
+            fi
+          done
+
       - name: Validate web manifests and XML formatting
         shell: bash
         run: |
