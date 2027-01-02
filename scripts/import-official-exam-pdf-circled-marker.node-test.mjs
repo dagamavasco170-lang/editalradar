@@ -36,15 +36,40 @@ test("reads bracketed OCR labels from normalized option markers", () => {
 });
 
 test(
-  "rebuilds two-column question order from coordinates and inserts verified marker labels",
+  "rebuilds two-column order using verified marker glyphs",
   () => {
-    const header =
-      "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+    const header = [
+      "level",
+      "page_num",
+      "block_num",
+      "par_num",
+      "line_num",
+      "word_num",
+      "left",
+      "top",
+      "width",
+      "height",
+      "conf",
+      "text",
+    ].join("\t");
     const rows = [header];
     let wordNumber = 1;
     const addWord = (left, top, width, height, text) => {
       rows.push(
-        `5\t1\t1\t1\t1\t${wordNumber++}\t${left}\t${top}\t${width}\t${height}\t92\t${text}`,
+        [
+          "5",
+          "1",
+          "1",
+          "1",
+          "1",
+          String(wordNumber++),
+          String(left),
+          String(top),
+          String(width),
+          String(height),
+          "92",
+          text,
+        ].join("\t"),
       );
     };
     const addWords = (left, top, words) => {
@@ -124,15 +149,40 @@ test(
 );
 
 test(
-  "uses verified option-marker lanes for two-column pages and removes ruling-line OCR artifacts",
+  "filters marker lanes by image geometry and removes OCR artifacts",
   () => {
-    const header =
-      "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
+    const header = [
+      "level",
+      "page_num",
+      "block_num",
+      "par_num",
+      "line_num",
+      "word_num",
+      "left",
+      "top",
+      "width",
+      "height",
+      "conf",
+      "text",
+    ].join("\t");
     const rows = [header];
     let wordNumber = 1;
     const addWord = (left, top, width, height, text) => {
       rows.push(
-        `5\t1\t1\t1\t1\t${wordNumber++}\t${left}\t${top}\t${width}\t${height}\t92\t${text}`,
+        [
+          "5",
+          "1",
+          "1",
+          "1",
+          "1",
+          String(wordNumber++),
+          String(left),
+          String(top),
+          String(width),
+          String(height),
+          "92",
+          text,
+        ].join("\t"),
       );
     };
     const addWords = (left, top, words) => {
@@ -161,7 +211,7 @@ test(
 
     addQuestion(80, 11, "Assinale a opção correta no caso concreto.", 80);
     addQuestion(590, 22, "Assinale a alternativa correta sobre o tema.", 590);
-    // OCR joins the five vertically aligned option circles into a tall false token.
+    // OCR merges aligned circles and divider marks into false tokens.
     addWord(80, 145, 20, 205, "90008");
     addWord(590, 145, 20, 205, "VOO");
     // A single O-shaped OCR token may cover a verified circular A marker.
