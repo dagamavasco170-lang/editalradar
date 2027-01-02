@@ -396,20 +396,20 @@ test(
           "[E] Quinta alternativa da questão vinte e cinco.",
         ].join("\n"),
     },
-  ];
-  const diagnostics = [];
-  const candidates = parseExamPages(pages, documentHash, {
-    diagnostics,
-    preserveRejectedCandidates: true,
-    questionFormat: "multiple_choice",
-  });
+    ];
+    const diagnostics = [];
+    const candidates = parseExamPages(pages, documentHash, {
+      diagnostics,
+      preserveRejectedCandidates: true,
+      questionFormat: "multiple_choice",
+    });
 
-  assert.equal(candidates.length, 1);
-  assert.equal(candidates[0].extraction_status, "needs_review");
-  assert.ok(
-    candidates[0].extraction_flags.includes("option_count_out_of_range"),
-  );
-  assert.ok(candidates[0].extraction_flags.includes("duplicate_option_ids"));
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].extraction_status, "needs_review");
+    assert.ok(
+      candidates[0].extraction_flags.includes("option_count_out_of_range"),
+    );
+    assert.ok(candidates[0].extraction_flags.includes("duplicate_option_ids"));
     assert.equal(diagnostics[0].accepted, false);
   },
 );
