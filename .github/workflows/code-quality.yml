@@ -179,7 +179,7 @@ jobs:
           python -m pip install --disable-pip-version-check ruff==0.11.8 nbqa==1.9.1 nbformat==5.10.4
           if (("${#files[@]}" > 0)); then
             ruff check --output-format=github "${files[@]}"
-            ruff format --check "${files[@]}"
+            ruff format --diff "${files[@]}"
           fi
           for notebook in "${notebooks[@]}"; do
             python -m nbformat validate "$notebook"
