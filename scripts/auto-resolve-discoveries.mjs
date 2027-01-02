@@ -427,7 +427,7 @@ export function getNonOpportunityArtifactReason(discovery = {}, candidateUrl = d
   return "O link identifica material auxiliar de avaliação (caderno/tipo de prova, gabarito, resultado, classificação ou convocação), não a publicação de abertura de um concurso. O documento não pode ser cadastrado como uma oportunidade independente.";
 }
 
-export function classifyDiscovery(discovery, document, responseUrl = discovery?.candidate_url) {
+export function classifyDiscovery(discovery, document, responseUrl = discovery?.candidate_url, now = new Date()) {
   const artifactReason = getNonOpportunityArtifactReason(discovery, responseUrl);
   if (artifactReason) return { decision: "dismiss", reason: artifactReason };
 
@@ -467,7 +467,7 @@ export function classifyDiscovery(discovery, document, responseUrl = discovery?.
     heading: document?.heading || "",
     documentTitle: document?.title || "",
     text
-  });
+  }, now);
   if (freshness.decision !== "publish") {
     return { decision: freshness.decision, reason: freshness.reason, editionYear: freshness.editionYear };
   }
