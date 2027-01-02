@@ -1545,7 +1545,9 @@ const STRUCTURAL_RECOVERY_REASONS = new Set([
 ]);
 const MAX_COLUMN_RECOVERY_PAGES = 8;
 const MAX_SEQUENCE_GAP_RECOVERY_PAGES = 4;
-const COLUMN_RECOVERY_TOP_RATIO = 0.06;
+// Preserve the column's own question header; cropping below it makes the
+// next column's A–E alternatives look like extra options for the previous question.
+const COLUMN_RECOVERY_TOP_RATIO = 0;
 const COLUMN_RECOVERY_BOTTOM_RATIO = 0.93;
 
 function parsePageForRecovery(text, parseOptions = {}) {
