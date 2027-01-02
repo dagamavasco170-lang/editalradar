@@ -2,11 +2,13 @@
 -- Runs only in the local Supabase test database; all fixture changes roll back.
 begin;
 
-select plan(16);
+select plan(23);
 
 -- Fixture admin identity satisfies the auth.users FK; transaction rollback removes it.
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-values ('22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated', 'rls-admin-fixture@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now());
+values
+  ('22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated', 'rls-admin-fixture@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
+  ('11111111-1111-1111-1111-111111111111', 'authenticated', 'authenticated', 'rls-user-fixture@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now());
 
 insert into public.study_questions
   (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,license_proof_url,published,origin,review_status)
@@ -122,6 +124,22 @@ select is(
   1::bigint,
   'admin INSERT succeeds with matching auth user fixture'
 );
+select is(
+  (select created_by from public.study_questions where exam_name='ER RLS MUTATION admin CRUD'),
+  '22222222-2222-2222-2222-222222222222'::uuid,
+  'admin-created question persists created_by equal to auth.uid'
+);
+select throws_ok(
+  $insert into public.study_questions
+    (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,origin,review_status,created_by)
+    values ('Segurança','Mutation RLS admin','Fácil','Fixture','ER RLS MUTATION admin spoof insert',2026,
+    'Admin spoofed creator fixture','["A","B"]'::jsonb,'Fixture explanation',
+    'https://example.com/fixture','Fixture','public_domain',false,'manual','not_required',
+    '11111111-1111-1111-1111-111111111111')$,
+  '42501',
+  'new row violates row-level security policy for table "study_questions"',
+  'admin cannot INSERT a question with another user as created_by'
+);
 update public.study_questions set prompt='Admin-updated fixture prompt'
 where exam_name='ER RLS MUTATION admin CRUD';
 select is(
@@ -129,11 +147,63 @@ select is(
   1::bigint,
   'admin UPDATE succeeds on fixture'
 );
-delete from public.study_questions where exam_name='ER RLS MUTATION admin';
+select throws_ok(
+  $update public.study_questions
+       set created_by = '11111111-1111-1111-1111-111111111111'::uuid
+     where exam_name = 'ER RLS MUTATION admin CRUD'$,
+  '42501',
+  'new row violates row-level security policy for table "study_questions"',
+  'admin cannot reassign created_by away from auth.uid'
+);
 select is(
-  (select count(*) from public.study_questions where exam_name='ER RLS MUTATION admin'),
+  (select created_by from public.study_questions where exam_name='ER RLS MUTATION admin CRUD'),
+  '22222222-2222-2222-2222-222222222222'::uuid,
+  'rejected created_by update leaves the original creator unchanged'
+);
+insert into public.study_question_answers
+  (question_id, answer, explanation, created_by)
+select id, 'A', 'Admin-created answer fixture', '22222222-2222-2222-2222-222222222222'::uuid
+from public.study_questions
+where exam_name = 'ER RLS MUTATION admin CRUD';
+select is(
+  (select count(*)
+     from public.study_question_answers answer
+     join public.study_questions question on question.id = answer.question_id
+    where question.exam_name = 'ER RLS MUTATION admin CRUD'),
+  1::bigint,
+  'admin INSERT succeeds for the linked answer row'
+);
+update public.study_question_answers
+   set explanation = 'Admin-updated answer fixture'
+ where question_id = (
+   select id from public.study_questions where exam_name = 'ER RLS MUTATION admin CRUD'
+ );
+select is(
+  (select count(*)
+     from public.study_question_answers answer
+     join public.study_questions question on question.id = answer.question_id
+    where question.exam_name = 'ER RLS MUTATION admin CRUD'
+      and answer.explanation = 'Admin-updated answer fixture'),
+  1::bigint,
+  'admin UPDATE succeeds for the linked answer row'
+);
+delete from public.study_question_answers
+where question_id = (
+  select id from public.study_questions where exam_name = 'ER RLS MUTATION admin CRUD'
+);
+select is(
+  (select count(*)
+     from public.study_question_answers answer
+     join public.study_questions question on question.id = answer.question_id
+    where question.exam_name = 'ER RLS MUTATION admin CRUD'),
   0::bigint,
-  'admin DELETE succeeds on admin-created fixture'
+  'admin DELETE succeeds for the linked answer row'
+);
+delete from public.study_questions where exam_name='ER RLS MUTATION admin CRUD';
+select is(
+  (select count(*) from public.study_questions where exam_name='ER RLS MUTATION admin CRUD'),
+  0::bigint,
+  'admin DELETE succeeds on the exact admin-created fixture'
 );
 
 reset role;
