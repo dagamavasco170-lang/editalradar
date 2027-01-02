@@ -603,14 +603,18 @@ Deno.test(
       candidatePostReached,
       "o handler deve alcançar o INSERT da candidata",
     );
-    assert(candidateInsertPayload, "o payload da candidata deve ser enviado");
+    const insertedPayload = candidateInsertPayload as Record<
+      string,
+      unknown
+    > | null;
+    assert(insertedPayload, "o payload da candidata deve ser enviado");
     assertEquals(
-      candidateInsertPayload.question_id,
+      insertedPayload.question_id,
       questionId,
       "o INSERT deve preservar a questão solicitada",
     );
     assertEquals(
-      candidateInsertPayload.created_by,
+      insertedPayload.created_by,
       userId,
       "o INSERT deve preservar o usuário autenticado",
     );
