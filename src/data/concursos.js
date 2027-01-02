@@ -321,8 +321,7 @@ export const concursos = [
     documentos: [
       {
         title: "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFP)",
-        url:
-          "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
+        url: "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
         description: "Consulta individual aos locais a partir de 08/01/2027. Prova objetiva e discursiva do CFP com início às 15h30 em 17/01/2027 (horário de Brasília).",
       },
     ],
