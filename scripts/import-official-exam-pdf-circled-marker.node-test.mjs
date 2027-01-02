@@ -342,7 +342,7 @@ test(
           "[D] Quarta alternativa da questão vinte e quatro.",
           "[E] Quinta alternativa da questão vinte e quatro.",
           "QUESTÃO 25",
-          "Sobre a responsabilidade civil do Estado, assinale a opção correta.",
+          "Sobre responsabilidade civil, assinale a opção correta.",
           "[A] Primeira alternativa da questão vinte e cinco.",
           "[B] Segunda alternativa da questão vinte e cinco.",
           "[C] Terceira alternativa da questão vinte e cinco.",
@@ -377,24 +377,24 @@ test(
 test(
   "fails closed when a second A–E block has no OCR question heading",
   () => {
-  const pages = [
-    {
-      page: 8,
-      text: [
-        "QUESTÃO 24",
-        "Acerca do poder de polícia, assinale a opção correta.",
-        "[A] Primeira alternativa da questão vinte e quatro.",
-        "[B] Segunda alternativa da questão vinte e quatro.",
-        "[C] Terceira alternativa da questão vinte e quatro.",
-        "[D] Quarta alternativa da questão vinte e quatro.",
-        "[E] Quinta alternativa da questão vinte e quatro.",
-        "Sobre responsabilidade civil do Estado, assinale a opção correta.",
-        "[A] Primeira alternativa da questão vinte e cinco.",
-        "[B] Segunda alternativa da questão vinte e cinco.",
-        "[C] Terceira alternativa da questão vinte e cinco.",
-        "[D] Quarta alternativa da questão vinte e cinco.",
-        "[E] Quinta alternativa da questão vinte e cinco.",
-      ].join("\n"),
+    const pages = [
+      {
+        page: 8,
+        text: [
+          "QUESTÃO 24",
+          "Acerca do poder de polícia, assinale a opção correta.",
+          "[A] Primeira alternativa da questão vinte e quatro.",
+          "[B] Segunda alternativa da questão vinte e quatro.",
+          "[C] Terceira alternativa da questão vinte e quatro.",
+          "[D] Quarta alternativa da questão vinte e quatro.",
+          "[E] Quinta alternativa da questão vinte e quatro.",
+          "Sobre responsabilidade civil do Estado, assinale a opção correta.",
+          "[A] Primeira alternativa da questão vinte e cinco.",
+          "[B] Segunda alternativa da questão vinte e cinco.",
+          "[C] Terceira alternativa da questão vinte e cinco.",
+          "[D] Quarta alternativa da questão vinte e cinco.",
+          "[E] Quinta alternativa da questão vinte e cinco.",
+        ].join("\n"),
     },
   ];
   const diagnostics = [];
