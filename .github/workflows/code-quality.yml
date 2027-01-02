@@ -207,7 +207,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '\.sql
+          # The legacy fixture uses Supabase JWT GUC assignment syntax unsupported by SQLFluff's PostgreSQL parser; pgTAP still executes it.
+          mapfile -t files < <(grep -Ei '\.sql$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^supabase/tests/database/study_questions_rls_mutation_test\.sql$' || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed SQL files requiring SQLFluff; the legacy RLS role/GUC fixture remains covered by pgTAP."
             exit 0
