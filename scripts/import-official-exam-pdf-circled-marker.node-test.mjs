@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  filterOversizedHeadingLines,
+  hasQuestionNumberSequenceGap,
   parseExamPages,
   reconstructTesseractTextWithCircledMarkers,
   selectBestImageOcrPass,
@@ -271,4 +273,58 @@ test("filters marker lanes and removes ruling-line OCR artifacts", () => {
       ["a", "b", "c", "d", "e"],
     );
   }
+});
+
+test("preserves oversized question-number headings during column recovery", () => {
+  const rows = [tsvHeader];
+  let wordNumber = 1;
+
+  const addLine = (lineNumber, top, height, words) => {
+    let left = 40;
+    for (const word of words) {
+      const width = Math.max(12, word.length * 8);
+      rows.push(
+        [
+          "5",
+          "1",
+          "1",
+          "1",
+          String(lineNumber),
+          String(wordNumber++),
+          String(left),
+          String(top),
+          String(width),
+          String(height),
+          "92",
+          word,
+        ].join("\\t"),
+      );
+      left += width + 5;
+    }
+  };
+
+  addLine(1, 100, 42, ["QUESTÃO", "25"]);
+  addLine(2, 160, 48, ["DIREITO", "ADMINISTRATIVO"]);
+  for (let index = 0; index < 8; index += 1) {
+    addLine(3 + index, 220 + index * 24, 22, [
+      "Texto",
+      "de",
+      "apoio" + index,
+    ]);
+  }
+
+  const filtered = filterOversizedHeadingLines(rows.join("\\n"));
+
+  assert.match(filtered.tsv, /QUESTÃO/);
+  assert.match(filtered.tsv, /25/);
+  assert.doesNotMatch(filtered.tsv, /DIREITO|ADMINISTRATIVO/u);
+  assert.deepEqual(filtered.removedLines, ["DIREITO ADMINISTRATIVO"]);
+});
+
+test("detects question-number gaps within and across OCR pages", () => {
+  assert.equal(hasQuestionNumberSequenceGap([24, 26], 23), true);
+  assert.equal(hasQuestionNumberSequenceGap([79, 80, 81], 77), true);
+  assert.equal(hasQuestionNumberSequenceGap([24, 25, 26], 23), false);
+  assert.equal(hasQuestionNumberSequenceGap([79, 80], null), false);
+  assert.equal(hasQuestionNumberSequenceGap([24, 23, 25], 23), false);
 });
