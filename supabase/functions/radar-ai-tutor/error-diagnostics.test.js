@@ -40,6 +40,26 @@ describe("tutor error diagnostics", () => {
     expect(summarizeTutorError(error)).toEqual({ name: "Error" });
   });
 
+  it("sanitizes Supabase candidate persistence errors for diagnostic logs", () => {
+    const privateMarker = "private-candidate-error-details-must-not-be-logged";
+    const error = new Error(privateMarker);
+    Object.assign(error, {
+      code: "23505",
+      status: 409,
+      details: privateMarker,
+      hint: privateMarker,
+    });
+
+    const diagnostic = summarizeTutorError(error);
+
+    expect(diagnostic).toEqual({
+      name: "Error",
+      code: "23505",
+      status: 409,
+    });
+    expect(JSON.stringify(diagnostic)).not.toContain(privateMarker);
+  });
+
   it("rejects untrusted names, codes and invalid status values", () => {
     const error = new Error("user-provided message");
     Object.assign(error, {
