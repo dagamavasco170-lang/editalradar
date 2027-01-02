@@ -3,10 +3,55 @@ import assert from "node:assert/strict";
 import {
   parseExamPages,
   reconstructTesseractTextWithCircledMarkers,
+  selectBestImageOcrPass,
   sha256,
 } from "./import-official-exam-pdf.mjs";
 
 const documentHash = sha256("circled-option-marker-regression");
+
+test("prefers reconstructed option markers over stale raw TSV layout", () => {
+  const reconstructed = [
+    "QUESTÃO 01",
+    "Assinale a alternativa correta sobre o procedimento.",
+    "[A] Primeira alternativa suficientemente extensa.",
+    "[B] Segunda alternativa suficientemente extensa.",
+    "[C] Terceira alternativa suficientemente extensa.",
+    "[D] Quarta alternativa suficientemente extensa.",
+    "[E] Quinta alternativa suficientemente extensa.",
+  ].join("\n");
+  const staleLayout = [
+    "1",
+    "Assinale a alternativa correta sobre o procedimento.",
+    "Primeira alternativa",
+    "Segunda alternativa",
+    "Terceira alternativa",
+    "Quarta alternativa",
+    "Quinta alternativa",
+  ].join("\n");
+
+  const selected = selectBestImageOcrPass([
+    {
+      psm: 6,
+      text: staleLayout,
+      layoutText: staleLayout,
+      meanConfidence: 99,
+      words: 80,
+    },
+    {
+      psm: 4,
+      text: reconstructed,
+      layoutText: staleLayout,
+      circledOptionReconstruction: true,
+      meanConfidence: 84,
+      words: 80,
+    },
+  ]);
+
+  assert.equal(selected.psm, 4);
+  assert.equal(selected.text, reconstructed);
+  assert.equal(selected.structuralQuestionCount, 1);
+  assert.equal(selected.structuralOptionCount, 5);
+});
 const tsvHeader = [
   "level",
   "page_num",
