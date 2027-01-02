@@ -130,12 +130,12 @@ select is(
   'admin-created question persists created_by equal to auth.uid'
 );
 select throws_ok(
-  $insert into public.study_questions
+  $rls$insert into public.study_questions
     (discipline,topic,difficulty,board,exam_name,exam_year,prompt,options,explanation,source_url,rights_holder,license_status,published,origin,review_status,created_by)
     values ('Segurança','Mutation RLS admin','Fácil','Fixture','ER RLS MUTATION admin spoof insert',2026,
     'Admin spoofed creator fixture','["A","B"]'::jsonb,'Fixture explanation',
     'https://example.com/fixture','Fixture','public_domain',false,'manual','not_required',
-    '11111111-1111-1111-1111-111111111111')$,
+    '11111111-1111-1111-1111-111111111111')$rls$,
   '42501',
   'new row violates row-level security policy for table "study_questions"',
   'admin cannot INSERT a question with another user as created_by'
@@ -148,9 +148,9 @@ select is(
   'admin UPDATE succeeds on fixture'
 );
 select throws_ok(
-  $update public.study_questions
+  $rls$update public.study_questions
        set created_by = '11111111-1111-1111-1111-111111111111'::uuid
-     where exam_name = 'ER RLS MUTATION admin CRUD'$,
+     where exam_name = 'ER RLS MUTATION admin CRUD'$rls$,
   '42501',
   'new row violates row-level security policy for table "study_questions"',
   'admin cannot reassign created_by away from auth.uid'
