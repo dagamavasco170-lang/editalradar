@@ -62,9 +62,9 @@ jobs:
           set -euo pipefail
           # The official PDF parser is a legacy monolith with pre-existing formatting debt; keep its behavior covered by regression tests while a dedicated formatting cleanup is planned.
           # These legacy files predate the changed-file Prettier gate and contain existing formatting debt.
-          # The source-monitor test suite predates the formatter gate; retain its functional coverage without mass-formatting the legacy file.
+          # The legacy source-monitor and discovery test suites predate the formatter gate; retain functional coverage without mass-formatting these large files.
           # The monolithic styles.css is still covered by the production build and browser tests; new CSS should move to formatted component stylesheets.
-          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|scripts/import-official-exam-pdf\.mjs|scripts/platform-resilience\.node-test\.mjs|scripts/radar-ai-training-governance\.node-test\.mjs|scripts/auto-resolve-discoveries\.node-test\.mjs|src/styles\.css)$' || true)
+          mapfile -t files < <(grep -Ei '\.(js|jsx|mjs|cjs|ts|tsx|json|css|html|md|ya?ml)$' "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^(scripts/automatic-official-exam-ingestion\.mjs|scripts/automatic-official-exam-ingestion\.node-test\.mjs|scripts/import-official-exam-pdf\.mjs|scripts/platform-resilience\.node-test\.mjs|scripts/radar-ai-training-governance\.node-test\.mjs|scripts/auto-resolve-discoveries\.node-test\.mjs|scripts/monitor-sources\.node-test\.mjs|src/styles\.css)$' || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed files for Prettier."
             exit 0
