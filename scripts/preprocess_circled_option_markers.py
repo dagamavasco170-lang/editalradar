@@ -97,13 +97,13 @@ def find_marker_boxes(
     center_x = int(round(anchor))
     candidates: list[tuple[float, int, int, float]] = []
 
-    for center_y in range(14, height - 14):
+    for center_y in range(14, height - 14, 2):
         best: tuple[float, int, int, float] | None = None
-        for candidate_x in range(max(12, center_x - 3), min(width - 12, center_x + 4)):
-            for radius in (10.5, 11.5, 12.5):
+        for candidate_x in range(max(12, center_x - 2), min(width - 12, center_x + 3)):
+            for radius in (11.5, 12.5):
                 hits = [0, 0, 0, 0]
-                for sample in range(72):
-                    angle = sample * math.tau / 72
+                for sample in range(36):
+                    angle = sample * math.tau / 36
                     hit = False
                     for radial_offset in (-1.0, 0.0, 1.0):
                         distance = radius + radial_offset
@@ -113,11 +113,11 @@ def find_marker_boxes(
                             hit = True
                             break
                     if hit:
-                        hits[sample // 18] += 1
+                        hits[sample // 9] += 1
 
                 total = sum(hits)
-                coverage = total / 72
-                quadrant_coverage = min(hits) / 18
+                coverage = total / 36
+                quadrant_coverage = min(hits) / 9
                 if coverage < 0.58 or quadrant_coverage < 0.44:
                     continue
                 score = coverage + quadrant_coverage * 0.25
