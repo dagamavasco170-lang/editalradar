@@ -34,6 +34,7 @@ import {
   questionFormatFor,
   mergeRegisteredSourceMetadata,
   parseOfficialAnswerKey,
+  parseUnsectionedOfficialAnswerKey,
   buildAnswerKeyOcrConsensus,
   parseOfficialAnswerKeyVariants,
   selectAnswerKeySection,
@@ -151,6 +152,32 @@ test("normalizes OCR Cc and Xx answer glyphs without inventing answer values", (
   assert.equal(parsed.answers.get(1), "C");
   assert.equal(parsed.answers.get(2), "ANULADA");
   assert.deepEqual(parsed.conflicts, []);
+});
+
+test("parses the multi-pass corroborated key pairs for an unsectioned key and withholds conflicts", () => {
+  const passOne = "1 D 2 E 3 C 4 A 5 B";
+  const passTwo = "1 D 2 E 3 A 4 A 5 B";
+  const consensus = buildAnswerKeyOcrConsensus(
+    [{ text: passOne }, { text: passTwo }],
+    5,
+    "multiple_choice",
+  );
+
+  assert.equal(consensus.complete, false);
+  assert.deepEqual(consensus.conflictingNumbers, [3]);
+
+  const parsed = parseUnsectionedOfficialAnswerKey(
+    consensus.parserText,
+    "1 D 2 E 3 A 4 A 5 B",
+    "multiple_choice",
+  );
+
+  assert.equal(parsed.answers.get(1), "D");
+  assert.equal(parsed.answers.get(2), "E");
+  assert.equal(parsed.answers.get(3), undefined);
+  assert.equal(parsed.answers.get(4), "A");
+  assert.equal(parsed.answers.get(5), "B");
+  assert.equal(parsed.parsedCount, 4);
 });
 
 test("reconstrói gabarito de uma única seção usando apenas pares OCR concordantes", () => {
