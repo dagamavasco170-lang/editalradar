@@ -593,14 +593,16 @@ export async function handleTutorRequest(req: Request) {
       .select("id")
       .single();
     if (candidateError || !reviewCandidate?.id) {
-      console.error(
-        "Could not persist tutor review candidate:",
-        candidateError,
-      );
+      const diagnosticId = crypto.randomUUID();
+      console.error("Could not persist tutor review candidate:", {
+        diagnosticId,
+        ...summarizeTutorError(candidateError),
+      });
       return json(
         {
           error:
             "Não foi possível registrar a resposta na fila de revisão humana.",
+          diagnosticId,
         },
         503,
       );
