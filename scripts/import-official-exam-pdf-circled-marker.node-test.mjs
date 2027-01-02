@@ -71,7 +71,7 @@ test(
         addWords(markerX + 30, top, optionTexts[index].split(" "));
       }
     };
-  
+
     addQuestion(80, 1, "Assinale a opção correta no caso concreto.", 80);
     addQuestion(590, 2, "Assinale a alternativa correta sobre o tema.", 590);
     const markers = [];
@@ -86,7 +86,7 @@ test(
         });
       }
     }
-  
+
     const reconstructed = reconstructTesseractTextWithCircledMarkers(
       rows.join("\n"),
       markers,
@@ -102,7 +102,7 @@ test(
       "the left column must remain before the right column",
     );
     assert.equal((reconstructed.text.match(/©/gu) || []).length, 0);
-  
+
     const questions = parseExamPages(
       [{ page: 6, text: reconstructed.text }],
       documentHash,
@@ -158,7 +158,7 @@ test(
         addWords(markerX + 30, top, optionTexts[index].split(" "));
       }
     };
-  
+
     addQuestion(80, 11, "Assinale a opção correta no caso concreto.", 80);
     addQuestion(590, 22, "Assinale a alternativa correta sobre o tema.", 590);
     // OCR joins the five vertically aligned option circles into a tall false token.
@@ -181,12 +181,12 @@ test(
         });
       }
     }
-  
+
     const reconstructed = reconstructTesseractTextWithCircledMarkers(
       rows.join("\n"),
       markers,
     );
-  
+
     assert.equal(reconstructed.recognizedMarkerCount, 10);
     assert.equal(reconstructed.layoutSplit, true);
     assert.equal(reconstructed.markerColumnBoundary, 566);
@@ -201,7 +201,7 @@ test(
         reconstructed.text.indexOf("QUESTAO 22"),
       "the left column must remain before the right column",
     );
-  
+
     const questions = parseExamPages(
       [{ page: 6, text: reconstructed.text }],
       documentHash,
