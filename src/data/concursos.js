@@ -273,14 +273,21 @@ export const concursos = [
     vinculo: "Concurso PMAL 2026 · CFO",
     nivel: "Consultar edital",
     vagas: 30,
-    atoOficial: "Edital nº 1 – PMAL, de 19/03/2026, e retificações",
+    atoOficial: "Edital nº 1 – PMAL, de 19/03/2026, e Edital nº 19 – PMAL, de 29/12/2026",
     status: "Prova em 17/01/2027 · inscrições encerradas",
     area: "Estadual",
     estado: "Alagoas",
     localidade: "Alagoas (diversas lotações)",
     sourceUrl: "https://www.cebraspe.org.br/concursos/pm_al_26",
+    documentos: [
+      {
+        title: "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFO)",
+        url: "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
+        description: "Consulta individual aos locais a partir de 08/01/2027. Prova objetiva e discursiva do CFO com início às 8h30 em 17/01/2027 (horário de Brasília).",
+      },
+    ],
     observacao:
-      "São 30 vagas imediatas para Oficial de Estado-Maior, além de cadastro de reserva. As provas objetiva e discursiva estão previstas para 17 de janeiro de 2027 em Arapiraca e Maceió. Confira no edital os requisitos específicos do CFO.",
+      "São 30 vagas imediatas para Oficial de Estado-Maior, além de cadastro de reserva. O Edital nº 19 – PMAL, de 29/12/2026, confirma a prova em 17/01/2027, com início às 8h30 (horário de Brasília), e a consulta individual aos locais a partir de 08/01/2027. A publicação atualiza os locais e horários, sem criar novo concurso nem alterar o dia da prova.",
     remuneracao: {
       valor: 11563.77,
       moeda: "BRL",
@@ -303,14 +310,21 @@ export const concursos = [
     vinculo: "Concurso PMAL 2026 · CFP",
     nivel: "Consultar edital",
     vagas: 500,
-    atoOficial: "Edital nº 1 – PMAL, de 19/03/2026, e retificações",
+    atoOficial: "Edital nº 1 – PMAL, de 19/03/2026, e Edital nº 19 – PMAL, de 29/12/2026",
     status: "Prova em 17/01/2027 · inscrições encerradas",
     area: "Estadual",
     estado: "Alagoas",
     localidade: "Alagoas (diversas lotações)",
     sourceUrl: "https://www.cebraspe.org.br/concursos/pm_al_26",
+    documentos: [
+      {
+        title: "Edital nº 19 – PMAL, de 29/12/2026 — locais de prova (CFP)",
+        url: "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
+        description: "Consulta individual aos locais a partir de 08/01/2027. Prova objetiva e discursiva do CFP com início às 15h30 em 17/01/2027 (horário de Brasília).",
+      },
+    ],
     observacao:
-      "São 500 vagas imediatas para Soldado do Quadro de Praças, além de cadastro de reserva. As provas objetiva e discursiva estão previstas para 17 de janeiro de 2027 em Arapiraca e Maceió. Confira no edital os requisitos específicos do CFP.",
+      "São 500 vagas imediatas para Soldado do Quadro de Praças, além de cadastro de reserva. O Edital nº 19 – PMAL, de 29/12/2026, confirma a prova em 17/01/2027, com início às 15h30 (horário de Brasília), e a consulta individual aos locais a partir de 08/01/2027. A publicação atualiza os locais e horários, sem criar novo concurso nem alterar o dia da prova.",
     remuneracao: {
       valor: 6067.51,
       moeda: "BRL",
@@ -1771,6 +1785,10 @@ export const sourceRegistry = [
   {
     label: "Cebraspe — concursos com inscrições abertas",
     sourceUrl: "https://www.cebraspe.org.br/concursos/inscricoes-abertas",
+  },
+  {
+    label: "Cebraspe — Edital nº 19 PMAL (locais de prova)",
+    sourceUrl: "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf",
   },
   {
     label: "FGV Conhecimento — concursos",
