@@ -328,7 +328,7 @@ test(
 );
 
 test(
-  "separates consecutive column questions when each question heading is retained",
+  "separates adjacent column questions with their own headings",
   () => {
     const pages = [
       {
@@ -342,7 +342,7 @@ test(
           "[D] Quarta alternativa da questão vinte e quatro.",
           "[E] Quinta alternativa da questão vinte e quatro.",
           "QUESTÃO 25",
-          "Acerca da responsabilidade civil do Estado, assinale a opção correta.",
+          "Sobre a responsabilidade civil do Estado, assinale a opção correta.",
           "[A] Primeira alternativa da questão vinte e cinco.",
           "[B] Segunda alternativa da questão vinte e cinco.",
           "[C] Terceira alternativa da questão vinte e cinco.",
