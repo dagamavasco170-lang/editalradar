@@ -85,76 +85,62 @@ def find_marker_boxes(
     image: Any,
     anchor: float,
 ) -> list[tuple[int, int, int, int]]:
+    """Find circular outlines by radial coverage, not connected components.
+
+    Page rules can touch or cross a marker and merge its pixels with nearby
+    text into one connected component. Sampling the expected circular perimeter
+    makes the detector tolerant of a few intersections without deleting or
+    modifying any source pixels.
+    """
     pixels = image.load()
     width, height = image.size
-    x0 = max(0, int(math.floor(anchor)) - 14)
-    x1 = min(width, int(math.floor(anchor)) + 15)
-    lane_width = x1 - x0
-    visited = bytearray(lane_width * height)
-    boxes: list[tuple[int, int, int, int]] = []
+    center_x = int(round(anchor))
+    candidates: list[tuple[float, int, int, float]] = []
 
-    for y in range(height):
-        row_offset = y * lane_width
-        for x in range(x0, x1):
-            local_x = x - x0
-            start = row_offset + local_x
-            if visited[start] or pixels[x, y] >= DARK_THRESHOLD:
-                continue
+    for center_y in range(14, height - 14):
+        best: tuple[float, int, int, float] | None = None
+        for candidate_x in range(max(12, center_x - 3), min(width - 12, center_x + 4)):
+            for radius in (10.5, 11.5, 12.5):
+                hits = [0, 0, 0, 0]
+                for sample in range(72):
+                    angle = sample * math.tau / 72
+                    hit = False
+                    for radial_offset in (-1.0, 0.0, 1.0):
+                        distance = radius + radial_offset
+                        x = int(round(candidate_x + math.cos(angle) * distance))
+                        y = int(round(center_y + math.sin(angle) * distance))
+                        if 0 <= x < width and 0 <= y < height and pixels[x, y] < DARK_THRESHOLD:
+                            hit = True
+                            break
+                    if hit:
+                        hits[sample // 18] += 1
 
-            queue = [start]
-            visited[start] = 1
-            min_x = max_x = x
-            min_y = max_y = y
-            area = cursor = 0
+                total = sum(hits)
+                coverage = total / 72
+                quadrant_coverage = min(hits) / 18
+                if coverage < 0.58 or quadrant_coverage < 0.44:
+                    continue
+                score = coverage + quadrant_coverage * 0.25
+                if best is None or score > best[0]:
+                    best = (score, candidate_x, center_y, radius)
 
-            while cursor < len(queue):
-                current = queue[cursor]
-                cursor += 1
-                cy, cx = divmod(current, lane_width)
-                px = x0 + cx
-                area += 1
-                min_x, max_x = min(min_x, px), max(max_x, px)
-                min_y, max_y = min(min_y, cy), max(max_y, cy)
+        if best is not None:
+            candidates.append(best)
 
-                if max_x - min_x + 1 > 34 or max_y - min_y + 1 > 34 or area > 800:
-                    break
+    # Adjacent y coordinates describe the same physical circle. Keep only the
+    # strongest center for each marker before returning top-to-bottom boxes.
+    selected: list[tuple[float, int, int, float]] = []
+    for candidate in sorted(candidates, key=lambda item: (-item[0], item[2], item[1])):
+        if any(abs(candidate[2] - item[2]) < 17 and abs(candidate[1] - item[1]) <= 4 for item in selected):
+            continue
+        selected.append(candidate)
+        if len(selected) > MAX_COMPONENTS:
+            return []
 
-                for dy in (-1, 0, 1):
-                    ny = cy + dy
-                    if ny < 0 or ny >= height:
-                        continue
-
-                    base = ny * lane_width
-                    for dx in (-1, 0, 1):
-                        if dx == 0 and dy == 0:
-                            continue
-
-                        nx = cx + dx
-                        if nx < 0 or nx >= lane_width:
-                            continue
-
-                        neighbor = base + nx
-                        if (
-                            not visited[neighbor]
-                            and pixels[x0 + nx, ny] < DARK_THRESHOLD
-                        ):
-                            visited[neighbor] = 1
-                            queue.append(neighbor)
-
-            box_width = max_x - min_x + 1
-            box_height = max_y - min_y + 1
-            fill = area / (box_width * box_height)
-            if (
-                18 <= box_width <= 31
-                and 18 <= box_height <= 31
-                and 180 <= area <= 650
-                and 0.35 <= fill <= 0.80
-            ):
-                boxes.append((min_x, min_y, box_width, box_height))
-                if len(boxes) > MAX_COMPONENTS:
-                    return []
-
-    return boxes
+    return [
+        (center_x - 12, center_y - 12, 25, 25)
+        for _, center_x, center_y, _ in sorted(selected, key=lambda item: (item[2], item[1]))
+    ]
 
 
 def recognize_marker_label(
