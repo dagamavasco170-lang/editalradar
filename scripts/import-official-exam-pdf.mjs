@@ -341,6 +341,21 @@ export function filterOversizedHeadingLines(tsv, minRatio = 1.4) {
     }
     return { rawLine, key, word: String(columns.slice(11).join("\t")).trim() };
   });
+  const lineWords = new Map();
+  for (const row of parsedRows) {
+    if (!row.key || !row.word) continue;
+    if (!lineWords.has(row.key)) lineWords.set(row.key, []);
+    lineWords.get(row.key).push(row.word);
+  }
+  const questionMarkerLines = new Set(
+    [...lineWords.entries()]
+      .filter(([, words]) => {
+        const lineText = words.join(" ");
+        return Number(parseQuestionStart(lineText, "multiple_choice")?.number) > 0
+          || Number(parseQuestionStart(lineText, "true_false")?.number) > 0;
+      })
+      .map(([key]) => key)
+  );
   const median = values => {
     const sorted = [...values].sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
@@ -349,7 +364,11 @@ export function filterOversizedHeadingLines(tsv, minRatio = 1.4) {
   const medians = new Map([...lineHeights.entries()].map(([key, values]) => [key, median(values)]));
   if (medians.size < 8) return { tsv, removedLines: [] };
   const bodyHeight = median([...medians.values()]);
-  const heading = new Set([...medians.entries()].filter(([, value]) => value >= bodyHeight * minRatio).map(([key]) => key));
+  const heading = new Set(
+    [...medians.entries()]
+      .filter(([key, value]) => value >= bodyHeight * minRatio && !questionMarkerLines.has(key))
+      .map(([key]) => key)
+  );
   if (!heading.size || heading.size > Math.max(3, Math.floor(medians.size * 0.1))) return { tsv, removedLines: [] };
   const removed = new Map();
   const kept = parsedRows.filter(row => {
@@ -694,6 +713,22 @@ function parseQuestionStart(line, questionFormat = "multiple_choice") {
     };
   }
   return null;
+}
+
+export function hasQuestionNumberSequenceGap(questionNumbers = [], previousQuestionNumber = null) {
+  const numbers = [...new Set(
+    (Array.isArray(questionNumbers) ? questionNumbers : [])
+      .map(Number)
+      .filter(number => Number.isInteger(number) && number > 0)
+  )].sort((left, right) => left - right);
+  let previous = Number.isInteger(previousQuestionNumber) && previousQuestionNumber > 0
+    ? previousQuestionNumber
+    : null;
+  for (const number of numbers) {
+    if (previous !== null && number > previous + 1) return true;
+    if (previous === null || number > previous) previous = number;
+  }
+  return false;
 }
 
 export function hasQuestionStartMarkerInOcrText(text, questionFormat = "multiple_choice") {
@@ -1509,6 +1544,7 @@ const STRUCTURAL_RECOVERY_REASONS = new Set([
   "invalid_option_sequence"
 ]);
 const MAX_COLUMN_RECOVERY_PAGES = 8;
+const MAX_SEQUENCE_GAP_RECOVERY_PAGES = 4;
 const COLUMN_RECOVERY_TOP_RATIO = 0.06;
 const COLUMN_RECOVERY_BOTTOM_RATIO = 0.93;
 
@@ -1602,6 +1638,8 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
 
     // Fase 2: somente depois de todas as páginas renderizadas, executar OCR nas imagens.
     let columnRecoveryPages = 0;
+    let sequenceGapRecoveryPages = 0;
+    let lastQuestionNumber = null;
     const recoverPageByColumns = pageNumber => {
       const dpi = 240;
       const info = command("pdfinfo", ["-f", String(pageNumber), "-l", String(pageNumber), pdfPath]);
@@ -1788,11 +1826,30 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
         // original nunca é descartado; ambos ficam registrados como evidência.
         let ocrRecovery = null;
         const hasQuestionStartMarker = hasQuestionStartMarkerInOcrText(ocr.text, questionFormat);
+        const currentQuestionNumbers = String(ocr.text || "")
+          .split(/[\\r\\n\\f]+/u)
+          .map(line => Number(parseQuestionStart(line, questionFormat)?.number))
+          .filter(number => Number.isInteger(number) && number > 0);
+        const previousQuestionNumber = lastQuestionNumber;
+        const questionNumberSequenceGap = hasQuestionNumberSequenceGap(
+          currentQuestionNumbers,
+          previousQuestionNumber
+        );
+        if (currentQuestionNumbers.length) {
+          lastQuestionNumber = Math.max(lastQuestionNumber || 0, ...currentQuestionNumbers);
+        }
         const structuralRecoveryNeeded = Boolean(ocr.text)
           && (pageNeedsStructuralRecovery(ocr.text, recoveryParseOptions)
-            || (Number(ocr.structuralQuestionCount) === 0 && Number(ocr.words) >= 100 && hasQuestionStartMarker));
-        if (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES && structuralRecoveryNeeded) {
+            || (Number(ocr.structuralQuestionCount) === 0 && Number(ocr.words) >= 100 && hasQuestionStartMarker)
+            || questionNumberSequenceGap);
+        const sequenceGapRecoveryBudgetAvailable = questionNumberSequenceGap
+          && sequenceGapRecoveryPages < MAX_SEQUENCE_GAP_RECOVERY_PAGES;
+        if (
+          (columnRecoveryPages < MAX_COLUMN_RECOVERY_PAGES || sequenceGapRecoveryBudgetAvailable)
+          && structuralRecoveryNeeded
+        ) {
           columnRecoveryPages += 1;
+          if (sequenceGapRecoveryBudgetAvailable) sequenceGapRecoveryPages += 1;
           try {
             const cropCandidates = recoverPageByColumns(rendered.page);
             const bestCrop = cropCandidates.length ? selectBestImageOcrPass(cropCandidates, questionFormat, recoveryParseOptions) : null;
@@ -1837,6 +1894,8 @@ export async function extractPdfPages(pdfPath, questionFormat = "multiple_choice
           ocrRecoveryDecision: {
             hasQuestionStartMarker,
             structuralRecoveryNeeded,
+            questionNumberSequenceGap,
+            previousQuestionNumber,
             structuralQuestionCount: Number(ocr.structuralQuestionCount) || 0,
             wordCount: Number(ocr.words) || 0,
             markerLines: String(ocr.text || "").split(/[\\r\\n\\f]+/u)
