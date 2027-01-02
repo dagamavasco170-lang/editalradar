@@ -281,7 +281,7 @@ test(
   () => {
     const rows = [tsvHeader];
     let wordNumber = 1;
-  
+
     const addLine = (lineNumber, top, height, words) => {
       let left = 40;
       for (const word of words) {
@@ -305,7 +305,7 @@ test(
         left += width + 5;
       }
     };
-  
+
     addLine(1, 100, 42, ["QUESTÃO", "25"]);
     addLine(2, 160, 48, ["DIREITO", "ADMINISTRATIVO"]);
     for (let index = 0; index < 8; index += 1) {
@@ -315,10 +315,10 @@ test(
         "apoio" + index,
       ]);
     }
-  
+
     const filtered = filterOversizedHeadingLines(rows.join("\n"));
     const parsed = parseTesseractTsv(filtered.tsv);
-  
+
     assert.match(filtered.tsv, /QUESTÃO/);
     assert.match(filtered.tsv, /25/);
     assert.doesNotMatch(filtered.tsv, /DIREITO|ADMINISTRATIVO/u);
@@ -355,24 +355,24 @@ test(
     const questions = parseExamPages(pages, documentHash, {
       diagnostics,
       questionFormat: "multiple_choice",
+    });
+
+    assert.deepEqual(
+      questions.map((question) => question.source_question_number),
+      [24, 25],
+    );
+    for (const question of questions) {
+      assert.deepEqual(
+        question.options.map((option) => option.id),
+        ["a", "b", "c", "d", "e"],
+      );
+    }
+    assert.equal(
+      diagnostics.filter((entry) => entry.accepted === false).length,
+      0,
+    );
   },
 );
-
-  assert.deepEqual(
-    questions.map((question) => question.source_question_number),
-    [24, 25],
-  );
-  for (const question of questions) {
-    assert.deepEqual(
-      question.options.map((option) => option.id),
-      ["a", "b", "c", "d", "e"],
-    );
-  }
-  assert.equal(
-    diagnostics.filter((entry) => entry.accepted === false).length,
-    0,
-  );
-});
 
 test("fails closed when a second A–E block has no OCR question heading", () => {
   const pages = [
