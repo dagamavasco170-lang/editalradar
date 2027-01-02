@@ -6,12 +6,27 @@ import { pathToFileURL } from "node:url";
 const list = (value) => (Array.isArray(value) ? value : []);
 const MAX_VISIBLE_WEB_SEARCH_LEADS = 10;
 
+function normalizeFindingUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    url.hash = "";
+    return url.href;
+  } catch {
+    return String(value || "").trim();
+  }
+}
+
 export function buildSourceMonitorIssueReport({
   report = {},
   env = {},
   runUrl = "",
 } = {}) {
   const discoveries = list(report.discoveries);
+  const addedSourceUrls = new Set(
+    list(report.added)
+      .map((item) => normalizeFindingUrl(item?.url || item?.candidate_url))
+      .filter(Boolean),
+  );
   const webSearchLeadCount = discoveries.filter(
     (item) => item?.discovery_type === "web_search_lead",
   ).length;
@@ -24,6 +39,14 @@ export function buildSourceMonitorIssueReport({
   });
   const omittedWebSearchLeadCount =
     webSearchLeadCount - visibleWebSearchLeadCount;
+
+  const reportableDiscoveries = visibleDiscoveries.filter((item) => {
+    if (item?.discovery_type !== "source_baseline") return true;
+    const url = normalizeFindingUrl(
+      item.candidate_url || item.source_url || item.url,
+    );
+    return !addedSourceUrls.has(url);
+  });
 
   const findings = [
     ...list(report.changed).map((item) => ({
@@ -51,14 +74,18 @@ export function buildSourceMonitorIssueReport({
       ...item,
       category: "Fonte removida",
     })),
-    ...visibleDiscoveries.map((item) => ({
+    ...reportableDiscoveries.map((item) => ({
       ...item,
       category:
         item.discovery_type === "web_search_lead"
           ? "Pista da busca automática na internet (não confirmada)"
           : item.discovery_type === "new_link"
             ? "Novo link de oportunidade oficial"
-            : "Página oficial alterada para revisão",
+            : item.discovery_type === "source_baseline"
+              ? "Nova linha de base de fonte oficial"
+              : item.discovery_type === "page_change"
+                ? "Página oficial alterada para revisão"
+                : "Descoberta oficial para revisão",
     })),
   ];
 

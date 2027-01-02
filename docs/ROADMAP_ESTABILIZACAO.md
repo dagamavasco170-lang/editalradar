@@ -296,6 +296,7 @@ Os números acima não são garantias atuais; devem ser reconsultados antes de q
 ### Checklist catálogo/fontes
 
 - [ ] Testar fonte indisponível, mudança HTML/PDF, redirecionamento e URL não confiável.
+- [ ] Deduplicar primeira linha de base com fonte recém-cadastrada e distinguir `source_baseline` de alteração real (PR #815).
 - [ ] Manter datas, vagas e inscrições incertas como pendentes.
 - [ ] Testar duplicidade, retificação ambígua e correspondência incompleta de cargo/órgão.
 - [ ] Atualizar automaticamente apenas campos objetivos comprovados.

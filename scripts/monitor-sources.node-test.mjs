@@ -1315,6 +1315,58 @@ test("preserva novos links, acesso restrito e recuperação no relatório dedupl
   assert.match(result.body, /edital-02-2026\.pdf/);
 });
 
+test(
+  "não duplica a linha de base quando uma fonte recém-cadastrada é adicionada ao monitor",
+  () => {
+    const url = "https://cdn.cebraspe.org.br/concursos/pm_al_26/edital.pdf";
+    const result = buildSourceMonitorIssueReport({
+      report: {
+        added: [{ url, message: "Primeira leitura da fonte." }],
+        discoveries: [
+          {
+            discovery_type: "source_baseline",
+            source_url: "https://cdn.cebraspe.org.br/concursos/pm_al_26/",
+            candidate_url: url,
+            title: "Fonte oficial para verificação inicial",
+            context: "Página oficial monitorada.",
+          },
+        ],
+      },
+    });
+
+    assert.match(result.body, /Nova fonte cadastrada/);
+    assert.doesNotMatch(
+      result.body,
+      /Nova linha de base de fonte oficial/,
+    );
+    assert.equal(result.body.split(url).length - 1, 2);
+  },
+);
+
+test(
+  "identifica corretamente uma linha de base inicial sem classificá-la como página alterada",
+  () => {
+    const result = buildSourceMonitorIssueReport({
+      report: {
+        discoveries: [
+          {
+            discovery_type: "source_baseline",
+            candidate_url: "https://orgao.gov.br/concursos",
+            title: "Fonte oficial para verificação inicial",
+            context: "Nenhum link de edital foi identificado.",
+          },
+        ],
+      },
+    });
+
+    assert.match(result.body, /Nova linha de base de fonte oficial/);
+    assert.doesNotMatch(
+      result.body,
+      /Página oficial alterada para revisão/,
+    );
+  },
+);
+
 test("limita pistas secundárias no alerta sem ocultar achados oficiais", () => {
   const leads = Array.from({ length: 13 }, (_, index) => ({
     discovery_type: "web_search_lead",
