@@ -443,3 +443,209 @@ Deno.test(
     );
   },
 );
+
+
+Deno.test(
+  "sanitiza erro real do PostgREST ao persistir candidata e preserva o HTTP 503",
+  async () => {
+    const userId = "44444444-4444-4444-8444-444444444444";
+    const questionId = 4343;
+    const sourceUrl = "https://example.test/questions/4343";
+    const privateMarkers = [
+      "private-candidate-insert-message",
+      "private-candidate-insert-details",
+      "private-candidate-insert-hint",
+    ];
+    const question = {
+      id: questionId,
+      discipline: "Conhecimentos gerais",
+      topic: "Validação de evidências",
+      board: "Banca de Teste",
+      exam_name: "Prova de Integração",
+      exam_year: 2026,
+      prompt: "Qual é o objetivo da regressão?",
+      options: [
+        { id: "A", text: "Validar a persistência segura" },
+        { id: "B", text: "Liberar respostas sem revisão" },
+      ],
+      explanation: "A resposta deve ser conferida antes da liberação.",
+      source_url: sourceUrl,
+      published: true,
+      origin: "ai_generated",
+      review_status: "admin_approved",
+      license_status: "public_domain",
+    };
+    const answer = {
+      answer: "A",
+      explanation: "A resposta deve ser conferida antes da liberação.",
+    };
+    const generatedCandidate = {
+      text: "A regressão confirma o tratamento seguro da falha de persistência.",
+      claims: [
+        {
+          text: "A candidata depende de revisão humana.",
+          evidence: [
+            {
+              sourceId: "question:" + questionId,
+              quote: "Enunciado: Qual é o objetivo da regressão?",
+            },
+          ],
+        },
+      ],
+      references: [
+        {
+          sourceId: "question:" + questionId,
+          title: "Banca de Teste · Prova de Integração · 2026 · Questão 4343",
+          url: sourceUrl,
+        },
+      ],
+      pedagogy: {
+        steps: [
+          "Confira a evidência disponível.",
+          "Mantenha a candidata pendente até a revisão humana.",
+        ],
+        alternatives: [
+          { option: "A", analysis: "Mantém a validação e a revisão necessárias." },
+          { option: "B", analysis: "Ignora a revisão humana obrigatória." },
+        ],
+        takeaway: "Uma falha de persistência não pode liberar a resposta.",
+        nextStep: "Tente novamente somente após a falha ser resolvida.",
+      },
+    };
+
+    const requestOrder: string[] = [];
+    let candidatePostReached = false;
+    const result = await invokeWithMocks(async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      const url = new URL(request.url);
+
+      if (url.hostname === "generativelanguage.googleapis.com") {
+        requestOrder.push("gemini");
+        return Response.json({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: {
+                parts: [{ text: JSON.stringify(generatedCandidate) }],
+              },
+            },
+          ],
+        });
+      }
+
+      if (url.pathname === "/auth/v1/user") {
+        return Response.json({
+          id: userId,
+          aud: "authenticated",
+          role: "authenticated",
+          email: "student@example.test",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: "2026-01-01T00:00:00.000Z",
+        });
+      }
+
+      if (
+        url.pathname ===
+        "/rest/v1/rpc/consume_study_question_explanation_rate_limit"
+      ) {
+        return Response.json(true);
+      }
+
+      if (url.pathname === "/rest/v1/user_data") {
+        return Response.json({
+          question_progress: {
+            attempts: [{ questionId, correct: true }],
+          },
+        });
+      }
+
+      if (url.pathname === "/rest/v1/study_questions") {
+        return Response.json(question);
+      }
+
+      if (url.pathname === "/rest/v1/study_question_answers") {
+        return Response.json(answer);
+      }
+
+      if (url.pathname === "/rest/v1/radar_ai_tutor_candidates") {
+        if (request.method === "GET") return Response.json([]);
+        if (request.method === "POST") {
+          candidatePostReached = true;
+          requestOrder.push("candidate-insert");
+          return Response.json(
+            {
+              code: "23505",
+              message: privateMarkers[0],
+              details: privateMarkers[1],
+              hint: privateMarkers[2],
+            },
+            { status: 409 },
+          );
+        }
+      }
+
+      return new Response("Unexpected request", { status: 404 });
+    }, questionId);
+
+    assert(candidatePostReached, "o handler deve alcançar o INSERT da candidata");
+    assert(
+      requestOrder.indexOf("gemini") >= 0 &&
+        requestOrder.indexOf("candidate-insert") >
+          requestOrder.indexOf("gemini"),
+      "a falha deve ocorrer depois da geração da candidata",
+    );
+    assertEquals(result.status, 503, "falha ao persistir deve retornar HTTP 503");
+    assertEquals(
+      result.body.error,
+      "Não foi possível registrar a resposta na fila de revisão humana.",
+      "mensagem pública genérica",
+    );
+    assertUuid(result.body.diagnosticId, "ID de correlação na resposta");
+    assert(
+      !("candidateId" in result.body) && !("answer" in result.body),
+      "uma candidata não persistida não pode ser apresentada como concluída",
+    );
+
+    const event = result.logs.find(
+      (entry) => entry[0] === "Could not persist tutor review candidate:",
+    );
+    assert(event, "o handler deve registrar o evento de persistência");
+    const diagnostic = event[1] as Record<string, unknown>;
+    assertEquals(
+      diagnostic.diagnosticId,
+      result.body.diagnosticId,
+      "resposta e log devem compartilhar o ID de correlação",
+    );
+    assertEquals(
+      diagnostic.name,
+      "PostgrestError",
+      "a classe PostgREST deve ser preservada como metadado seguro",
+    );
+    assertEquals(diagnostic.code, "23505", "SQLSTATE allowlisted");
+    assert(
+      !("message" in diagnostic) &&
+        !("details" in diagnostic) &&
+        !("hint" in diagnostic) &&
+        !("stack" in diagnostic),
+      "o diagnóstico não pode incluir campos internos do erro",
+    );
+
+    const serializedOutput = JSON.stringify({
+      body: result.body,
+      logs: result.logs,
+    });
+    for (const marker of privateMarkers) {
+      assert(
+        !serializedOutput.includes(marker),
+        "dados privados do PostgREST não podem chegar à resposta ou aos logs",
+      );
+    }
+    assertEquals(
+      result.logs.length,
+      1,
+      "a falha deve gerar somente um evento de diagnóstico sanitizado",
+    );
+  },
+);
