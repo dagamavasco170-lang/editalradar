@@ -4,7 +4,7 @@ import {
   sourceMonitorIssueNeedsUpdate,
 } from "./source-monitor-issue-report.mjs";
 import assert from "node:assert/strict";
-import { concursos } from "../src/data/concursos.js";
+import { concursos, sourceRegistry } from "../src/data/concursos.js";
 import {
   collectSourceUrls,
   compareSource,
@@ -43,6 +43,42 @@ function hasExactUrl(urls, expectedUrl) {
     }
   });
 }
+
+test("monitora o Edital nº 19 da PMAL nos dois registros existentes sem duplicar a fonte", () => {
+  const pdfUrl =
+    "https://cdn.cebraspe.org.br/concursos/pm_al_26/arquivos/20497320A7593A842E9CB7B8D9E84A4276FBBF8697480304A61737B190C0BE4B.pdf";
+  const officer = concursos.find((item) => item.id === 402);
+  const soldier = concursos.find((item) => item.id === 403);
+
+  assert.ok(officer);
+  assert.ok(soldier);
+  assert.equal(
+    concursos.filter((item) => item.sigla === "PMAL").length,
+    2,
+    "a atualização não deve criar uma terceira oportunidade PMAL",
+  );
+  assert.equal(officer.sourceUrl, soldier.sourceUrl);
+  assert.match(officer.atoOficial, /Edital nº 19.*29\/12\/2026/);
+  assert.match(soldier.atoOficial, /Edital nº 19.*29\/12\/2026/);
+  assert.ok(officer.documentos.some((document) => document.url === pdfUrl));
+  assert.ok(soldier.documentos.some((document) => document.url === pdfUrl));
+  assert.match(officer.observacao, /8h30.*08\/01\/2027/);
+  assert.match(soldier.observacao, /15h30.*08\/01\/2027/);
+
+  const registryEntries = sourceRegistry.filter(
+    (source) => source.sourceUrl === pdfUrl,
+  );
+  assert.equal(registryEntries.length, 1);
+  assert.match(registryEntries[0].label, /Edital nº 19 PMAL/);
+  assert.equal(isTrustedOfficialHost(new URL(pdfUrl).hostname), true);
+
+  const monitoredUrls = collectSourceUrls(concursos, sourceRegistry);
+  assert.equal(
+    monitoredUrls.filter((url) => new URL(url).href === pdfUrl).length,
+    1,
+    "o PDF deve entrar na lista monitorada exatamente uma vez",
+  );
+});
 
 test("COFEN e COREN-SP refletem editais oficiais publicados e inscrições abertas", () => {
   const cofen = concursos.find((item) => item.id === 531);
