@@ -90,8 +90,18 @@ class CircledOptionMarkerTests(unittest.TestCase):
             for left in (140, 210):
                 for index in range(3):
                     decoy = [
-                        "5", "1", "1", "1", str(index + 1), str(word_number),
-                        str(left), str(20 + index * 40), "20", "20", "90", "texto",
+                        "5",
+                        "1",
+                        "1",
+                        "1",
+                        str(index + 1),
+                        str(word_number),
+                        str(left),
+                        str(20 + index * 40),
+                        "20",
+                        "20",
+                        "90",
+                        "texto",
                     ]
                     retained_rows.append("\t".join(decoy))
                     word_number += 1
