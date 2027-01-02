@@ -9,6 +9,8 @@ const discovery = {
   title: "Edital 01/2026"
 };
 
+const DISCOVERY_TEST_NOW = new Date("2026-11-22T12:00:00.000Z");
+
 test("extrai título, cabeçalho e conteúdo de uma página HTML", () => {
   assert.equal(extractRoleNamesFromText("Cargo/Área/Especialidade\n- Analista Judiciário - Área Judiciária - Subescrivão\n- Técnico Judiciário - Escrevente de Cartório")[0], "Analista Judiciário - Área Judiciária - Subescrivão");
   const doc = extractDocumentText("<html><head><title>Edital 01</title></head><body><nav>Menu</nav><h1>Concurso público</h1><p>30 vagas</p></body></html>");
@@ -46,7 +48,7 @@ test("identifica órgão estadual e cargo no texto do portal da FGV", () => {
     + "<p>O concurso oferece vagas e formação de cadastro de reserva para o cargo de Juiz Substituto do Tribunal de Justiça do Estado de Santa Catarina, conforme consta no Edital.</p>"
     + "<p>Arquivos do concurso</p><p>Edital (retificado em 19/10/2026).</p></body></html>";
   const doc=extractDocumentText(html);
-  const result=classifyDiscovery({...discovery,discovery_type:"new_link"},doc,"https://conhecimento.fgv.br/concursos/tjscjuiz26");
+  const result=classifyDiscovery({...discovery,discovery_type:"new_link"},doc,"https://conhecimento.fgv.br/concursos/tjscjuiz26",DISCOVERY_TEST_NOW);
   assert.equal(result.decision,"publish");
   assert.equal(result.data.orgao,"Tribunal de Justiça do Estado de Santa Catarina");
   assert.equal(result.data.cargo,"Juiz Substituto");
@@ -63,7 +65,7 @@ test("extrai lista de cargos da seção Cargo/Área/Especialidade no padrão FCC
     + "<li>- Técnico Judiciário - Escrevente de Cartório</li></ul>"
     + "<p>Links e Arquivos</p><p>Edital nº 01/2026.</p></body></html>";
   const doc=extractDocumentText(html);
-  const result=classifyDiscovery({...discovery,discovery_type:"new_link"},doc,"https://www.concursosfcc.com.br/concursos/tjuba122/index.html");
+  const result=classifyDiscovery({...discovery,discovery_type:"new_link"},doc,"https://www.concursosfcc.com.br/concursos/tjuba122/index.html",DISCOVERY_TEST_NOW);
   assert.equal(result.decision,"publish");
   assert.equal(result.data.orgao,"Tribunal de Justiça do Estado da Bahia");
   assert.equal(result.data.cargo,"Analista Judiciário - Área Judiciária - Subescrivão");
@@ -292,7 +294,8 @@ test("prioriza a esfera federal mesmo quando o texto menciona estados de lotaç�
       heading: "Edital de abertura do concurso público",
       text: "O Banco Central do Brasil publica edital para o cargo de Auditor. As vagas terão lotação no Distrito Federal e em Alagoas. São oferecidas 30 vagas."
     },
-    "https://www.bcb.gov.br/concursos/edital-2026"
+    "https://www.bcb.gov.br/concursos/edital-2026",
+    DISCOVERY_TEST_NOW
   );
   assert.equal(result.decision, "publish");
   assert.equal(result.data.area, "Federal");
@@ -321,10 +324,27 @@ test("não transforma menção histórica de inscrições abertas em situação 
       title: "Concurso público da Prefeitura Municipal de Igaci - Edital 01/2026",
       heading: "Edital de abertura do concurso público",
       text: "A Prefeitura Municipal de Igaci torna público o concurso público. Edital nº 01/2026. Cargo: Agente Administrativo. São oferecidas 30 vagas. Requisito: nível médio. No arquivo de notícias de 2024, as inscrições estavam abertas em outubro."
-    }
+    },
+    undefined,
+    DISCOVERY_TEST_NOW
   );
   assert.equal(result.decision, "publish");
   assert.equal(result.data.status, "Edital publicado · situação a confirmar");
+});
+
+test("mantém edital de 2026 em revisão quando a avaliação ocorre em 2027", () => {
+  const result = classifyDiscovery(
+    { ...discovery, title: "Edital de concurso público da Prefeitura Municipal de Igaci" },
+    {
+      title: "Concurso público da Prefeitura Municipal de Igaci - Edital 01/2026",
+      heading: "Edital de abertura do concurso público",
+      text: "A Prefeitura Municipal de Igaci torna público o concurso público. Edital nº 01/2026. Cargo: Agente Administrativo. São oferecidas 30 vagas. Requisito: nível médio."
+    },
+    "https://igaci.al.gov.br/concursos/edital-01-2026",
+    new Date("2027-01-02T00:00:00.000Z")
+  );
+  assert.equal(result.decision, "review");
+  assert.match(result.reason, /edital é de 2026/i);
 });
 
 test("reconhece retificação que não repete a expressão concurso público", () => {
@@ -338,7 +358,8 @@ test("reconhece retificação que não repete a expressão concurso público", (
       heading: "Retificação do Edital",
       text: "A Prefeitura Municipal de Igaci torna pública a retificação do Edital nº 01/2026. O município fica em Alagoas. Cargo: Agente Administrativo. Onde se lê 20 vagas, leia-se 30 vagas."
     },
-    "https://igaci.al.gov.br/concursos/edital-01-2026/retificacao.pdf"
+    "https://igaci.al.gov.br/concursos/edital-01-2026/retificacao.pdf",
+    DISCOVERY_TEST_NOW
   );
 
   assert.equal(result.decision, "publish");
