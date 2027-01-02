@@ -520,6 +520,7 @@ Deno.test(
 
     const requestOrder: string[] = [];
     let candidatePostReached = false;
+    let candidateInsertPayload: Record<string, unknown> | null = null;
     const result = await invokeWithMocks(async (input, init) => {
       const request =
         input instanceof Request ? input : new Request(input, init);
@@ -578,6 +579,10 @@ Deno.test(
         if (request.method === "GET") return Response.json([]);
         if (request.method === "POST") {
           candidatePostReached = true;
+          candidateInsertPayload = (await request.json()) as Record<
+            string,
+            unknown
+          >;
           requestOrder.push("candidate-insert");
           return Response.json(
             {
@@ -597,6 +602,17 @@ Deno.test(
     assert(
       candidatePostReached,
       "o handler deve alcançar o INSERT da candidata",
+    );
+    assert(candidateInsertPayload, "o payload da candidata deve ser enviado");
+    assertEquals(
+      candidateInsertPayload.question_id,
+      questionId,
+      "o INSERT deve preservar a questão solicitada",
+    );
+    assertEquals(
+      candidateInsertPayload.created_by,
+      userId,
+      "o INSERT deve preservar o usuário autenticado",
     );
     assert(
       requestOrder.indexOf("gemini") >= 0 &&
