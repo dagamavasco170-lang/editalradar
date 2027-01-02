@@ -672,6 +672,16 @@ export function parseOfficialAnswerKey(text, questionFormat = "multiple_choice")
   return parseAnswerRows(text, questionFormat);
 }
 
+export function parseUnsectionedOfficialAnswerKey(
+  consensusParserText,
+  definitiveText,
+  questionFormat = "multiple_choice",
+) {
+  const corroboratedText = String(consensusParserText || "").trim();
+  const sourceText = corroboratedText || String(definitiveText || "");
+  return parseOfficialAnswerKey(sourceText, questionFormat);
+}
+
 export function buildAnswerKeyOcrConsensus(candidates = [], expectedCount = 0, questionFormat = "multiple_choice") {
   const expected = Math.max(0, Math.min(300, Number(expectedCount) || 0));
   const rawCandidates = (Array.isArray(candidates) ? candidates : [])
@@ -2492,7 +2502,11 @@ async function processDocument(record, examLink, keyLink, mode, runId, report, f
         error.code = "UNMATCHED_ANSWER_KEY_SECTION";
         throw error;
       }
-      parsedKey = parseOfficialAnswerKey(definitiveText, questionFormat);
+      parsedKey = parseUnsectionedOfficialAnswerKey(
+        answerKeyParseText,
+        definitiveText,
+        questionFormat,
+      );
     }
     // Parse the exact definitive answer-key section before extracting the booklet.
     // Its highest question number is the only allowed upper bound for OCR markers.
