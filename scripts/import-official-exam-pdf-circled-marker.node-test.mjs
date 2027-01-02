@@ -4,6 +4,7 @@ import {
   filterOversizedHeadingLines,
   hasQuestionNumberSequenceGap,
   parseExamPages,
+  parseTesseractTsv,
   reconstructTesseractTextWithCircledMarkers,
   selectBestImageOcrPass,
   sha256,
@@ -297,7 +298,7 @@ test("preserves oversized question-number headings during column recovery", () =
           String(height),
           "92",
           word,
-        ].join("\\t"),
+        ].join("\t"),
       );
       left += width + 5;
     }
@@ -313,12 +314,93 @@ test("preserves oversized question-number headings during column recovery", () =
     ]);
   }
 
-  const filtered = filterOversizedHeadingLines(rows.join("\\n"));
+  const filtered = filterOversizedHeadingLines(rows.join("\n"));
+  const parsed = parseTesseractTsv(filtered.tsv);
 
   assert.match(filtered.tsv, /QUESTÃO/);
   assert.match(filtered.tsv, /25/);
   assert.doesNotMatch(filtered.tsv, /DIREITO|ADMINISTRATIVO/u);
   assert.deepEqual(filtered.removedLines, ["DIREITO ADMINISTRATIVO"]);
+  assert.match(parsed.text, /QUESTÃO 25/u);
+});
+
+test("separates consecutive column questions when each question heading is retained", () => {
+  const pages = [
+    {
+      page: 8,
+      text: [
+        "QUESTÃO 24",
+        "Acerca do poder de polícia, assinale a opção correta.",
+        "[A] Primeira alternativa da questão vinte e quatro.",
+        "[B] Segunda alternativa da questão vinte e quatro.",
+        "[C] Terceira alternativa da questão vinte e quatro.",
+        "[D] Quarta alternativa da questão vinte e quatro.",
+        "[E] Quinta alternativa da questão vinte e quatro.",
+        "QUESTÃO 25",
+        "Acerca da responsabilidade civil do Estado, assinale a opção correta.",
+        "[A] Primeira alternativa da questão vinte e cinco.",
+        "[B] Segunda alternativa da questão vinte e cinco.",
+        "[C] Terceira alternativa da questão vinte e cinco.",
+        "[D] Quarta alternativa da questão vinte e cinco.",
+        "[E] Quinta alternativa da questão vinte e cinco.",
+      ].join("\n"),
+    },
+  ];
+  const diagnostics = [];
+  const questions = parseExamPages(pages, documentHash, {
+    diagnostics,
+    questionFormat: "multiple_choice",
+  });
+
+  assert.deepEqual(
+    questions.map((question) => question.source_question_number),
+    [24, 25],
+  );
+  for (const question of questions) {
+    assert.deepEqual(
+      question.options.map((option) => option.id),
+      ["a", "b", "c", "d", "e"],
+    );
+  }
+  assert.equal(
+    diagnostics.filter((entry) => entry.accepted === false).length,
+    0,
+  );
+});
+
+test("fails closed when a second A–E block has no OCR question heading", () => {
+  const pages = [
+    {
+      page: 8,
+      text: [
+        "QUESTÃO 24",
+        "Acerca do poder de polícia, assinale a opção correta.",
+        "[A] Primeira alternativa da questão vinte e quatro.",
+        "[B] Segunda alternativa da questão vinte e quatro.",
+        "[C] Terceira alternativa da questão vinte e quatro.",
+        "[D] Quarta alternativa da questão vinte e quatro.",
+        "[E] Quinta alternativa da questão vinte e quatro.",
+        "Acerca da responsabilidade civil do Estado, assinale a opção correta.",
+        "[A] Primeira alternativa da questão vinte e cinco.",
+        "[B] Segunda alternativa da questão vinte e cinco.",
+        "[C] Terceira alternativa da questão vinte e cinco.",
+        "[D] Quarta alternativa da questão vinte e cinco.",
+        "[E] Quinta alternativa da questão vinte e cinco.",
+      ].join("\n"),
+    },
+  ];
+  const diagnostics = [];
+  const candidates = parseExamPages(pages, documentHash, {
+    diagnostics,
+    preserveRejectedCandidates: true,
+    questionFormat: "multiple_choice",
+  });
+
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].extraction_status, "needs_review");
+  assert.ok(candidates[0].extraction_flags.includes("option_count_out_of_range"));
+  assert.ok(candidates[0].extraction_flags.includes("duplicate_option_ids"));
+  assert.equal(diagnostics[0].accepted, false);
 });
 
 test("detects question-number gaps within and across OCR pages", () => {
