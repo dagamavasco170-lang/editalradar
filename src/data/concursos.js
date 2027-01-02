@@ -287,7 +287,7 @@ export const concursos = [
       },
     ],
     observacao:
-      "São 30 vagas imediatas para Oficial de Estado-Maior, além de cadastro de reserva. O Edital nº 19 – PMAL, de 29/12/2026, confirma a prova em 17/01/2027, com início às 8h30 (horário de Brasília), e a consulta individual aos locais a partir de 08/01/2027. A publicação atualiza os locais e horários, sem criar novo concurso nem alterar o dia da prova.",
+      "São 30 vagas imediatas para Oficial de Estado-Maior, além de cadastro de reserva. As provas objetiva e discursiva estão previstas para 17 de janeiro de 2027 em Arapiraca e Maceió. O Edital nº 19 – PMAL, de 29/12/2026, confirma início às 8h30 (horário de Brasília) e consulta individual aos locais a partir de 08/01/2027; a publicação atualiza os locais e horários, sem alterar o dia da prova.",
     remuneracao: {
       valor: 11563.77,
       moeda: "BRL",
@@ -324,7 +324,7 @@ export const concursos = [
       },
     ],
     observacao:
-      "São 500 vagas imediatas para Soldado do Quadro de Praças, além de cadastro de reserva. O Edital nº 19 – PMAL, de 29/12/2026, confirma a prova em 17/01/2027, com início às 15h30 (horário de Brasília), e a consulta individual aos locais a partir de 08/01/2027. A publicação atualiza os locais e horários, sem criar novo concurso nem alterar o dia da prova.",
+      "São 500 vagas imediatas para Soldado do Quadro de Praças, além de cadastro de reserva. As provas objetiva e discursiva estão previstas para 17 de janeiro de 2027 em Arapiraca e Maceió. O Edital nº 19 – PMAL, de 29/12/2026, confirma início às 15h30 (horário de Brasília) e consulta individual aos locais a partir de 08/01/2027; a publicação atualiza os locais e horários, sem alterar o dia da prova.",
     remuneracao: {
       valor: 6067.51,
       moeda: "BRL",
