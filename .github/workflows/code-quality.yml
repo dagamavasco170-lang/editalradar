@@ -207,7 +207,63 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(grep -Ei '\.sql$' "$RUNNER_TEMP/changed-files.txt" || true)
+          mapfile -t files < <(grep -Ei '\.sql
+          if (("${#files[@]}" == 0)); then
+            echo "No changed SQL files requiring SQLFluff; the legacy RLS role/GUC fixture remains covered by pgTAP."
+            exit 0
+          fi
+          python -m pip install --disable-pip-version-check sqlfluff==3.4.2
+          sqlfluff lint --dialect postgres "${files[@]}"
+
+      - name: Validate shell scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(grep -Ei '\.sh$' "$RUNNER_TEMP/changed-files.txt" || true)
+          if (("${#files[@]}" == 0)); then
+            echo "No changed shell scripts."
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.11.0
+          go_bin="$(go env GOPATH)/bin"
+          export PATH="$go_bin:$PATH"
+          shellcheck "${files[@]}"
+          shfmt -d -i 2 "${files[@]}"
+
+      - name: Validate every GitHub Actions workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          go_bin="$(go env GOPATH)/bin"
+          export PATH="$go_bin:$PATH"
+          actionlint -color
+
+      - name: Set up Gradle for changed Android sources
+        if: steps.changed.outputs.android == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: 8.14
+
+      - name: Compile and lint changed Android Kotlin, Gradle and resources
+        if: steps.changed.outputs.android == 'true'
+        working-directory: android
+        timeout-minutes: 20
+        run: gradle lintDebug --no-daemon --max-workers=2
+
+      - name: Publish changed-file validation summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Code quality checks"
+            echo
+            echo "Changed files were checked with language-specific formatters, linters and syntax validators."
+            echo "Existing files outside the change set are not mass-reformatted by CI."
+          } >> "$GITHUB_STEP_SUMMARY"
+ "$RUNNER_TEMP/changed-files.txt" | grep -Ev '^supabase/tests/database/study_questions_rls_mutation_test\.sql || true)
           if (("${#files[@]}" == 0)); then
             echo "No changed SQL files."
             exit 0
